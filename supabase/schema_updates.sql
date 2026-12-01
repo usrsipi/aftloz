@@ -317,6 +317,10 @@ CREATE TABLE IF NOT EXISTS public.direct_messages (
   CONSTRAINT dm_recipient_fkey FOREIGN KEY (recipient_id, recipient_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
 );
 
+ALTER TABLE public.direct_messages
+  ADD COLUMN IF NOT EXISTS deleted_by_sender boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS deleted_by_recipient boolean NOT NULL DEFAULT false;
+
 CREATE INDEX IF NOT EXISTS direct_messages_recipient_idx
   ON public.direct_messages (recipient_id, recipient_provider, is_read, created_at DESC);
 
@@ -335,15 +339,54 @@ BEGIN
     CREATE POLICY "Users can send messages" ON public.direct_messages
       FOR INSERT WITH CHECK (auth.uid() = sender_id);
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='direct_messages' AND policyname='Recipients can mark messages read') THEN
-    CREATE POLICY "Recipients can mark messages read" ON public.direct_messages
-      FOR UPDATE USING (auth.uid() = recipient_id);
-  END IF;
+  DROP POLICY IF EXISTS "Recipients can mark messages read" ON public.direct_messages;
+  DROP POLICY IF EXISTS "Users can update own side of direct messages" ON public.direct_messages;
+  CREATE POLICY "Users can update own side of direct messages" ON public.direct_messages
+    FOR UPDATE USING (auth.uid() = sender_id OR auth.uid() = recipient_id)
+    WITH CHECK (auth.uid() = sender_id OR auth.uid() = recipient_id);
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='direct_messages' AND policyname='Senders can delete own messages') THEN
     CREATE POLICY "Senders can delete own messages" ON public.direct_messages
       FOR DELETE USING (auth.uid() = sender_id);
   END IF;
 END $$;
+
+CREATE OR REPLACE FUNCTION public.delete_dm_conversation(
+  p_partner_id uuid,
+  p_partner_provider text,
+  p_my_provider text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  UPDATE public.direct_messages
+  SET deleted_by_sender = true
+  WHERE sender_id = v_uid
+    AND sender_provider = p_my_provider
+    AND recipient_id = p_partner_id
+    AND recipient_provider = p_partner_provider
+    AND deleted_by_sender = false;
+
+  UPDATE public.direct_messages
+  SET deleted_by_recipient = true,
+      is_read = true
+  WHERE recipient_id = v_uid
+    AND recipient_provider = p_my_provider
+    AND sender_id = p_partner_id
+    AND sender_provider = p_partner_provider
+    AND deleted_by_recipient = false;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.delete_dm_conversation(uuid, text, text) TO authenticated;
 
 -- 7. Notifications table & RLS
 CREATE TABLE IF NOT EXISTS public.notifications (
@@ -485,10 +528,33 @@ CREATE POLICY "Owners can delete crew requests" ON public.crew_requests
     )
   );
 
+CREATE OR REPLACE FUNCTION public.check_crew_name_status(input_name text)
+RETURNS TABLE(has_pending boolean, has_approved boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    EXISTS (
+      SELECT 1 FROM public.crew_requests
+      WHERE lower(trim(crew_name)) = lower(trim(input_name))
+        AND status = 'pending'
+    ) AS has_pending,
+    EXISTS (
+      SELECT 1 FROM public.crew_requests
+      WHERE lower(trim(crew_name)) = lower(trim(input_name))
+        AND status = 'approved'
+    ) AS has_approved;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_crew_name_status(text) TO anon, authenticated;
+
 -- 9. Enable Replica Identity FULL & Realtime for Live Feed, DMs, Notifications, Friendships, and Crew Requests
 ALTER TABLE public.tracks REPLICA IDENTITY FULL;
 ALTER TABLE public.reactions REPLICA IDENTITY FULL;
 ALTER TABLE public.comments REPLICA IDENTITY FULL;
+ALTER TABLE public.direct_messages REPLICA IDENTITY FULL;
 ALTER TABLE public.notifications REPLICA IDENTITY FULL;
 ALTER TABLE public.crew_requests REPLICA IDENTITY FULL;
 

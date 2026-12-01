@@ -1,10 +1,8 @@
 import type {User} from '@supabase/supabase-js';
-import {RefreshCw, Search} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Loader2, RefreshCw, Search} from 'lucide-react';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
-import {CrewsView} from '../components/crew/CrewsView';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
-import {CreditsView} from '../components/layout/CreditsView';
 import {DiscordSidebar} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
@@ -14,11 +12,11 @@ import {ProfileView} from '../components/profile/ProfileView';
 import {PublicProfileView} from '../components/profile/PublicProfileView';
 import {SettingsView} from '../components/settings/SettingsView';
 import {AudioTradezList} from '../components/tradez/AudioTradezList';
-import {DropMediaModal} from '../components/tradez/DropMediaModal';
 import {VideoSnippetsList} from '../components/tradez/VideoSnippetsList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useToast} from '../context/ToastContext';
+import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AppRoute} from '../lib/routing';
 import {authService} from '../services/authService';
 import {dmService} from '../services/dmService';
@@ -38,10 +36,23 @@ import {
   type NotificationRecord,
   type Profile,
   type ProfileSummary,
-  type ReactionEmoji,
   type Track,
   type TrackWithDetails,
 } from '../types/database';
+
+const CrewsView = lazy(() =>
+  import('../components/crew/CrewsView').then((m) => ({default: m.CrewsView})),
+);
+const CreditsView = lazy(() =>
+  import('../components/layout/CreditsView').then((m) => ({default: m.CreditsView})),
+);
+const DropMediaModal = lazy(() =>
+  import('../components/tradez/DropMediaModal').then((m) => ({
+    default: m.DropMediaModal,
+  })),
+);
+
+const FEED_PAGE_SIZE = 15;
 
 interface TradezPageProps {
   user: User | null;
@@ -53,6 +64,14 @@ interface TradezPageProps {
   onProfileUpdated: (profile: Profile) => void;
   onAccountDeleted: () => void;
   onSignOut: () => Promise<void>;
+}
+
+function LazyTabFallback() {
+  return (
+    <div className="flex min-h-[260px] items-center justify-center rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <Loader2 className="h-6 w-6 animate-spin text-[#00F0FF]" />
+    </div>
+  );
 }
 
 export function TradezPage({
@@ -72,8 +91,17 @@ export function TradezPage({
   const [activeMediaTab, setActiveMediaTab] = useState<MediaType>('audio');
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [hasMoreByTab, setHasMoreByTab] = useState<{audio: boolean; video: boolean}>({
+    audio: false,
+    video: false,
+  });
+  const [mediaCounts, setMediaCounts] = useState<{audio: number; video: number}>({
+    audio: 0,
+    video: 0,
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [dropModalOpen, setDropModalOpen] = useState(false);
 
@@ -96,7 +124,7 @@ export function TradezPage({
 
   const tracksRef = useRef<TrackWithDetails[]>([]);
   tracksRef.current = tracks;
-  const inFlightReactionTracksRef = useRef<Map<string, number>>(new Map());
+  const loadedTabsRef = useRef<Set<MediaType>>(new Set());
 
   const activeProvider: AuthProviderType | null = useMemo(
     () => (user ? authService.getAuthIdentity(user).provider : null),
@@ -118,6 +146,15 @@ export function TradezPage({
     setSignInModalOpen(true);
   }, []);
 
+  const {toggleReaction, shouldIgnoreRealtimeReaction} = useDebouncedReactions({
+    userId: user?.id ?? null,
+    provider: activeProvider,
+    tracksRef,
+    setTracks,
+    onRequireSignIn: openSignInModal,
+    onError: showError,
+  });
+
   useEffect(() => {
     if (authError && !user) {
       setSignInReason(null);
@@ -131,6 +168,11 @@ export function TradezPage({
       setSignInModalOpen(true);
     }
   }, [user, route.kind]);
+
+  // Reset loaded tab cache when signed-in identity changes so reactedByMe recalculates
+  useEffect(() => {
+    loadedTabsRef.current.clear();
+  }, [user?.id, activeProvider]);
 
   // Fetch members directory + subscribe to real-time Supabase Presence ("online-users")
   const loadMembers = useCallback(async () => {
@@ -239,17 +281,37 @@ export function TradezPage({
   );
 
   const loadFeed = useCallback(
-    async (isManualRefresh = false) => {
+    async (tab: MediaType, isManualRefresh = false) => {
       if (isManualRefresh) setRefreshing(true);
       else setLoadingFeed(true);
       setFeedError(null);
 
       try {
-        const data = await tradezService.fetchTracksFeed(
-          user?.id ?? null,
-          activeProvider,
-        );
-        setTracks(data);
+        const [page, remoteCounts] = await Promise.all([
+          tradezService.fetchTracksFeedPage({
+            currentUserId: user?.id ?? null,
+            currentProvider: activeProvider,
+            mediaType: tab,
+            limit: FEED_PAGE_SIZE,
+            offset: 0,
+          }),
+          tradezService.fetchMediaCounts().catch(() => null),
+        ]);
+
+        loadedTabsRef.current.add(tab);
+        setTracks((prev) => {
+          const otherTabTracks = prev.filter((t) => t.media_type !== tab);
+          const merged = [...page.tracks, ...otherTabTracks];
+          merged.sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+          );
+          return merged;
+        });
+        setHasMoreByTab((prev) => ({...prev, [tab]: page.hasMore}));
+        if (remoteCounts) {
+          setMediaCounts(remoteCounts);
+        }
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to load Tradez feed.';
@@ -264,8 +326,39 @@ export function TradezPage({
   );
 
   useEffect(() => {
-    void loadFeed(false);
-  }, [loadFeed]);
+    if (!loadedTabsRef.current.has(activeMediaTab)) {
+      void loadFeed(activeMediaTab, false);
+    }
+  }, [activeMediaTab, loadFeed, user?.id, activeProvider]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore || !hasMoreByTab[activeMediaTab]) return;
+    setLoadingMore(true);
+    const offset = tracksRef.current.filter(
+      (t) => t.media_type === activeMediaTab,
+    ).length;
+
+    try {
+      const page = await tradezService.fetchTracksFeedPage({
+        currentUserId: user?.id ?? null,
+        currentProvider: activeProvider,
+        mediaType: activeMediaTab,
+        limit: FEED_PAGE_SIZE,
+        offset,
+      });
+
+      setTracks((prev) => {
+        const existingIds = new Set(prev.map((t) => t.id));
+        const additions = page.tracks.filter((t) => !existingIds.has(t.id));
+        return [...prev, ...additions];
+      });
+      setHasMoreByTab((prev) => ({...prev, [activeMediaTab]: page.hasMore}));
+    } catch (err) {
+      showError('Could not load more posts', err);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, hasMoreByTab, activeMediaTab, user?.id, activeProvider, showError]);
 
   // Live Supabase Realtime updates for tracks, reactions, and comments
   useEffect(() => {
@@ -279,6 +372,10 @@ export function TradezPage({
             setTracks((prev) =>
               prev.some((t) => t.id === fetched.id) ? prev : [fetched, ...prev],
             );
+            setMediaCounts((prev) => ({
+              ...prev,
+              [fetched.media_type]: prev[fetched.media_type] + 1,
+            }));
           })
           .catch(() => undefined);
       },
@@ -292,15 +389,23 @@ export function TradezPage({
         );
       },
       onTrackDelete: (trackId) => {
+        const existing = tracksRef.current.find((t) => t.id === trackId);
         setTracks((prev) => prev.filter((t) => t.id !== trackId));
+        if (existing) {
+          setMediaCounts((prev) => ({
+            ...prev,
+            [existing.media_type]: Math.max(0, prev[existing.media_type] - 1),
+          }));
+        }
       },
       onReactionChange: (trackId) => {
         if (!trackId) return;
-        if ((inFlightReactionTracksRef.current.get(trackId) ?? 0) > 0) return;
+        if (shouldIgnoreRealtimeReaction(trackId)) return;
+        if (!tracksRef.current.some((t) => t.id === trackId)) return;
         void tradezService
           .fetchTrackReactions(trackId, user?.id ?? null, activeProvider)
           .then((freshReactions) => {
-            if (!freshReactions) return;
+            if (!freshReactions || shouldIgnoreRealtimeReaction(trackId)) return;
             setTracks((prev) =>
               prev.map((t) =>
                 t.id === trackId ? {...t, reactions: freshReactions} : t,
@@ -349,7 +454,7 @@ export function TradezPage({
     });
 
     return unsubTradez;
-  }, [user?.id, activeProvider]);
+  }, [user?.id, activeProvider, shouldIgnoreRealtimeReaction]);
 
   // Load notifications & DM unread counts + realtime subscriptions
   const refreshNotifications = useCallback(async () => {
@@ -399,14 +504,16 @@ export function TradezPage({
       },
     );
 
-    const unsubDm = dmService.subscribeToMessages(user.id, () => {
-      void refreshUnreadDms();
+    const unsubDm = dmService.subscribeToMessages(user.id, {
+      onInsert: () => void refreshUnreadDms(),
+      onUpdate: () => void refreshUnreadDms(),
+      onDelete: () => void refreshUnreadDms(),
     });
 
     const pollInterval = window.setInterval(() => {
       void refreshNotifications();
       void refreshUnreadDms();
-    }, 20000);
+    }, 25000);
 
     return () => {
       unsubNotif();
@@ -502,40 +609,56 @@ export function TradezPage({
     }
 
     if (n.track_id) {
-      const foundTrack = tracks.find((t) => t.id === n.track_id);
+      const targetTrackId = n.track_id;
+      const foundTrack = tracks.find((t) => t.id === targetTrackId);
       const targetMedia: MediaType =
         foundTrack?.media_type ??
         (n.metadata?.mediaType === 'video' ? 'video' : 'audio');
 
+      if (!foundTrack) {
+        void tradezService
+          .fetchTrackById(targetTrackId, user?.id ?? null, activeProvider)
+          .then((fetched) => {
+            if (!fetched) return;
+            setTracks((prev) =>
+              prev.some((t) => t.id === fetched.id) ? prev : [...prev, fetched],
+            );
+          })
+          .catch(() => undefined);
+      }
+
       setActiveMediaTab(targetMedia);
       onNavigate({kind: 'tradez'});
-      setHighlightedTrackId(n.track_id);
+      setHighlightedTrackId(targetTrackId);
       if (n.type === 'comment' || n.type === 'reply') {
-        setExpandCommentsTrackId(n.track_id);
+        setExpandCommentsTrackId(targetTrackId);
       }
 
       window.setTimeout(() => {
-        const el = document.getElementById(`track-${n.track_id}`);
+        const el = document.getElementById(`track-${targetTrackId}`);
         el?.scrollIntoView({behavior: 'smooth', block: 'center'});
-      }, 160);
+      }, 240);
 
       window.setTimeout(() => {
-        setHighlightedTrackId((curr) => (curr === n.track_id ? null : curr));
+        setHighlightedTrackId((curr) => (curr === targetTrackId ? null : curr));
       }, 4200);
     }
   };
 
   const counts = useMemo(() => {
-    let audio = 0;
-    let video = 0;
+    let loadedAudio = 0;
+    let loadedVideo = 0;
 
     for (const item of tracks) {
-      if (item.media_type === 'video') video += 1;
-      else audio += 1;
+      if (item.media_type === 'video') loadedVideo += 1;
+      else loadedAudio += 1;
     }
 
-    return {audio, video};
-  }, [tracks]);
+    return {
+      audio: Math.max(mediaCounts.audio, loadedAudio),
+      video: Math.max(mediaCounts.video, loadedVideo),
+    };
+  }, [tracks, mediaCounts]);
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -569,68 +692,6 @@ export function TradezPage({
       setTrackOrder(filteredTracks.map((t) => t.id));
     }
   }, [route.kind, filteredTracks, ownTracks, setTrackOrder]);
-
-  const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
-    if (!user || !activeProvider) {
-      openSignInModal('Sign in with Discord or Google to react.');
-      return;
-    }
-
-    const targetTrack = tracks.find((t) => t.id === trackId);
-    const previousTracks = tracks;
-    inFlightReactionTracksRef.current.set(
-      trackId,
-      (inFlightReactionTracksRef.current.get(trackId) ?? 0) + 1,
-    );
-
-    setTracks((prev) =>
-      prev.map((t) =>
-        t.id !== trackId
-          ? t
-          : {
-              ...t,
-              reactions: t.reactions.map((r) => {
-                if (r.emoji !== emoji) return r;
-                const next = !r.reactedByMe;
-                return {
-                  ...r,
-                  reactedByMe: next,
-                  count: Math.max(0, r.count + (next ? 1 : -1)),
-                };
-              }),
-            },
-      ),
-    );
-
-    try {
-      await tradezService.toggleReaction(
-        trackId,
-        user.id,
-        activeProvider,
-        emoji,
-        targetTrack
-          ? {
-              recipientId: targetTrack.user_id,
-              recipientProvider: (targetTrack.provider ??
-                targetTrack.profile?.provider ??
-                'google') as AuthProviderType,
-              trackTitle: targetTrack.title,
-              mediaType: targetTrack.media_type,
-            }
-          : undefined,
-      );
-    } catch (err) {
-      setTracks(previousTracks);
-      showError('Reaction failed', err);
-    } finally {
-      const nextCount = Math.max(
-        0,
-        (inFlightReactionTracksRef.current.get(trackId) ?? 1) - 1,
-      );
-      if (nextCount === 0) inFlightReactionTracksRef.current.delete(trackId);
-      else inFlightReactionTracksRef.current.set(trackId, nextCount);
-    }
-  };
 
   const handleAddComment = async (
     trackId: string,
@@ -743,10 +804,17 @@ export function TradezPage({
   const handleDeleteTrack = async (trackId: string) => {
     if (!user || !activeProvider) return;
     const previousTracks = tracks;
+    const target = tracks.find((t) => t.id === trackId);
     setTracks((prev) => prev.filter((t) => t.id !== trackId));
 
     try {
       await tradezService.deleteTrack(trackId, user.id, activeProvider);
+      if (target) {
+        setMediaCounts((prev) => ({
+          ...prev,
+          [target.media_type]: Math.max(0, prev[target.media_type] - 1),
+        }));
+      }
       showSuccess('Demo removed');
     } catch (err) {
       setTracks(previousTracks);
@@ -839,24 +907,31 @@ export function TradezPage({
                   onRequireSignIn={openSignInModal}
                 />
               ) : route.kind === 'crews' ? (
-                <CrewsView
-                  userId={user?.id ?? null}
-                  provider={activeProvider}
-                  profile={profile}
-                  onNavigateToProfile={navigateToProfile}
-                  onOpenSignIn={openSignInModal}
-                />
+                <Suspense fallback={<LazyTabFallback />}>
+                  <CrewsView
+                    userId={user?.id ?? null}
+                    provider={activeProvider}
+                    profile={profile}
+                    onNavigateToProfile={navigateToProfile}
+                    onOpenSignIn={openSignInModal}
+                  />
+                </Suspense>
               ) : route.kind === 'messages' ? (
                 <DirectMessagesView
                   userId={user?.id ?? null}
                   provider={activeProvider}
+                  myUsername={profile?.username ?? null}
                   initialPartner={dmPartner}
+                  onlineKeys={onlineKeys}
+                  onClearInitialPartner={() => setDmPartner(null)}
                   onUnreadCountChange={setUnreadDmsCount}
                   onNavigateToProfile={navigateToProfile}
                   onOpenSignIn={openSignInModal}
                 />
               ) : route.kind === 'credits' ? (
-                <CreditsView onNavigateToProfile={navigateToProfile} />
+                <Suspense fallback={<LazyTabFallback />}>
+                  <CreditsView onNavigateToProfile={navigateToProfile} />
+                </Suspense>
               ) : route.kind === 'settings' ? (
                 <SettingsView
                   user={user}
@@ -876,7 +951,7 @@ export function TradezPage({
                   onProfileUpdated={onProfileUpdated}
                   onSignOut={onSignOut}
                   onOpenDMWithProfile={handleOpenDMWithProfile}
-                  onToggleReaction={handleToggleReaction}
+                  onToggleReaction={toggleReaction}
                   onAddComment={handleAddComment}
                   onDeleteComment={handleDeleteComment}
                   onDeleteTrack={handleDeleteTrack}
@@ -918,10 +993,10 @@ export function TradezPage({
 
                       <button
                         type="button"
-                        onClick={() => loadFeed(true)}
+                        onClick={() => void loadFeed(activeMediaTab, true)}
                         disabled={refreshing}
                         aria-label="Refresh feed"
-                        className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-zinc-800"
                       >
                         <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                       </button>
@@ -938,9 +1013,12 @@ export function TradezPage({
                       currentProvider={activeProvider}
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
-                      onRetry={() => void loadFeed(false)}
+                      hasMore={hasMoreByTab.audio}
+                      loadingMore={loadingMore}
+                      onLoadMore={() => void handleLoadMore()}
+                      onRetry={() => void loadFeed('audio', false)}
                       onOpenDrop={handleOpenDrop}
-                      onToggleReaction={handleToggleReaction}
+                      onToggleReaction={toggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
                       onDeleteTrack={handleDeleteTrack}
@@ -957,9 +1035,12 @@ export function TradezPage({
                       currentProvider={activeProvider}
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
-                      onRetry={() => void loadFeed(false)}
+                      hasMore={hasMoreByTab.video}
+                      loadingMore={loadingMore}
+                      onLoadMore={() => void handleLoadMore()}
+                      onRetry={() => void loadFeed('video', false)}
                       onOpenDrop={handleOpenDrop}
-                      onToggleReaction={handleToggleReaction}
+                      onToggleReaction={toggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
                       onDeleteTrack={handleDeleteTrack}
@@ -981,44 +1062,50 @@ export function TradezPage({
           onCloseMobile={() => setMembersMobileOpen(false)}
         />
 
-        {user && activeProvider ? (
-          <DropMediaModal
-            isOpen={dropModalOpen}
-            userId={user.id}
-            provider={activeProvider}
-            defaultMediaType={activeMediaTab}
-            onClose={() => setDropModalOpen(false)}
-            onTrackCreated={(createdTrack: Track) => {
-              const mediaType: MediaType = createdTrack.media_type ?? activeMediaTab;
-              const optimisticTrack: TrackWithDetails = {
-                ...createdTrack,
-                media_type: mediaType,
-                profile: profile
-                  ? {
-                      id: profile.id,
-                      provider: activeProvider,
-                      username: profile.username,
-                      avatar_url: profile.avatar_url,
-                      bio: profile.bio,
-                      is_owner: profile.is_owner,
-                    }
-                  : null,
-                reactions: ALLOWED_REACTION_EMOJIS.map((emoji) => ({
-                  emoji,
-                  count: 0,
-                  reactedByMe: false,
-                })),
-                comments: [],
-              };
-              setTracks((prev) =>
-                prev.some((t) => t.id === optimisticTrack.id)
-                  ? prev
-                  : [optimisticTrack, ...prev],
-              );
-              setActiveMediaTab(mediaType);
-              onNavigate({kind: 'tradez'});
-            }}
-          />
+        {user && activeProvider && dropModalOpen ? (
+          <Suspense fallback={null}>
+            <DropMediaModal
+              isOpen={dropModalOpen}
+              userId={user.id}
+              provider={activeProvider}
+              defaultMediaType={activeMediaTab}
+              onClose={() => setDropModalOpen(false)}
+              onTrackCreated={(createdTrack: Track) => {
+                const mediaType: MediaType = createdTrack.media_type ?? activeMediaTab;
+                const optimisticTrack: TrackWithDetails = {
+                  ...createdTrack,
+                  media_type: mediaType,
+                  profile: profile
+                    ? {
+                        id: profile.id,
+                        provider: activeProvider,
+                        username: profile.username,
+                        avatar_url: profile.avatar_url,
+                        bio: profile.bio,
+                        is_owner: profile.is_owner,
+                      }
+                    : null,
+                  reactions: ALLOWED_REACTION_EMOJIS.map((emoji) => ({
+                    emoji,
+                    count: 0,
+                    reactedByMe: false,
+                  })),
+                  comments: [],
+                };
+                setTracks((prev) =>
+                  prev.some((t) => t.id === optimisticTrack.id)
+                    ? prev
+                    : [optimisticTrack, ...prev],
+                );
+                setMediaCounts((prev) => ({
+                  ...prev,
+                  [mediaType]: prev[mediaType] + 1,
+                }));
+                setActiveMediaTab(mediaType);
+                onNavigate({kind: 'tradez'});
+              }}
+            />
+          </Suspense>
         ) : null}
 
         <ProfilePreviewPopover />

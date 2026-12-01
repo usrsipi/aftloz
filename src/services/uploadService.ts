@@ -99,10 +99,22 @@ export const uploadService = {
     const {data, error} = await Promise.race([invokePromise, timeoutPromise]);
 
     if (error) {
+      let detailedMessage = error.message || 'Unable to authorize upload with the server.';
+      try {
+        const ctx = (error as {context?: {json?: () => Promise<{error?: string; message?: string}>; text?: () => Promise<string>}}).context;
+        if (ctx && typeof ctx.json === 'function') {
+          const errJson = await ctx.json();
+          if (errJson?.error) detailedMessage = errJson.error;
+          else if (errJson?.message) detailedMessage = errJson.message;
+        } else if (ctx && typeof ctx.text === 'function') {
+          const text = await ctx.text();
+          if (text) detailedMessage = text.slice(0, 220);
+        }
+      } catch {
+        // Keep default error.message
+      }
       apiLogger.error('Upload', 'Failed to fetch signed upload signature', error);
-      throw new Error(
-        error.message || 'Unable to authorize upload with the server.',
-      );
+      throw new Error(detailedMessage);
     }
 
     const parsed = signedUploadPayloadSchema.safeParse(data);
@@ -142,7 +154,11 @@ export const uploadService = {
     )}/auto/upload`;
 
     const formData = new FormData();
-    formData.append('file', file);
+    if (file.name && file.name.trim().length > 0) {
+      formData.append('file', file);
+    } else {
+      formData.append('file', file, 'media-upload.mp3');
+    }
     formData.append('api_key', signed.apiKey);
     formData.append('timestamp', String(signed.timestamp));
     formData.append('signature', signed.signature);
@@ -153,7 +169,7 @@ export const uploadService = {
       let lastLoggedMilestone = 0;
 
       xhr.open('POST', endpoint, true);
-      xhr.timeout = 60_000;
+      xhr.timeout = 120_000;
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total > 0) {
@@ -169,11 +185,11 @@ export const uploadService = {
 
       xhr.onload = () => {
         if (xhr.status < 200 || xhr.status >= 300) {
-          let message = `Cloudinary upload failed (${xhr.status}).`;
+          let message = `Cloudinary upload failed (HTTP ${xhr.status}).`;
           try {
             const errJson = JSON.parse(xhr.responseText);
             if (errJson?.error?.message) {
-              message = errJson.error.message;
+              message = `Cloudinary (${xhr.status}): ${errJson.error.message}`;
             }
           } catch {
             // Keep default HTTP status message
@@ -189,8 +205,11 @@ export const uploadService = {
           const json = JSON.parse(xhr.responseText);
           const parsed = cloudinaryResponseSchema.safeParse(json);
           if (!parsed.success) {
+            const issueDetail = parsed.error.issues
+              .map((issue) => `${issue.path.join('.') || 'root'}: ${issue.message}`)
+              .join('; ');
             apiLogger.error('Upload', 'Unexpected Cloudinary response shape', parsed.error);
-            reject(new Error('File uploaded, but response metadata was invalid.'));
+            reject(new Error(`Cloudinary response validation failed (${issueDetail}).`));
             return;
           }
 
@@ -209,14 +228,16 @@ export const uploadService = {
 
       xhr.ontimeout = () => {
         const timeoutErr = new Error(
-          'Upload timed out after 60 seconds. Check your mobile signal and try again.',
+          'Upload timed out after 120 seconds. Check your mobile signal and try again.',
         );
         apiLogger.error('Upload', 'XHR upload timed out', timeoutErr);
         reject(timeoutErr);
       };
 
       xhr.onerror = () => {
-        const netErr = new Error('Network error while uploading to Cloudinary.');
+        const netErr = new Error(
+          'Network error while uploading to Cloudinary (connection dropped or blocked).',
+        );
         apiLogger.error('Upload', 'XHR network error during upload', netErr);
         reject(netErr);
       };

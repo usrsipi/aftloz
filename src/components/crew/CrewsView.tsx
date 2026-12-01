@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Check,
   CheckSquare,
   Crown,
@@ -31,6 +32,7 @@ import {crewService} from '../../services/crewService';
 import {uploadService} from '../../services/uploadService';
 import type {
   AuthProviderType,
+  CrewNameStatus,
   CrewRequestRecord,
   CrewType,
   Profile,
@@ -51,13 +53,13 @@ type OwnerReviewTab = 'pending' | 'approved' | 'rejected';
 const CREW_TYPE_OPTIONS: ReadonlyArray<{value: CrewType; label: string}> = [
   {value: 'bass', label: 'Bass Crew'},
   {value: 'siren', label: 'Siren Crew'},
-  {value: 'both', label: 'Both'},
+  {value: 'both', label: 'Bass / Siren Crew'},
 ];
 
 function formatCrewTypeLabel(crewType?: CrewType | null): string {
   if (crewType === 'bass') return 'Bass Crew';
   if (crewType === 'siren') return 'Siren Crew';
-  return 'Both';
+  return 'Bass / Siren Crew';
 }
 
 function getCrewTypeBadgeClass(crewType?: CrewType | null): string {
@@ -100,6 +102,10 @@ export function CrewsView({
     null,
   );
   const [formError, setFormError] = useState<string | null>(null);
+  const [nameStatus, setNameStatus] = useState<CrewNameStatus>({
+    hasPending: false,
+    hasApproved: false,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [uploadStage, setUploadStage] = useState('');
   const [uploadPercent, setUploadPercent] = useState(0);
@@ -156,6 +162,31 @@ export function CrewsView({
     };
   }, [proofVideoPreviewUrl]);
 
+  useEffect(() => {
+    const trimmed = crewName.trim();
+    if (subTab !== 'request' || trimmed.length < 2) {
+      setNameStatus({hasPending: false, hasApproved: false});
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void crewService
+        .checkCrewNameStatus(trimmed)
+        .then((status) => {
+          if (!cancelled) setNameStatus(status);
+        })
+        .catch(() => {
+          if (!cancelled) setNameStatus({hasPending: false, hasApproved: false});
+        });
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [crewName, subTab]);
+
   const approvedCrews = useMemo(
     () => requests.filter((r) => r.status === 'approved'),
     [requests],
@@ -170,6 +201,20 @@ export function CrewsView({
     () => requests.filter((r) => r.status === 'rejected'),
     [requests],
   );
+
+  const duplicateCrewNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of [...pendingApplications, ...approvedCrews]) {
+      const normalized = r.crew_name.trim().toLowerCase();
+      if (!normalized) continue;
+      counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+    }
+    const dupes = new Set<string>();
+    for (const [name, count] of counts.entries()) {
+      if (count > 1) dupes.add(name);
+    }
+    return dupes;
+  }, [pendingApplications, approvedCrews]);
 
   const myPendingRequests = useMemo(
     () =>
@@ -789,6 +834,27 @@ export function CrewsView({
               </div>
             </div>
 
+            {nameStatus.hasPending || nameStatus.hasApproved ? (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-[#FFB800]/55 bg-[#FFB800]/12 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#FFB800]"
+                  aria-hidden="true"
+                />
+                <p className="leading-relaxed">
+                  Heads up: A crew named &quot;{crewName.trim()}&quot; is{' '}
+                  {nameStatus.hasApproved && nameStatus.hasPending
+                    ? 'already listed and has a pending application'
+                    : nameStatus.hasApproved
+                      ? 'already listed in Community Crews'
+                      : 'already pending review'}
+                  . You can still submit if yours is a separate crew.
+                </p>
+              </div>
+            ) : null}
+
             {/* Crew Type 3-Choice Selector */}
             <div>
               <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
@@ -1131,6 +1197,12 @@ export function CrewsView({
                               >
                                 {formatCrewTypeLabel(req.crew_type)}
                               </span>
+                              {duplicateCrewNames.has(req.crew_name.trim().toLowerCase()) ? (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
+                                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                  <span>Duplicate Name</span>
+                                </span>
+                              ) : null}
                             </div>
                             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                               <MapPin className="h-3.5 w-3.5 text-[#00F0FF]" />
@@ -1391,6 +1463,13 @@ export function CrewsView({
                                   >
                                     {isApproved ? 'Accepted' : 'Rejected'}
                                   </span>
+                                  {isApproved &&
+                                  duplicateCrewNames.has(req.crew_name.trim().toLowerCase()) ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
+                                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                      <span>Duplicate Name</span>
+                                    </span>
+                                  ) : null}
                                 </div>
                                 <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                                   {req.crew_location} · @

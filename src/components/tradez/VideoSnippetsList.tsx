@@ -1,4 +1,4 @@
-import {FileVideo} from 'lucide-react';
+import {FileVideo, Loader2} from 'lucide-react';
 import type {
   AuthProviderType,
   ReactionEmoji,
@@ -15,9 +15,12 @@ interface VideoSnippetsListProps {
   currentProvider: AuthProviderType | null;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
   onRetry: () => void;
   onOpenDrop: () => void;
-  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
+  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void> | void;
   onAddComment: (
     trackId: string,
     body: string,
@@ -43,6 +46,9 @@ export function VideoSnippetsList({
   currentProvider,
   highlightedTrackId,
   expandCommentsTrackId,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
   onRetry,
   onOpenDrop,
   onToggleReaction,
@@ -135,6 +141,26 @@ export function VideoSnippetsList({
           onRequireSignIn={onRequireSignIn}
         />
       ))}
+
+      {hasMore && onLoadMore ? (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+            className="aftloz-touch inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-zinc-200 bg-white px-6 text-xs font-extrabold text-zinc-800 transition-colors hover:border-[#FFB800]/55 hover:text-amber-700 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:text-[#FFB800]"
+          >
+            {loadingMore ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-[#FFB800]" />
+                <span>Loading more...</span>
+              </>
+            ) : (
+              <span>Load More Video Snippets</span>
+            )}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

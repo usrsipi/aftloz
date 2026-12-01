@@ -40,7 +40,7 @@ interface ProfileMediaTabsProps {
   ) => Promise<void>;
   onRemoveFriendship?: (friendshipId: string) => Promise<void>;
   onOpenDMWithProfile?: (target: ProfileSummary) => void;
-  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
+  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void> | void;
   onAddComment: (
     trackId: string,
     body: string,

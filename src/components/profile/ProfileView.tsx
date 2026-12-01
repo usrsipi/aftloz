@@ -32,7 +32,7 @@ interface ProfileViewProps {
   onProfileUpdated?: (profile: Profile) => void;
   onSignOut?: () => Promise<void>;
   onOpenDMWithProfile?: (target: ProfileSummary) => void;
-  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
+  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void> | void;
   onAddComment: (
     trackId: string,
     body: string,

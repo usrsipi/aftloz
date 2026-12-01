@@ -21,7 +21,7 @@ interface TrackCardProps {
   currentProvider: AuthProviderType | null;
   isHighlighted?: boolean;
   autoExpandComments?: boolean;
-  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
+  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void> | void;
   onAddComment: (
     trackId: string,
     body: string,
@@ -245,7 +245,7 @@ export function TrackCard({
       <div className="mt-4 flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
         <ReactionBar
           reactions={track.reactions}
-          onToggleReaction={async (emoji) => {
+          onToggleReaction={(emoji) => {
             if (!currentUserId) {
               if (onRequireSignIn) {
                 onRequireSignIn('Sign in with Discord or Google to react.');
@@ -254,7 +254,7 @@ export function TrackCard({
               }
               return;
             }
-            await onToggleReaction(track.id, emoji);
+            void onToggleReaction(track.id, emoji);
           }}
         />
 
@@ -262,7 +262,7 @@ export function TrackCard({
           type="button"
           onClick={() => setCommentsExpanded((prev) => !prev)}
           aria-expanded={commentsExpanded}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+          className={`aftloz-touch flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
             commentsExpanded
               ? 'border-[#FFB800]/55 bg-[#FFB800]/12 text-amber-700 dark:text-[#FFB800]'
               : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800/70'

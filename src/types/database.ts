@@ -114,8 +114,8 @@ export interface SignedUploadPayload {
 export interface CloudinaryUploadResult {
   secure_url: string;
   public_id: string;
-  duration?: number;
-  bytes?: number;
+  duration?: number | null;
+  bytes?: number | null;
 }
 
 export type FriendshipStatus = 'pending' | 'accepted' | 'declined';
@@ -141,6 +141,8 @@ export interface DirectMessageRecord {
   recipient_provider: AuthProviderType;
   body: string;
   is_read: boolean;
+  deleted_by_sender?: boolean;
+  deleted_by_recipient?: boolean;
   created_at: string;
 }
 
@@ -207,6 +209,11 @@ export interface CrewRequestRecord {
   reviewed_at?: string | null;
   created_at: string;
   requesterProfile?: ProfileSummary | null;
+}
+
+export interface CrewNameStatus {
+  hasPending: boolean;
+  hasApproved: boolean;
 }
 
 export type DisplayNotificationItem =

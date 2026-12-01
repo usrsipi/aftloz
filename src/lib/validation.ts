@@ -399,12 +399,14 @@ export const signedUploadPayloadSchema = z.object({
   folder: z.string().min(1),
 });
 
-export const cloudinaryResponseSchema = z.object({
-  secure_url: z.string().url(),
-  public_id: z.string().min(1),
-  duration: z.number().optional(),
-  bytes: z.number().optional(),
-});
+export const cloudinaryResponseSchema = z
+  .object({
+    secure_url: z.string().url(),
+    public_id: z.string().min(1),
+    duration: z.number().nullable().optional(),
+    bytes: z.number().nullable().optional(),
+  })
+  .passthrough();
 
 export function validateAudioFile(
   file: File,

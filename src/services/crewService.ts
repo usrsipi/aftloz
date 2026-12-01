@@ -3,6 +3,7 @@ import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {crewRequestSchema} from '../lib/validation';
 import type {
   AuthProviderType,
+  CrewNameStatus,
   CrewRequestRecord,
   CrewType,
   ProfileSummary,
@@ -28,7 +29,59 @@ function profileKey(id: string, provider: string): string {
   return `${id}:${provider}`;
 }
 
+function isMissingFunctionError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42883' ||
+    err.code === 'PGRST202' ||
+    (err.message ?? '').toLowerCase().includes('could not find the function')
+  );
+}
+
 export const crewService = {
+  async checkCrewNameStatus(crewName: string): Promise<CrewNameStatus> {
+    const trimmed = crewName.trim();
+    if (trimmed.length < 2) {
+      return {hasPending: false, hasApproved: false};
+    }
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase.rpc('check_crew_name_status', {
+      input_name: trimmed,
+    });
+
+    if (!error && data) {
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | {has_pending?: boolean; has_approved?: boolean}
+        | undefined;
+      return {
+        hasPending: Boolean(row?.has_pending),
+        hasApproved: Boolean(row?.has_approved),
+      };
+    }
+
+    if (error && !isMissingFunctionError(error)) {
+      return {hasPending: false, hasApproved: false};
+    }
+
+    // Fallback: inspect visible rows when RPC hasn't been deployed yet
+    const {data: visibleRows} = await supabase
+      .from('crew_requests')
+      .select('crew_name, status')
+      .in('status', ['pending', 'approved']);
+
+    const normalized = trimmed.toLowerCase();
+    let hasPending = false;
+    let hasApproved = false;
+    for (const r of (visibleRows as Array<{crew_name: string; status: string}> | null) ?? []) {
+      if ((r.crew_name ?? '').trim().toLowerCase() === normalized) {
+        if (r.status === 'pending') hasPending = true;
+        if (r.status === 'approved') hasApproved = true;
+      }
+    }
+    return {hasPending, hasApproved};
+  },
+
   async fetchCrewRequests(): Promise<CrewRequestRecord[]> {
     const supabase = getSupabaseClient();
     const {data, error} = await supabase
@@ -165,12 +218,18 @@ export const crewService = {
         });
 
         if (owner.id !== params.userId || targetProvider !== params.provider) {
+          const crewTypeLabel =
+            validated.crewType === 'bass'
+              ? 'Bass Crew'
+              : validated.crewType === 'siren'
+                ? 'Siren Crew'
+                : 'Bass / Siren Crew';
           await dmService.sendMessage(
             params.userId,
             params.provider,
             owner.id,
             targetProvider,
-            `Crew Application (${validated.crewType}): "${validated.crewName}" (${validated.crewLocation})${validated.description ? `\n${validated.description}` : ''}`,
+            `Crew Application (${crewTypeLabel}): "${validated.crewName}" (${validated.crewLocation})${validated.description ? `\n${validated.description}` : ''}`,
           );
         }
       }

@@ -364,6 +364,100 @@ export const tradezService = {
     return mapped;
   },
 
+  async fetchTracksFeedPage(params: {
+    currentUserId: string | null;
+    currentProvider?: AuthProviderType | null;
+    mediaType: MediaType;
+    limit?: number;
+    offset?: number;
+  }): Promise<{tracks: TrackWithDetails[]; hasMore: boolean}> {
+    const limit = params.limit ?? 15;
+    const offset = params.offset ?? 0;
+    const supabase = getSupabaseClient();
+
+    const runQuery = (selectClause: string, filterMediaType: boolean) => {
+      let query = supabase
+        .from('tracks')
+        .select(selectClause)
+        .eq('is_hidden', false);
+      if (filterMediaType) {
+        query = query.eq('media_type', params.mediaType);
+      }
+      return query
+        .order('created_at', {ascending: false})
+        .range(offset, offset + limit);
+    };
+
+    let usedMediaFilter = true;
+    let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER, true);
+
+    if (error && (error.message ?? '').includes('media_type')) {
+      usedMediaFilter = false;
+      const allFallback = await runQuery(TRACK_SELECT_WITH_PROVIDER, false);
+      data = allFallback.data;
+      error = allFallback.error;
+    }
+
+    if (error && isMissingOwnerColumn(error)) {
+      const noOwner = await runQuery(
+        TRACK_SELECT_WITH_PROVIDER_NO_OWNER,
+        usedMediaFilter,
+      );
+      data = noOwner.data;
+      error = noOwner.error;
+    }
+
+    if (error && isMissingProviderColumn(error)) {
+      const legacy = await runQuery(TRACK_SELECT_LEGACY, usedMediaFilter);
+      data = legacy.data;
+      error = legacy.error;
+    } else if (error && isNetworkFetchError(error)) {
+      await new Promise((resolve) => window.setTimeout(resolve, 450));
+      const retry = await runQuery(TRACK_SELECT_WITH_PROVIDER, usedMediaFilter);
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      throw new Error(formatReadError(error, 'Could not load Tradez.'));
+    }
+
+    const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
+    const hasMore = rawRows.length > limit;
+    const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
+    const mapped = pageRows.map((row) =>
+      mapTrackRow(row, params.currentUserId, params.currentProvider),
+    );
+
+    return {
+      tracks: usedMediaFilter
+        ? mapped
+        : mapped.filter((item) => item.media_type === params.mediaType),
+      hasMore,
+    };
+  },
+
+  async fetchMediaCounts(): Promise<{audio: number; video: number}> {
+    const supabase = getSupabaseClient();
+    const [audioRes, videoRes] = await Promise.all([
+      supabase
+        .from('tracks')
+        .select('id', {count: 'exact', head: true})
+        .eq('is_hidden', false)
+        .eq('media_type', 'audio'),
+      supabase
+        .from('tracks')
+        .select('id', {count: 'exact', head: true})
+        .eq('is_hidden', false)
+        .eq('media_type', 'video'),
+    ]);
+
+    return {
+      audio: audioRes.count ?? 0,
+      video: videoRes.count ?? 0,
+    };
+  },
+
   async fetchUserTracks(
     targetUserId: string,
     viewerUserId: string | null,
@@ -663,6 +757,111 @@ export const tradezService = {
     }
 
     return {added: true};
+  },
+
+  async setReactionState(
+    trackId: string,
+    userId: string,
+    provider: AuthProviderType,
+    emoji: ReactionEmoji,
+    shouldExist: boolean,
+    notifyTarget?: {
+      recipientId: string;
+      recipientProvider: AuthProviderType;
+      trackTitle: string;
+      mediaType: MediaType;
+    },
+  ): Promise<void> {
+    const validEmoji = reactionEmojiSchema.parse(emoji);
+    const supabase = getSupabaseClient();
+
+    if (!shouldExist) {
+      let delQuery = supabase
+        .from('reactions')
+        .delete()
+        .eq('track_id', trackId)
+        .eq('user_id', userId)
+        .eq('provider', provider)
+        .eq('emoji', validEmoji);
+
+      let {error: delError} = await delQuery;
+      if (delError && isMissingProviderColumn(delError)) {
+        const legacy = await supabase
+          .from('reactions')
+          .delete()
+          .eq('track_id', trackId)
+          .eq('user_id', userId)
+          .eq('emoji', validEmoji);
+        delError = legacy.error;
+      }
+
+      if (delError) {
+        throw new Error(delError.message || 'Could not remove reaction.');
+      }
+      return;
+    }
+
+    let lookup = await supabase
+      .from('reactions')
+      .select('id')
+      .eq('track_id', trackId)
+      .eq('user_id', userId)
+      .eq('provider', provider)
+      .eq('emoji', validEmoji)
+      .maybeSingle();
+
+    const useProvider = !lookup.error || !isMissingProviderColumn(lookup.error);
+    if (!useProvider) {
+      lookup = await supabase
+        .from('reactions')
+        .select('id')
+        .eq('track_id', trackId)
+        .eq('user_id', userId)
+        .eq('emoji', validEmoji)
+        .maybeSingle();
+    }
+
+    if (lookup.error) {
+      throw new Error(lookup.error.message || 'Could not update reaction.');
+    }
+
+    if (lookup.data?.id) {
+      // Already reacted in DB — idempotent success
+      return;
+    }
+
+    const payload: {
+      track_id: string;
+      user_id: string;
+      emoji: ReactionEmoji;
+      provider?: AuthProviderType;
+    } = useProvider
+      ? {track_id: trackId, user_id: userId, provider, emoji: validEmoji}
+      : {track_id: trackId, user_id: userId, emoji: validEmoji};
+
+    const {error: insertError} = await supabase.from('reactions').insert(payload);
+
+    if (insertError) {
+      // PostgreSQL unique violation (23505) means concurrent request already added it
+      if (insertError.code === '23505') return;
+      throw new Error(insertError.message || 'Could not add reaction.');
+    }
+
+    if (notifyTarget) {
+      await notificationService.createNotification({
+        recipientId: notifyTarget.recipientId,
+        recipientProvider: notifyTarget.recipientProvider,
+        actorId: userId,
+        actorProvider: provider,
+        type: 'reaction',
+        trackId,
+        metadata: {
+          emoji: validEmoji,
+          trackTitle: notifyTarget.trackTitle,
+          mediaType: notifyTarget.mediaType,
+        },
+      });
+    }
   },
 
   async addComment(

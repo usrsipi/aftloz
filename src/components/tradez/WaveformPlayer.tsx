@@ -79,23 +79,29 @@ export function WaveformPlayer({
     }
   }, [activeTrackId, trackId, isPlaying]);
 
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+
   useEffect(() => {
     const el = wrapperRef.current;
-    if (!el || isVisible) return;
+    if (!el) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+        const intersecting = entries.some((entry) => entry.isIntersecting);
+        if (intersecting) {
           setIsVisible(true);
-          observer.disconnect();
+        } else if (!isPlayingRef.current) {
+          setIsVisible(false);
+          setWaveformReady(false);
         }
       },
-      {rootMargin: '240px 0px'},
+      {rootMargin: '360px 0px'},
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isVisible]);
+  }, []);
 
   useEffect(() => {
     if (!isVisible || !safeUrl || fallbackMode) return;
@@ -287,7 +293,7 @@ export function WaveformPlayer({
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${trackTitle}` : `Play ${trackTitle}`}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00F0FF] ${
+          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00F0FF] ${
             isPlaying
               ? 'bg-[#00F0FF] text-[#05080d] shadow-md shadow-[#00F0FF]/35 hover:brightness-110'
               : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-[#19202e] dark:text-zinc-100 dark:hover:bg-[#232c3f]'
@@ -356,7 +362,7 @@ export function WaveformPlayer({
                 onClick={handleSeekToStart}
                 aria-label={`Restart ${trackTitle} from 0:00`}
                 title="Restart from 0:00"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+                className="aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-300 dark:hover:text-[#00F0FF]"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -368,7 +374,7 @@ export function WaveformPlayer({
                 aria-pressed={isLooping}
                 aria-label={isLooping ? `Disable loop for ${trackTitle}` : `Loop ${trackTitle}`}
                 title={isLooping ? 'Loop ON' : 'Loop OFF'}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
+                className={`aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
                   isLooping
                     ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-700 shadow-[0_0_12px_-2px_rgba(0,240,255,0.65)] dark:text-[#00F0FF]'
                     : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-400 dark:hover:text-zinc-100'

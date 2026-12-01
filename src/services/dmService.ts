@@ -18,8 +18,42 @@ function isMissingTableError(err: {code?: string; message?: string} | null): boo
   );
 }
 
+function isMissingColumnError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return err.code === '42703' || err.code === 'PGRST204';
+}
+
+function isMissingFunctionError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42883' ||
+    err.code === 'PGRST202' ||
+    (err.message ?? '').toLowerCase().includes('could not find the function')
+  );
+}
+
 function partnerKey(id: string, provider: string): string {
   return `${id}:${provider}`;
+}
+
+export function isMessageVisibleToUser(
+  msg: DirectMessageRecord,
+  userId: string,
+  provider: AuthProviderType,
+): boolean {
+  const iSent = msg.sender_id === userId && msg.sender_provider === provider;
+  const iReceived =
+    msg.recipient_id === userId && msg.recipient_provider === provider;
+  if (!iSent && !iReceived) return false;
+  if (iSent && msg.deleted_by_sender) return false;
+  if (iReceived && msg.deleted_by_recipient) return false;
+  return true;
+}
+
+export interface DmRealtimeHandlers {
+  onInsert?: (message: DirectMessageRecord) => void;
+  onUpdate?: (message: DirectMessageRecord) => void;
+  onDelete?: (deleted: Partial<DirectMessageRecord> & {id: string}) => void;
 }
 
 export const dmService = {
@@ -28,12 +62,24 @@ export const dmService = {
     provider: AuthProviderType,
   ): Promise<number> {
     const supabase = getSupabaseClient();
-    const {count, error} = await supabase
+    let {count, error} = await supabase
       .from('direct_messages')
       .select('id', {count: 'exact', head: true})
       .eq('recipient_id', userId)
       .eq('recipient_provider', provider)
-      .eq('is_read', false);
+      .eq('is_read', false)
+      .eq('deleted_by_recipient', false);
+
+    if (error && isMissingColumnError(error)) {
+      const legacy = await supabase
+        .from('direct_messages')
+        .select('id', {count: 'exact', head: true})
+        .eq('recipient_id', userId)
+        .eq('recipient_provider', provider)
+        .eq('is_read', false);
+      count = legacy.count;
+      error = legacy.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) return 0;
@@ -56,7 +102,7 @@ export const dmService = {
         .select('*')
         .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
         .order('created_at', {ascending: false})
-        .limit(300),
+        .limit(400),
       friendService.getFriendships(userId, provider),
     ]);
 
@@ -68,10 +114,8 @@ export const dmService = {
       throw new Error(msgError.message || 'Could not load conversations.');
     }
 
-    const messages = ((msgData as DirectMessageRecord[] | null) ?? []).filter(
-      (m) =>
-        (m.sender_id === userId && m.sender_provider === provider) ||
-        (m.recipient_id === userId && m.recipient_provider === provider),
+    const messages = ((msgData as DirectMessageRecord[] | null) ?? []).filter((m) =>
+      isMessageVisibleToUser(m, userId, provider),
     );
 
     const partnerIds = new Set<string>();
@@ -104,12 +148,12 @@ export const dmService = {
           lastMessage: msg,
           unreadCount: isUnreadIncoming ? 1 : 0,
         });
-      } else {
-        if (isUnreadIncoming) existing.unreadCount += 1;
+      } else if (isUnreadIncoming) {
+        existing.unreadCount += 1;
       }
     }
 
-    // Also include accepted friends who don't have messages yet
+    // Include accepted friends who don't have messages yet for quick-start chat
     const friendProfileCache = new Map<string, ProfileSummary>();
     for (const f of friendships) {
       if (f.status !== 'accepted' || !f.otherProfile) continue;
@@ -130,14 +174,16 @@ export const dmService = {
 
     const missingIds = Array.from(partnerIds).filter((id) =>
       Array.from(threadSeed.values()).some(
-        (t) => t.partnerId === id && !friendProfileCache.has(partnerKey(id, t.partnerProvider)),
+        (t) =>
+          t.partnerId === id &&
+          !friendProfileCache.has(partnerKey(id, t.partnerProvider)),
       ),
     );
 
     if (missingIds.length > 0) {
       const {data: profData} = await supabase
         .from('profiles')
-        .select('id, provider, username, avatar_url')
+        .select('id, provider, username, avatar_url, is_owner')
         .in('id', missingIds);
 
       for (const p of (profData as ProfileSummary[] | null) ?? []) {
@@ -197,7 +243,9 @@ export const dmService = {
       throw new Error(error.message || 'Could not load messages.');
     }
 
-    return (data as DirectMessageRecord[] | null) ?? [];
+    return ((data as DirectMessageRecord[] | null) ?? []).filter((m) =>
+      isMessageVisibleToUser(m, userId, provider),
+    );
   },
 
   async sendMessage(
@@ -233,6 +281,71 @@ export const dmService = {
     return data as DirectMessageRecord;
   },
 
+  async deleteMessage(
+    messageId: string,
+    userId: string,
+    provider: AuthProviderType,
+  ): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('direct_messages')
+      .delete()
+      .eq('id', messageId)
+      .eq('sender_id', userId)
+      .eq('sender_provider', provider);
+
+    if (error) {
+      throw new Error(error.message || 'Could not delete message.');
+    }
+  },
+
+  async deleteConversation(
+    userId: string,
+    provider: AuthProviderType,
+    partnerId: string,
+    partnerProvider: AuthProviderType,
+  ): Promise<void> {
+    const supabase = getSupabaseClient();
+
+    const {error: rpcError} = await supabase.rpc('delete_dm_conversation', {
+      p_partner_id: partnerId,
+      p_partner_provider: partnerProvider,
+      p_my_provider: provider,
+    });
+
+    if (!rpcError) return;
+
+    if (!isMissingFunctionError(rpcError)) {
+      throw new Error(rpcError.message || 'Could not delete conversation.');
+    }
+
+    // Fallback when RPC isn't deployed yet
+    const [sentRes, recvRes] = await Promise.all([
+      supabase
+        .from('direct_messages')
+        .update({deleted_by_sender: true})
+        .eq('sender_id', userId)
+        .eq('sender_provider', provider)
+        .eq('recipient_id', partnerId)
+        .eq('recipient_provider', partnerProvider),
+      supabase
+        .from('direct_messages')
+        .update({deleted_by_recipient: true, is_read: true})
+        .eq('recipient_id', userId)
+        .eq('recipient_provider', provider)
+        .eq('sender_id', partnerId)
+        .eq('sender_provider', partnerProvider),
+    ]);
+
+    if (sentRes.error || recvRes.error) {
+      throw new Error(
+        sentRes.error?.message ||
+          recvRes.error?.message ||
+          'Run supabase/schema_updates.sql to enable deleting conversations.',
+      );
+    }
+  },
+
   async markThreadAsRead(
     userId: string,
     provider: AuthProviderType,
@@ -258,16 +371,21 @@ export const dmService = {
 
   subscribeToMessages(
     userId: string,
-    onNewMessage: (message: DirectMessageRecord) => void,
+    handlersOrOnNew: DmRealtimeHandlers | ((message: DirectMessageRecord) => void),
   ): () => void {
     if (!canConnectRealtime()) {
       return () => {};
     }
 
+    const handlers: DmRealtimeHandlers =
+      typeof handlersOrOnNew === 'function'
+        ? {onInsert: handlersOrOnNew}
+        : handlersOrOnNew;
+
     try {
       const supabase = getSupabaseClient();
       const channel = supabase
-        .channel(`dm-${userId}`)
+        .channel(`dm-${userId}-${Math.random().toString(36).slice(2, 7)}`)
         .on(
           'postgres_changes',
           {
@@ -279,7 +397,38 @@ export const dmService = {
             const msg = payload.new as DirectMessageRecord | undefined;
             if (!msg) return;
             if (msg.sender_id === userId || msg.recipient_id === userId) {
-              onNewMessage(msg);
+              handlers.onInsert?.(msg);
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'direct_messages',
+          },
+          (payload) => {
+            const msg = payload.new as DirectMessageRecord | undefined;
+            if (!msg) return;
+            if (msg.sender_id === userId || msg.recipient_id === userId) {
+              handlers.onUpdate?.(msg);
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'DELETE',
+            schema: 'public',
+            table: 'direct_messages',
+          },
+          (payload) => {
+            const oldRow = payload.old as
+              | (Partial<DirectMessageRecord> & {id?: string})
+              | undefined;
+            if (oldRow?.id) {
+              handlers.onDelete?.(oldRow as Partial<DirectMessageRecord> & {id: string});
             }
           },
         )
@@ -297,6 +446,68 @@ export const dmService = {
         reason: err instanceof Error ? err.message : String(err),
       });
       return () => {};
+    }
+  },
+
+  subscribeToTyping(
+    myId: string,
+    myProvider: AuthProviderType,
+    partnerId: string,
+    partnerProvider: AuthProviderType,
+    onPartnerTyping: (username: string) => void,
+  ): {sendTyping: (username: string) => void; unsubscribe: () => void} {
+    if (!canConnectRealtime()) {
+      return {
+        sendTyping: () => {},
+        unsubscribe: () => {},
+      };
+    }
+
+    const myKey = partnerKey(myId, myProvider);
+    const partnerFullKey = partnerKey(partnerId, partnerProvider);
+    const roomName = `dm-typing:${[myKey, partnerFullKey].sort().join('--')}`;
+
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel(roomName)
+        .on('broadcast', {event: 'typing'}, (msg) => {
+          const payload = msg.payload as
+            | {senderKey?: string; username?: string}
+            | undefined;
+          if (!payload || payload.senderKey === myKey) return;
+          onPartnerTyping(payload.username || 'member');
+        })
+        .subscribe();
+
+      return {
+        sendTyping: (username: string) => {
+          try {
+            void channel.send({
+              type: 'broadcast',
+              event: 'typing',
+              payload: {senderKey: myKey, username},
+            });
+          } catch {
+            // Ignore transient broadcast send failures
+          }
+        },
+        unsubscribe: () => {
+          try {
+            void supabase.removeChannel(channel);
+          } catch {
+            // Ignore cleanup errors
+          }
+        },
+      };
+    } catch (err) {
+      apiLogger.warn('DMs', 'Could not start typing Realtime channel', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return {
+        sendTyping: () => {},
+        unsubscribe: () => {},
+      };
     }
   },
 };

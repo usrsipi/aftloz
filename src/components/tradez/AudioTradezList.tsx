@@ -1,4 +1,4 @@
-import {Radio} from 'lucide-react';
+import {Loader2, Radio} from 'lucide-react';
 import type {
   AuthProviderType,
   ReactionEmoji,
@@ -15,9 +15,12 @@ interface AudioTradezListProps {
   currentProvider: AuthProviderType | null;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
   onRetry: () => void;
   onOpenDrop: () => void;
-  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
+  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void> | void;
   onAddComment: (
     trackId: string,
     body: string,
@@ -43,6 +46,9 @@ export function AudioTradezList({
   currentProvider,
   highlightedTrackId,
   expandCommentsTrackId,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
   onRetry,
   onOpenDrop,
   onToggleReaction,
@@ -135,6 +141,26 @@ export function AudioTradezList({
           onRequireSignIn={onRequireSignIn}
         />
       ))}
+
+      {hasMore && onLoadMore ? (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+            className="aftloz-touch inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-zinc-200 bg-white px-6 text-xs font-extrabold text-zinc-800 transition-colors hover:border-[#00F0FF]/55 hover:text-cyan-700 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:text-[#00F0FF]"
+          >
+            {loadingMore ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-[#00F0FF]" />
+                <span>Loading more...</span>
+              </>
+            ) : (
+              <span>Load More Audio Trades</span>
+            )}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

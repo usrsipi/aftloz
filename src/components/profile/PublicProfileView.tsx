@@ -1,7 +1,8 @@
 import type {User} from '@supabase/supabase-js';
 import {ArrowLeft, UserX} from 'lucide-react';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useToast} from '../../context/ToastContext';
+import {useDebouncedReactions} from '../../hooks/useDebouncedReactions';
 import {authService} from '../../services/authService';
 import {tradezService} from '../../services/tradezService';
 import type {
@@ -9,7 +10,6 @@ import type {
   CommentWithProfile,
   Profile,
   ProfileSummary,
-  ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
 import {ProfileView} from './ProfileView';
@@ -46,6 +46,18 @@ export function PublicProfileView({
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const tracksRef = useRef<TrackWithDetails[]>([]);
+  tracksRef.current = tracks;
+
+  const {toggleReaction, shouldIgnoreRealtimeReaction} = useDebouncedReactions({
+    userId: currentUser?.id ?? null,
+    provider: currentProvider,
+    tracksRef,
+    setTracks,
+    onRequireSignIn: (reason) => onRequireSignIn?.(reason),
+    onError: showError,
+  });
 
   const loadPublicProfile = useCallback(async () => {
     setLoading(true);
@@ -119,19 +131,17 @@ export function PublicProfileView({
       },
       onReactionChange: (trackId) => {
         if (!trackId) return;
-        setTracks((prev) => {
-          if (!prev.some((t) => t.id === trackId)) return prev;
-          void tradezService
-            .fetchTrackReactions(trackId, currentUser?.id ?? null, currentProvider)
-            .then((fresh) => {
-              if (!fresh) return;
-              setTracks((curr) =>
-                curr.map((t) => (t.id === trackId ? {...t, reactions: fresh} : t)),
-              );
-            })
-            .catch(() => undefined);
-          return prev;
-        });
+        if (shouldIgnoreRealtimeReaction(trackId)) return;
+        if (!tracksRef.current.some((t) => t.id === trackId)) return;
+        void tradezService
+          .fetchTrackReactions(trackId, currentUser?.id ?? null, currentProvider)
+          .then((fresh) => {
+            if (!fresh || shouldIgnoreRealtimeReaction(trackId)) return;
+            setTracks((curr) =>
+              curr.map((t) => (t.id === trackId ? {...t, reactions: fresh} : t)),
+            );
+          })
+          .catch(() => undefined);
       },
       onCommentInsert: (commentId, trackId) => {
         void tradezService
@@ -161,53 +171,7 @@ export function PublicProfileView({
       },
     });
     return unsub;
-  }, [targetProfile, currentUser?.id, currentProvider]);
-
-  const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
-    if (!currentUser || !currentProvider) {
-      onRequireSignIn?.('Sign in with Discord or Google to react.');
-      return;
-    }
-
-    const targetTrack = tracks.find((t) => t.id === trackId);
-    const previous = tracks;
-    setTracks((prev) =>
-      prev.map((t) =>
-        t.id !== trackId
-          ? t
-          : {
-              ...t,
-              reactions: t.reactions.map((r) => {
-                if (r.emoji !== emoji) return r;
-                const next = !r.reactedByMe;
-                return {...r, reactedByMe: next, count: Math.max(0, r.count + (next ? 1 : -1))};
-              }),
-            },
-      ),
-    );
-
-    try {
-      await tradezService.toggleReaction(
-        trackId,
-        currentUser.id,
-        currentProvider,
-        emoji,
-        targetTrack
-          ? {
-              recipientId: targetTrack.user_id,
-              recipientProvider: (targetTrack.provider ??
-                targetTrack.profile?.provider ??
-                'google') as AuthProviderType,
-              trackTitle: targetTrack.title,
-              mediaType: targetTrack.media_type,
-            }
-          : undefined,
-      );
-    } catch (err) {
-      setTracks(previous);
-      showError('Reaction failed', err);
-    }
-  };
+  }, [targetProfile, currentUser?.id, currentProvider, shouldIgnoreRealtimeReaction]);
 
   const handleAddComment = async (
     trackId: string,
@@ -397,7 +361,9 @@ export function PublicProfileView({
   const isOwnProfile = Boolean(
     currentUser &&
       currentUser.id === targetProfile.id &&
-      (!targetProfile.provider || !currentProvider || targetProfile.provider === currentProvider),
+      (!targetProfile.provider ||
+        !currentProvider ||
+        targetProfile.provider === currentProvider),
   );
 
   return (
@@ -425,7 +391,7 @@ export function PublicProfileView({
         }}
         onSignOut={isOwnProfile ? onSignOut : undefined}
         onOpenDMWithProfile={onOpenDMWithProfile}
-        onToggleReaction={handleToggleReaction}
+        onToggleReaction={toggleReaction}
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}
         onDeleteTrack={handleDeleteTrack}
