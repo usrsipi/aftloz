@@ -3,6 +3,7 @@ import {
   FileAudio,
   FileVideo,
   Info,
+  LogIn,
   LogOut,
   Moon,
   Plus,
@@ -18,6 +19,7 @@ import {CreditsView} from '../components/CreditsView';
 import {DropTrackModal} from '../components/DropTrackModal';
 import {ProfileView} from '../components/ProfileView';
 import {PublicProfileView} from '../components/PublicProfileView';
+import {SignInModal} from '../components/SignInModal';
 import {TapaPatternDivider} from '../components/TapaPatternDivider';
 import {TrackCard} from '../components/TrackCard';
 import {UserAvatar} from '../components/UserAvatar';
@@ -34,9 +36,11 @@ import type {
 } from '../types/database';
 
 interface TradezPageProps {
-  user: User;
-  profile: Profile;
+  user: User | null;
+  profile: Profile | null;
   route: AppRoute;
+  authError?: string | null;
+  onDismissAuthError?: () => void;
   onNavigate: (route: AppRoute) => void;
   onProfileUpdated: (profile: Profile) => void;
   onSignOut: () => Promise<void>;
@@ -46,6 +50,8 @@ export function TradezPage({
   user,
   profile,
   route,
+  authError,
+  onDismissAuthError,
   onNavigate,
   onProfileUpdated,
   onSignOut,
@@ -61,8 +67,30 @@ export function TradezPage({
   const [searchQuery, setSearchQuery] = useState('');
   const [dropModalOpen, setDropModalOpen] = useState(false);
 
+  const [signInModalOpen, setSignInModalOpen] = useState(false);
+  const [signInReason, setSignInReason] = useState<string | null>(null);
+
+  const openSignInModal = useCallback((reason?: string) => {
+    setSignInReason(reason ?? null);
+    setSignInModalOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (authError && !user) {
+      setSignInReason(null);
+      setSignInModalOpen(true);
+    }
+  }, [authError, user]);
+
+  useEffect(() => {
+    if (!user && route.kind === 'profile') {
+      setSignInReason('Sign in with Discord or Google to view and edit your profile.');
+      setSignInModalOpen(true);
+    }
+  }, [user, route.kind]);
+
   const activeNavTab =
-    route.kind === 'profile'
+    route.kind === 'profile' && user
       ? 'profile'
       : route.kind === 'credits'
         ? 'credits'
@@ -77,6 +105,22 @@ export function TradezPage({
     [onNavigate],
   );
 
+  const handleOpenDrop = () => {
+    if (!user) {
+      openSignInModal('Sign in with Discord or Google to drop an audio or video demo.');
+      return;
+    }
+    setDropModalOpen(true);
+  };
+
+  const handleOpenOwnProfile = () => {
+    if (!user) {
+      openSignInModal('Sign in with Discord or Google to open your profile.');
+      return;
+    }
+    onNavigate({kind: 'profile'});
+  };
+
   const loadFeed = useCallback(
     async (isManualRefresh = false) => {
       if (isManualRefresh) {
@@ -87,19 +131,21 @@ export function TradezPage({
       setFeedError(null);
 
       try {
-        const data = await tradezService.fetchTracksFeed(user.id);
+        const data = await tradezService.fetchTracksFeed(user?.id ?? null);
         setTracks(data);
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to load Tradez feed.';
         setFeedError(msg);
-        showError('Could not load Tradez', msg);
+        if (isManualRefresh) {
+          showError('Could not load Tradez', msg);
+        }
       } finally {
         setLoadingFeed(false);
         setRefreshing(false);
       }
     },
-    [user.id, showError],
+    [user?.id, showError],
   );
 
   useEffect(() => {
@@ -132,8 +178,8 @@ export function TradezPage({
   }, [tracks, activeMediaTab, searchQuery]);
 
   const ownTracks = useMemo(
-    () => tracks.filter((t) => t.user_id === user.id),
-    [tracks, user.id],
+    () => (user ? tracks.filter((t) => t.user_id === user.id) : []),
+    [tracks, user],
   );
 
   const userStats = useMemo(() => {
@@ -148,6 +194,11 @@ export function TradezPage({
   }, [ownTracks]);
 
   const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
+    if (!user) {
+      openSignInModal('Sign in with Discord or Google to react.');
+      return;
+    }
+
     const previousTracks = tracks;
 
     setTracks((prev) =>
@@ -181,6 +232,11 @@ export function TradezPage({
     body: string,
     replyTarget?: {parentId: string; username: string} | null,
   ) => {
+    if (!user || !profile) {
+      openSignInModal('Sign in with Discord or Google to comment.');
+      return;
+    }
+
     try {
       const created = await tradezService.addComment(
         trackId,
@@ -215,6 +271,7 @@ export function TradezPage({
   };
 
   const handleDeleteComment = async (trackId: string, commentId: string) => {
+    if (!user) return;
     const previousTracks = tracks;
     setTracks((prev) =>
       prev.map((t) =>
@@ -234,6 +291,7 @@ export function TradezPage({
   };
 
   const handleDeleteTrack = async (trackId: string) => {
+    if (!user) return;
     const previousTracks = tracks;
     setTracks((prev) => prev.filter((t) => t.id !== trackId));
 
@@ -250,7 +308,7 @@ export function TradezPage({
     <div className="min-h-screen bg-zinc-50 pb-24 text-zinc-900 md:pb-12 dark:bg-[#0B0D10] dark:text-zinc-100">
       {/* Top Bar: Clean 3-Zone Contract */}
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-zinc-50/90 backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#0B0D10]/90">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:gap-6 sm:px-6">
           <button
             type="button"
             onClick={() => onNavigate({kind: 'tradez'})}
@@ -277,7 +335,7 @@ export function TradezPage({
 
             <button
               type="button"
-              onClick={() => onNavigate({kind: 'profile'})}
+              onClick={handleOpenOwnProfile}
               className={`min-h-[44px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 activeNavTab === 'profile'
                   ? 'border-teal-500 text-zinc-900 dark:text-white'
@@ -300,15 +358,43 @@ export function TradezPage({
             </button>
           </nav>
 
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => setDropModalOpen(true)}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Drop a Demo</span>
-            </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {user ? (
+              <button
+                type="button"
+                onClick={handleOpenDrop}
+                className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Drop a Demo</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={
+                    theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+                  }
+                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  {theme === 'dark' ? (
+                    <Sun className="h-4 w-4 text-amber-400" />
+                  ) : (
+                    <Moon className="h-4 w-4 text-teal-600" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openSignInModal()}
+                  className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
+                >
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign In</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -320,13 +406,14 @@ export function TradezPage({
             currentUser={user}
             currentProfile={profile}
             onProfileUpdated={onProfileUpdated}
-            onSignOut={onSignOut}
+            onSignOut={user ? onSignOut : undefined}
             onNavigateToProfile={navigateToProfile}
             onBackHome={() => onNavigate({kind: 'tradez'})}
+            onRequireSignIn={openSignInModal}
           />
         ) : activeNavTab === 'credits' ? (
           <CreditsView onNavigateToProfile={navigateToProfile} />
-        ) : activeNavTab === 'profile' ? (
+        ) : activeNavTab === 'profile' && user && profile ? (
           <ProfileView
             profile={profile}
             tracks={ownTracks}
@@ -340,6 +427,7 @@ export function TradezPage({
             onDeleteComment={handleDeleteComment}
             onDeleteTrack={handleDeleteTrack}
             onNavigateToProfile={navigateToProfile}
+            onRequireSignIn={openSignInModal}
           />
         ) : (
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -350,8 +438,8 @@ export function TradezPage({
                   <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                     Tradez
                   </h1>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    All For The Love Of Zounds · Latest community audio trades &amp; video demos
+                  <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    All For The Love Of Zounds
                   </p>
                 </div>
 
@@ -365,8 +453,8 @@ export function TradezPage({
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Filter demos or @handle..."
-                      aria-label="Filter demos or handles"
+                      placeholder="Search title or @handle..."
+                      aria-label="Search title or handle"
                       className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                     />
                   </div>
@@ -447,7 +535,7 @@ export function TradezPage({
               ) : feedError ? (
                 <div className="rounded-2xl border border-rose-500/30 bg-white p-6 text-center dark:bg-[#14181F]">
                   <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                    Could not load Tradez feed
+                    Could not load Tradez
                   </p>
                   <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                     {feedError}
@@ -471,22 +559,20 @@ export function TradezPage({
                   </div>
                   <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
                     {searchQuery.trim()
-                      ? 'No matching demos found'
+                      ? 'No matches'
                       : activeMediaTab === 'video'
-                        ? 'No video demo snippets yet'
-                        : 'No audio demo trades yet'}
+                        ? 'No video snippets yet'
+                        : 'No audio demos yet'}
                   </h2>
                   <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                     {searchQuery.trim()
-                      ? 'Try clearing your search filter.'
-                      : activeMediaTab === 'video'
-                        ? 'Drop the first short video demo snippet for the crew.'
-                        : 'Be the first to drop an audio cut or mix for trade.'}
+                      ? 'Clear your search to see everything.'
+                      : 'Be the first to drop one.'}
                   </p>
                   {!searchQuery.trim() ? (
                     <button
                       type="button"
-                      onClick={() => setDropModalOpen(true)}
+                      onClick={handleOpenDrop}
                       className="mt-5 min-h-[44px] rounded-xl bg-teal-500 px-5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
                     >
                       {activeMediaTab === 'video'
@@ -501,12 +587,13 @@ export function TradezPage({
                     <TrackCard
                       key={track.id}
                       track={track}
-                      currentUserId={user.id}
+                      currentUserId={user?.id ?? null}
                       onToggleReaction={handleToggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
                       onDeleteTrack={handleDeleteTrack}
                       onNavigateToProfile={navigateToProfile}
+                      onRequireSignIn={openSignInModal}
                     />
                   ))}
                 </div>
@@ -516,81 +603,110 @@ export function TradezPage({
             {/* Right Desktop Sidebar */}
             <aside className="hidden lg:block">
               <div className="sticky top-20 space-y-5">
-                <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
-                  <div className="flex items-center gap-3">
-                    <UserAvatar
-                      username={profile.username}
-                      avatarUrl={profile.avatar_url}
-                      size="md"
-                      className="h-11 w-11"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-display text-base font-bold text-zinc-900 dark:text-white">
-                        @{profile.username ?? 'member'}
+                {user && profile ? (
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
+                    <div className="flex items-center gap-3">
+                      <UserAvatar
+                        username={profile.username}
+                        avatarUrl={profile.avatar_url}
+                        size="md"
+                        className="h-11 w-11"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-display text-base font-bold text-zinc-900 dark:text-white">
+                          @{profile.username ?? 'member'}
+                        </p>
+                        <p className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {userStats.trackCount} drops · {userStats.reactionTotal} reactions
+                        </p>
+                      </div>
+                    </div>
+
+                    {profile.bio ? (
+                      <p className="mt-3 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                        {profile.bio}
                       </p>
-                      <p className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                        {userStats.trackCount} demos · {userStats.reactionTotal} reactions
-                      </p>
+                    ) : null}
+
+                    <TapaPatternDivider className="my-4" />
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={handleOpenOwnProfile}
+                        className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <span>My Profile &amp; Links</span>
+                        <UserIcon className="h-4 w-4 text-zinc-400" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={toggleTheme}
+                        className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+                        {theme === 'dark' ? (
+                          <Sun className="h-4 w-4 text-amber-400" />
+                        ) : (
+                          <Moon className="h-4 w-4 text-teal-600" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onSignOut}
+                        className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/10 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-rose-400 dark:hover:bg-rose-500/10"
+                      >
+                        <span>Sign Out</span>
+                        <LogOut className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
-
-                  {profile.bio ? (
-                    <p className="mt-3 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                      {profile.bio}
+                ) : (
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
+                    <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+                      Join AFTLOZ
                     </p>
-                  ) : (
-                    <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-500">
-                      Add your sound style and crew info in your profile bio.
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                      Sign in with Discord or Google to drop tracks, react, and comment.
                     </p>
-                  )}
 
-                  <TapaPatternDivider className="my-4" />
+                    <TapaPatternDivider className="my-4" />
 
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate({kind: 'profile'})}
-                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                      <span>Profile, Banner &amp; Links</span>
-                      <UserIcon className="h-4 w-4 text-zinc-400" />
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => openSignInModal()}
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-teal-500 px-4 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
+                      >
+                        <LogIn className="h-4 w-4" />
+                        <span>Sign In</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={toggleTheme}
-                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                      <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
-                      {theme === 'dark' ? (
-                        <Sun className="h-4 w-4 text-amber-400" />
-                      ) : (
-                        <Moon className="h-4 w-4 text-teal-600" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={onSignOut}
-                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/10 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-rose-400 dark:hover:bg-rose-500/10"
-                    >
-                      <span>Sign Out</span>
-                      <LogOut className="h-4 w-4" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenDrop}
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <Plus className="h-4 w-4 text-teal-500" />
+                        <span>Drop a Demo</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
                   <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
-                    Upload Guidelines
+                    Drop Rules
                   </h2>
                   <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                     <li>Audio: .mp3, .m4a, .aac, .ogg, .wav</li>
-                    <li>Video snippets: .mp4, .mov, .webm, .m4v</li>
-                    <li>Max file size: 35 MB per drop</li>
+                    <li>Video: .mp4, .mov, .webm, .m4v</li>
+                    <li>Max size: 35 MB</li>
                     <li>
-                      Cooldown: {UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES}m between
-                      drops ({UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW}/hr max)
+                      Wait {UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES}m between drops (
+                      {UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW}/hr max)
                     </li>
                   </ul>
                   <button
@@ -629,7 +745,7 @@ export function TradezPage({
 
           <button
             type="button"
-            onClick={() => setDropModalOpen(true)}
+            onClick={handleOpenDrop}
             className="flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400"
           >
             <Plus className="h-5 w-5" aria-hidden="true" />
@@ -638,7 +754,7 @@ export function TradezPage({
 
           <button
             type="button"
-            onClick={() => onNavigate({kind: 'profile'})}
+            onClick={handleOpenOwnProfile}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
               activeNavTab === 'profile'
                 ? 'text-teal-600 dark:text-teal-400'
@@ -664,16 +780,26 @@ export function TradezPage({
         </div>
       </nav>
 
-      <DropTrackModal
-        isOpen={dropModalOpen}
-        userId={user.id}
-        defaultMediaType={activeMediaTab}
-        onClose={() => setDropModalOpen(false)}
-        onTrackCreated={async (createdMediaType) => {
-          setActiveMediaTab(createdMediaType);
-          onNavigate({kind: 'tradez'});
-          await loadFeed(true);
-        }}
+      {user ? (
+        <DropTrackModal
+          isOpen={dropModalOpen}
+          userId={user.id}
+          defaultMediaType={activeMediaTab}
+          onClose={() => setDropModalOpen(false)}
+          onTrackCreated={async (createdMediaType) => {
+            setActiveMediaTab(createdMediaType);
+            onNavigate({kind: 'tradez'});
+            await loadFeed(true);
+          }}
+        />
+      ) : null}
+
+      <SignInModal
+        isOpen={!user && signInModalOpen}
+        reason={signInReason}
+        authError={authError}
+        onDismissAuthError={onDismissAuthError}
+        onClose={() => setSignInModalOpen(false)}
       />
     </div>
   );

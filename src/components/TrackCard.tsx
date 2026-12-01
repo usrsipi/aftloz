@@ -35,6 +35,7 @@ interface TrackCardProps {
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onNavigateToProfile?: (username: string) => void;
+  onRequireSignIn?: (reason: string) => void;
 }
 
 interface ReplyDraftTarget {
@@ -50,6 +51,7 @@ export function TrackCard({
   onDeleteComment,
   onDeleteTrack,
   onNavigateToProfile,
+  onRequireSignIn,
 }: TrackCardProps) {
   const {theme} = useTheme();
   const {showError} = useToast();
@@ -118,7 +120,11 @@ export function TrackCard({
 
   const handleStartReply = (comment: CommentWithProfile, rootParentId: string) => {
     if (!currentUserId) {
-      showError('Sign in required', 'Sign in with Discord or Google to reply.');
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in with Discord or Google to reply.');
+      } else {
+        showError('Sign in required', 'Sign in with Discord or Google to reply.');
+      }
       return;
     }
     const targetUsername = comment.profile?.username ?? 'member';
@@ -432,7 +438,11 @@ export function TrackCard({
           reactions={track.reactions}
           onToggleReaction={async (emoji) => {
             if (!currentUserId) {
-              showError('Sign in required', 'Sign in to react to demos.');
+              if (onRequireSignIn) {
+                onRequireSignIn('Sign in with Discord or Google to react.');
+              } else {
+                showError('Sign in required', 'Sign in to react to demos.');
+              }
               return;
             }
             await onToggleReaction(track.id, emoji);
@@ -461,7 +471,7 @@ export function TrackCard({
         <div className="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           {threadedComments.length === 0 ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              No comments yet. Ask about the track, mix, or request a trade below.
+              No comments yet.
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -544,7 +554,7 @@ export function TrackCard({
                       placeholder={
                         replyTarget
                           ? `Reply to @${replyTarget.username}...`
-                          : 'Ask about the mix, stems, or request a trade...'
+                          : 'Drop a comment or trade ask...'
                       }
                       className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                     />
@@ -569,9 +579,22 @@ export function TrackCard({
               ) : null}
             </form>
           ) : (
-            <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-              Sign in with Discord or Google to react or join the comments.
-            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-[#0B0D10]">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                Sign in to drop a comment or reply.
+              </span>
+              {onRequireSignIn ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequireSignIn('Sign in with Discord or Google to comment.')
+                  }
+                  className="min-h-[36px] rounded-lg bg-teal-500 px-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
+                >
+                  Sign In
+                </button>
+              ) : null}
+            </div>
           )}
         </div>
       ) : null}

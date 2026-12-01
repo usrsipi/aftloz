@@ -168,6 +168,26 @@ function mapTrackRow(
   };
 }
 
+function isNetworkFetchError(err: {message?: string} | null | undefined): boolean {
+  const msg = (err?.message ?? '').toLowerCase();
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('load failed') ||
+    msg.includes('fetch failed')
+  );
+}
+
+function formatReadError(
+  err: {message?: string} | null | undefined,
+  fallback: string,
+): string {
+  if (isNetworkFetchError(err)) {
+    return 'Could not connect to Supabase. Check your network connection or Supabase project status, then try again.';
+  }
+  return err?.message || fallback;
+}
+
 export const tradezService = {
   async fetchTracksFeed(currentUserId: string | null): Promise<TrackWithDetails[]> {
     const endTimer = apiLogger.startTimer('Tradez', 'fetchTracksFeed', {
@@ -175,40 +195,58 @@ export const tradezService = {
     });
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase
-      .from('tracks')
-      .select(
-        `
-        *,
-        profiles (
-          id,
-          username,
-          avatar_url,
-          bio
-        ),
-        reactions (
-          id,
-          track_id,
-          user_id,
-          emoji,
-          created_at
-        ),
-        comments (
+    const runQuery = () =>
+      supabase
+        .from('tracks')
+        .select(
+          `
           *,
           profiles (
             id,
             username,
-            avatar_url
+            avatar_url,
+            bio
+          ),
+          reactions (
+            id,
+            track_id,
+            user_id,
+            emoji,
+            created_at
+          ),
+          comments (
+            *,
+            profiles (
+              id,
+              username,
+              avatar_url
+            )
           )
+        `,
         )
-      `,
-      )
-      .eq('is_hidden', false)
-      .order('created_at', {ascending: false});
+        .eq('is_hidden', false)
+        .order('created_at', {ascending: false});
+
+    let {data, error} = await runQuery();
+
+    if (error && isNetworkFetchError(error)) {
+      apiLogger.warn('Tradez', 'Network blip loading feed; retrying once...');
+      await new Promise((resolve) => window.setTimeout(resolve, 450));
+      const retry = await runQuery();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
-      apiLogger.error('Tradez', 'Failed to fetch tracks feed', error);
-      throw new Error(error.message || 'Could not load the Tradez feed.');
+      const friendlyMsg = formatReadError(error, 'Could not load the Tradez feed.');
+      if (isNetworkFetchError(error)) {
+        apiLogger.warn('Tradez', 'Network unreachable while fetching tracks feed', {
+          message: error.message,
+        });
+      } else {
+        apiLogger.error('Tradez', 'Failed to fetch tracks feed', error);
+      }
+      throw new Error(friendlyMsg);
     }
 
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
@@ -265,10 +303,17 @@ export const tradezService = {
       .order('created_at', {ascending: false});
 
     if (error) {
-      apiLogger.error('Tradez', 'Failed to fetch user tracks', error, {
-        targetUserId,
-      });
-      throw new Error(error.message || 'Could not load user demos.');
+      const friendlyMsg = formatReadError(error, 'Could not load user demos.');
+      if (isNetworkFetchError(error)) {
+        apiLogger.warn('Tradez', 'Network unreachable while fetching user tracks', {
+          targetUserId,
+        });
+      } else {
+        apiLogger.error('Tradez', 'Failed to fetch user tracks', error, {
+          targetUserId,
+        });
+      }
+      throw new Error(friendlyMsg);
     }
 
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];

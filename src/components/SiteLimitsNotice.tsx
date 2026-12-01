@@ -9,49 +9,45 @@ export function SiteLimitsNotice({compact = false}: SiteLimitsNoticeProps) {
   const items = [
     {
       icon: Clock,
-      title: 'Upload Cooldown Timer',
-      detail: `To protect free-tier bandwidth, users wait ${UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES} minutes between drops (max ${UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW} posts per ${UPLOAD_COOLDOWN_CONFIG.WINDOW_MINUTES} minutes).`,
+      title: 'Drop Cooldown',
+      detail: `${UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES} min wait between posts · max ${UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW} per hour.`,
     },
     {
       icon: FileCheck2,
-      title: 'File Size & Format Caps',
-      detail:
-        'Audio demos (.mp3, .m4a, .aac, .ogg, .wav) and video snippets (.mp4, .mov, .webm, .m4v) are capped at 35 MB. Profile banners are capped at 8 MB.',
+      title: 'File Caps',
+      detail: '35 MB max for audio & video clips · 8 MB max for profile banners.',
     },
     {
       icon: Link2,
-      title: 'YouTube & Discord Links Only',
-      detail:
-        'Creator profiles currently support YouTube channels and Discord handles/invites only.',
+      title: 'Profile Links',
+      detail: 'YouTube, Discord & TikTok links only.',
     },
     {
       icon: ShieldAlert,
-      title: 'Separate Login Accounts',
-      detail:
-        'Discord Sign-In and Google Sign-In create separate AFTLOZ accounts and are not merged.',
+      title: 'Separate Logins',
+      detail: 'Discord and Google create separate accounts.',
     },
     {
       icon: Sparkles,
-      title: 'Early Beta Version',
-      detail:
-        'AFTLOZ is an early community release—features, limits, or stored data may evolve or reset if needed.',
+      title: 'Early Beta',
+      detail: 'Still growing — features and limits may change.',
     },
   ];
 
   if (compact) {
     return (
       <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-[#0B0D10]">
-        <div className="flex items-center gap-2 font-semibold text-zinc-800 dark:text-zinc-200">
+        <div className="flex items-center gap-2 font-bold text-zinc-800 dark:text-zinc-200">
           <Info className="h-3.5 w-3.5 text-teal-500" aria-hidden="true" />
-          <span>Site Limits &amp; Beta Info</span>
+          <span>Site Limits</span>
         </div>
-        <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+        <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
           <li>
-            Cooldown: {UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES}m between drops (max{' '}
-            {UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW}/{UPLOAD_COOLDOWN_CONFIG.WINDOW_MINUTES}m) to protect monthly free-tier caps.
+            {UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES}m cooldown between drops (max{' '}
+            {UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW}/hr).
           </li>
-          <li>Max size: 35 MB for audio/video demos · 8 MB for profile banners.</li>
-          <li>Early beta: Discord &amp; Google stay separate; features may evolve.</li>
+          <li>35 MB max audio/video · 8 MB max banner.</li>
+          <li>Discord &amp; Google stay separate accounts.</li>
         </ul>
       </div>
     );
@@ -66,20 +62,15 @@ export function SiteLimitsNotice({compact = false}: SiteLimitsNoticeProps) {
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
           <Info className="h-4 w-4" aria-hidden="true" />
         </div>
-        <div>
-          <h2
-            id="site-limits-heading"
-            className="font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-white"
-          >
-            Site Limits &amp; Current Info
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            How AFTLOZ stays free, fast, and fair for everyone
-          </p>
-        </div>
+        <h2
+          id="site-limits-heading"
+          className="font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-white"
+        >
+          Site Limits
+        </h2>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -93,7 +84,7 @@ export function SiteLimitsNotice({compact = false}: SiteLimitsNoticeProps) {
                   {item.title}
                 </h3>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              <p className="mt-1 text-xs leading-snug text-zinc-600 dark:text-zinc-400">
                 {item.detail}
               </p>
             </div>

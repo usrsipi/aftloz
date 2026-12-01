@@ -106,9 +106,9 @@ export function normalizeYouTubeUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Support shorthand "@channel"
+  // Support shorthand "@handle"
   if (trimmed.startsWith('@') && /^@[a-zA-Z0-9_.-]{2,40}$/.test(trimmed)) {
-    return `https://www.youtube.com/${trimmed}`;
+    return `https://youtube.com/${trimmed}`;
   }
 
   let candidate = trimmed;
@@ -129,6 +129,41 @@ export function normalizeYouTubeUrl(raw: string): string | null {
       host === 'youtu.be';
 
     if (!isYouTubeHost) return null;
+    if (!parsed.pathname || parsed.pathname === '/') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeTikTokUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Support shorthand "@handle"
+  if (trimmed.startsWith('@') && /^@[a-zA-Z0-9_.]{2,32}$/.test(trimmed)) {
+    return `https://tiktok.com/${trimmed}`;
+  }
+
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isTikTokHost =
+      host === 'tiktok.com' ||
+      host === 'www.tiktok.com' ||
+      host === 'm.tiktok.com' ||
+      host === 'vm.tiktok.com';
+
+    if (!isTikTokHost) return null;
+    if (!parsed.pathname || parsed.pathname === '/') return null;
     return parsed.toString();
   } catch {
     return null;
@@ -139,20 +174,22 @@ export function normalizeDiscordInput(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Check if user entered a discord invite URL
-  if (/^(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\//i.test(trimmed)) {
+  // If it looks like a URL or path, allow ONLY discord.gg/... or discord.com/invite/...
+  if (/^https?:\/\//i.test(trimmed) || trimmed.includes('/') || trimmed.includes('://')) {
     const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     try {
       const parsed = new URL(candidate);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return null;
+      }
       const host = parsed.hostname.toLowerCase();
-      if (
-        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-        (host === 'discord.gg' ||
-          host === 'www.discord.gg' ||
-          host === 'discord.com' ||
-          host === 'www.discord.com')
-      ) {
-        return parsed.toString();
+      if (host === 'discord.gg' || host === 'www.discord.gg') {
+        const code = parsed.pathname.replace(/^\/+|\/+$/g, '');
+        return /^[a-zA-Z0-9-]{2,40}$/.test(code) ? parsed.toString() : null;
+      }
+      if (host === 'discord.com' || host === 'www.discord.com') {
+        const match = parsed.pathname.match(/^\/invite\/([a-zA-Z0-9-]{2,40})\/?$/);
+        return match ? parsed.toString() : null;
       }
       return null;
     } catch {
@@ -160,9 +197,15 @@ export function normalizeDiscordInput(raw: string): string | null {
     }
   }
 
-  // Otherwise treat as Discord username/handle (2..37 chars, no spaces/URLs)
-  if (/^[a-zA-Z0-9_.-]{2,32}(#[0-9]{4})?$/.test(trimmed)) {
-    return trimmed;
+  // Reject domain names masquerading as handles (e.g. "youtube.com", "tiktok.com")
+  const handleBody = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
+  if (/\.(com|net|org|io|gg|tv|co|dev|app|xyz|me|info|edu|gov)$/i.test(handleBody)) {
+    return null;
+  }
+
+  // Otherwise treat as Discord username (username or @username, 2..32 chars)
+  if (/^[a-zA-Z0-9_.-]{2,32}(#[0-9]{4})?$/.test(handleBody)) {
+    return handleBody;
   }
 
   return null;
@@ -175,9 +218,20 @@ export const youtubeFieldSchema = z
   .optional()
   .transform((val) => val ?? '')
   .refine((val) => val === '' || normalizeYouTubeUrl(val) !== null, {
-    message: 'Enter a valid YouTube channel URL (youtube.com/...) or @handle.',
+    message: 'YouTube only — paste a youtube.com / youtu.be link or @handle.',
   })
   .transform((val) => (val === '' ? null : normalizeYouTubeUrl(val)));
+
+export const tiktokFieldSchema = z
+  .string()
+  .trim()
+  .max(160, 'TikTok link is too long.')
+  .optional()
+  .transform((val) => val ?? '')
+  .refine((val) => val === '' || normalizeTikTokUrl(val) !== null, {
+    message: 'TikTok only — paste a tiktok.com link or @handle.',
+  })
+  .transform((val) => (val === '' ? null : normalizeTikTokUrl(val)));
 
 export const discordFieldSchema = z
   .string()
@@ -186,7 +240,7 @@ export const discordFieldSchema = z
   .optional()
   .transform((val) => val ?? '')
   .refine((val) => val === '' || normalizeDiscordInput(val) !== null, {
-    message: 'Enter a Discord username (e.g. name) or discord.gg invite link.',
+    message: 'Discord only — enter a username (@name) or a discord.gg invite link.',
   })
   .transform((val) => (val === '' ? null : normalizeDiscordInput(val)));
 
@@ -199,6 +253,7 @@ export const profileUpdateSchema = z.object({
     .optional()
     .transform((val) => (val && val.length > 0 ? val : null)),
   youtubeUrl: youtubeFieldSchema,
+  tiktokUrl: tiktokFieldSchema,
   discordHandle: discordFieldSchema,
 });
 

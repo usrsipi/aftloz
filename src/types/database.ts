@@ -8,6 +8,7 @@ export interface Profile {
   banner_url?: string | null;
   bio: string | null;
   youtube_url?: string | null;
+  tiktok_url?: string | null;
   discord_handle?: string | null;
   auth_provider?: string | null;
   provider_user_id?: string | null;
@@ -79,10 +80,10 @@ export const REACTION_CONFIG: ReadonlyArray<{
   label: string;
   tooltip: string;
 }> = [
-  {emoji: '🔥', label: 'Really Good', tooltip: 'Really Good'},
+  {emoji: '🔥', label: 'Fire', tooltip: 'Fire'},
   {emoji: '😐', label: 'Mid', tooltip: 'Mid'},
-  {emoji: '💀', label: 'Terrible', tooltip: 'Absolute Terrible'},
-  {emoji: '🤡', label: 'Troll', tooltip: 'Troll / Funny'},
+  {emoji: '💀', label: 'Dead', tooltip: 'Dead'},
+  {emoji: '🤡', label: 'Clown', tooltip: 'Clown'},
 ];
 
 export interface SignedUploadPayload {

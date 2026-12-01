@@ -65,8 +65,7 @@ export function OnboardingModal({
         </div>
 
         <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-          Pick a unique handle so other siren builders and sound-system crews know
-          who dropped the cut.
+          Pick your @handle so everyone knows who dropped the track.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">

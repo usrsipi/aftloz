@@ -1,87 +1,15 @@
 import type {Session} from '@supabase/supabase-js';
-import {LogIn, Moon, Sun} from 'lucide-react';
-import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
-import {CreditsView} from './components/CreditsView';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {MissingEnvScreen} from './components/MissingEnvScreen';
 import {OnboardingModal} from './components/OnboardingModal';
-import {PublicProfileView} from './components/PublicProfileView';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
-import {ThemeProvider, useTheme} from './context/ThemeContext';
+import {ThemeProvider} from './context/ThemeContext';
 import {ToastProvider, useToast} from './context/ToastContext';
 import {buildPathForRoute, parsePathname, type AppRoute} from './lib/routing';
 import {isSupabaseConfigured} from './lib/supabase';
-import {LandingPage} from './pages/LandingPage';
 import {TradezPage} from './pages/TradezPage';
 import {authService} from './services/authService';
 import type {Profile} from './types/database';
-
-function GuestShell({
-  route,
-  onNavigate,
-  children,
-}: {
-  route: AppRoute;
-  onNavigate: (next: AppRoute) => void;
-  children: ReactNode;
-}) {
-  const {theme, toggleTheme} = useTheme();
-
-  return (
-    <div className="min-h-screen bg-zinc-50 pb-12 text-zinc-900 dark:bg-[#0B0D10] dark:text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-zinc-50/90 backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#0B0D10]/90">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'home'})}
-            className="font-display text-xl font-extrabold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-white"
-          >
-            AFTLOZ
-          </button>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate({kind: 'credits'})}
-              className={`min-h-[40px] rounded-xl px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 sm:text-sm ${
-                route.kind === 'credits'
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                  : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
-              }`}
-            >
-              Credits
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={
-                theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
-              }
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-300 dark:hover:bg-zinc-800"
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4 text-amber-400" />
-              ) : (
-                <Moon className="h-4 w-4 text-teal-600" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate({kind: 'home'})}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 whitespace-nowrap shrink-0 sm:text-sm"
-            >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>Sign In</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">{children}</main>
-    </div>
-  );
-}
 
 function AFTLOZShell() {
   const {showError} = useToast();
@@ -219,7 +147,7 @@ function AFTLOZShell() {
     await authService.signOut();
     setSession(null);
     setProfile(null);
-    navigate({kind: 'home'});
+    navigate({kind: 'tradez'});
   };
 
   if (!isSupabaseConfigured) {
@@ -233,51 +161,13 @@ function AFTLOZShell() {
           AFTLOZ
         </p>
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          Loading your session...
+          Loading...
         </p>
       </div>
     );
   }
 
-  if (!session?.user) {
-    if (route.kind === 'credits') {
-      return (
-        <GuestShell route={route} onNavigate={navigate}>
-          <CreditsView
-            onNavigateToProfile={(username) =>
-              navigate({kind: 'public-profile', username})
-            }
-          />
-        </GuestShell>
-      );
-    }
-
-    if (route.kind === 'public-profile') {
-      return (
-        <GuestShell route={route} onNavigate={navigate}>
-          <PublicProfileView
-            username={route.username}
-            currentUser={null}
-            currentProfile={null}
-            onNavigateToProfile={(username) =>
-              navigate({kind: 'public-profile', username})
-            }
-            onBackHome={() => navigate({kind: 'home'})}
-          />
-        </GuestShell>
-      );
-    }
-
-    return (
-      <LandingPage
-        authError={authError}
-        onDismissAuthError={() => setAuthError(null)}
-        onOpenCredits={() => navigate({kind: 'credits'})}
-      />
-    );
-  }
-
-  if (!profile || !profile.username) {
+  if (session?.user && (!profile || !profile.username)) {
     return (
       <OnboardingModal
         user={session.user}
@@ -289,9 +179,11 @@ function AFTLOZShell() {
 
   return (
     <TradezPage
-      user={session.user}
+      user={session?.user ?? null}
       profile={profile}
       route={route}
+      authError={authError}
+      onDismissAuthError={() => setAuthError(null)}
       onNavigate={navigate}
       onProfileUpdated={(updated) => setProfile(updated)}
       onSignOut={handleSignOut}

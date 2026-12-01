@@ -443,6 +443,7 @@ export const authService = {
       username: parsedUsername,
       bio: null,
       youtubeUrl: '',
+      tiktokUrl: '',
       discordHandle: '',
     });
   },
@@ -454,6 +455,7 @@ export const authService = {
       bio?: string | null;
       bannerUrl?: string | null;
       youtubeUrl?: string | null;
+      tiktokUrl?: string | null;
       discordHandle?: string | null;
     },
   ): Promise<Profile> {
@@ -461,6 +463,7 @@ export const authService = {
       username: input.username,
       bio: input.bio ?? '',
       youtubeUrl: input.youtubeUrl ?? '',
+      tiktokUrl: input.tiktokUrl ?? '',
       discordHandle: input.discordHandle ?? '',
     });
 
@@ -514,6 +517,10 @@ export const authService = {
       extendedPayload.youtube_url = validated.youtubeUrl;
     }
 
+    if (input.tiktokUrl !== undefined) {
+      extendedPayload.tiktok_url = validated.tiktokUrl;
+    }
+
     if (input.discordHandle !== undefined) {
       extendedPayload.discord_handle = validated.discordHandle;
     }
@@ -524,11 +531,12 @@ export const authService = {
       .select('*')
       .single();
 
-    // If newer optional columns (auth_provider, youtube_url, discord_handle) aren't migrated yet, retry cleanly
+    // If newer optional columns aren't migrated yet, retry cleanly
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       const msg = error.message ?? '';
       if (
         msg.includes('youtube_url') ||
+        msg.includes('tiktok_url') ||
         msg.includes('discord_handle') ||
         msg.includes('auth_provider') ||
         msg.includes('provider_user_id')

@@ -4,6 +4,7 @@
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS banner_url text,
   ADD COLUMN IF NOT EXISTS youtube_url text,
+  ADD COLUMN IF NOT EXISTS tiktok_url text,
   ADD COLUMN IF NOT EXISTS discord_handle text,
   ADD COLUMN IF NOT EXISTS auth_provider text,
   ADD COLUMN IF NOT EXISTS provider_user_id text;

@@ -223,12 +223,12 @@ export function DropTrackModal({
 
     setIsUploading(true);
     setUploadProgress(5);
-    setUploadStage('Requesting upload signature...');
+    setUploadStage('Preparing upload...');
 
     try {
       const signed = await uploadService.fetchSignedUploadPayload();
       setUploadStage(
-        mediaType === 'video' ? 'Uploading video snippet...' : 'Uploading audio...',
+        mediaType === 'video' ? 'Uploading video...' : 'Uploading audio...',
       );
 
       const cloudinaryResult = await uploadService.uploadMediaToCloudinary(
@@ -243,7 +243,7 @@ export function DropTrackModal({
       );
 
       setUploadProgress(97);
-      setUploadStage('Publishing to Tradez...');
+      setUploadStage('Dropping...');
 
       const finalDuration =
         typeof cloudinaryResult.duration === 'number' &&
@@ -299,7 +299,7 @@ export function DropTrackModal({
               Drop a Demo
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Share an audio track trade or a short video demo snippet.
+              Share an audio trade or short video snippet.
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -528,8 +528,7 @@ export function DropTrackModal({
               </span>
             </span>
             <span className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-              I confirm that I created this demo or hold rights to share and trade it
-              with the AFTLOZ community.
+              I own or have permission to share this with the community.
             </span>
           </label>
 

@@ -18,7 +18,14 @@ import {motion, useReducedMotion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useTheme} from '../context/ThemeContext';
 import {useToast} from '../context/ToastContext';
-import {isSafeHttpUrl, profileUpdateSchema} from '../lib/validation';
+import {
+  discordFieldSchema,
+  isSafeHttpUrl,
+  profileUpdateSchema,
+  tiktokFieldSchema,
+  usernameSchema,
+  youtubeFieldSchema,
+} from '../lib/validation';
 import {authService} from '../services/authService';
 import {uploadService} from '../services/uploadService';
 import type {
@@ -47,12 +54,21 @@ interface ProfileViewProps {
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onNavigateToProfile?: (username: string) => void;
+  onRequireSignIn?: (reason: string) => void;
 }
 
 function YouTubeBadgeIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-current" aria-hidden="true">
       <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
+    </svg>
+  );
+}
+
+function TikTokBadgeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-current" aria-hidden="true">
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.16 8.16 0 0 0 4.76 1.52v-3.4a4.85 4.85 0 0 1-1-.3Z" />
     </svg>
   );
 }
@@ -99,6 +115,7 @@ export function ProfileView({
   onDeleteComment,
   onDeleteTrack,
   onNavigateToProfile,
+  onRequireSignIn,
 }: ProfileViewProps) {
   const prefersReducedMotion = useReducedMotion();
   const {theme, toggleTheme} = useTheme();
@@ -113,7 +130,15 @@ export function ProfileView({
   const [username, setUsername] = useState(profile.username ?? '');
   const [bio, setBio] = useState(profile.bio ?? '');
   const [youtubeUrl, setYoutubeUrl] = useState(profile.youtube_url ?? '');
+  const [tiktokUrl, setTiktokUrl] = useState(profile.tiktok_url ?? '');
   const [discordHandle, setDiscordHandle] = useState(profile.discord_handle ?? '');
+
+  const [fieldErrors, setFieldErrors] = useState<{
+    username?: string;
+    youtubeUrl?: string;
+    tiktokUrl?: string;
+    discordHandle?: string;
+  }>({});
 
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
@@ -129,7 +154,9 @@ export function ProfileView({
     setUsername(profile.username ?? '');
     setBio(profile.bio ?? '');
     setYoutubeUrl(profile.youtube_url ?? '');
+    setTiktokUrl(profile.tiktok_url ?? '');
     setDiscordHandle(profile.discord_handle ?? '');
+    setFieldErrors({});
   }, [profile]);
 
   useEffect(() => {
@@ -177,7 +204,7 @@ export function ProfileView({
     const ok = await copyTextToClipboard(shareableUrl);
     if (ok) {
       setCopiedProfileLink(true);
-      showSuccess('Profile link copied', shareableUrl);
+      showSuccess('Link copied', shareableUrl);
       window.setTimeout(() => setCopiedProfileLink(false), 2200);
     } else {
       showError('Copy failed', 'Could not access clipboard.');
@@ -188,7 +215,7 @@ export function ProfileView({
     const ok = await copyTextToClipboard(handle);
     if (ok) {
       setCopiedDiscord(true);
-      showSuccess('Discord handle copied', handle);
+      showSuccess('Discord copied', handle);
       window.setTimeout(() => setCopiedDiscord(false), 2200);
     }
   };
@@ -201,7 +228,7 @@ export function ProfileView({
     const validation = uploadService.validateImageFile(file);
     if (!validation.valid) {
       setFormError(validation.error);
-      showError('Invalid banner image', validation.error);
+      showError('Invalid banner', validation.error);
       return;
     }
 
@@ -227,6 +254,28 @@ export function ProfileView({
     }
   };
 
+  const validateSingleField = (
+    field: 'username' | 'youtubeUrl' | 'tiktokUrl' | 'discordHandle',
+    value: string,
+  ) => {
+    let error: string | undefined;
+    if (field === 'username') {
+      const res = usernameSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'youtubeUrl') {
+      const res = youtubeFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'tiktokUrl') {
+      const res = tiktokFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'discordHandle') {
+      const res = discordFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    }
+
+    setFieldErrors((prev) => ({...prev, [field]: error}));
+  };
+
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentUser || !isOwnProfile) return;
@@ -236,11 +285,32 @@ export function ProfileView({
       username,
       bio,
       youtubeUrl,
+      tiktokUrl,
       discordHandle,
     });
 
     if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message ?? 'Invalid profile values.';
+      const nextFieldErrors: {
+        username?: string;
+        youtubeUrl?: string;
+        tiktokUrl?: string;
+        discordHandle?: string;
+      } = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (
+          key === 'username' ||
+          key === 'youtubeUrl' ||
+          key === 'tiktokUrl' ||
+          key === 'discordHandle'
+        ) {
+          if (!nextFieldErrors[key]) {
+            nextFieldErrors[key] = issue.message;
+          }
+        }
+      }
+      setFieldErrors(nextFieldErrors);
+      const msg = parsed.error.issues[0]?.message ?? 'Check your profile fields.';
       setFormError(msg);
       return;
     }
@@ -267,6 +337,7 @@ export function ProfileView({
         bio: parsed.data.bio,
         bannerUrl: nextBannerUrl,
         youtubeUrl: parsed.data.youtubeUrl ?? '',
+        tiktokUrl: parsed.data.tiktokUrl ?? '',
         discordHandle: parsed.data.discordHandle ?? '',
       });
 
@@ -277,10 +348,11 @@ export function ProfileView({
       setBannerFile(null);
       setRemoveBanner(false);
       setUploadProgress(null);
+      setFieldErrors({});
       setIsEditing(false);
 
       onProfileUpdated?.(updated);
-      showSuccess('Profile updated', `Saved changes for @${updated.username}`);
+      showSuccess('Profile saved', `@${updated.username}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save profile.';
       setFormError(msg);
@@ -305,6 +377,9 @@ export function ProfileView({
   const safeYouTubeLink = isSafeHttpUrl(profile.youtube_url)
     ? profile.youtube_url!
     : null;
+  const safeTikTokLink = isSafeHttpUrl(profile.tiktok_url)
+    ? profile.tiktok_url!
+    : null;
   const discordValue = profile.discord_handle?.trim() || null;
   const isDiscordInviteUrl = discordValue ? isSafeHttpUrl(discordValue) : false;
 
@@ -314,7 +389,7 @@ export function ProfileView({
       <motion.section
         initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
         animate={{opacity: 1, y: 0}}
-        transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+        transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
         className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#14181F]"
       >
         {/* Banner */}
@@ -322,7 +397,7 @@ export function ProfileView({
           {displayedBannerUrl ? (
             <img
               src={displayedBannerUrl}
-              alt={`@${profile.username ?? 'member'} profile banner`}
+              alt={`@${profile.username ?? 'member'} banner`}
               referrerPolicy="no-referrer"
               onError={() => setBannerImgFailed(true)}
               className="h-full w-full object-cover"
@@ -364,7 +439,7 @@ export function ProfileView({
                     type="button"
                     onClick={handleRemoveBanner}
                     disabled={saving}
-                    aria-label="Remove profile banner"
+                    aria-label="Remove banner"
                     className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-black/65 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -385,7 +460,7 @@ export function ProfileView({
 
           {bannerFile ? (
             <span className="absolute bottom-3 left-3 rounded-lg bg-black/75 px-2.5 py-1 text-[11px] font-medium text-teal-300 backdrop-blur-md">
-              Preview — click Save Changes to apply
+              Preview — save to apply
             </span>
           ) : null}
         </div>
@@ -431,7 +506,7 @@ export function ProfileView({
                 ) : (
                   <>
                     <Copy className="h-4 w-4 text-teal-500" />
-                    <span>Copy Profile Link</span>
+                    <span>Copy Link</span>
                   </>
                 )}
               </motion.button>
@@ -450,7 +525,7 @@ export function ProfileView({
                     {isEditing ? (
                       <>
                         <X className="h-4 w-4" />
-                        <span>Close Editor</span>
+                        <span>Close</span>
                       </>
                     ) : (
                       <>
@@ -486,12 +561,12 @@ export function ProfileView({
             </p>
           ) : isOwnProfile ? (
             <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">
-              No bio yet — tap Edit Profile to add your sound style, YouTube, and Discord.
+              No bio yet.
             </p>
           ) : null}
 
-          {/* Social Links (STRICTLY YouTube & Discord only) */}
-          {safeYouTubeLink || discordValue ? (
+          {/* Social Links (STRICTLY YouTube, Discord & TikTok ONLY) */}
+          {safeYouTubeLink || safeTikTokLink || discordValue ? (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {safeYouTubeLink ? (
                 <a
@@ -506,6 +581,19 @@ export function ProfileView({
                 </a>
               ) : null}
 
+              {safeTikTokLink ? (
+                <a
+                  href={safeTikTokLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 text-xs font-bold text-cyan-700 transition-colors hover:bg-cyan-500/20 dark:text-cyan-300"
+                >
+                  <TikTokBadgeIcon />
+                  <span>TikTok</span>
+                  <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+                </a>
+              ) : null}
+
               {discordValue ? (
                 isDiscordInviteUrl ? (
                   <a
@@ -515,7 +603,7 @@ export function ProfileView({
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3.5 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/25 dark:text-[#9AA4FF]"
                   >
                     <DiscordBadgeIcon />
-                    <span>Discord Server</span>
+                    <span>Discord</span>
                     <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                   </a>
                 ) : (
@@ -525,7 +613,7 @@ export function ProfileView({
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3.5 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/25 dark:text-[#9AA4FF]"
                   >
                     <DiscordBadgeIcon />
-                    <span>{copiedDiscord ? 'Copied Discord!' : discordValue}</span>
+                    <span>{copiedDiscord ? 'Copied!' : discordValue}</span>
                     {copiedDiscord ? (
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : (
@@ -588,58 +676,22 @@ export function ProfileView({
                       value={username}
                       onChange={(e) => {
                         setUsername(e.target.value);
+                        if (fieldErrors.username) validateSingleField('username', e.target.value);
                         if (formError) setFormError(null);
                       }}
+                      onBlur={() => validateSingleField('username', username)}
                       className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none dark:text-zinc-100"
                     />
                   </div>
-                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    3–20 chars: letters, numbers, _, ., -
-                  </p>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="profile-youtube"
-                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                  >
-                    YouTube Channel (optional)
-                  </label>
-                  <input
-                    id="profile-youtube"
-                    type="text"
-                    maxLength={160}
-                    value={youtubeUrl}
-                    onChange={(e) => {
-                      setYoutubeUrl(e.target.value);
-                      if (formError) setFormError(null);
-                    }}
-                    placeholder="https://youtube.com/@channel or @handle"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="profile-discord"
-                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                  >
-                    Discord Handle or Server Invite (optional)
-                  </label>
-                  <input
-                    id="profile-discord"
-                    type="text"
-                    maxLength={120}
-                    value={discordHandle}
-                    onChange={(e) => {
-                      setDiscordHandle(e.target.value);
-                      if (formError) setFormError(null);
-                    }}
-                    placeholder="username or https://discord.gg/..."
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                  />
+                  {fieldErrors.username ? (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      {fieldErrors.username}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      3–20 chars: letters, numbers, _, ., -
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -647,7 +699,7 @@ export function ProfileView({
                     htmlFor="profile-bio"
                     className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
                   >
-                    Music &amp; Crew Bio
+                    Bio
                   </label>
                   <textarea
                     id="profile-bio"
@@ -658,16 +710,115 @@ export function ProfileView({
                       setBio(e.target.value);
                       if (formError) setFormError(null);
                     }}
-                    placeholder="Share your sound style, island crew, or favorite mixes..."
+                    placeholder="Your sound, island, or crew..."
                     className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
+                </div>
+              </div>
+
+              {/* Strictly 3 Social Platforms Only: YouTube, TikTok, Discord */}
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="profile-youtube"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    YouTube (optional)
+                  </label>
+                  <input
+                    id="profile-youtube"
+                    type="text"
+                    maxLength={160}
+                    value={youtubeUrl}
+                    onChange={(e) => {
+                      setYoutubeUrl(e.target.value);
+                      if (fieldErrors.youtubeUrl) validateSingleField('youtubeUrl', e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    onBlur={() => validateSingleField('youtubeUrl', youtubeUrl)}
+                    placeholder="youtube.com/@name or @name"
+                    className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+                      fieldErrors.youtubeUrl
+                        ? 'border-rose-500/60 focus:border-rose-500'
+                        : 'border-zinc-200 focus:border-teal-500 dark:border-zinc-800'
+                    }`}
+                  />
+                  {fieldErrors.youtubeUrl ? (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      {fieldErrors.youtubeUrl}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="profile-tiktok"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    TikTok (optional)
+                  </label>
+                  <input
+                    id="profile-tiktok"
+                    type="text"
+                    maxLength={160}
+                    value={tiktokUrl}
+                    onChange={(e) => {
+                      setTiktokUrl(e.target.value);
+                      if (fieldErrors.tiktokUrl) validateSingleField('tiktokUrl', e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    onBlur={() => validateSingleField('tiktokUrl', tiktokUrl)}
+                    placeholder="tiktok.com/@name or @name"
+                    className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+                      fieldErrors.tiktokUrl
+                        ? 'border-rose-500/60 focus:border-rose-500'
+                        : 'border-zinc-200 focus:border-teal-500 dark:border-zinc-800'
+                    }`}
+                  />
+                  {fieldErrors.tiktokUrl ? (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      {fieldErrors.tiktokUrl}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="profile-discord"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Discord (optional)
+                  </label>
+                  <input
+                    id="profile-discord"
+                    type="text"
+                    maxLength={120}
+                    value={discordHandle}
+                    onChange={(e) => {
+                      setDiscordHandle(e.target.value);
+                      if (fieldErrors.discordHandle) validateSingleField('discordHandle', e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    onBlur={() => validateSingleField('discordHandle', discordHandle)}
+                    placeholder="username or discord.gg/..."
+                    className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+                      fieldErrors.discordHandle
+                        ? 'border-rose-500/60 focus:border-rose-500'
+                        : 'border-zinc-200 focus:border-teal-500 dark:border-zinc-800'
+                    }`}
+                  />
+                  {fieldErrors.discordHandle ? (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      {fieldErrors.discordHandle}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
               {uploadProgress !== null ? (
                 <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-3">
                   <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                    <span>Uploading banner image...</span>
+                    <span>Uploading banner...</span>
                     <span className="font-mono tabular-nums">{uploadProgress}%</span>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
@@ -706,7 +857,7 @@ export function ProfileView({
                   className="flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-500 px-5 text-sm font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
-                  <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+                  <span>{saving ? 'Saving...' : 'Save'}</span>
                 </button>
               </div>
             </form>
@@ -714,8 +865,8 @@ export function ProfileView({
         </div>
       </motion.section>
 
-      {/* Interactive Demo Showcase Tabs */}
-      <section aria-label="Creator uploads" className="space-y-4">
+      {/* Creator Showcase Tabs */}
+      <section aria-label="Creator drops" className="space-y-4">
         <div
           role="tablist"
           aria-label="Profile media categories"
@@ -767,13 +918,13 @@ export function ProfileView({
           <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-[#14181F]">
             <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
               {showcaseTab === 'video'
-                ? 'No video demo snippets uploaded yet'
-                : 'No audio demo trades uploaded yet'}
+                ? 'No video snippets yet'
+                : 'No audio demos yet'}
             </p>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               {isOwnProfile
-                ? 'Use "Drop a Demo" to publish your first cut.'
-                : `@${profile.username ?? 'this creator'} hasn't posted any ${
+                ? 'Hit Drop a Demo to post your first one.'
+                : `@${profile.username ?? 'member'} hasn't dropped any ${
                     showcaseTab === 'video' ? 'video snippets' : 'audio demos'
                   } yet.`}
             </p>
@@ -790,6 +941,7 @@ export function ProfileView({
                 onDeleteComment={onDeleteComment}
                 onDeleteTrack={onDeleteTrack}
                 onNavigateToProfile={onNavigateToProfile}
+                onRequireSignIn={onRequireSignIn}
               />
             ))}
           </div>

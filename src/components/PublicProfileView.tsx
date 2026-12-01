@@ -15,6 +15,7 @@ interface PublicProfileViewProps {
   onSignOut?: () => Promise<void>;
   onNavigateToProfile: (username: string) => void;
   onBackHome: () => void;
+  onRequireSignIn?: (reason: string) => void;
 }
 
 export function PublicProfileView({
@@ -25,6 +26,7 @@ export function PublicProfileView({
   onSignOut,
   onNavigateToProfile,
   onBackHome,
+  onRequireSignIn,
 }: PublicProfileViewProps) {
   const {showError, showSuccess} = useToast();
 
@@ -70,7 +72,11 @@ export function PublicProfileView({
 
   const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
     if (!currentUser) {
-      showError('Sign in required', 'Sign in with Discord or Google to react.');
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in with Discord or Google to react.');
+      } else {
+        showError('Sign in required', 'Sign in with Discord or Google to react.');
+      }
       return;
     }
 
@@ -107,7 +113,11 @@ export function PublicProfileView({
     replyTarget?: {parentId: string; username: string} | null,
   ) => {
     if (!currentUser) {
-      showError('Sign in required', 'Sign in with Discord or Google to comment.');
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in with Discord or Google to comment.');
+      } else {
+        showError('Sign in required', 'Sign in with Discord or Google to comment.');
+      }
       return;
     }
 
@@ -276,6 +286,7 @@ export function PublicProfileView({
         onDeleteComment={handleDeleteComment}
         onDeleteTrack={handleDeleteTrack}
         onNavigateToProfile={onNavigateToProfile}
+        onRequireSignIn={onRequireSignIn}
       />
     </div>
   );
