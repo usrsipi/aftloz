@@ -153,10 +153,16 @@ export function DropMediaModal({
       setSelectedFile(file);
       setVideoPreviewUrl(mediaType === 'video' ? URL.createObjectURL(file) : null);
 
-      try {
-        const dur = await uploadService.extractDurationSeconds(file, mediaType);
-        setDetectedDuration(dur);
-      } catch {
+      // Completely bypass client-side audio decoding on mobile/low-RAM devices;
+      // Cloudinary returns exact duration after upload completes.
+      if (mediaType === 'video') {
+        try {
+          const dur = await uploadService.extractDurationSeconds(file, 'video');
+          setDetectedDuration(dur);
+        } catch {
+          setDetectedDuration(null);
+        }
+      } else {
         setDetectedDuration(null);
       }
     } catch (err) {
@@ -528,7 +534,10 @@ export function DropMediaModal({
           ) : null}
 
           {formError ? (
-            <p className="rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/12 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
+            <p
+              role="alert"
+              className="rounded-xl border border-[#FF4D5A]/60 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200"
+            >
               {formError}
             </p>
           ) : null}
@@ -561,6 +570,49 @@ export function DropMediaModal({
           </div>
         </form>
       </div>
+
+      {/* Unmissable Floating Upload Progress Overlay */}
+      {isUploading ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-[#00F0FF]/55 bg-[#0f131d] p-6 text-white shadow-[0_0_50px_-10px_rgba(0,240,255,0.45)]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#00F0FF]/15 text-[#00F0FF]">
+                  <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-display text-base font-extrabold text-white">
+                    {uploadStage || 'Uploading to AFTLOZ...'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    Keep this tab open until upload finishes
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xl font-extrabold tabular-nums text-[#00F0FF]">
+                {uploadProgress}%
+              </span>
+            </div>
+
+            <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#00F0FF] to-[#FFB800] transition-[width] duration-150"
+                style={{width: `${uploadProgress}%`}}
+              />
+            </div>
+
+            {selectedFile ? (
+              <p className="mt-3 truncate text-[11px] text-zinc-400">
+                {selectedFile.name} · {formatFileSize(selectedFile.size)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

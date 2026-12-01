@@ -88,6 +88,13 @@ export const RESERVED_USERNAMES = new Set([
   'video',
   'demo',
   'demos',
+  'crews',
+  'crew',
+  'messages',
+  'message',
+  'dm',
+  'dms',
+  'members',
   'null',
   'undefined',
 ]);
@@ -369,13 +376,14 @@ export const crewRequestSchema = z.object({
   crewLocation: z
     .string()
     .trim()
-    .min(2, 'Location is required (e.g. Tonga, Auckland, Sydney).')
+    .min(2, 'Location is required.')
     .max(80, 'Location cannot exceed 80 characters.'),
   description: z
     .string()
     .trim()
-    .min(5, 'Add a short crew bio or sound-system description.')
-    .max(500, 'Description cannot exceed 500 characters.'),
+    .max(500, 'Description cannot exceed 500 characters.')
+    .optional()
+    .transform((val) => val ?? ''),
 });
 
 export const reactionEmojiSchema = z.enum(ALLOWED_REACTION_EMOJIS);
@@ -398,28 +406,20 @@ export const cloudinaryResponseSchema = z.object({
 export function validateAudioFile(
   file: File,
 ): {valid: true} | {valid: false; error: string} {
-  const fileName = file.name.trim();
+  const fileName = (file.name ?? '').trim();
   const mime = (file.type ?? '').trim().toLowerCase();
   const hasAllowedExtension = AUDIO_EXTENSION_REGEX.test(fileName);
-  const isGenericMobileMime =
-    mime === '' || mime === 'application/octet-stream';
   const isAudioMime =
     mime.startsWith('audio/') ||
     ALLOWED_AUDIO_MIME_TYPES.has(mime) ||
     (/\.m4a$/i.test(fileName) && mime === 'video/mp4');
 
+  // Accept any file ending in .mp3/.m4a/.wav/.aac/.ogg/.flac regardless of browser-reported MIME
   if (!hasAllowedExtension && !isAudioMime) {
     return {
       valid: false,
       error:
         'Unsupported format. Choose an .mp3, .wav, .m4a, .aac, .ogg, or .flac file.',
-    };
-  }
-
-  if (!isGenericMobileMime && !isAudioMime && !hasAllowedExtension) {
-    return {
-      valid: false,
-      error: `Invalid audio file type (${file.type}). Upload a valid audio file.`,
     };
   }
 
@@ -441,26 +441,18 @@ export function validateAudioFile(
 export function validateVideoFile(
   file: File,
 ): {valid: true} | {valid: false; error: string} {
-  const fileName = file.name.trim();
+  const fileName = (file.name ?? '').trim();
   const mime = (file.type ?? '').trim().toLowerCase();
   const hasAllowedExtension = VIDEO_EXTENSION_REGEX.test(fileName);
-  const isGenericMobileMime =
-    mime === '' || mime === 'application/octet-stream';
   const isVideoMime =
     mime.startsWith('video/') || ALLOWED_VIDEO_MIME_TYPES.has(mime);
 
+  // Accept any file ending in .mp4/.mov/.webm/.m4v regardless of browser-reported MIME
   if (!hasAllowedExtension && !isVideoMime) {
     return {
       valid: false,
       error:
         'Unsupported video format. Choose an .mp4, .mov, .webm, or .m4v file.',
-    };
-  }
-
-  if (!isGenericMobileMime && !isVideoMime && !hasAllowedExtension) {
-    return {
-      valid: false,
-      error: `Invalid video file type (${file.type}). Upload a valid video snippet.`,
     };
   }
 

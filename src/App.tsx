@@ -48,6 +48,20 @@ function AFTLOZShell() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    if (route.kind === 'profile' && profile?.username) {
+      const targetRoute: AppRoute = {
+        kind: 'public-profile',
+        username: profile.username,
+      };
+      const targetPath = buildPathForRoute(targetRoute);
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, '', targetPath);
+      }
+      setRoute(targetRoute);
+    }
+  }, [route.kind, profile?.username]);
+
   const loadUserProfile = useCallback(
     async (user: Session['user']) => {
       const identity = authService.getAuthIdentity(user);

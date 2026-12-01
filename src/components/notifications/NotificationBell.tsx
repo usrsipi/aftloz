@@ -1,4 +1,4 @@
-import {Bell, Check, CheckCheck, X} from 'lucide-react';
+import {Bell, Check, CheckCheck, Trash2, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {formatRelativeTime} from '../../lib/formatters';
 import type {
@@ -13,6 +13,7 @@ interface NotificationBellProps {
   unreadCount: number;
   onMarkRead: (notificationId: string) => Promise<void>;
   onMarkAllRead: () => Promise<void>;
+  onClearRead: () => Promise<void>;
   onAcceptFriendRequest: (
     notification: NotificationRecord,
   ) => Promise<void>;
@@ -59,10 +60,20 @@ function describeNotification(n: NotificationRecord): {
       };
     case 'crew_request':
       return {
-        headline: `${actor} requested crew "${n.metadata?.crewName ?? 'Crew'}"`,
+        headline: `${actor} submitted crew application "${n.metadata?.crewName ?? 'Crew'}"`,
         subline: n.metadata?.crewLocation
           ? `${n.metadata.crewLocation}${n.metadata?.preview ? ` — ${n.metadata.preview}` : ''}`
           : n.metadata?.preview,
+      };
+    case 'crew_approved':
+      return {
+        headline: `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`,
+        subline: 'Welcome to the verified AFTLOZ crew roster.',
+      };
+    case 'crew_rejected':
+      return {
+        headline: `Crew application "${n.metadata?.crewName ?? 'Crew'}" was declined`,
+        subline: 'You can submit an updated application anytime in Crews.',
       };
     default:
       return {headline: `${actor} interacted with your post`};
@@ -75,6 +86,7 @@ export function NotificationBell({
   unreadCount,
   onMarkRead,
   onMarkAllRead,
+  onClearRead,
   onAcceptFriendRequest,
   onDeclineFriendRequest,
   onSelectNotification,
@@ -82,7 +94,13 @@ export function NotificationBell({
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [clearingRead, setClearingRead] = useState(false);
+  const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const hasReadNotifications = notifications.some((n) => n.is_read);
 
   useEffect(() => {
     if (!open) return;
@@ -126,9 +144,17 @@ export function NotificationBell({
     item: NotificationRecord,
   ) => {
     e.stopPropagation();
+    if (acceptedNotifIds.has(item.id) || busyId === item.id) return;
+    setAcceptedNotifIds((prev) => new Set(prev).add(item.id));
     setBusyId(item.id);
     try {
       await onAcceptFriendRequest(item);
+    } catch {
+      setAcceptedNotifIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     } finally {
       setBusyId(null);
     }
@@ -144,6 +170,16 @@ export function NotificationBell({
       await onDeclineFriendRequest(item);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (clearingRead) return;
+    setClearingRead(true);
+    try {
+      await onClearRead();
+    } finally {
+      setClearingRead(false);
     }
   };
 
@@ -168,9 +204,9 @@ export function NotificationBell({
         <div
           role="region"
           aria-label="Notifications"
-          className="fixed right-3 top-16 z-50 w-[min(23rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:absolute sm:right-0 sm:top-full sm:mt-2 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+          className="fixed right-3 top-16 z-50 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:absolute sm:right-0 sm:top-full sm:mt-2 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
         >
-          <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-[#1f2432]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-[#1f2432]">
             <div className="flex items-center gap-2">
               <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
                 Notifications
@@ -182,16 +218,30 @@ export function NotificationBell({
               ) : null}
             </div>
 
-            {unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => void onMarkAllRead()}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/10 dark:text-[#00F0FF]"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                <span>Mark all read</span>
-              </button>
-            ) : null}
+            <div className="flex items-center gap-1">
+              {unreadCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void onMarkAllRead()}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/10 dark:text-[#00F0FF]"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Mark all read</span>
+                </button>
+              ) : null}
+
+              {hasReadNotifications ? (
+                <button
+                  type="button"
+                  disabled={clearingRead}
+                  onClick={() => void handleClearAll()}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 hover:text-[#FF4D5A] disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-[#FF4D5A]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Clear All</span>
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div className="max-h-[70vh] divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800/80">
@@ -201,7 +251,7 @@ export function NotificationBell({
                   No notifications yet
                 </p>
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Reactions, replies, and friend requests appear here.
+                  Reactions, replies, crew updates, and friend requests appear here.
                 </p>
               </div>
             ) : (
@@ -210,6 +260,7 @@ export function NotificationBell({
                 const isFriendReq =
                   n.type === 'friend_request' && Boolean(n.friendship_id);
                 const busy = busyId === n.id;
+                const isAccepted = acceptedNotifIds.has(n.id);
 
                 return (
                   <div
@@ -225,8 +276,8 @@ export function NotificationBell({
                     }}
                     className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)] ${
                       !n.is_read
-                        ? 'bg-[#00F0FF]/[0.05] dark:bg-[#00F0FF]/[0.06]'
-                        : ''
+                        ? 'border-l-2 border-l-[#00F0FF] bg-[#00F0FF]/[0.07] dark:bg-[#161e2e]'
+                        : 'opacity-75'
                     }`}
                   >
                     <UserAvatar
@@ -236,7 +287,13 @@ export function NotificationBell({
                       className="mt-0.5 shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
+                      <p
+                        className={`text-xs leading-snug ${
+                          !n.is_read
+                            ? 'font-bold text-zinc-900 dark:text-white'
+                            : 'font-medium text-zinc-600 dark:text-zinc-300'
+                        }`}
+                      >
                         {headline}
                       </p>
                       {subline ? (
@@ -250,24 +307,37 @@ export function NotificationBell({
 
                       {isFriendReq ? (
                         <div className="mt-2 flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={(e) => void handleAccept(e, n)}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                          >
-                            <Check className="h-3 w-3" />
-                            <span>Accept</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={(e) => void handleDecline(e, n)}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                          >
-                            <X className="h-3 w-3" />
-                            <span>Decline</span>
-                          </button>
+                          {isAccepted ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300"
+                            >
+                              <Check className="h-3 w-3" />
+                              <span>Friends ✓</span>
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => void handleAccept(e, n)}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              >
+                                <Check className="h-3 w-3" />
+                                <span>Accept</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={(e) => void handleDecline(e, n)}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                              >
+                                <X className="h-3 w-3" />
+                                <span>Decline</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       ) : null}
                     </div>
@@ -275,7 +345,7 @@ export function NotificationBell({
                     {!n.is_read ? (
                       <span
                         aria-label="Unread"
-                        className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#00F0FF]"
+                        className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]"
                       />
                     ) : null}
                   </div>

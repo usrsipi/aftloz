@@ -1,4 +1,12 @@
-import {AlertCircle, Pause, Play, Volume2} from 'lucide-react';
+import {
+  AlertCircle,
+  Pause,
+  Play,
+  Repeat,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent} from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
@@ -20,8 +28,14 @@ export function WaveformPlayer({
   initialDurationSeconds,
   trackTitle,
 }: WaveformPlayerProps) {
-  const {activeTrackId, registerAudio, requestPlay, notifyPaused, handleTrackEnded} =
-    useAudioPlayer();
+  const {
+    activeTrackId,
+    defaultVolume,
+    registerAudio,
+    requestPlay,
+    notifyPaused,
+    handleTrackEnded,
+  } = useAudioPlayer();
   const {isDarkSurface} = useTheme();
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -33,6 +47,9 @@ export function WaveformPlayer({
   const [waveformReady, setWaveformReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isLooping, setIsLooping] = useState(false);
+  const [localVolume, setLocalVolume] = useState<number>(defaultVolume);
+  const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState<number>(
     initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
@@ -45,6 +62,16 @@ export function WaveformPlayer({
     registerAudio(trackId, audioRef.current);
     return () => registerAudio(trackId, null);
   }, [trackId, registerAudio]);
+
+  useEffect(() => {
+    setLocalVolume(defaultVolume);
+  }, [defaultVolume]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.volume = muted ? 0 : localVolume;
+  }, [localVolume, muted]);
 
   useEffect(() => {
     if (activeTrackId !== trackId && isPlaying) {
@@ -80,7 +107,7 @@ export function WaveformPlayer({
     const ws = WaveSurfer.create({
       container,
       media: audioEl,
-      waveColor: isDarkSurface ? '#2c3446' : '#CBD5E1',
+      waveColor: isDarkSurface ? '#334155' : '#CBD5E1',
       progressColor: '#00F0FF',
       cursorColor: '#FFB800',
       cursorWidth: 2,
@@ -123,7 +150,7 @@ export function WaveformPlayer({
 
   useEffect(() => {
     wavesurferRef.current?.setOptions({
-      waveColor: isDarkSurface ? '#2c3446' : '#CBD5E1',
+      waveColor: isDarkSurface ? '#334155' : '#CBD5E1',
       progressColor: '#00F0FF',
     });
   }, [isDarkSurface]);
@@ -138,6 +165,7 @@ export function WaveformPlayer({
 
     if (el.paused) {
       requestPlay(trackId);
+      el.volume = muted ? 0 : localVolume;
       try {
         await el.play();
         setIsPlaying(true);
@@ -154,12 +182,33 @@ export function WaveformPlayer({
     }
   };
 
+  const handleSeekToStart = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.currentTime = 0;
+    setCurrentTime(0);
+    try {
+      wavesurferRef.current?.setTime(0);
+    } catch {
+      // Safe fallback if waveform isn't ready
+    }
+  };
+
   const handleFallbackSeek = (e: ChangeEvent<HTMLInputElement>) => {
     const el = audioRef.current;
     const targetTime = Number(e.target.value);
     if (!el || !Number.isFinite(targetTime)) return;
     el.currentTime = targetTime;
     setCurrentTime(targetTime);
+  };
+
+  const handleVolumeChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const next = Number(e.target.value);
+    if (!Number.isFinite(next)) return;
+    const clamped = Math.min(1, Math.max(0, next));
+    setLocalVolume(clamped);
+    if (clamped > 0 && muted) setMuted(false);
+    if (clamped === 0) setMuted(true);
   };
 
   const progressPercent =
@@ -191,6 +240,7 @@ export function WaveformPlayer({
         onLoadedMetadata={(e) => {
           const raw = e.currentTarget.duration;
           if (Number.isFinite(raw) && raw > 0) setDuration(raw);
+          e.currentTarget.volume = muted ? 0 : localVolume;
         }}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onPause={() => {
@@ -202,6 +252,25 @@ export function WaveformPlayer({
           setIsPlaying(true);
         }}
         onEnded={() => {
+          const el = audioRef.current;
+          if (isLooping && el) {
+            el.currentTime = 0;
+            setCurrentTime(0);
+            try {
+              wavesurferRef.current?.setTime(0);
+            } catch {
+              // Ignore
+            }
+            requestPlay(trackId);
+            void el
+              .play()
+              .then(() => setIsPlaying(true))
+              .catch(() => {
+                setIsPlaying(false);
+                notifyPaused(trackId);
+              });
+            return;
+          }
           setIsPlaying(false);
           setCurrentTime(0);
           handleTrackEnded(trackId);
@@ -213,7 +282,7 @@ export function WaveformPlayer({
         }}
       />
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={handleTogglePlay}
@@ -224,14 +293,21 @@ export function WaveformPlayer({
               : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-[#19202e] dark:text-zinc-100 dark:hover:bg-[#232c3f]'
           }`}
         >
-          {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+          {isPlaying ? (
+            <Pause className="h-4 w-4 fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-4 w-4 fill-current" />
+          )}
         </button>
 
         <div className="min-w-0 flex-1">
           {!fallbackMode ? (
             <div className="relative min-h-[44px] w-full">
               {!waveformReady ? (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center opacity-50">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center opacity-50"
+                >
                   <div className="h-1.5 w-full animate-pulse rounded-full bg-zinc-200 dark:bg-zinc-800" />
                 </div>
               ) : null}
@@ -245,7 +321,10 @@ export function WaveformPlayer({
           ) : (
             <div className="relative flex h-11 items-center">
               <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div className="h-full bg-[#00F0FF] transition-[width] duration-75" style={{width: `${progressPercent}%`}} />
+                <div
+                  className="h-full bg-[#00F0FF] transition-[width] duration-75"
+                  style={{width: `${progressPercent}%`}}
+                />
               </div>
               <input
                 type="range"
@@ -261,12 +340,69 @@ export function WaveformPlayer({
             </div>
           )}
 
-          <div className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-            <span>{formatAudioTime(currentTime)}</span>
-            <span className="flex items-center gap-1">
-              <Volume2 className="h-3 w-3 opacity-70" aria-hidden="true" />
-              {formatAudioTime(duration)}
-            </span>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              <span className="text-zinc-800 dark:text-zinc-200">
+                {formatAudioTime(currentTime)}
+              </span>
+              <span>/</span>
+              <span>{formatAudioTime(duration)}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {/* Seek Back to Start */}
+              <button
+                type="button"
+                onClick={handleSeekToStart}
+                aria-label={`Restart ${trackTitle} from 0:00`}
+                title="Restart from 0:00"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {/* Loop / Repeat Track Toggle */}
+              <button
+                type="button"
+                onClick={() => setIsLooping((prev) => !prev)}
+                aria-pressed={isLooping}
+                aria-label={isLooping ? `Disable loop for ${trackTitle}` : `Loop ${trackTitle}`}
+                title={isLooping ? 'Loop ON' : 'Loop OFF'}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
+                  isLooping
+                    ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-700 shadow-[0_0_12px_-2px_rgba(0,240,255,0.65)] dark:text-[#00F0FF]'
+                    : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-400 dark:hover:text-zinc-100'
+                }`}
+              >
+                <Repeat className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {/* Inline Volume Control */}
+              <div className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1 sm:flex dark:border-zinc-800 dark:bg-[#11141c]">
+                <button
+                  type="button"
+                  onClick={() => setMuted((prev) => !prev)}
+                  aria-label={muted ? 'Unmute track' : 'Mute track'}
+                  className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                >
+                  {muted || localVolume === 0 ? (
+                    <VolumeX className="h-3.5 w-3.5 text-[#FF4D5A]" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5 text-[#00F0FF]" aria-hidden="true" />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={muted ? 0 : localVolume}
+                  onChange={handleVolumeChange}
+                  aria-label={`Volume for ${trackTitle}`}
+                  className="h-1.5 w-16 cursor-pointer accent-[#00F0FF]"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>

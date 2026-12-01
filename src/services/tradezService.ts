@@ -17,15 +17,45 @@ import {
 } from '../types/database';
 import {notificationService} from './notificationService';
 
-type ProfileSummary = Pick<Profile, 'id' | 'provider' | 'username' | 'avatar_url'>;
+type ProfileSummary = Pick<Profile, 'id' | 'provider' | 'username' | 'avatar_url' | 'is_owner'>;
 type UploaderProfile = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'avatar_url' | 'bio'
+  'id' | 'provider' | 'username' | 'avatar_url' | 'bio' | 'is_owner'
 >;
 
 const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_.-]+)\]\s*/;
 
 const TRACK_SELECT_WITH_PROVIDER = `
+  *,
+  profiles (
+    id,
+    provider,
+    username,
+    avatar_url,
+    bio,
+    is_owner
+  ),
+  reactions (
+    id,
+    track_id,
+    user_id,
+    provider,
+    emoji,
+    created_at
+  ),
+  comments (
+    *,
+    profiles (
+      id,
+      provider,
+      username,
+      avatar_url,
+      is_owner
+    )
+  )
+`;
+
+const TRACK_SELECT_WITH_PROVIDER_NO_OWNER = `
   *,
   profiles (
     id,
@@ -81,6 +111,11 @@ const TRACK_SELECT_LEGACY = `
 function extractProfile<T>(rel: T | T[] | null | undefined): T | null {
   if (!rel) return null;
   return Array.isArray(rel) ? (rel[0] ?? null) : rel;
+}
+
+function isMissingOwnerColumn(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return (err.message ?? '').includes('is_owner');
 }
 
 function isMissingProviderColumn(err: {code?: string; message?: string} | null): boolean {
@@ -201,6 +236,7 @@ function mapCommentRow(
       provider: postOwnerProfile.provider,
       username: postOwnerProfile.username,
       avatar_url: postOwnerProfile.avatar_url,
+      is_owner: postOwnerProfile.is_owner,
     };
   }
 
@@ -290,6 +326,12 @@ export const tradezService = {
 
     let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER);
 
+    if (error && isMissingOwnerColumn(error)) {
+      const noOwner = await runQuery(TRACK_SELECT_WITH_PROVIDER_NO_OWNER);
+      data = noOwner.data;
+      error = noOwner.error;
+    }
+
     if (error && isMissingProviderColumn(error)) {
       const legacy = await runQuery(TRACK_SELECT_LEGACY);
       data = legacy.data;
@@ -344,6 +386,12 @@ export const tradezService = {
     };
 
     let {data, error} = await buildQuery(TRACK_SELECT_WITH_PROVIDER, true);
+
+    if (error && isMissingOwnerColumn(error)) {
+      const noOwner = await buildQuery(TRACK_SELECT_WITH_PROVIDER_NO_OWNER, true);
+      data = noOwner.data;
+      error = noOwner.error;
+    }
 
     if (error && isMissingProviderColumn(error)) {
       const legacy = await buildQuery(TRACK_SELECT_LEGACY, false);
@@ -644,6 +692,16 @@ export const tradezService = {
         id,
         provider,
         username,
+        avatar_url,
+        is_owner
+      )
+    `;
+    const selectWithProviderNoOwner = `
+      *,
+      profiles (
+        id,
+        provider,
+        username,
         avatar_url
       )
     `;
@@ -682,6 +740,16 @@ export const tradezService = {
       .insert(fullInsert)
       .select(selectWithProvider)
       .single();
+
+    if (error && isMissingOwnerColumn(error)) {
+      const retryNoOwner = await supabase
+        .from('comments')
+        .insert(fullInsert)
+        .select(selectWithProviderNoOwner)
+        .single();
+      data = retryNoOwner.data;
+      error = retryNoOwner.error;
+    }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       const legacyBody = replyTarget

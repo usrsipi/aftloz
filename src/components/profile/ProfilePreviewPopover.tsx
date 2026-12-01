@@ -1,0 +1,410 @@
+import {
+  Check,
+  Clock,
+  Crown,
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useProfilePopover} from '../../context/ProfilePopoverContext';
+import {useToast} from '../../context/ToastContext';
+import {isSafeHttpUrl} from '../../lib/validation';
+import {authService} from '../../services/authService';
+import {
+  friendService,
+  type PairFriendshipState,
+} from '../../services/friendService';
+import {buildMemberKey} from '../../services/memberService';
+import type {
+  AuthProviderType,
+  MemberProfile,
+  ProfileSummary,
+} from '../../types/database';
+import {UserAvatar} from '../layout/UserAvatar';
+
+export function ProfilePreviewPopover() {
+  const ctx = useProfilePopover();
+  const {showError, showSuccess} = useToast();
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  const [fetchedProfile, setFetchedProfile] = useState<MemberProfile | null>(null);
+  const [friendship, setFriendship] = useState<PairFriendshipState>({
+    status: 'none',
+    friendshipId: null,
+  });
+  const [loadingFriendship, setLoadingFriendship] = useState(false);
+  const [friendBusy, setFriendBusy] = useState(false);
+
+  const target = ctx?.target ?? null;
+
+  const baseProfile = target?.profile ?? null;
+  const targetKey = baseProfile
+    ? buildMemberKey(baseProfile.id, baseProfile.provider)
+    : null;
+
+  const directoryMatch =
+    targetKey && ctx ? ctx.membersByKey.get(targetKey) ?? null : null;
+
+  const resolvedProfile: (ProfileSummary & Partial<MemberProfile>) | null =
+    fetchedProfile &&
+    baseProfile &&
+    fetchedProfile.id === baseProfile.id
+      ? fetchedProfile
+      : directoryMatch ?? baseProfile;
+
+  const targetProvider = (resolvedProfile?.provider ?? 'google') as AuthProviderType;
+  const isOwnCard = Boolean(
+    ctx?.currentUserId &&
+      resolvedProfile &&
+      ctx.currentUserId === resolvedProfile.id &&
+      (!ctx.currentProvider || targetProvider === ctx.currentProvider),
+  );
+  const isOnline = Boolean(targetKey && ctx?.onlineKeys.has(targetKey));
+
+  useEffect(() => {
+    setFetchedProfile(null);
+    setFriendship({status: 'none', friendshipId: null});
+    if (!target || !baseProfile) return;
+
+    let cancelled = false;
+
+    if (!directoryMatch && baseProfile.username) {
+      void authService
+        .getProfileByUsername(baseProfile.username)
+        .then((full) => {
+          if (!cancelled && full) setFetchedProfile(full);
+        })
+        .catch(() => undefined);
+    }
+
+    if (
+      ctx?.currentUserId &&
+      ctx.currentProvider &&
+      !(
+        ctx.currentUserId === baseProfile.id &&
+        ctx.currentProvider === ((baseProfile.provider ?? 'google') as AuthProviderType)
+      )
+    ) {
+      setLoadingFriendship(true);
+      void friendService
+        .getFriendshipStatus(
+          ctx.currentUserId,
+          ctx.currentProvider,
+          baseProfile.id,
+          (baseProfile.provider ?? 'google') as AuthProviderType,
+        )
+        .then((res) => {
+          if (!cancelled) setFriendship(res);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setLoadingFriendship(false);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [target, baseProfile, directoryMatch, ctx?.currentUserId, ctx?.currentProvider]);
+
+  useEffect(() => {
+    if (!target || !ctx) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') ctx.closePopover();
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
+        ctx.closePopover();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [target, ctx]);
+
+  const positionStyle = useMemo(() => {
+    if (typeof window === 'undefined' || window.innerWidth < 640) {
+      return null;
+    }
+    const rect = target?.anchorRect;
+    if (!rect) return null;
+
+    const cardWidth = 320;
+    const cardApproxHeight = 310;
+    const margin = 12;
+
+    let left = rect.left;
+    if (rect.left > window.innerWidth - cardWidth - margin) {
+      left = Math.max(margin, rect.left - cardWidth - 10);
+    } else if (left + cardWidth > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - cardWidth - margin);
+    }
+
+    let top = rect.bottom + 8;
+    if (top + cardApproxHeight > window.innerHeight - margin) {
+      top = Math.max(margin, Math.min(rect.top, window.innerHeight - cardApproxHeight - margin));
+    }
+
+    return {
+      top: `${Math.round(top)}px`,
+      left: `${Math.round(left)}px`,
+    };
+  }, [target?.anchorRect]);
+
+  if (!ctx || !target || !resolvedProfile) return null;
+
+  const safeBanner = isSafeHttpUrl(resolvedProfile.banner_url)
+    ? resolvedProfile.banner_url!
+    : null;
+  const bannerPosY =
+    typeof resolvedProfile.banner_position_y === 'number'
+      ? Math.max(0, Math.min(100, resolvedProfile.banner_position_y))
+      : 50;
+  const isVipOwner = resolvedProfile.is_owner === true;
+
+  const handleAddFriend = async () => {
+    if (!ctx.currentUserId || !ctx.currentProvider) {
+      ctx.closePopover();
+      ctx.onRequireSignIn('Sign in with Discord or Google to add friends.');
+      return;
+    }
+    setFriendBusy(true);
+    try {
+      const created = await friendService.sendFriendRequest(
+        ctx.currentUserId,
+        ctx.currentProvider,
+        resolvedProfile.id,
+        targetProvider,
+      );
+      setFriendship({status: 'pending_outgoing', friendshipId: created.id});
+      showSuccess(
+        'Friend request sent',
+        resolvedProfile.username ? `@${resolvedProfile.username}` : undefined,
+      );
+    } catch (err) {
+      showError('Friend request failed', err);
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const handleAcceptFriend = async () => {
+    if (!ctx.currentUserId || !ctx.currentProvider || !friendship.friendshipId) {
+      return;
+    }
+    const prev = friendship;
+    setFriendship({status: 'accepted', friendshipId: friendship.friendshipId});
+    setFriendBusy(true);
+    try {
+      await friendService.acceptFriendRequest(
+        friendship.friendshipId,
+        ctx.currentUserId,
+        ctx.currentProvider,
+        resolvedProfile.id,
+        targetProvider,
+      );
+      showSuccess(
+        'Friend added',
+        resolvedProfile.username ? `@${resolvedProfile.username}` : undefined,
+      );
+    } catch (err) {
+      setFriendship(prev);
+      showError('Could not accept request', err);
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sm:block sm:bg-transparent sm:p-0">
+      <div
+        ref={cardRef}
+        role="dialog"
+        aria-label={`Profile preview for @${resolvedProfile.username ?? 'member'}`}
+        style={positionStyle ?? undefined}
+        className={`w-full max-w-[320px] overflow-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[#11141c] ${
+          isVipOwner
+            ? 'border-[#FFB800]/75 shadow-[0_0_32px_-8px_rgba(255,184,0,0.5)]'
+            : 'border-zinc-200 dark:border-[#242a3a]'
+        }`}
+      >
+        {/* Mini 3:1 Banner */}
+        <div className="relative aspect-[3/1] w-full overflow-hidden bg-zinc-900">
+          {safeBanner ? (
+            <img
+              src={safeBanner}
+              alt=""
+              referrerPolicy="no-referrer"
+              style={{objectPosition: `center ${bannerPosY}%`}}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(0,240,255,0.32),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(255,184,0,0.24),transparent_50%),linear-gradient(135deg,#121928_0%,#090a0f_70%,#141A24_100%)]" />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+          <button
+            type="button"
+            onClick={ctx.closePopover}
+            aria-label="Close preview"
+            className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-4 pt-0">
+          <div className="relative -mt-7 flex items-end justify-between">
+            <div className="relative">
+              <UserAvatar
+                username={resolvedProfile.username}
+                avatarUrl={resolvedProfile.avatar_url}
+                size="lg"
+                className={`h-14 w-14 ring-4 ring-white dark:ring-[#11141c] ${
+                  isVipOwner ? 'border-2 border-[#FFB800]' : ''
+                }`}
+              />
+              <span
+                title={isOnline ? 'Online' : 'Offline'}
+                className={`absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[#11141c] ${
+                  isOnline ? 'bg-emerald-500' : 'bg-zinc-500'
+                }`}
+              />
+            </div>
+
+            {isVipOwner ? (
+              <span className="mb-1 inline-flex items-center gap-1 rounded-lg border border-[#FFB800]/60 bg-gradient-to-r from-[#FFB800]/20 to-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_14px_-4px_rgba(255,184,0,0.6)] dark:text-[#FFB800]">
+                <Crown className="h-3 w-3 fill-[#FFB800]/40 text-[#FFB800]" aria-hidden="true" />
+                <span>FOUNDER / VIP</span>
+              </span>
+            ) : null}
+          </div>
+
+          <div className="mt-2.5">
+            <div className="flex items-center gap-1.5">
+              <p className="truncate font-display text-base font-extrabold text-zinc-900 dark:text-white">
+                @{resolvedProfile.username ?? 'member'}
+              </p>
+              {isVipOwner ? (
+                <Crown
+                  className="h-4 w-4 shrink-0 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.8)]"
+                  aria-label="Founder"
+                />
+              ) : null}
+            </div>
+            <p className="text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
+              {isOnline ? 'Online now' : 'Offline'} · {targetProvider}
+            </p>
+
+            {resolvedProfile.bio ? (
+              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                {resolvedProfile.bio}
+              </p>
+            ) : (
+              <p className="mt-2 text-xs italic text-zinc-400 dark:text-zinc-500">
+                AFTLOZ member
+              </p>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-col gap-2">
+            {!isOwnCard ? (
+              <div className="flex items-center gap-2">
+                {loadingFriendship ? (
+                  <div className="flex h-10 flex-1 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800">
+                    <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                  </div>
+                ) : friendship.status === 'accepted' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      ctx.closePopover();
+                      ctx.onOpenDMWithProfile({
+                        id: resolvedProfile.id,
+                        provider: targetProvider,
+                        username: resolvedProfile.username,
+                        avatar_url: resolvedProfile.avatar_url,
+                        is_owner: resolvedProfile.is_owner,
+                      });
+                    }}
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Send DM</span>
+                  </button>
+                ) : friendship.status === 'pending_outgoing' ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-bold text-amber-700 dark:text-[#FFB800]"
+                  >
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Request Sent</span>
+                  </button>
+                ) : friendship.status === 'pending_incoming' ? (
+                  <button
+                    type="button"
+                    disabled={friendBusy}
+                    onClick={() => void handleAcceptFriend()}
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Accept Friend</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={friendBusy}
+                    onClick={() => void handleAddFriend()}
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#00F0FF]/50 bg-[#00F0FF]/12 px-3 text-xs font-bold text-cyan-700 hover:bg-[#00F0FF]/20 disabled:opacity-50 dark:text-[#00F0FF]"
+                  >
+                    {friendBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>Add Friend</span>
+                  </button>
+                )}
+
+                {friendship.status === 'accepted' ? (
+                  <span
+                    aria-label="Friends"
+                    className="flex h-10 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Friends</span>
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+
+            {resolvedProfile.username ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const uname = resolvedProfile.username;
+                  ctx.closePopover();
+                  if (uname) ctx.onNavigateToProfile(uname);
+                }}
+                className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <span>View Full Profile</span>
+                <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

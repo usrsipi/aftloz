@@ -2,11 +2,14 @@ import type {User} from '@supabase/supabase-js';
 import {RefreshCw, Search} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
-import {RequestCrewModal} from '../components/crew/RequestCrewModal';
-import {DirectMessagesDrawer} from '../components/dm/DirectMessagesDrawer';
+import {CrewsView} from '../components/crew/CrewsView';
+import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {CreditsView} from '../components/layout/CreditsView';
 import {DiscordSidebar} from '../components/layout/DiscordSidebar';
+import {ErrorBoundary} from '../components/layout/ErrorBoundary';
+import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {Navbar} from '../components/layout/Navbar';
+import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
 import {ProfileView} from '../components/profile/ProfileView';
 import {PublicProfileView} from '../components/profile/PublicProfileView';
 import {SettingsView} from '../components/settings/SettingsView';
@@ -14,16 +17,19 @@ import {AudioTradezList} from '../components/tradez/AudioTradezList';
 import {DropMediaModal} from '../components/tradez/DropMediaModal';
 import {VideoSnippetsList} from '../components/tradez/VideoSnippetsList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
+import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useToast} from '../context/ToastContext';
 import type {AppRoute} from '../lib/routing';
 import {authService} from '../services/authService';
 import {dmService} from '../services/dmService';
 import {friendService} from '../services/friendService';
+import {buildMemberKey, memberService} from '../services/memberService';
 import {notificationService} from '../services/notificationService';
 import {tradezService} from '../services/tradezService';
 import type {
   AuthProviderType,
   MediaType,
+  MemberProfile,
   NotificationRecord,
   Profile,
   ProfileSummary,
@@ -67,22 +73,29 @@ export function TradezPage({
 
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [membersDesktopOpen, setMembersDesktopOpen] = useState(true);
+  const [membersMobileOpen, setMembersMobileOpen] = useState(false);
 
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
 
-  // Community state: Notifications, DMs, Crew Requests, Deep-link track highlight
+  // Community state: Members, Online Presence, Notifications, DMs, Highlight
+  const [members, setMembers] = useState<MemberProfile[]>([]);
+  const [onlineKeys, setOnlineKeys] = useState<Set<string>>(() => new Set());
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [unreadDmsCount, setUnreadDmsCount] = useState(0);
-  const [dmDrawerOpen, setDmDrawerOpen] = useState(false);
   const [dmPartner, setDmPartner] = useState<ProfileSummary | null>(null);
-  const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
   const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
 
   const activeProvider: AuthProviderType | null = useMemo(
     () => (user ? authService.getAuthIdentity(user).provider : null),
     [user],
+  );
+
+  const myMemberKey = useMemo(
+    () => (user && activeProvider ? buildMemberKey(user.id, activeProvider) : null),
+    [user, activeProvider],
   );
 
   const unreadNotificationsCount = useMemo(
@@ -109,6 +122,24 @@ export function TradezPage({
     }
   }, [user, route.kind]);
 
+  // Fetch members directory + subscribe to real-time Supabase Presence ("online-users")
+  const loadMembers = useCallback(async () => {
+    const list = await memberService.fetchAllMembers();
+    setMembers(list);
+  }, []);
+
+  useEffect(() => {
+    void loadMembers();
+  }, [loadMembers, profile?.username, profile?.avatar_url, profile?.is_owner]);
+
+  useEffect(() => {
+    const unsubPresence = memberService.subscribeToOnlinePresence(
+      myMemberKey,
+      setOnlineKeys,
+    );
+    return unsubPresence;
+  }, [myMemberKey]);
+
   const navigateToProfile = useCallback(
     (username: string) => {
       onNavigate({kind: 'public-profile', username});
@@ -129,16 +160,12 @@ export function TradezPage({
       openSignInModal('Sign in with Discord or Google to open your profile.');
       return;
     }
-    onNavigate({kind: 'profile'});
-  }, [user, onNavigate, openSignInModal]);
-
-  const handleOpenRequestCrew = useCallback(() => {
-    if (!user) {
-      openSignInModal('Sign in with Discord or Google to submit a crew request.');
+    if (profile?.username) {
+      onNavigate({kind: 'public-profile', username: profile.username});
       return;
     }
-    setCrewModalOpen(true);
-  }, [user, openSignInModal]);
+    onNavigate({kind: 'profile'});
+  }, [user, profile?.username, onNavigate, openSignInModal]);
 
   const handleOpenDMInbox = useCallback(() => {
     if (!user) {
@@ -146,8 +173,8 @@ export function TradezPage({
       return;
     }
     setDmPartner(null);
-    setDmDrawerOpen(true);
-  }, [user, openSignInModal]);
+    onNavigate({kind: 'messages'});
+  }, [user, onNavigate, openSignInModal]);
 
   const handleOpenDMWithProfile = useCallback(
     (target: ProfileSummary) => {
@@ -156,19 +183,32 @@ export function TradezPage({
         return;
       }
       setDmPartner(target);
-      setDmDrawerOpen(true);
+      onNavigate({kind: 'messages'});
     },
-    [user, openSignInModal],
+    [user, onNavigate, openSignInModal],
   );
 
   const handleSelectChannel = useCallback(
-    (channel: 'audio' | 'video' | 'profile' | 'settings' | 'credits') => {
+    (
+      channel:
+        | 'audio'
+        | 'video'
+        | 'crews'
+        | 'messages'
+        | 'profile'
+        | 'settings'
+        | 'credits',
+    ) => {
       if (channel === 'audio') {
         setActiveMediaTab('audio');
         onNavigate({kind: 'tradez'});
       } else if (channel === 'video') {
         setActiveMediaTab('video');
         onNavigate({kind: 'tradez'});
+      } else if (channel === 'crews') {
+        onNavigate({kind: 'crews'});
+      } else if (channel === 'messages') {
+        handleOpenDMInbox();
       } else if (channel === 'profile') {
         handleOpenOwnProfile();
       } else if (channel === 'settings') {
@@ -177,7 +217,7 @@ export function TradezPage({
         onNavigate({kind: 'credits'});
       }
     },
-    [handleOpenOwnProfile, onNavigate],
+    [handleOpenDMInbox, handleOpenOwnProfile, onNavigate],
   );
 
   const handleSelectMediaTab = useCallback(
@@ -294,6 +334,19 @@ export function TradezPage({
     await notificationService.markAllAsRead(user.id, activeProvider);
   };
 
+  const handleClearReadNotifications = async () => {
+    if (!user || !activeProvider) return;
+    const prevList = notifications;
+    setNotifications((prev) => prev.filter((n) => !n.is_read));
+    try {
+      await notificationService.clearReadNotifications(user.id, activeProvider);
+      showSuccess('Cleared read notifications');
+    } catch (err) {
+      setNotifications(prevList);
+      showError('Could not clear notifications', err);
+    }
+  };
+
   const handleAcceptFriendNotification = async (n: NotificationRecord) => {
     if (!user || !activeProvider || !n.friendship_id) return;
     try {
@@ -311,6 +364,7 @@ export function TradezPage({
       );
     } catch (err) {
       showError('Could not accept friend request', err);
+      throw err;
     }
   };
 
@@ -335,10 +389,12 @@ export function TradezPage({
       return;
     }
 
-    if (n.type === 'crew_request') {
-      if (n.actorProfile) {
-        handleOpenDMWithProfile(n.actorProfile);
-      }
+    if (
+      n.type === 'crew_request' ||
+      n.type === 'crew_approved' ||
+      n.type === 'crew_rejected'
+    ) {
+      onNavigate({kind: 'crews'});
       return;
     }
 
@@ -510,6 +566,7 @@ export function TradezPage({
                       provider: activeProvider,
                       username: profile.username,
                       avatar_url: profile.avatar_url,
+                      is_owner: profile.is_owner,
                     },
                   },
                 ],
@@ -557,148 +614,127 @@ export function TradezPage({
     }
   };
 
-  return (
-    <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
-      <DiscordSidebar
-        user={user}
-        profile={profile}
-        provider={activeProvider}
-        route={route}
-        activeMediaTab={activeMediaTab}
-        audioCount={counts.audio}
-        videoCount={counts.video}
-        desktopPanelOpen={desktopPanelOpen}
-        mobileDrawerOpen={mobileDrawerOpen}
-        onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
-        onSelectChannel={handleSelectChannel}
-        onOpenRequestCrew={handleOpenRequestCrew}
-        onOpenSignIn={openSignInModal}
-        onSignOut={onSignOut}
-      />
+  const onlineCount = useMemo(() => {
+    let count = 0;
+    for (const m of members) {
+      if (onlineKeys.has(buildMemberKey(m.id, m.provider))) count += 1;
+    }
+    return count;
+  }, [members, onlineKeys]);
 
-      <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-12">
-        <Navbar
-          isSignedIn={Boolean(user)}
+  return (
+    <ProfilePopoverProvider
+      members={members}
+      onlineKeys={onlineKeys}
+      currentUserId={user?.id ?? null}
+      currentProvider={activeProvider}
+      onNavigateToProfile={navigateToProfile}
+      onOpenDMWithProfile={handleOpenDMWithProfile}
+      onRequireSignIn={openSignInModal}
+    >
+      <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
+        <DiscordSidebar
+          user={user}
+          profile={profile}
+          provider={activeProvider}
           route={route}
           activeMediaTab={activeMediaTab}
-          desktopPanelOpen={desktopPanelOpen}
-          notifications={notifications}
-          unreadNotificationsCount={unreadNotificationsCount}
+          audioCount={counts.audio}
+          videoCount={counts.video}
           unreadDmsCount={unreadDmsCount}
-          onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
-          onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
-          onSelectMediaTab={handleSelectMediaTab}
-          onNavigate={onNavigate}
-          onOpenDrop={handleOpenDrop}
-          onOpenProfile={handleOpenOwnProfile}
-          onOpenDMs={handleOpenDMInbox}
+          desktopPanelOpen={desktopPanelOpen}
+          mobileDrawerOpen={mobileDrawerOpen}
+          onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
+          onSelectChannel={handleSelectChannel}
           onOpenSignIn={openSignInModal}
-          onMarkNotificationRead={handleMarkNotificationRead}
-          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-          onAcceptFriendNotification={handleAcceptFriendNotification}
-          onDeclineFriendNotification={handleDeclineFriendNotification}
-          onSelectNotification={handleSelectNotification}
+          onSignOut={onSignOut}
         />
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6">
-          {route.kind === 'public-profile' ? (
-            <PublicProfileView
-              username={route.username}
-              currentUser={user}
-              currentProfile={profile}
-              currentProvider={activeProvider}
-              onProfileUpdated={onProfileUpdated}
-              onSignOut={user ? onSignOut : undefined}
-              onOpenDMWithProfile={handleOpenDMWithProfile}
-              onNavigateToProfile={navigateToProfile}
-              onBackHome={() => onNavigate({kind: 'tradez'})}
-              onRequireSignIn={openSignInModal}
-            />
-          ) : route.kind === 'credits' ? (
-            <CreditsView onNavigateToProfile={navigateToProfile} />
-          ) : route.kind === 'settings' ? (
-            <SettingsView
-              user={user}
-              profile={profile}
-              provider={activeProvider}
-              onAccountDeleted={onAccountDeleted}
-              onOpenSignIn={openSignInModal}
-            />
-          ) : route.kind === 'profile' && user && profile ? (
-            <ProfileView
-              profile={profile}
-              tracks={ownTracks}
-              loadingTracks={loadingFeed}
-              currentUser={user}
-              currentProvider={activeProvider}
-              isOwnProfile
-              onProfileUpdated={onProfileUpdated}
-              onSignOut={onSignOut}
-              onOpenDMWithProfile={handleOpenDMWithProfile}
-              onToggleReaction={handleToggleReaction}
-              onAddComment={handleAddComment}
-              onDeleteComment={handleDeleteComment}
-              onDeleteTrack={handleDeleteTrack}
-              onNavigateToProfile={navigateToProfile}
-              onRequireSignIn={openSignInModal}
-            />
-          ) : (
-            <section
-              aria-label={
-                activeMediaTab === 'video' ? 'Video Snippets feed' : 'Audio Trades feed'
-              }
-              className="min-w-0 space-y-5"
+        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-12">
+          <Navbar
+            isSignedIn={Boolean(user)}
+            route={route}
+            activeMediaTab={activeMediaTab}
+            desktopPanelOpen={desktopPanelOpen}
+            membersDesktopOpen={membersDesktopOpen}
+            onlineCount={onlineCount}
+            notifications={notifications}
+            unreadNotificationsCount={unreadNotificationsCount}
+            unreadDmsCount={unreadDmsCount}
+            onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
+            onToggleMembersDesktop={() => setMembersDesktopOpen((prev) => !prev)}
+            onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
+            onOpenMembersMobile={() => setMembersMobileOpen(true)}
+            onSelectMediaTab={handleSelectMediaTab}
+            onNavigate={onNavigate}
+            onOpenDrop={handleOpenDrop}
+            onOpenProfile={handleOpenOwnProfile}
+            onOpenDMs={handleOpenDMInbox}
+            onOpenSignIn={openSignInModal}
+            onMarkNotificationRead={handleMarkNotificationRead}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+            onClearReadNotifications={handleClearReadNotifications}
+            onAcceptFriendNotification={handleAcceptFriendNotification}
+            onDeclineFriendNotification={handleDeclineFriendNotification}
+            onSelectNotification={handleSelectNotification}
+          />
+
+          <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6">
+            <ErrorBoundary
+              resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
+              onResetRoute={() => onNavigate({kind: 'tradez'})}
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                    {activeMediaTab === 'video' ? 'Video Snippets' : 'Audio Trades'}
-                  </h1>
-                  <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    All For The Love Of Zounds
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 sm:w-60 sm:flex-initial">
-                    <Search
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search title or @handle..."
-                      aria-label="Search title or handle"
-                      className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => loadFeed(true)}
-                    disabled={refreshing}
-                    aria-label="Refresh feed"
-                    className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-zinc-800"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-                  </button>
-                </div>
-              </div>
-
-              {activeMediaTab === 'audio' ? (
-                <AudioTradezList
-                  tracks={filteredTracks}
-                  loading={loadingFeed}
-                  error={feedError}
-                  searchQuery={searchQuery}
-                  currentUserId={user?.id ?? null}
+              {route.kind === 'public-profile' ? (
+                <PublicProfileView
+                  username={route.username}
+                  currentUser={user}
+                  currentProfile={profile}
                   currentProvider={activeProvider}
-                  highlightedTrackId={highlightedTrackId}
-                  expandCommentsTrackId={expandCommentsTrackId}
-                  onRetry={() => void loadFeed(false)}
-                  onOpenDrop={handleOpenDrop}
+                  onProfileUpdated={onProfileUpdated}
+                  onSignOut={user ? onSignOut : undefined}
+                  onOpenDMWithProfile={handleOpenDMWithProfile}
+                  onNavigateToProfile={navigateToProfile}
+                  onBackHome={() => onNavigate({kind: 'tradez'})}
+                  onRequireSignIn={openSignInModal}
+                />
+              ) : route.kind === 'crews' ? (
+                <CrewsView
+                  userId={user?.id ?? null}
+                  provider={activeProvider}
+                  profile={profile}
+                  onNavigateToProfile={navigateToProfile}
+                  onOpenSignIn={openSignInModal}
+                />
+              ) : route.kind === 'messages' ? (
+                <DirectMessagesView
+                  userId={user?.id ?? null}
+                  provider={activeProvider}
+                  initialPartner={dmPartner}
+                  onUnreadCountChange={setUnreadDmsCount}
+                  onNavigateToProfile={navigateToProfile}
+                  onOpenSignIn={openSignInModal}
+                />
+              ) : route.kind === 'credits' ? (
+                <CreditsView onNavigateToProfile={navigateToProfile} />
+              ) : route.kind === 'settings' ? (
+                <SettingsView
+                  user={user}
+                  profile={profile}
+                  provider={activeProvider}
+                  onAccountDeleted={onAccountDeleted}
+                  onOpenSignIn={openSignInModal}
+                />
+              ) : route.kind === 'profile' && user && profile ? (
+                <ProfileView
+                  profile={profile}
+                  tracks={ownTracks}
+                  loadingTracks={loadingFeed}
+                  currentUser={user}
+                  currentProvider={activeProvider}
+                  isOwnProfile
+                  onProfileUpdated={onProfileUpdated}
+                  onSignOut={onSignOut}
+                  onOpenDMWithProfile={handleOpenDMWithProfile}
                   onToggleReaction={handleToggleReaction}
                   onAddComment={handleAddComment}
                   onDeleteComment={handleDeleteComment}
@@ -707,32 +743,104 @@ export function TradezPage({
                   onRequireSignIn={openSignInModal}
                 />
               ) : (
-                <VideoSnippetsList
-                  tracks={filteredTracks}
-                  loading={loadingFeed}
-                  error={feedError}
-                  searchQuery={searchQuery}
-                  currentUserId={user?.id ?? null}
-                  currentProvider={activeProvider}
-                  highlightedTrackId={highlightedTrackId}
-                  expandCommentsTrackId={expandCommentsTrackId}
-                  onRetry={() => void loadFeed(false)}
-                  onOpenDrop={handleOpenDrop}
-                  onToggleReaction={handleToggleReaction}
-                  onAddComment={handleAddComment}
-                  onDeleteComment={handleDeleteComment}
-                  onDeleteTrack={handleDeleteTrack}
-                  onNavigateToProfile={navigateToProfile}
-                  onRequireSignIn={openSignInModal}
-                />
-              )}
-            </section>
-          )}
-        </main>
-      </div>
+                <section
+                  aria-label={
+                    activeMediaTab === 'video' ? 'Video Snippets feed' : 'Audio Trades feed'
+                  }
+                  className="min-w-0 space-y-5"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                        {activeMediaTab === 'video' ? 'Video Snippets' : 'Audio Trades'}
+                      </h1>
+                      <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        All For The Love Of Zounds
+                      </p>
+                    </div>
 
-      {user && activeProvider ? (
-        <>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 sm:w-60 sm:flex-initial">
+                        <Search
+                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search title or @handle..."
+                          aria-label="Search title or handle"
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => loadFeed(true)}
+                        disabled={refreshing}
+                        aria-label="Refresh feed"
+                        className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                      >
+                        <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {activeMediaTab === 'audio' ? (
+                    <AudioTradezList
+                      tracks={filteredTracks}
+                      loading={loadingFeed}
+                      error={feedError}
+                      searchQuery={searchQuery}
+                      currentUserId={user?.id ?? null}
+                      currentProvider={activeProvider}
+                      highlightedTrackId={highlightedTrackId}
+                      expandCommentsTrackId={expandCommentsTrackId}
+                      onRetry={() => void loadFeed(false)}
+                      onOpenDrop={handleOpenDrop}
+                      onToggleReaction={handleToggleReaction}
+                      onAddComment={handleAddComment}
+                      onDeleteComment={handleDeleteComment}
+                      onDeleteTrack={handleDeleteTrack}
+                      onNavigateToProfile={navigateToProfile}
+                      onRequireSignIn={openSignInModal}
+                    />
+                  ) : (
+                    <VideoSnippetsList
+                      tracks={filteredTracks}
+                      loading={loadingFeed}
+                      error={feedError}
+                      searchQuery={searchQuery}
+                      currentUserId={user?.id ?? null}
+                      currentProvider={activeProvider}
+                      highlightedTrackId={highlightedTrackId}
+                      expandCommentsTrackId={expandCommentsTrackId}
+                      onRetry={() => void loadFeed(false)}
+                      onOpenDrop={handleOpenDrop}
+                      onToggleReaction={handleToggleReaction}
+                      onAddComment={handleAddComment}
+                      onDeleteComment={handleDeleteComment}
+                      onDeleteTrack={handleDeleteTrack}
+                      onNavigateToProfile={navigateToProfile}
+                      onRequireSignIn={openSignInModal}
+                    />
+                  )}
+                </section>
+              )}
+            </ErrorBoundary>
+          </main>
+        </div>
+
+        <MemberListSidebar
+          members={members}
+          onlineKeys={onlineKeys}
+          desktopOpen={membersDesktopOpen}
+          mobileOpen={membersMobileOpen}
+          onCloseMobile={() => setMembersMobileOpen(false)}
+        />
+
+        {user && activeProvider ? (
           <DropMediaModal
             isOpen={dropModalOpen}
             userId={user.id}
@@ -745,33 +853,18 @@ export function TradezPage({
               await loadFeed(true);
             }}
           />
+        ) : null}
 
-          <DirectMessagesDrawer
-            isOpen={dmDrawerOpen}
-            userId={user.id}
-            provider={activeProvider}
-            initialPartner={dmPartner}
-            onClose={() => setDmDrawerOpen(false)}
-            onUnreadCountChange={setUnreadDmsCount}
-            onNavigateToProfile={navigateToProfile}
-          />
+        <ProfilePreviewPopover />
 
-          <RequestCrewModal
-            isOpen={crewModalOpen}
-            userId={user.id}
-            provider={activeProvider}
-            onClose={() => setCrewModalOpen(false)}
-          />
-        </>
-      ) : null}
-
-      <SignInModal
-        isOpen={!user && signInModalOpen}
-        reason={signInReason}
-        authError={authError}
-        onDismissAuthError={onDismissAuthError}
-        onClose={() => setSignInModalOpen(false)}
-      />
-    </div>
+        <SignInModal
+          isOpen={!user && signInModalOpen}
+          reason={signInReason}
+          authError={authError}
+          onDismissAuthError={onDismissAuthError}
+          onClose={() => setSignInModalOpen(false)}
+        />
+      </div>
+    </ProfilePopoverProvider>
   );
 }

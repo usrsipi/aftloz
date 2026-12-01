@@ -1,6 +1,7 @@
-import {MessageSquare, Trash2} from 'lucide-react';
+import {Crown, MessageSquare, Trash2} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
 import {formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import type {
@@ -51,6 +52,7 @@ export function TrackCard({
   onRequireSignIn,
 }: TrackCardProps) {
   const {activeTrackId} = useAudioPlayer();
+  const popover = useProfilePopover();
   const {showError} = useToast();
 
   const [commentsExpanded, setCommentsExpanded] = useState(autoExpandComments);
@@ -69,8 +71,19 @@ export function TrackCard({
       track.user_id === currentUserId &&
       (!track.provider || !currentProvider || track.provider === currentProvider),
   );
+  const isVipFounder = track.profile?.is_owner === true;
   const handleUsername = track.profile?.username;
   const handleDisplay = handleUsername ? `@${handleUsername}` : '@member';
+
+  const handleOpenAuthor = (el: HTMLElement) => {
+    if (popover && track.profile) {
+      popover.openPopover(track.profile, el);
+      return;
+    }
+    if (handleUsername && onNavigateToProfile) {
+      onNavigateToProfile(handleUsername);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     setDeleting(true);
@@ -90,22 +103,25 @@ export function TrackCard({
           ? 'border-[#FFB800] ring-2 ring-[#FFB800]/35 shadow-[0_0_32px_-10px_rgba(255,184,0,0.45)]'
           : isPlayingHere
             ? 'border-[#00F0FF]/55 shadow-[0_0_28px_-12px_rgba(0,240,255,0.45)]'
-            : 'border-zinc-200 dark:border-[#1f2432]'
+            : isVipFounder
+              ? 'border-[#FFB800]/45 shadow-[0_0_26px_-14px_rgba(255,184,0,0.4)]'
+              : 'border-zinc-200 dark:border-[#1f2432]'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          {handleUsername && onNavigateToProfile ? (
+          {handleUsername ? (
             <button
               type="button"
-              onClick={() => onNavigateToProfile(handleUsername)}
-              aria-label={`View ${handleDisplay} profile`}
+              onClick={(e) => handleOpenAuthor(e.currentTarget)}
+              aria-label={`Preview ${handleDisplay} profile`}
               className="shrink-0 rounded-full transition-opacity hover:opacity-85"
             >
               <UserAvatar
                 username={handleUsername}
                 avatarUrl={track.profile?.avatar_url}
                 size="md"
+                className={isVipFounder ? 'border-[#FFB800] ring-1 ring-[#FFB800]/45' : ''}
               />
             </button>
           ) : (
@@ -118,19 +134,34 @@ export function TrackCard({
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {handleUsername && onNavigateToProfile ? (
+              {handleUsername ? (
                 <button
                   type="button"
-                  onClick={() => onNavigateToProfile(handleUsername)}
-                  className="font-semibold text-zinc-900 hover:text-cyan-600 hover:underline dark:text-zinc-100 dark:hover:text-[#00F0FF]"
+                  onClick={(e) => handleOpenAuthor(e.currentTarget)}
+                  className={`inline-flex items-center gap-1 font-semibold hover:underline ${
+                    isVipFounder
+                      ? 'text-amber-700 dark:text-[#FFB800]'
+                      : 'text-zinc-900 hover:text-cyan-600 dark:text-zinc-100 dark:hover:text-[#00F0FF]'
+                  }`}
                 >
-                  {handleDisplay}
+                  <span>{handleDisplay}</span>
+                  {isVipFounder ? (
+                    <Crown
+                      className="h-3.5 w-3.5 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.85)]"
+                      aria-label="Founder"
+                    />
+                  ) : null}
                 </button>
               ) : (
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   {handleDisplay}
                 </span>
               )}
+              {isVipFounder ? (
+                <span className="inline-flex items-center rounded-md border border-[#FFB800]/50 bg-[#FFB800]/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 dark:text-[#FFB800]">
+                  FOUNDER / VIP
+                </span>
+              ) : null}
               <span aria-hidden="true">·</span>
               <span>{formatRelativeTime(track.created_at)}</span>
               <span aria-hidden="true">·</span>

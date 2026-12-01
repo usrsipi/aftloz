@@ -86,9 +86,17 @@ export const uploadService = {
     const endTimer = apiLogger.startTimer('Upload', 'invoke:sign-audio-upload');
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase.functions.invoke('sign-audio-upload', {
+    const invokePromise = supabase.functions.invoke('sign-audio-upload', {
       method: 'POST',
     });
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      window.setTimeout(() => {
+        reject(new Error('Upload authorization timed out after 20 seconds. Check your connection and try again.'));
+      }, 20_000);
+    });
+
+    const {data, error} = await Promise.race([invokePromise, timeoutPromise]);
 
     if (error) {
       apiLogger.error('Upload', 'Failed to fetch signed upload signature', error);
@@ -145,6 +153,7 @@ export const uploadService = {
       let lastLoggedMilestone = 0;
 
       xhr.open('POST', endpoint, true);
+      xhr.timeout = 60_000;
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total > 0) {
@@ -196,6 +205,14 @@ export const uploadService = {
           apiLogger.error('Upload', 'Failed to parse Cloudinary JSON response', parseErr);
           reject(new Error('Could not parse media storage response.'));
         }
+      };
+
+      xhr.ontimeout = () => {
+        const timeoutErr = new Error(
+          'Upload timed out after 60 seconds. Check your mobile signal and try again.',
+        );
+        apiLogger.error('Upload', 'XHR upload timed out', timeoutErr);
+        reject(timeoutErr);
       };
 
       xhr.onerror = () => {

@@ -303,7 +303,12 @@ export function ProfileView({
   };
 
   const handleAcceptFriendRequest = async () => {
-    if (!currentUser || !currentProvider || !friendshipState.friendshipId) return;
+    if (!currentUser || !currentProvider || !friendshipState.friendshipId || friendBusy) return;
+    const prev = friendshipState;
+    setFriendshipState({
+      status: 'accepted',
+      friendshipId: friendshipState.friendshipId,
+    });
     setFriendBusy(true);
     try {
       await friendService.acceptFriendRequest(
@@ -313,12 +318,9 @@ export function ProfileView({
         profile.id,
         targetProvider,
       );
-      setFriendshipState({
-        status: 'accepted',
-        friendshipId: friendshipState.friendshipId,
-      });
       showSuccess('Friend added', `@${profile.username ?? 'member'}`);
     } catch (err) {
+      setFriendshipState(prev);
       showError('Could not accept request', err);
     } finally {
       setFriendBusy(false);
@@ -362,7 +364,11 @@ export function ProfileView({
         initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
-        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className={`overflow-hidden rounded-2xl border bg-white dark:bg-[var(--aftloz-surface)] ${
+          profile.is_owner === true
+            ? 'border-[#FFB800]/65 shadow-[0_0_32px_-12px_rgba(255,184,0,0.45)]'
+            : 'border-zinc-200 dark:border-[#1f2432]'
+        }`}
       >
         <ProfileHero
           profile={profile}

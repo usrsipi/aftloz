@@ -3,6 +3,7 @@ import {
   Check,
   Clock,
   Copy,
+  Crown,
   Edit3,
   ExternalLink,
   FileAudio,
@@ -257,12 +258,25 @@ export function ProfileHero({
               username={profile.username}
               avatarUrl={profile.avatar_url}
               size="lg"
-              className="-mt-12 h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)]"
+              className={`-mt-12 h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)] ${
+                profile.is_owner === true ? 'border-2 border-[#FFB800]' : ''
+              }`}
             />
             <div className="min-w-0">
-              <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                @{profile.username ?? 'member'}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                  @{profile.username ?? 'member'}
+                </h1>
+                {profile.is_owner === true ? (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#FFB800]/65 bg-gradient-to-r from-[#FFB800]/20 to-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_16px_-4px_rgba(255,184,0,0.65)] dark:text-[#FFB800]">
+                    <Crown
+                      className="h-3.5 w-3.5 fill-[#FFB800]/35 text-[#FFB800]"
+                      aria-hidden="true"
+                    />
+                    <span>FOUNDER / VIP</span>
+                  </span>
+                ) : null}
+              </div>
               {profile.username ? (
                 <p className="mt-0.5 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400">
                   /{profile.username}
@@ -373,7 +387,7 @@ export function ProfileHero({
                     ) : (
                       <UserCheck className="h-4 w-4" />
                     )}
-                    <span>Friends</span>
+                    <span>Friends ✓</span>
                   </button>
                 ) : null}
 

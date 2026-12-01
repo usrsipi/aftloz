@@ -111,7 +111,7 @@ export const notificationService = {
     const actorIds = Array.from(new Set(rows.map((r) => r.actor_id)));
     const {data: profilesData} = await supabase
       .from('profiles')
-      .select('id, provider, username, avatar_url')
+      .select('id, provider, username, avatar_url, is_owner')
       .in('id', actorIds);
 
     const profileMap = new Map<string, ProfileSummary>();
@@ -161,6 +161,23 @@ export const notificationService = {
       apiLogger.warn('Notifications', 'Failed to mark all read', {
         message: error.message,
       });
+    }
+  },
+
+  async clearReadNotifications(
+    userId: string,
+    provider: AuthProviderType,
+  ): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('notifications')
+      .delete()
+      .eq('recipient_id', userId)
+      .eq('recipient_provider', provider)
+      .eq('is_read', true);
+
+    if (error && !isMissingTableError(error)) {
+      throw new Error(error.message || 'Could not clear read notifications.');
     }
   },
 

@@ -1,11 +1,12 @@
 -- Idempotent Schema Migration for AFTLOZ
 -- Run in your Supabase SQL Editor.
 
--- 1. Profile columns (banner, crop offset, 5 social links, and provider identity isolation)
+-- 1. Profile columns (banner, crop offset, 5 social links, role-based VIP owner flag, and provider identity isolation)
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'google',
   ADD COLUMN IF NOT EXISTS banner_url text,
   ADD COLUMN IF NOT EXISTS banner_position_y numeric NOT NULL DEFAULT 50,
+  ADD COLUMN IF NOT EXISTS is_owner boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS youtube_url text,
   ADD COLUMN IF NOT EXISTS tiktok_url text,
   ADD COLUMN IF NOT EXISTS discord_handle text,
@@ -13,6 +14,48 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS roblox_url text,
   ADD COLUMN IF NOT EXISTS auth_provider text,
   ADD COLUMN IF NOT EXISTS provider_user_id text;
+
+-- Ensure initial founder account(s) have is_owner = true in DB
+UPDATE public.profiles
+SET is_owner = true
+WHERE lower(username) = 'usrsipi'
+  AND is_owner = false;
+
+-- Prevent non-owners from self-elevating is_owner via client updates
+CREATE OR REPLACE FUNCTION public.protect_profile_is_owner()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.is_owner IS TRUE THEN
+      -- Allow only if another profile row for this auth user is already an owner
+      IF NOT EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = NEW.id AND p.is_owner = true
+      ) THEN
+        NEW.is_owner := false;
+      END IF;
+    END IF;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF NEW.is_owner IS DISTINCT FROM OLD.is_owner THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid() AND p.is_owner = true
+      ) THEN
+        NEW.is_owner := OLD.is_owner;
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_profile_is_owner ON public.profiles;
+CREATE TRIGGER trg_protect_profile_is_owner
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.protect_profile_is_owner();
 
 -- Sync existing provider column from auth_provider if previously populated
 UPDATE public.profiles
@@ -309,7 +352,7 @@ CREATE TABLE IF NOT EXISTS public.notifications (
   recipient_provider text NOT NULL CHECK (recipient_provider IN ('discord', 'google')),
   actor_id uuid NOT NULL,
   actor_provider text NOT NULL CHECK (actor_provider IN ('discord', 'google')),
-  type text NOT NULL CHECK (type IN ('reaction', 'comment', 'reply', 'friend_request', 'friend_accepted', 'crew_request', 'dm')),
+  type text NOT NULL,
   track_id uuid REFERENCES public.tracks(id) ON DELETE CASCADE,
   comment_id uuid REFERENCES public.comments(id) ON DELETE CASCADE,
   friendship_id uuid REFERENCES public.friendships(id) ON DELETE CASCADE,
@@ -319,6 +362,22 @@ CREATE TABLE IF NOT EXISTS public.notifications (
   CONSTRAINT notifications_recipient_fkey FOREIGN KEY (recipient_id, recipient_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE,
   CONSTRAINT notifications_actor_fkey FOREIGN KEY (actor_id, actor_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
 );
+
+ALTER TABLE public.notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE public.notifications
+  ADD CONSTRAINT notifications_type_check CHECK (
+    type IN (
+      'reaction',
+      'comment',
+      'reply',
+      'friend_request',
+      'friend_accepted',
+      'crew_request',
+      'crew_approved',
+      'crew_rejected',
+      'dm'
+    )
+  );
 
 CREATE INDEX IF NOT EXISTS notifications_recipient_idx
   ON public.notifications (recipient_id, recipient_provider, is_read, created_at DESC);
@@ -345,40 +404,73 @@ BEGIN
   END IF;
 END $$;
 
--- 8. Crew Requests table & RLS
+-- 8. Crew Requests table & RLS (with Logo, Proof Video, and Owner Review)
 CREATE TABLE IF NOT EXISTS public.crew_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   requester_id uuid NOT NULL,
   requester_provider text NOT NULL CHECK (requester_provider IN ('discord', 'google')),
   crew_name text NOT NULL CHECK (char_length(crew_name) BETWEEN 2 AND 80),
   crew_location text NOT NULL CHECK (char_length(crew_location) BETWEEN 2 AND 80),
-  description text NOT NULL CHECK (char_length(description) BETWEEN 5 AND 500),
+  description text NOT NULL DEFAULT '',
+  logo_url text,
+  logo_public_id text,
+  proof_video_url text,
+  proof_video_public_id text,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  reviewed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT crew_requests_requester_fkey FOREIGN KEY (requester_id, requester_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
 );
 
+ALTER TABLE public.crew_requests
+  ADD COLUMN IF NOT EXISTS logo_url text,
+  ADD COLUMN IF NOT EXISTS logo_public_id text,
+  ADD COLUMN IF NOT EXISTS proof_video_url text,
+  ADD COLUMN IF NOT EXISTS proof_video_public_id text,
+  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+
+ALTER TABLE public.crew_requests DROP CONSTRAINT IF EXISTS crew_requests_description_check;
+ALTER TABLE public.crew_requests
+  ADD CONSTRAINT crew_requests_description_check CHECK (char_length(description) <= 500);
+
 ALTER TABLE public.crew_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own or creator crew requests" ON public.crew_requests;
+DROP POLICY IF EXISTS "View own approved or owner crew requests" ON public.crew_requests;
+CREATE POLICY "View own approved or owner crew requests" ON public.crew_requests
+  FOR SELECT USING (
+    status = 'approved'
+    OR auth.uid() = requester_id
+    OR EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = auth.uid() AND p.is_owner = true
+    )
+  );
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='crew_requests' AND policyname='Users can view own or creator crew requests') THEN
-    CREATE POLICY "Users can view own or creator crew requests" ON public.crew_requests
-      FOR SELECT USING (
-        auth.uid() = requester_id
-        OR EXISTS (
-          SELECT 1 FROM public.profiles p
-          WHERE p.id = auth.uid() AND lower(p.username) = 'usrsipi'
-        )
-      );
-  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='crew_requests' AND policyname='Users can submit crew requests') THEN
     CREATE POLICY "Users can submit crew requests" ON public.crew_requests
       FOR INSERT WITH CHECK (auth.uid() = requester_id);
   END IF;
 END $$;
 
--- 9. Enable Realtime for DMs, Notifications, and Friendships
+DROP POLICY IF EXISTS "Owners can review crew requests" ON public.crew_requests;
+CREATE POLICY "Owners can review crew requests" ON public.crew_requests
+  FOR UPDATE USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = auth.uid() AND p.is_owner = true
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = auth.uid() AND p.is_owner = true
+    )
+  );
+
+-- 9. Enable Realtime for DMs, Notifications, Friendships, and Crew Requests
 DO $$
 BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.direct_messages;
@@ -394,5 +486,11 @@ END $$;
 DO $$
 BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.friendships;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.crew_requests;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;

@@ -1,4 +1,5 @@
 import {CornerDownRight, Crown, Trash2} from 'lucide-react';
+import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import type {AuthProviderType, CommentWithProfile} from '../../types/database';
 import {UserAvatar} from '../layout/UserAvatar';
@@ -28,8 +29,10 @@ export function CommentItem({
   onDelete,
   onNavigateToProfile,
 }: CommentItemProps) {
+  const popover = useProfilePopover();
   const commentUsername = comment.profile?.username;
   const commentHandle = commentUsername ? `@${commentUsername}` : '@member';
+  const isVipFounder = comment.profile?.is_owner === true;
 
   const isPostOwner =
     comment.user_id === trackOwnerId &&
@@ -43,6 +46,16 @@ export function CommentItem({
       (!comment.provider || !currentProvider || comment.provider === currentProvider),
   );
 
+  const handleOpenAuthor = (el: HTMLElement) => {
+    if (popover && comment.profile) {
+      popover.openPopover(comment.profile, el);
+      return;
+    }
+    if (commentUsername && onNavigateToProfile) {
+      onNavigateToProfile(commentUsername);
+    }
+  };
+
   return (
     <div
       className={`flex items-start gap-2.5 rounded-xl p-3 ${
@@ -51,26 +64,48 @@ export function CommentItem({
           : 'bg-zinc-50 dark:bg-[#0c0f16]'
       }`}
     >
-      <UserAvatar
-        username={commentUsername}
-        avatarUrl={comment.profile?.avatar_url}
-        size={isReply ? 'xs' : 'sm'}
-        className="mt-0.5"
-      />
+      {commentUsername ? (
+        <button
+          type="button"
+          onClick={(e) => handleOpenAuthor(e.currentTarget)}
+          aria-label={`Preview ${commentHandle}`}
+          className="mt-0.5 shrink-0 rounded-full transition-opacity hover:opacity-85"
+        >
+          <UserAvatar
+            username={commentUsername}
+            avatarUrl={comment.profile?.avatar_url}
+            size={isReply ? 'xs' : 'sm'}
+            className={isVipFounder ? 'border-[#FFB800]' : ''}
+          />
+        </button>
+      ) : (
+        <UserAvatar
+          username={commentUsername}
+          avatarUrl={comment.profile?.avatar_url}
+          size={isReply ? 'xs' : 'sm'}
+          className="mt-0.5"
+        />
+      )}
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          {commentUsername && onNavigateToProfile ? (
+          {commentUsername ? (
             <button
               type="button"
-              onClick={() => onNavigateToProfile(commentUsername)}
-              className={`font-semibold hover:underline ${
-                isPostOwner
+              onClick={(e) => handleOpenAuthor(e.currentTarget)}
+              className={`inline-flex items-center gap-1 font-semibold hover:underline ${
+                isVipFounder || isPostOwner
                   ? 'text-amber-600 dark:text-[#FFB800]'
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
-              {commentHandle}
+              <span>{commentHandle}</span>
+              {isVipFounder ? (
+                <Crown
+                  className="h-3 w-3 text-[#FFB800] drop-shadow-[0_0_5px_rgba(255,184,0,0.8)]"
+                  aria-label="Founder"
+                />
+              ) : null}
             </button>
           ) : (
             <span
@@ -84,10 +119,16 @@ export function CommentItem({
             </span>
           )}
 
+          {isVipFounder ? (
+            <span className="inline-flex items-center rounded-md border border-[#FFB800]/50 bg-[#FFB800]/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-[#FFB800]">
+              FOUNDER / VIP
+            </span>
+          ) : null}
+
           {isPostOwner ? (
             <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/40 bg-[#FFB800]/12 px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-amber-700 dark:text-[#FFB800]">
               <Crown className="h-2.5 w-2.5" aria-hidden="true" />
-              Owner
+              Author
             </span>
           ) : null}
 

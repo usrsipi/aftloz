@@ -8,6 +8,7 @@ export interface Profile {
   avatar_url: string | null;
   banner_url?: string | null;
   banner_position_y?: number | null;
+  is_owner?: boolean;
   bio: string | null;
   youtube_url?: string | null;
   tiktok_url?: string | null;
@@ -21,7 +22,20 @@ export interface Profile {
 
 export type ProfileSummary = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'avatar_url'
+  'id' | 'provider' | 'username' | 'avatar_url' | 'is_owner'
+>;
+
+export type MemberProfile = Pick<
+  Profile,
+  | 'id'
+  | 'provider'
+  | 'username'
+  | 'avatar_url'
+  | 'banner_url'
+  | 'banner_position_y'
+  | 'bio'
+  | 'is_owner'
+  | 'created_at'
 >;
 
 export interface Track {
@@ -71,7 +85,10 @@ export interface ReactionCount {
 
 export interface TrackWithDetails extends Track {
   media_type: MediaType;
-  profile: Pick<Profile, 'id' | 'provider' | 'username' | 'avatar_url' | 'bio'> | null;
+  profile: Pick<
+    Profile,
+    'id' | 'provider' | 'username' | 'avatar_url' | 'bio' | 'is_owner'
+  > | null;
   reactions: ReactionCount[];
   comments: CommentWithProfile[];
 }
@@ -143,6 +160,8 @@ export type NotificationType =
   | 'friend_request'
   | 'friend_accepted'
   | 'crew_request'
+  | 'crew_approved'
+  | 'crew_rejected'
   | 'dm';
 
 export interface NotificationMetadata {
@@ -177,6 +196,12 @@ export interface CrewRequestRecord {
   crew_name: string;
   crew_location: string;
   description: string;
+  logo_url?: string | null;
+  logo_public_id?: string | null;
+  proof_video_url?: string | null;
+  proof_video_public_id?: string | null;
   status: 'pending' | 'approved' | 'rejected';
+  reviewed_at?: string | null;
   created_at: string;
+  requesterProfile?: ProfileSummary | null;
 }

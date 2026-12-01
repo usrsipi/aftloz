@@ -1,13 +1,14 @@
 import type {User} from '@supabase/supabase-js';
 import {
+  Crown,
   FileAudio,
   Film,
   LogIn,
   LogOut,
+  MessageCircle,
   Settings,
-  ShieldPlus,
+  ShieldCheck,
   Sparkles,
-  User as UserIcon,
   X,
 } from 'lucide-react';
 import type {AppRoute} from '../../lib/routing';
@@ -23,13 +24,20 @@ interface DiscordSidebarProps {
   activeMediaTab: MediaType;
   audioCount: number;
   videoCount: number;
+  unreadDmsCount: number;
   desktopPanelOpen: boolean;
   mobileDrawerOpen: boolean;
   onCloseMobileDrawer: () => void;
   onSelectChannel: (
-    channel: 'audio' | 'video' | 'profile' | 'settings' | 'credits',
+    channel:
+      | 'audio'
+      | 'video'
+      | 'crews'
+      | 'messages'
+      | 'profile'
+      | 'settings'
+      | 'credits',
   ) => void;
-  onOpenRequestCrew: () => void;
   onOpenSignIn: (reason?: string) => void;
   onSignOut: () => Promise<void>;
 }
@@ -42,22 +50,30 @@ export function DiscordSidebar({
   activeMediaTab,
   audioCount,
   videoCount,
+  unreadDmsCount,
   desktopPanelOpen,
   mobileDrawerOpen,
   onCloseMobileDrawer,
   onSelectChannel,
-  onOpenRequestCrew,
   onOpenSignIn,
   onSignOut,
 }: DiscordSidebarProps) {
   const isTradezRoute = route.kind === 'home' || route.kind === 'tradez';
-  const activeChannel: 'audio' | 'video' | 'profile' | 'settings' | 'credits' | 'public' =
-    isTradezRoute
-      ? activeMediaTab === 'video'
-        ? 'video'
-        : 'audio'
-      : route.kind === 'profile'
-        ? 'profile'
+  const activeChannel:
+    | 'audio'
+    | 'video'
+    | 'crews'
+    | 'messages'
+    | 'settings'
+    | 'credits'
+    | 'public' = isTradezRoute
+    ? activeMediaTab === 'video'
+      ? 'video'
+      : 'audio'
+    : route.kind === 'crews'
+      ? 'crews'
+      : route.kind === 'messages'
+        ? 'messages'
         : route.kind === 'settings'
           ? 'settings'
           : route.kind === 'credits'
@@ -65,11 +81,20 @@ export function DiscordSidebar({
             : 'public';
 
   const handleChannelClick = (
-    channel: 'audio' | 'video' | 'profile' | 'settings' | 'credits',
+    channel:
+      | 'audio'
+      | 'video'
+      | 'crews'
+      | 'messages'
+      | 'profile'
+      | 'settings'
+      | 'credits',
   ) => {
     onSelectChannel(channel);
     onCloseMobileDrawer();
   };
+
+  const isVipFounder = profile?.is_owner === true;
 
   const renderChannelPanelContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
@@ -161,22 +186,49 @@ export function DiscordSidebar({
           <div className="mt-1.5 space-y-1">
             <button
               type="button"
-              onClick={() => handleChannelClick('profile')}
-              className={`flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
-                activeChannel === 'profile'
+              onClick={() => handleChannelClick('messages')}
+              className={`flex min-h-[42px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
+                activeChannel === 'messages'
                   ? 'bg-[#00F0FF]/14 text-cyan-700 dark:bg-[#00F0FF]/14 dark:text-white'
                   : 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
               }`}
             >
-              <UserIcon
+              <span className="flex items-center gap-2.5 truncate">
+                <MessageCircle
+                  className={`h-4 w-4 shrink-0 ${
+                    activeChannel === 'messages'
+                      ? 'text-[#00F0FF]'
+                      : 'text-zinc-400 dark:text-zinc-500'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">Messages</span>
+              </span>
+              {unreadDmsCount > 0 ? (
+                <span className="rounded-full bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+                  {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleChannelClick('crews')}
+              className={`flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                activeChannel === 'crews'
+                  ? 'bg-[#FFB800]/15 text-amber-700 dark:bg-[#FFB800]/15 dark:text-[#FFB800]'
+                  : 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
+              }`}
+            >
+              <ShieldCheck
                 className={`h-4 w-4 shrink-0 ${
-                  activeChannel === 'profile'
-                    ? 'text-[#00F0FF]'
+                  activeChannel === 'crews'
+                    ? 'text-[#FFB800]'
                     : 'text-zinc-400 dark:text-zinc-500'
                 }`}
                 aria-hidden="true"
               />
-              <span>Profile</span>
+              <span>Crews</span>
             </button>
 
             <button
@@ -200,39 +252,35 @@ export function DiscordSidebar({
             </button>
           </div>
         </div>
-
-        <div className="border-t border-zinc-200 pt-4 dark:border-[#1f2432]">
-          <button
-            type="button"
-            onClick={() => {
-              onCloseMobileDrawer();
-              onOpenRequestCrew();
-            }}
-            className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-[#FFB800]/35 bg-[#FFB800]/10 px-3 text-xs font-bold text-amber-700 transition-colors hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
-          >
-            <ShieldPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Request a Crew</span>
-          </button>
-        </div>
       </div>
 
-      {/* Bottom Discord-style user dock (Settings lives ONLY here) */}
+      {/* Bottom Discord-style user dock (Click user card to open /:username) */}
       <div className="shrink-0 border-t border-zinc-200 bg-zinc-100/75 p-3 dark:border-[#1f2432] dark:bg-[var(--aftloz-rail)]">
         {user && profile ? (
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => handleChannelClick('profile')}
+              title={`Open /${profile.username ?? 'profile'}`}
               className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70"
             >
               <UserAvatar
                 username={profile.username}
                 avatarUrl={profile.avatar_url}
                 size="sm"
+                className={isVipFounder ? 'border-[#FFB800]' : ''}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-bold text-zinc-900 dark:text-white">
-                  @{profile.username ?? 'member'}
+                <span className="flex items-center gap-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
+                  <span className="truncate">
+                    @{profile.username ?? 'member'}
+                  </span>
+                  {isVipFounder ? (
+                    <Crown
+                      className="h-3 w-3 shrink-0 text-[#FFB800]"
+                      aria-label="Founder"
+                    />
+                  ) : null}
                 </span>
                 <span className="block truncate text-[10px] font-medium capitalize text-zinc-500 dark:text-zinc-400">
                   {provider ?? 'AFTLOZ'} session
@@ -297,15 +345,18 @@ export function DiscordSidebar({
 
   return (
     <>
-      {/* Single Clean Desktop Sidebar */}
-      {desktopPanelOpen ? (
-        <aside
-          aria-label="AFTLOZ navigation"
-          className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 md:flex dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
-        >
-          {renderChannelPanelContent(false)}
-        </aside>
-      ) : null}
+      {/* Single Clean Desktop Sidebar with smooth transition */}
+      <aside
+        aria-label="AFTLOZ navigation"
+        aria-hidden={!desktopPanelOpen}
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] ${
+          desktopPanelOpen
+            ? 'w-[248px] border-r opacity-100'
+            : 'w-0 border-r-0 opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="h-full w-[248px]">{renderChannelPanelContent(false)}</div>
+      </aside>
 
       {/* Mobile Slide-Over Navigation Drawer */}
       {mobileDrawerOpen ? (

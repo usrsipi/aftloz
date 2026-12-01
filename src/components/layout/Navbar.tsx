@@ -6,14 +6,12 @@ import {
   MessageCircle,
   PanelLeft,
   Plus,
-  Sparkles,
+  ShieldCheck,
   User as UserIcon,
+  Users,
 } from 'lucide-react';
 import type {AppRoute} from '../../lib/routing';
-import type {
-  MediaType,
-  NotificationRecord,
-} from '../../types/database';
+import type {MediaType, NotificationRecord} from '../../types/database';
 import {NotificationBell} from '../notifications/NotificationBell';
 import {AftlozLogo} from './AftlozLogo';
 
@@ -22,11 +20,15 @@ interface NavbarProps {
   route: AppRoute;
   activeMediaTab: MediaType;
   desktopPanelOpen: boolean;
+  membersDesktopOpen: boolean;
+  onlineCount: number;
   notifications: NotificationRecord[];
   unreadNotificationsCount: number;
   unreadDmsCount: number;
   onToggleDesktopPanel: () => void;
+  onToggleMembersDesktop: () => void;
   onOpenMobileDrawer: () => void;
+  onOpenMembersMobile: () => void;
   onSelectMediaTab: (tab: MediaType) => void;
   onNavigate: (route: AppRoute) => void;
   onOpenDrop: () => void;
@@ -35,6 +37,7 @@ interface NavbarProps {
   onOpenSignIn: (reason?: string) => void;
   onMarkNotificationRead: (id: string) => Promise<void>;
   onMarkAllNotificationsRead: () => Promise<void>;
+  onClearReadNotifications: () => Promise<void>;
   onAcceptFriendNotification: (n: NotificationRecord) => Promise<void>;
   onDeclineFriendNotification: (n: NotificationRecord) => Promise<void>;
   onSelectNotification: (n: NotificationRecord) => void;
@@ -45,11 +48,15 @@ export function Navbar({
   route,
   activeMediaTab,
   desktopPanelOpen,
+  membersDesktopOpen,
+  onlineCount,
   notifications,
   unreadNotificationsCount,
   unreadDmsCount,
   onToggleDesktopPanel,
+  onToggleMembersDesktop,
   onOpenMobileDrawer,
+  onOpenMembersMobile,
   onSelectMediaTab,
   onNavigate,
   onOpenDrop,
@@ -58,6 +65,7 @@ export function Navbar({
   onOpenSignIn,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
+  onClearReadNotifications,
   onAcceptFriendNotification,
   onDeclineFriendNotification,
   onSelectNotification,
@@ -67,20 +75,24 @@ export function Navbar({
       ? `@${route.username}`
       : route.kind === 'profile'
         ? 'Profile'
-        : route.kind === 'settings'
-          ? 'Settings'
-          : route.kind === 'credits'
-            ? 'Credits'
-            : activeMediaTab === 'video'
-              ? 'Video Snippets'
-              : 'Audio Trades';
+        : route.kind === 'crews'
+          ? 'Crews'
+          : route.kind === 'messages'
+            ? 'Direct Messages'
+            : route.kind === 'settings'
+              ? 'Settings'
+              : route.kind === 'credits'
+                ? 'Credits'
+                : activeMediaTab === 'video'
+                  ? 'Video Snippets'
+                  : 'Audio Trades';
 
   const isTradez = route.kind === 'home' || route.kind === 'tradez';
   const activeMobileTab =
-    route.kind === 'profile'
+    route.kind === 'profile' || route.kind === 'public-profile'
       ? 'profile'
-      : route.kind === 'credits'
-        ? 'credits'
+      : route.kind === 'crews'
+        ? 'crews'
         : isTradez
           ? activeMediaTab
           : 'other';
@@ -125,7 +137,7 @@ export function Navbar({
               <span className="truncate font-display text-sm font-extrabold tracking-tight text-zinc-900 dark:text-white">
                 {pageTitle}
               </span>
-              <span className="hidden text-xs text-zinc-400 lg:inline dark:text-zinc-500">
+              <span className="hidden text-xs text-zinc-400 xl:inline dark:text-zinc-500">
                 — All For The Love Of Zounds
               </span>
             </div>
@@ -138,6 +150,7 @@ export function Navbar({
               unreadCount={unreadNotificationsCount}
               onMarkRead={onMarkNotificationRead}
               onMarkAllRead={onMarkAllNotificationsRead}
+              onClearRead={onClearReadNotifications}
               onAcceptFriendRequest={onAcceptFriendNotification}
               onDeclineFriendRequest={onDeclineFriendNotification}
               onSelectNotification={onSelectNotification}
@@ -156,7 +169,11 @@ export function Navbar({
                 onOpenDMs();
               }}
               aria-label={`Direct Messages${unreadDmsCount > 0 ? ` (${unreadDmsCount} unread)` : ''}`}
-              className="relative flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className={`relative flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border transition-colors ${
+                route.kind === 'messages'
+                  ? 'border-[#00F0FF]/55 bg-[#00F0FF]/12 text-[#00F0FF]'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800'
+              }`}
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {unreadDmsCount > 0 ? (
@@ -164,6 +181,32 @@ export function Navbar({
                   {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
                 </span>
               ) : null}
+            </button>
+
+            {/* Desktop Members List toggle */}
+            <button
+              type="button"
+              onClick={onToggleMembersDesktop}
+              aria-label={membersDesktopOpen ? 'Hide members list' : 'Show members list'}
+              title={membersDesktopOpen ? 'Hide members list' : 'Show members list'}
+              className={`hidden min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors lg:flex ${
+                membersDesktopOpen
+                  ? 'border-[#00F0FF]/45 bg-[#00F0FF]/10 text-cyan-700 dark:text-[#00F0FF]'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              <span className="font-mono text-[11px] tabular-nums">{onlineCount}</span>
+            </button>
+
+            {/* Mobile/Tablet Members List toggle */}
+            <button
+              type="button"
+              onClick={onOpenMembersMobile}
+              aria-label="Open members list"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 lg:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
             </button>
 
             {isSignedIn ? (
@@ -233,6 +276,19 @@ export function Navbar({
 
           <button
             type="button"
+            onClick={() => onNavigate({kind: 'crews'})}
+            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
+              activeMobileTab === 'crews'
+                ? 'text-amber-600 dark:text-[#FFB800]'
+                : 'text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            <span>Crews</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenProfile}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
               activeMobileTab === 'profile'
@@ -242,19 +298,6 @@ export function Navbar({
           >
             <UserIcon className="h-5 w-5" aria-hidden="true" />
             <span>Profile</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'credits'})}
-            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-              activeMobileTab === 'credits'
-                ? 'text-amber-600 dark:text-[#FFB800]'
-                : 'text-zinc-500 dark:text-zinc-400'
-            }`}
-          >
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
-            <span>Credits</span>
           </button>
         </div>
       </nav>

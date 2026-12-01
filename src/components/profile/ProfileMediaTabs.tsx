@@ -80,6 +80,9 @@ export function ProfileMediaTabs({
 }: ProfileMediaTabsProps) {
   const [showcaseTab, setShowcaseTab] = useState<ProfileTab>('audio');
   const [busyFriendshipId, setBusyFriendshipId] = useState<string | null>(null);
+  const [optimisticAcceptedIds, setOptimisticAcceptedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const displayedTracks = useMemo(
     () =>
@@ -111,10 +114,19 @@ export function ProfileMediaTabs({
   );
 
   const handleAccept = async (f: FriendshipRecord) => {
-    if (!onAcceptFriendship) return;
+    if (!onAcceptFriendship || optimisticAcceptedIds.has(f.id) || busyFriendshipId === f.id) {
+      return;
+    }
+    setOptimisticAcceptedIds((prev) => new Set(prev).add(f.id));
     setBusyFriendshipId(f.id);
     try {
       await onAcceptFriendship(f.id, f.requester_id, f.requester_provider);
+    } catch {
+      setOptimisticAcceptedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(f.id);
+        return next;
+      });
     } finally {
       setBusyFriendshipId(null);
     }
@@ -216,6 +228,7 @@ export function ProfileMediaTabs({
                       const other = req.otherProfile;
                       const uname = other?.username;
                       const busy = busyFriendshipId === req.id;
+                      const isAccepted = optimisticAcceptedIds.has(req.id);
                       return (
                         <div
                           key={req.id}
@@ -237,24 +250,37 @@ export function ProfileMediaTabs({
                           </button>
 
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void handleAccept(req)}
-                              className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              <span>Accept</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void handleRemove(req)}
-                              className="flex min-h-[38px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              <span>Decline</span>
-                            </button>
+                            {isAccepted ? (
+                              <button
+                                type="button"
+                                disabled
+                                className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-3 text-xs font-extrabold text-emerald-700 dark:text-emerald-300"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                <span>Friends ✓</span>
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleAccept(req)}
+                                  className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Accept</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleRemove(req)}
+                                  className="flex min-h-[38px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                  <span>Decline</span>
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       );

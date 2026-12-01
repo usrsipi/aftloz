@@ -3,6 +3,8 @@ import {isReservedUsername} from './validation';
 export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'}
+  | {kind: 'crews'}
+  | {kind: 'messages'}
   | {kind: 'profile'}
   | {kind: 'settings'}
   | {kind: 'credits'}
@@ -24,18 +26,23 @@ export function parsePathname(pathname: string): AppRoute {
 
   const lower = trimmed.toLowerCase();
   if (lower === 'tradez') return {kind: 'tradez'};
+  if (lower === 'crews') return {kind: 'crews'};
+  if (lower === 'messages') return {kind: 'messages'};
   if (lower === 'profile') return {kind: 'profile'};
   if (lower === 'settings') return {kind: 'settings'};
   if (lower === 'credits') return {kind: 'credits'};
 
+  // Support both /@username and /username cleanly
+  const handle = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
+
   if (
-    !isReservedUsername(trimmed) &&
-    HANDLE_SEGMENT_REGEX.test(trimmed) &&
-    !trimmed.startsWith('.') &&
-    !trimmed.endsWith('.') &&
-    !trimmed.includes('..')
+    !isReservedUsername(handle) &&
+    HANDLE_SEGMENT_REGEX.test(handle) &&
+    !handle.startsWith('.') &&
+    !handle.endsWith('.') &&
+    !handle.includes('..')
   ) {
-    return {kind: 'public-profile', username: trimmed};
+    return {kind: 'public-profile', username: handle};
   }
 
   return {kind: 'home'};
@@ -47,6 +54,10 @@ export function buildPathForRoute(route: AppRoute): string {
       return '/';
     case 'tradez':
       return '/tradez';
+    case 'crews':
+      return '/crews';
+    case 'messages':
+      return '/messages';
     case 'profile':
       return '/profile';
     case 'settings':
