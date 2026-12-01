@@ -1,0 +1,525 @@
+import type {User} from '@supabase/supabase-js';
+import {
+  LogOut,
+  Moon,
+  Plus,
+  Radio,
+  RefreshCw,
+  Search,
+  Sun,
+  User as UserIcon,
+} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {DropTrackModal} from '../components/DropTrackModal';
+import {ProfileView} from '../components/ProfileView';
+import {TapaPatternDivider} from '../components/TapaPatternDivider';
+import {TrackCard} from '../components/TrackCard';
+import {useTheme} from '../context/ThemeContext';
+import {useToast} from '../context/ToastContext';
+import {isSafeHttpUrl} from '../lib/validation';
+import {tradezService} from '../services/tradezService';
+import type {Profile, ReactionEmoji, TrackWithDetails} from '../types/database';
+
+type ActiveTab = 'tradez' | 'profile';
+
+interface TradezPageProps {
+  user: User;
+  profile: Profile;
+  onProfileUpdated: (profile: Profile) => void;
+  onSignOut: () => Promise<void>;
+}
+
+export function TradezPage({
+  user,
+  profile,
+  onProfileUpdated,
+  onSignOut,
+}: TradezPageProps) {
+  const {theme, toggleTheme} = useTheme();
+  const {showError, showSuccess} = useToast();
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('tradez');
+  const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
+  const [loadingFeed, setLoadingFeed] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dropModalOpen, setDropModalOpen] = useState(false);
+
+  const loadFeed = useCallback(
+    async (isManualRefresh = false) => {
+      if (isManualRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoadingFeed(true);
+      }
+      setFeedError(null);
+
+      try {
+        const data = await tradezService.fetchTracksFeed(user.id);
+        setTracks(data);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to load Tradez feed.';
+        setFeedError(msg);
+        showError('Could not load Tradez', msg);
+      } finally {
+        setLoadingFeed(false);
+        setRefreshing(false);
+      }
+    },
+    [user.id, showError],
+  );
+
+  useEffect(() => {
+    void loadFeed(false);
+  }, [loadFeed]);
+
+  const filteredTracks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tracks;
+    return tracks.filter((t) => {
+      const titleMatch = t.title.toLowerCase().includes(q);
+      const descMatch = t.description?.toLowerCase().includes(q) ?? false;
+      const userMatch = t.profile?.username?.toLowerCase().includes(q) ?? false;
+      return titleMatch || descMatch || userMatch;
+    });
+  }, [tracks, searchQuery]);
+
+  const userStats = useMemo(() => {
+    const ownTracks = tracks.filter((t) => t.user_id === user.id);
+    const totalReactions = ownTracks.reduce(
+      (sum, t) => sum + t.reactions.reduce((rSum, r) => rSum + r.count, 0),
+      0,
+    );
+    return {
+      trackCount: ownTracks.length,
+      reactionTotal: totalReactions,
+    };
+  }, [tracks, user.id]);
+
+  const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
+    const previousTracks = tracks;
+
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        return {
+          ...t,
+          reactions: t.reactions.map((r) => {
+            if (r.emoji !== emoji) return r;
+            const nextReacted = !r.reactedByMe;
+            return {
+              ...r,
+              reactedByMe: nextReacted,
+              count: Math.max(0, r.count + (nextReacted ? 1 : -1)),
+            };
+          }),
+        };
+      }),
+    );
+
+    try {
+      await tradezService.toggleReaction(trackId, user.id, emoji);
+    } catch (err) {
+      setTracks(previousTracks);
+      showError('Reaction failed', err);
+    }
+  };
+
+  const handleAddComment = async (trackId: string, body: string) => {
+    try {
+      const created = await tradezService.addComment(trackId, user.id, body);
+      setTracks((prev) =>
+        prev.map((t) =>
+          t.id === trackId
+            ? {
+                ...t,
+                comments: [
+                  ...t.comments,
+                  {
+                    ...created,
+                    profile: created.profile ?? {
+                      id: profile.id,
+                      username: profile.username,
+                      avatar_url: profile.avatar_url,
+                    },
+                  },
+                ],
+              }
+            : t,
+        ),
+      );
+    } catch (err) {
+      showError('Could not post comment', err);
+      throw err;
+    }
+  };
+
+  const handleDeleteComment = async (trackId: string, commentId: string) => {
+    const previousTracks = tracks;
+    setTracks((prev) =>
+      prev.map((t) =>
+        t.id === trackId
+          ? {...t, comments: t.comments.filter((c) => c.id !== commentId)}
+          : t,
+      ),
+    );
+
+    try {
+      await tradezService.deleteComment(commentId, user.id);
+      showSuccess('Comment deleted');
+    } catch (err) {
+      setTracks(previousTracks);
+      showError('Could not delete comment', err);
+    }
+  };
+
+  const handleDeleteTrack = async (trackId: string) => {
+    const previousTracks = tracks;
+    setTracks((prev) => prev.filter((t) => t.id !== trackId));
+
+    try {
+      await tradezService.deleteTrack(trackId, user.id);
+      showSuccess('Track removed');
+    } catch (err) {
+      setTracks(previousTracks);
+      showError('Could not delete track', err);
+    }
+  };
+
+  const safeAvatarUrl = isSafeHttpUrl(profile.avatar_url)
+    ? profile.avatar_url
+    : null;
+  const avatarInitial = (profile.username?.[0] ?? 'A').toUpperCase();
+
+  return (
+    <div className="min-h-screen bg-zinc-50 pb-24 text-zinc-900 md:pb-12 dark:bg-[#0B0D10] dark:text-zinc-100">
+      {/* Top Bar: Clean 3-Zone Contract */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-zinc-50/90 backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#0B0D10]/90">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('tradez')}
+            className="font-display text-xl font-extrabold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-white"
+          >
+            AFTLOZ
+          </button>
+
+          {/* Zone 2: Clean Desktop Navigation Links */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-6 md:flex"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('tradez')}
+              className={`min-h-[44px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'tradez'
+                  ? 'border-teal-500 text-zinc-900 dark:text-white'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              Tradez
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className={`min-h-[44px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'profile'
+                  ? 'border-teal-500 text-zinc-900 dark:text-white'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              Profile
+            </button>
+          </nav>
+
+          {/* Zone 3: Primary CTA */}
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={() => setDropModalOpen(true)}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Drop a Track</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+        {activeTab === 'profile' ? (
+          <ProfileView
+            user={user}
+            profile={profile}
+            userTrackCount={userStats.trackCount}
+            userReactionTotal={userStats.reactionTotal}
+            onProfileUpdated={onProfileUpdated}
+            onSignOut={onSignOut}
+          />
+        ) : (
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+            {/* Left Feed Column */}
+            <section aria-label="Tradez audio feed" className="min-w-0 space-y-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                    Tradez
+                  </h1>
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    All For The Love Of Zounds · Latest community siren cuts &amp; rig tests
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 sm:w-56 sm:flex-initial">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter tracks or @handle..."
+                      aria-label="Filter tracks or handles"
+                      className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => loadFeed(true)}
+                    disabled={refreshing}
+                    aria-label="Refresh feed"
+                    className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {loadingFeed ? (
+                <div className="space-y-4" aria-label="Loading tracks">
+                  {[1, 2, 3].map((item) => (
+                    <div
+                      key={item}
+                      className="animate-pulse rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+                        <div className="h-3.5 w-36 rounded bg-zinc-200 dark:bg-zinc-800" />
+                      </div>
+                      <div className="mt-4 h-5 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
+                      <div className="mt-4 h-16 rounded-xl bg-zinc-100 dark:bg-[#0E1116]" />
+                    </div>
+                  ))}
+                </div>
+              ) : feedError ? (
+                <div className="rounded-2xl border border-rose-500/30 bg-white p-6 text-center dark:bg-[#14181F]">
+                  <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+                    Could not load Tradez feed
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {feedError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => loadFeed(false)}
+                    className="mt-4 min-h-[44px] rounded-xl bg-teal-500 px-4 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
+                  >
+                    Try Again
+                  </button>
+                </div>
+              ) : filteredTracks.length === 0 ? (
+                <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-[#14181F]">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-500/15 text-teal-600 dark:text-teal-400">
+                    <Radio className="h-6 w-6" />
+                  </div>
+                  <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
+                    {searchQuery.trim()
+                      ? 'No matching tracks found'
+                      : 'No tracks on Tradez yet'}
+                  </h2>
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {searchQuery.trim()
+                      ? 'Try clearing your search filter.'
+                      : 'Be the first to drop a horn test or siren cut for the crew.'}
+                  </p>
+                  {!searchQuery.trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => setDropModalOpen(true)}
+                      className="mt-5 min-h-[44px] rounded-xl bg-teal-500 px-5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
+                    >
+                      Drop a Track
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredTracks.map((track) => (
+                    <TrackCard
+                      key={track.id}
+                      track={track}
+                      currentUserId={user.id}
+                      onToggleReaction={handleToggleReaction}
+                      onAddComment={handleAddComment}
+                      onDeleteComment={handleDeleteComment}
+                      onDeleteTrack={handleDeleteTrack}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Right Desktop Sidebar */}
+            <aside className="hidden lg:block">
+              <div className="sticky top-20 space-y-5">
+                <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
+                  <div className="flex items-center gap-3">
+                    {safeAvatarUrl ? (
+                      <img
+                        src={safeAvatarUrl}
+                        alt={`@${profile.username ?? 'member'} avatar`}
+                        referrerPolicy="no-referrer"
+                        className="h-11 w-11 rounded-full border border-zinc-200 object-cover dark:border-zinc-700"
+                      />
+                    ) : (
+                      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-teal-500/40 bg-teal-500/15 font-display text-base font-bold text-teal-700 dark:text-teal-300">
+                        {avatarInitial}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-display text-base font-bold text-zinc-900 dark:text-white">
+                        @{profile.username ?? 'member'}
+                      </p>
+                      <p className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                        {userStats.trackCount} tracks · {userStats.reactionTotal} reactions
+                      </p>
+                    </div>
+                  </div>
+
+                  {profile.bio ? (
+                    <p className="mt-3 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                      {profile.bio}
+                    </p>
+                  ) : (
+                    <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-500">
+                      Add your siren rig setup in your profile bio.
+                    </p>
+                  )}
+
+                  <TapaPatternDivider className="my-4" />
+
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('profile')}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <span>Edit Handle &amp; Bio</span>
+                      <UserIcon className="h-4 w-4 text-zinc-400" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                      {theme === 'dark' ? (
+                        <Sun className="h-4 w-4 text-amber-400" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-teal-600" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onSignOut}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/10 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-rose-400 dark:hover:bg-rose-500/10"
+                    >
+                      <span>Sign Out</span>
+                      <LogOut className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
+                  <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                    Upload Guidelines
+                  </h2>
+                  <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    <li>Formats: .mp3, .m4a, .aac, .ogg, .wav</li>
+                    <li>Max file size: 35 MB per drop</li>
+                    <li>Include horn drivers or amp specs in rig notes</li>
+                    <li>Only upload audio you have rights to share</li>
+                  </ul>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden dark:border-zinc-800 dark:bg-[#0B0D10]/95"
+      >
+        <div className="grid h-16 grid-cols-3 items-center">
+          <button
+            type="button"
+            onClick={() => setActiveTab('tradez')}
+            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+              activeTab === 'tradez'
+                ? 'text-teal-600 dark:text-teal-400'
+                : 'text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            <Radio className="h-5 w-5" aria-hidden="true" />
+            <span>Tradez</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDropModalOpen(true)}
+            className="flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400"
+          >
+            <Plus className="h-5 w-5" aria-hidden="true" />
+            <span>Drop</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('profile')}
+            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+              activeTab === 'profile'
+                ? 'text-teal-600 dark:text-teal-400'
+                : 'text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            <UserIcon className="h-5 w-5" aria-hidden="true" />
+            <span>Profile</span>
+          </button>
+        </div>
+      </nav>
+
+      <DropTrackModal
+        isOpen={dropModalOpen}
+        userId={user.id}
+        onClose={() => setDropModalOpen(false)}
+        onTrackCreated={async () => {
+          await loadFeed(true);
+        }}
+      />
+    </div>
+  );
+}

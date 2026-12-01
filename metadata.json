@@ -1,0 +1,6 @@
+{
+  "name": "AFTLOZ",
+  "description": "All For The Love Of Zounds — Community audio tradez and rig hub for the Polynesian and Pasifika siren and sound-system scene.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
