@@ -1,4 +1,5 @@
 export type MediaType = 'audio' | 'video';
+export type AuthProviderType = 'discord' | 'google';
 
 export interface Profile {
   id: string;
@@ -6,6 +7,10 @@ export interface Profile {
   avatar_url: string | null;
   banner_url?: string | null;
   bio: string | null;
+  youtube_url?: string | null;
+  discord_handle?: string | null;
+  auth_provider?: string | null;
+  provider_user_id?: string | null;
   created_at: string;
 }
 
@@ -57,6 +62,13 @@ export interface TrackWithDetails extends Track {
   profile: Pick<Profile, 'id' | 'username' | 'avatar_url' | 'bio'> | null;
   reactions: ReactionCount[];
   comments: CommentWithProfile[];
+}
+
+export interface CooldownStatus {
+  isBlocked: boolean;
+  remainingSeconds: number;
+  retryAtIso: string | null;
+  reason: string | null;
 }
 
 export const ALLOWED_REACTION_EMOJIS = ['🔥', '😐', '💀', '🤡'] as const;

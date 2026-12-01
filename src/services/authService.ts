@@ -2,14 +2,22 @@ import type {AuthChangeEvent, Session, User} from '@supabase/supabase-js';
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {profileUpdateSchema, usernameSchema} from '../lib/validation';
-import type {Profile} from '../types/database';
+import type {AuthProviderType, Profile} from '../types/database';
 
-export type OAuthProvider = 'discord' | 'google';
+export type OAuthProvider = AuthProviderType;
 
 export interface OAuthCallbackResult {
   session: Session | null;
   oauthError: string | null;
 }
+
+export interface AuthIdentityInfo {
+  provider: OAuthProvider;
+  providerUserId: string;
+  identityKey: string;
+}
+
+const OAUTH_INTENT_KEY = 'aftloz_oauth_provider_intent';
 
 let inFlightOAuthCallback: Promise<OAuthCallbackResult> | null = null;
 
@@ -29,25 +37,91 @@ function extractUserAvatar(user: User): string | null {
   return null;
 }
 
+function getIntendedProvider(): OAuthProvider | null {
+  try {
+    const raw = window.sessionStorage.getItem(OAUTH_INTENT_KEY);
+    if (raw === 'discord' || raw === 'google') return raw;
+  } catch {
+    // Ignore sessionStorage errors
+  }
+  return null;
+}
+
+function setIntendedProvider(provider: OAuthProvider | null): void {
+  try {
+    if (provider) {
+      window.sessionStorage.setItem(OAUTH_INTENT_KEY, provider);
+    } else {
+      window.sessionStorage.removeItem(OAUTH_INTENT_KEY);
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
 export const authService = {
+  /**
+   * Resolves the active provider + provider_user_id identity cleanly.
+   * Keeps Discord and Google accounts explicitly scoped by provider:provider_user_id.
+   */
+  getAuthIdentity(user: User): AuthIdentityInfo {
+    const intended = getIntendedProvider();
+    const metaProvider =
+      user.app_metadata?.provider === 'discord' || user.app_metadata?.provider === 'google'
+        ? user.app_metadata.provider
+        : null;
+
+    const identities = Array.isArray(user.identities) ? user.identities : [];
+    const preferredProvider: OAuthProvider =
+      intended && identities.some((id) => id.provider === intended)
+        ? intended
+        : metaProvider ??
+          (identities[0]?.provider === 'discord' ? 'discord' : 'google');
+
+    const matchedIdentity =
+      identities.find((id) => id.provider === preferredProvider) ?? identities[0];
+
+    const providerUserId =
+      matchedIdentity?.id ??
+      (typeof user.user_metadata?.provider_id === 'string'
+        ? user.user_metadata.provider_id
+        : typeof user.user_metadata?.sub === 'string'
+          ? user.user_metadata.sub
+          : user.id);
+
+    return {
+      provider: preferredProvider,
+      providerUserId,
+      identityKey: `${preferredProvider}:${providerUserId}`,
+    };
+  },
+
   async signInWithOAuth(provider: OAuthProvider): Promise<void> {
     const endTimer = apiLogger.startTimer('Auth', `signInWithOAuth:${provider}`);
     const supabase = getSupabaseClient();
+
+    setIntendedProvider(provider);
 
     const {data, error} = await supabase.auth.signInWithOAuth({
       provider,
       options: {
         redirectTo: window.location.origin,
+        queryParams:
+          provider === 'google'
+            ? {prompt: 'select_account'}
+            : {prompt: 'consent'},
       },
     });
 
     if (error) {
+      setIntendedProvider(null);
       apiLogger.error('Auth', `OAuth sign-in failed for ${provider}`, error);
       throw new Error(error.message || `Could not sign in with ${provider}.`);
     }
 
     apiLogger.info('Auth', `OAuth redirect initiated for ${provider}`, {
       hasUrl: Boolean(data?.url),
+      redirectTo: window.location.origin,
     });
     endTimer();
   },
@@ -71,6 +145,7 @@ export const authService = {
         hashParams.get('error_description');
 
       if (urlError || urlErrorDesc) {
+        setIntendedProvider(null);
         const readableMessage =
           urlErrorDesc ||
           (urlError === 'access_denied'
@@ -147,6 +222,7 @@ export const authService = {
           );
 
           if (error) {
+            setIntendedProvider(null);
             apiLogger.error('Auth', 'setSession from OAuth hash failed', error);
             return {
               session: null,
@@ -186,6 +262,7 @@ export const authService = {
         window.history.replaceState(null, '', cleanedUrl);
 
         if (error) {
+          setIntendedProvider(null);
           apiLogger.error('Auth', 'PKCE exchangeCodeForSession failed', error);
           return {
             session: null,
@@ -212,6 +289,7 @@ export const authService = {
   async signOut(): Promise<void> {
     const endTimer = apiLogger.startTimer('Auth', 'signOut');
     const supabase = getSupabaseClient();
+    setIntendedProvider(null);
     const {error} = await supabase.auth.signOut();
 
     if (error) {
@@ -262,7 +340,11 @@ export const authService = {
 
   async getProfile(user: User): Promise<Profile | null> {
     const userId = user.id;
-    const endTimer = apiLogger.startTimer('Profiles', 'getProfile', {userId});
+    const identity = this.getAuthIdentity(user);
+    const endTimer = apiLogger.startTimer('Profiles', 'getProfile', {
+      userId,
+      identityKey: identity.identityKey,
+    });
     const supabase = getSupabaseClient();
 
     const {data, error} = await supabase
@@ -277,7 +359,25 @@ export const authService = {
     }
 
     const profile = data as Profile | null;
-    // Sync avatar_url from OAuth provider if profile exists without one
+
+    // Enforce strict provider separation check if profile belongs to a different provider identity
+    if (
+      profile &&
+      profile.auth_provider &&
+      profile.provider_user_id &&
+      (profile.auth_provider !== identity.provider ||
+        profile.provider_user_id !== identity.providerUserId)
+    ) {
+      apiLogger.warn(
+        'Auth',
+        'Detected Supabase email auto-link across different OAuth providers',
+        {
+          existingProvider: profile.auth_provider,
+          incomingProvider: identity.provider,
+        },
+      );
+    }
+
     if (profile && !profile.avatar_url) {
       const oauthAvatar = extractUserAvatar(user);
       if (oauthAvatar) {
@@ -298,11 +398,40 @@ export const authService = {
       userId,
       found: Boolean(profile),
       hasUsername: Boolean(profile?.username),
-      hasAvatar: Boolean(profile?.avatar_url),
-      hasBanner: Boolean(profile?.banner_url),
+      provider: identity.provider,
     });
     endTimer();
     return profile;
+  },
+
+  async getProfileByUsername(rawUsername: string): Promise<Profile | null> {
+    const clean = rawUsername.trim();
+    if (!clean) return null;
+
+    const endTimer = apiLogger.startTimer('Profiles', 'getProfileByUsername', {
+      username: clean,
+    });
+    const supabase = getSupabaseClient();
+
+    const {data, error} = await supabase
+      .from('profiles')
+      .select('*')
+      .ilike('username', clean)
+      .maybeSingle();
+
+    if (error) {
+      apiLogger.error('Profiles', 'Failed to fetch public profile', error, {
+        username: clean,
+      });
+      throw new Error(error.message || 'Could not load public profile.');
+    }
+
+    apiLogger.info('Profiles', 'Fetched public profile', {
+      username: clean,
+      found: Boolean(data),
+    });
+    endTimer();
+    return data as Profile | null;
   },
 
   async saveOnboardingUsername(
@@ -313,6 +442,8 @@ export const authService = {
     return this.upsertProfile(user, {
       username: parsedUsername,
       bio: null,
+      youtubeUrl: '',
+      discordHandle: '',
     });
   },
 
@@ -322,38 +453,99 @@ export const authService = {
       username: string;
       bio?: string | null;
       bannerUrl?: string | null;
+      youtubeUrl?: string | null;
+      discordHandle?: string | null;
     },
   ): Promise<Profile> {
     const validated = profileUpdateSchema.parse({
       username: input.username,
       bio: input.bio ?? '',
+      youtubeUrl: input.youtubeUrl ?? '',
+      discordHandle: input.discordHandle ?? '',
     });
 
+    const identity = this.getAuthIdentity(user);
     const endTimer = apiLogger.startTimer('Profiles', 'upsertProfile', {
       userId: user.id,
       username: validated.username,
-      updatingBanner: input.bannerUrl !== undefined,
+      provider: identity.provider,
     });
     const supabase = getSupabaseClient();
 
+    // Case-insensitive uniqueness check before upserting
+    const {data: collision, error: collisionErr} = await supabase
+      .from('profiles')
+      .select('id, username')
+      .ilike('username', validated.username)
+      .neq('id', user.id)
+      .maybeSingle();
+
+    if (collisionErr) {
+      apiLogger.warn('Profiles', 'Case-insensitive handle pre-check failed', {
+        message: collisionErr.message,
+      });
+    } else if (collision) {
+      throw new Error(
+        `Handle "@${validated.username}" is already taken (handles are case-insensitive).`,
+      );
+    }
+
     const avatarUrl = extractUserAvatar(user);
 
-    const payload: Record<string, unknown> = {
+    const basePayload: Record<string, unknown> = {
       id: user.id,
       username: validated.username,
       bio: validated.bio,
       avatar_url: avatarUrl,
     };
 
+    const extendedPayload: Record<string, unknown> = {
+      ...basePayload,
+      auth_provider: identity.provider,
+      provider_user_id: identity.providerUserId,
+    };
+
     if (input.bannerUrl !== undefined) {
-      payload.banner_url = input.bannerUrl;
+      extendedPayload.banner_url = input.bannerUrl;
+      basePayload.banner_url = input.bannerUrl;
     }
 
-    const {data, error} = await supabase
+    if (input.youtubeUrl !== undefined) {
+      extendedPayload.youtube_url = validated.youtubeUrl;
+    }
+
+    if (input.discordHandle !== undefined) {
+      extendedPayload.discord_handle = validated.discordHandle;
+    }
+
+    let {data, error} = await supabase
       .from('profiles')
-      .upsert(payload, {onConflict: 'id'})
+      .upsert(extendedPayload, {onConflict: 'id'})
       .select('*')
       .single();
+
+    // If newer optional columns (auth_provider, youtube_url, discord_handle) aren't migrated yet, retry cleanly
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const msg = error.message ?? '';
+      if (
+        msg.includes('youtube_url') ||
+        msg.includes('discord_handle') ||
+        msg.includes('auth_provider') ||
+        msg.includes('provider_user_id')
+      ) {
+        apiLogger.warn(
+          'Profiles',
+          'Optional profile columns not migrated yet; falling back to base profile fields',
+        );
+        const retry = await supabase
+          .from('profiles')
+          .upsert(basePayload, {onConflict: 'id'})
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+    }
 
     if (error) {
       apiLogger.error('Profiles', 'Profile upsert failed', error, {
@@ -372,7 +564,7 @@ export const authService = {
         input.bannerUrl !== undefined
       ) {
         throw new Error(
-          'Your Supabase profiles table needs a banner_url text column. Run: ALTER TABLE profiles ADD COLUMN IF NOT EXISTS banner_url text;',
+          'Your Supabase profiles table needs the banner_url column. Run supabase/schema_updates.sql in Supabase SQL Editor.',
         );
       }
 

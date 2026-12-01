@@ -1,11 +1,12 @@
-import {Check, FileAudio, FileVideo, Upload, X} from 'lucide-react';
+import {Check, Clock, FileAudio, FileVideo, Info, Upload, X} from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../context/ToastContext';
 import {formatAudioTime, formatFileSize} from '../lib/formatters';
 import {trackFormSchema} from '../lib/validation';
 import {tradezService} from '../services/tradezService';
 import {uploadService} from '../services/uploadService';
-import type {MediaType} from '../types/database';
+import type {CooldownStatus, MediaType} from '../types/database';
+import {SiteLimitsNotice} from './SiteLimitsNotice';
 
 interface DropTrackModalProps {
   isOpen: boolean;
@@ -13,6 +14,16 @@ interface DropTrackModalProps {
   defaultMediaType?: MediaType;
   onClose: () => void;
   onTrackCreated: (createdMediaType: MediaType) => Promise<void>;
+}
+
+function formatCooldownCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  if (mins > 0) {
+    return `${mins}m ${secs.toString().padStart(2, '0')}s`;
+  }
+  return `${secs}s`;
 }
 
 export function DropTrackModal({
@@ -34,6 +45,14 @@ export function DropTrackModal({
   const [detectedDuration, setDetectedDuration] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [cooldown, setCooldown] = useState<CooldownStatus>({
+    isBlocked: false,
+    remainingSeconds: 0,
+    retryAtIso: null,
+    reason: null,
+  });
+  const [showLimitsInfo, setShowLimitsInfo] = useState(false);
+
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStage, setUploadStage] = useState('');
@@ -41,8 +60,35 @@ export function DropTrackModal({
   useEffect(() => {
     if (isOpen) {
       setMediaType(defaultMediaType);
+      void tradezService.checkUploadCooldown(userId).then(setCooldown);
     }
-  }, [isOpen, defaultMediaType]);
+  }, [isOpen, defaultMediaType, userId]);
+
+  // Live 1-second cooldown countdown timer
+  useEffect(() => {
+    if (!isOpen || !cooldown.isBlocked || cooldown.remainingSeconds <= 0) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => {
+        if (!prev.isBlocked || prev.remainingSeconds <= 1) {
+          return {
+            isBlocked: false,
+            remainingSeconds: 0,
+            retryAtIso: null,
+            reason: null,
+          };
+        }
+        return {
+          ...prev,
+          remainingSeconds: prev.remainingSeconds - 1,
+        };
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [isOpen, cooldown.isBlocked, cooldown.remainingSeconds]);
 
   useEffect(() => {
     return () => {
@@ -74,6 +120,7 @@ export function DropTrackModal({
     setFormError(null);
     setUploadProgress(0);
     setUploadStage('');
+    setShowLimitsInfo(false);
   };
 
   const handleClose = () => {
@@ -126,6 +173,18 @@ export function DropTrackModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    // Re-check database cooldown before requesting upload signature
+    const freshCooldown = await tradezService.checkUploadCooldown(userId);
+    if (freshCooldown.isBlocked) {
+      setCooldown(freshCooldown);
+      const msg = `Cooldown active — you can post again in ${formatCooldownCountdown(
+        freshCooldown.remainingSeconds,
+      )}.`;
+      setFormError(msg);
+      showError('Upload cooldown active', msg);
+      return;
+    }
 
     if (!selectedFile) {
       const msg =
@@ -243,16 +302,59 @@ export function DropTrackModal({
               Share an audio track trade or a short video demo snippet.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isUploading}
-            aria-label="Close modal"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowLimitsInfo((prev) => !prev)}
+              aria-label="Toggle site limits info"
+              aria-expanded={showLimitsInfo}
+              className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
+                showLimitsInfo
+                  ? 'bg-teal-500/15 text-teal-600 dark:text-teal-300'
+                  : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+              }`}
+            >
+              <Info className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isUploading}
+              aria-label="Close modal"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
+
+        {showLimitsInfo ? (
+          <div className="mt-3">
+            <SiteLimitsNotice compact />
+          </div>
+        ) : null}
+
+        {/* Active Cooldown Banner */}
+        {cooldown.isBlocked ? (
+          <div
+            role="status"
+            className="mt-4 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-amber-800 dark:text-amber-200"
+          >
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+            <div className="text-xs leading-relaxed">
+              <p className="font-bold">
+                Cooldown active — you can post again in{' '}
+                <span className="font-mono tabular-nums">
+                  {formatCooldownCountdown(cooldown.remainingSeconds)}
+                </span>
+              </p>
+              {cooldown.reason ? (
+                <p className="mt-0.5 opacity-90">{cooldown.reason}</p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         {/* Media Type Switcher */}
         <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[#0B0D10]">
@@ -295,7 +397,7 @@ export function DropTrackModal({
               type="text"
               maxLength={80}
               required
-              disabled={isUploading}
+              disabled={isUploading || cooldown.isBlocked}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
@@ -303,7 +405,7 @@ export function DropTrackModal({
                   ? 'e.g. Studio Bass Flip Snippet'
                   : 'e.g. Southside 808 Cut (Master v2)'
               }
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-[#0B0D10]"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-[#0B0D10]"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
               {title.length}/80
@@ -321,11 +423,11 @@ export function DropTrackModal({
               id="track-description"
               rows={3}
               maxLength={400}
-              disabled={isUploading}
+              disabled={isUploading || cooldown.isBlocked}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="BPM, key, mix notes, or what you're looking to trade..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-[#0B0D10]"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-[#0B0D10]"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
               {description.length}/400
@@ -346,7 +448,7 @@ export function DropTrackModal({
                   ? '.mp4,.mov,.webm,.m4v,video/*'
                   : '.mp3,.m4a,.aac,.ogg,.wav,audio/*'
               }
-              disabled={isUploading}
+              disabled={isUploading || cooldown.isBlocked}
               onChange={handleFileChange}
               className="sr-only"
             />
@@ -356,7 +458,7 @@ export function DropTrackModal({
                 selectedFile
                   ? 'border-teal-500/60 bg-teal-500/5'
                   : 'border-zinc-300 bg-zinc-50 hover:border-teal-500/60 hover:bg-zinc-100/70 dark:border-zinc-700 dark:bg-[#0B0D10] dark:hover:border-teal-500/60 dark:hover:bg-zinc-900'
-              } ${isUploading ? 'pointer-events-none opacity-60' : ''}`}
+              } ${isUploading || cooldown.isBlocked ? 'pointer-events-none opacity-60' : ''}`}
             >
               {selectedFile ? (
                 <div className="flex w-full items-center gap-3 text-left">
@@ -415,7 +517,7 @@ export function DropTrackModal({
               <input
                 type="checkbox"
                 checked={rightsConfirmed}
-                disabled={isUploading}
+                disabled={isUploading || cooldown.isBlocked}
                 onChange={(e) => setRightsConfirmed(e.target.checked)}
                 className="peer sr-only"
               />
@@ -463,10 +565,14 @@ export function DropTrackModal({
             </button>
             <button
               type="submit"
-              disabled={isUploading}
+              disabled={isUploading || cooldown.isBlocked}
               className="min-h-[44px] rounded-xl bg-teal-500 px-5 text-sm font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isUploading ? 'Uploading...' : 'Publish Demo'}
+              {isUploading
+                ? 'Uploading...'
+                : cooldown.isBlocked
+                  ? `Wait ${formatCooldownCountdown(cooldown.remainingSeconds)}`
+                  : 'Publish Demo'}
             </button>
           </div>
         </form>

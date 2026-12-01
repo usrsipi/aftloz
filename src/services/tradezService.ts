@@ -1,9 +1,11 @@
+import {UPLOAD_COOLDOWN_CONFIG} from '../config/rateLimits';
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {commentSchema, reactionEmojiSchema} from '../lib/validation';
 import {
   REACTION_CONFIG,
   type CommentWithProfile,
+  type CooldownStatus,
   type MediaType,
   type Profile,
   type Reaction,
@@ -16,7 +18,7 @@ import {
 type ProfileSummary = Pick<Profile, 'id' | 'username' | 'avatar_url'>;
 type UploaderProfile = Pick<Profile, 'id' | 'username' | 'avatar_url' | 'bio'>;
 
-const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_]+)\]\s*/;
+const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_.-]+)\]\s*/;
 
 function extractProfile<T>(rel: T | T[] | null | undefined): T | null {
   if (!rel) return null;
@@ -219,6 +221,149 @@ export const tradezService = {
     });
     endTimer();
     return mapped;
+  },
+
+  async fetchUserTracks(
+    targetUserId: string,
+    viewerUserId: string | null,
+  ): Promise<TrackWithDetails[]> {
+    const endTimer = apiLogger.startTimer('Tradez', 'fetchUserTracks', {
+      targetUserId,
+    });
+    const supabase = getSupabaseClient();
+
+    const {data, error} = await supabase
+      .from('tracks')
+      .select(
+        `
+        *,
+        profiles (
+          id,
+          username,
+          avatar_url,
+          bio
+        ),
+        reactions (
+          id,
+          track_id,
+          user_id,
+          emoji,
+          created_at
+        ),
+        comments (
+          *,
+          profiles (
+            id,
+            username,
+            avatar_url
+          )
+        )
+      `,
+      )
+      .eq('user_id', targetUserId)
+      .eq('is_hidden', false)
+      .order('created_at', {ascending: false});
+
+    if (error) {
+      apiLogger.error('Tradez', 'Failed to fetch user tracks', error, {
+        targetUserId,
+      });
+      throw new Error(error.message || 'Could not load user demos.');
+    }
+
+    const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
+    const mapped = rawRows.map((row) => mapTrackRow(row, viewerUserId));
+
+    apiLogger.info('Tradez', 'Fetched user tracks', {
+      targetUserId,
+      count: mapped.length,
+    });
+    endTimer();
+    return mapped;
+  },
+
+  async checkUploadCooldown(userId: string): Promise<CooldownStatus> {
+    const endTimer = apiLogger.startTimer('Tradez', 'checkUploadCooldown', {
+      userId,
+    });
+    const supabase = getSupabaseClient();
+
+    const {data, error} = await supabase
+      .from('tracks')
+      .select('created_at')
+      .eq('user_id', userId)
+      .order('created_at', {ascending: false})
+      .limit(UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW);
+
+    if (error) {
+      apiLogger.error('Tradez', 'Cooldown check failed', error, {userId});
+      endTimer();
+      return {
+        isBlocked: false,
+        remainingSeconds: 0,
+        retryAtIso: null,
+        reason: null,
+      };
+    }
+
+    const nowMs = Date.now();
+    const timestamps = ((data as Array<{created_at: string}> | null) ?? [])
+      .map((row) => new Date(row.created_at).getTime())
+      .filter((ms) => Number.isFinite(ms))
+      .sort((a, b) => b - a);
+
+    if (timestamps.length === 0) {
+      endTimer();
+      return {
+        isBlocked: false,
+        remainingSeconds: 0,
+        retryAtIso: null,
+        reason: null,
+      };
+    }
+
+    const cooldownMs = UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES * 60_000;
+    const windowMs = UPLOAD_COOLDOWN_CONFIG.WINDOW_MINUTES * 60_000;
+
+    let blockedUntilMs = 0;
+    let reason: string | null = null;
+
+    // Rule 1: Minimum spacing between consecutive drops
+    const latestMs = timestamps[0];
+    const spacingUnlockMs = latestMs + cooldownMs;
+    if (spacingUnlockMs > nowMs) {
+      blockedUntilMs = spacingUnlockMs;
+      reason = `Please wait ${UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES} minutes between consecutive drops.`;
+    }
+
+    // Rule 2: Max posts per rolling window
+    const recentInWindow = timestamps.filter((ms) => nowMs - ms < windowMs);
+    if (recentInWindow.length >= UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW) {
+      const oldestInWindowMs = recentInWindow[recentInWindow.length - 1];
+      const windowUnlockMs = oldestInWindowMs + windowMs;
+      if (windowUnlockMs > blockedUntilMs) {
+        blockedUntilMs = windowUnlockMs;
+        reason = `Limit of ${UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW} drops per ${UPLOAD_COOLDOWN_CONFIG.WINDOW_MINUTES} minutes reached.`;
+      }
+    }
+
+    const remainingSeconds =
+      blockedUntilMs > nowMs ? Math.ceil((blockedUntilMs - nowMs) / 1000) : 0;
+
+    apiLogger.info('Tradez', 'Evaluated upload cooldown', {
+      userId,
+      isBlocked: remainingSeconds > 0,
+      remainingSeconds,
+    });
+    endTimer();
+
+    return {
+      isBlocked: remainingSeconds > 0,
+      remainingSeconds,
+      retryAtIso:
+        remainingSeconds > 0 ? new Date(blockedUntilMs).toISOString() : null,
+      reason,
+    };
   },
 
   async createTrack(params: {

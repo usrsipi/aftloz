@@ -8,6 +8,7 @@ import {authService, type OAuthProvider} from '../services/authService';
 interface LandingPageProps {
   authError?: string | null;
   onDismissAuthError?: () => void;
+  onOpenCredits?: () => void;
 }
 
 function DiscordMark() {
@@ -176,7 +177,11 @@ function SoundSystemArtwork() {
   );
 }
 
-export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
+export function LandingPage({
+  authError,
+  onDismissAuthError,
+  onOpenCredits,
+}: LandingPageProps) {
   const {theme, toggleTheme} = useTheme();
   const {showError} = useToast();
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
@@ -196,19 +201,31 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#0B0D10] dark:text-zinc-100">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-5 sm:px-6">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-4 py-5 sm:px-6">
         <span className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-white">
           AFTLOZ
         </span>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-300 dark:hover:bg-zinc-800"
-        >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          {onOpenCredits ? (
+            <button
+              type="button"
+              onClick={onOpenCredits}
+              className="min-h-[44px] rounded-xl px-3 text-xs font-semibold text-zinc-600 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 whitespace-nowrap shrink-0 sm:text-sm dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
+            >
+              Credits &amp; Limits
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-4 sm:px-6 lg:pt-10">

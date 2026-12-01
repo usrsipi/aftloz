@@ -2,23 +2,29 @@ import type {User} from '@supabase/supabase-js';
 import {
   FileAudio,
   FileVideo,
+  Info,
   LogOut,
   Moon,
   Plus,
   Radio,
   RefreshCw,
   Search,
+  Sparkles,
   Sun,
   User as UserIcon,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {CreditsView} from '../components/CreditsView';
 import {DropTrackModal} from '../components/DropTrackModal';
 import {ProfileView} from '../components/ProfileView';
+import {PublicProfileView} from '../components/PublicProfileView';
 import {TapaPatternDivider} from '../components/TapaPatternDivider';
 import {TrackCard} from '../components/TrackCard';
 import {UserAvatar} from '../components/UserAvatar';
+import {UPLOAD_COOLDOWN_CONFIG} from '../config/rateLimits';
 import {useTheme} from '../context/ThemeContext';
 import {useToast} from '../context/ToastContext';
+import type {AppRoute} from '../lib/routing';
 import {tradezService} from '../services/tradezService';
 import type {
   MediaType,
@@ -27,11 +33,11 @@ import type {
   TrackWithDetails,
 } from '../types/database';
 
-type ActiveTab = 'tradez' | 'profile';
-
 interface TradezPageProps {
   user: User;
   profile: Profile;
+  route: AppRoute;
+  onNavigate: (route: AppRoute) => void;
   onProfileUpdated: (profile: Profile) => void;
   onSignOut: () => Promise<void>;
 }
@@ -39,13 +45,14 @@ interface TradezPageProps {
 export function TradezPage({
   user,
   profile,
+  route,
+  onNavigate,
   onProfileUpdated,
   onSignOut,
 }: TradezPageProps) {
   const {theme, toggleTheme} = useTheme();
   const {showError, showSuccess} = useToast();
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('tradez');
   const [activeMediaTab, setActiveMediaTab] = useState<MediaType>('audio');
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
@@ -53,6 +60,22 @@ export function TradezPage({
   const [feedError, setFeedError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [dropModalOpen, setDropModalOpen] = useState(false);
+
+  const activeNavTab =
+    route.kind === 'profile'
+      ? 'profile'
+      : route.kind === 'credits'
+        ? 'credits'
+        : route.kind === 'public-profile'
+          ? 'public-profile'
+          : 'tradez';
+
+  const navigateToProfile = useCallback(
+    (username: string) => {
+      onNavigate({kind: 'public-profile', username});
+    },
+    [onNavigate],
+  );
 
   const loadFeed = useCallback(
     async (isManualRefresh = false) => {
@@ -108,8 +131,12 @@ export function TradezPage({
     });
   }, [tracks, activeMediaTab, searchQuery]);
 
+  const ownTracks = useMemo(
+    () => tracks.filter((t) => t.user_id === user.id),
+    [tracks, user.id],
+  );
+
   const userStats = useMemo(() => {
-    const ownTracks = tracks.filter((t) => t.user_id === user.id);
     const totalReactions = ownTracks.reduce(
       (sum, t) => sum + t.reactions.reduce((rSum, r) => rSum + r.count, 0),
       0,
@@ -118,7 +145,7 @@ export function TradezPage({
       trackCount: ownTracks.length,
       reactionTotal: totalReactions,
     };
-  }, [tracks, user.id]);
+  }, [ownTracks]);
 
   const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
     const previousTracks = tracks;
@@ -223,10 +250,10 @@ export function TradezPage({
     <div className="min-h-screen bg-zinc-50 pb-24 text-zinc-900 md:pb-12 dark:bg-[#0B0D10] dark:text-zinc-100">
       {/* Top Bar: Clean 3-Zone Contract */}
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-zinc-50/90 backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#0B0D10]/90">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
           <button
             type="button"
-            onClick={() => setActiveTab('tradez')}
+            onClick={() => onNavigate({kind: 'tradez'})}
             className="font-display text-xl font-extrabold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-white"
           >
             AFTLOZ
@@ -238,25 +265,38 @@ export function TradezPage({
           >
             <button
               type="button"
-              onClick={() => setActiveTab('tradez')}
+              onClick={() => onNavigate({kind: 'tradez'})}
               className={`min-h-[44px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'tradez'
+                activeNavTab === 'tradez'
                   ? 'border-teal-500 text-zinc-900 dark:text-white'
                   : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
               Tradez
             </button>
+
             <button
               type="button"
-              onClick={() => setActiveTab('profile')}
+              onClick={() => onNavigate({kind: 'profile'})}
               className={`min-h-[44px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'profile'
+                activeNavTab === 'profile'
                   ? 'border-teal-500 text-zinc-900 dark:text-white'
                   : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
               Profile
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate({kind: 'credits'})}
+              className={`min-h-[44px] border-b-2 px-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                activeNavTab === 'credits'
+                  ? 'border-amber-500 text-zinc-900 dark:text-white'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              Credits
             </button>
           </nav>
 
@@ -274,14 +314,32 @@ export function TradezPage({
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-        {activeTab === 'profile' ? (
-          <ProfileView
-            user={user}
-            profile={profile}
-            userTrackCount={userStats.trackCount}
-            userReactionTotal={userStats.reactionTotal}
+        {route.kind === 'public-profile' ? (
+          <PublicProfileView
+            username={route.username}
+            currentUser={user}
+            currentProfile={profile}
             onProfileUpdated={onProfileUpdated}
             onSignOut={onSignOut}
+            onNavigateToProfile={navigateToProfile}
+            onBackHome={() => onNavigate({kind: 'tradez'})}
+          />
+        ) : activeNavTab === 'credits' ? (
+          <CreditsView onNavigateToProfile={navigateToProfile} />
+        ) : activeNavTab === 'profile' ? (
+          <ProfileView
+            profile={profile}
+            tracks={ownTracks}
+            loadingTracks={loadingFeed}
+            currentUser={user}
+            isOwnProfile
+            onProfileUpdated={onProfileUpdated}
+            onSignOut={onSignOut}
+            onToggleReaction={handleToggleReaction}
+            onAddComment={handleAddComment}
+            onDeleteComment={handleDeleteComment}
+            onDeleteTrack={handleDeleteTrack}
+            onNavigateToProfile={navigateToProfile}
           />
         ) : (
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -448,6 +506,7 @@ export function TradezPage({
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
                       onDeleteTrack={handleDeleteTrack}
+                      onNavigateToProfile={navigateToProfile}
                     />
                   ))}
                 </div>
@@ -490,10 +549,10 @@ export function TradezPage({
                   <div className="space-y-2">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('profile')}
+                      onClick={() => onNavigate({kind: 'profile'})}
                       className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
                     >
-                      <span>Edit Banner, Handle &amp; Bio</span>
+                      <span>Profile, Banner &amp; Links</span>
                       <UserIcon className="h-4 w-4 text-zinc-400" />
                     </button>
 
@@ -529,8 +588,19 @@ export function TradezPage({
                     <li>Audio: .mp3, .m4a, .aac, .ogg, .wav</li>
                     <li>Video snippets: .mp4, .mov, .webm, .m4v</li>
                     <li>Max file size: 35 MB per drop</li>
-                    <li>Include BPM, key, or mix notes in descriptions</li>
+                    <li>
+                      Cooldown: {UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES}m between
+                      drops ({UPLOAD_COOLDOWN_CONFIG.MAX_POSTS_PER_WINDOW}/hr max)
+                    </li>
                   </ul>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({kind: 'credits'})}
+                    className="mt-3.5 flex min-h-[40px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <span>Site Limits &amp; Credits</span>
+                    <Info className="h-3.5 w-3.5 text-teal-500" />
+                  </button>
                 </div>
               </div>
             </aside>
@@ -543,12 +613,12 @@ export function TradezPage({
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden dark:border-zinc-800 dark:bg-[#0B0D10]/95"
       >
-        <div className="grid h-16 grid-cols-3 items-center">
+        <div className="grid h-16 grid-cols-4 items-center">
           <button
             type="button"
-            onClick={() => setActiveTab('tradez')}
+            onClick={() => onNavigate({kind: 'tradez'})}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-              activeTab === 'tradez'
+              activeNavTab === 'tradez'
                 ? 'text-teal-600 dark:text-teal-400'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
@@ -568,15 +638,28 @@ export function TradezPage({
 
           <button
             type="button"
-            onClick={() => setActiveTab('profile')}
+            onClick={() => onNavigate({kind: 'profile'})}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-              activeTab === 'profile'
+              activeNavTab === 'profile'
                 ? 'text-teal-600 dark:text-teal-400'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
             <UserIcon className="h-5 w-5" aria-hidden="true" />
             <span>Profile</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate({kind: 'credits'})}
+            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+              activeNavTab === 'credits'
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+            <span>Credits</span>
           </button>
         </div>
       </nav>
@@ -588,6 +671,7 @@ export function TradezPage({
         onClose={() => setDropModalOpen(false)}
         onTrackCreated={async (createdMediaType) => {
           setActiveMediaTab(createdMediaType);
+          onNavigate({kind: 'tradez'});
           await loadFeed(true);
         }}
       />

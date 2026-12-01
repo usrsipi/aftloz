@@ -1,37 +1,120 @@
 import type {User} from '@supabase/supabase-js';
-import {Camera, LogOut, Moon, Save, Sun, Trash2} from 'lucide-react';
-import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {
+  Camera,
+  Check,
+  Copy,
+  Edit3,
+  ExternalLink,
+  FileAudio,
+  FileVideo,
+  LogOut,
+  Moon,
+  Save,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {motion, useReducedMotion} from 'motion/react';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useTheme} from '../context/ThemeContext';
 import {useToast} from '../context/ToastContext';
 import {isSafeHttpUrl, profileUpdateSchema} from '../lib/validation';
 import {authService} from '../services/authService';
 import {uploadService} from '../services/uploadService';
-import type {Profile} from '../types/database';
+import type {
+  MediaType,
+  Profile,
+  ReactionEmoji,
+  TrackWithDetails,
+} from '../types/database';
+import {TrackCard} from './TrackCard';
 import {UserAvatar} from './UserAvatar';
 
 interface ProfileViewProps {
-  user: User;
   profile: Profile;
-  userTrackCount: number;
-  userReactionTotal: number;
-  onProfileUpdated: (profile: Profile) => void;
-  onSignOut: () => Promise<void>;
+  tracks: TrackWithDetails[];
+  loadingTracks?: boolean;
+  currentUser: User | null;
+  isOwnProfile: boolean;
+  onProfileUpdated?: (profile: Profile) => void;
+  onSignOut?: () => Promise<void>;
+  onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
+  onAddComment: (
+    trackId: string,
+    body: string,
+    replyTarget?: {parentId: string; username: string} | null,
+  ) => Promise<void>;
+  onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onDeleteTrack: (trackId: string) => Promise<void>;
+  onNavigateToProfile?: (username: string) => void;
+}
+
+function YouTubeBadgeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-current" aria-hidden="true">
+      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814ZM9.545 15.568V8.432L15.818 12l-6.273 3.568Z" />
+    </svg>
+  );
+}
+
+function DiscordBadgeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-current" aria-hidden="true">
+      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03ZM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418Zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z" />
+    </svg>
+  );
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
 }
 
 export function ProfileView({
-  user,
   profile,
-  userTrackCount,
-  userReactionTotal,
+  tracks,
+  loadingTracks = false,
+  currentUser,
+  isOwnProfile,
   onProfileUpdated,
   onSignOut,
+  onToggleReaction,
+  onAddComment,
+  onDeleteComment,
+  onDeleteTrack,
+  onNavigateToProfile,
 }: ProfileViewProps) {
+  const prefersReducedMotion = useReducedMotion();
   const {theme, toggleTheme} = useTheme();
   const {showError, showSuccess} = useToast();
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [showcaseTab, setShowcaseTab] = useState<MediaType>('audio');
+  const [isEditing, setIsEditing] = useState(false);
+  const [copiedProfileLink, setCopiedProfileLink] = useState(false);
+  const [copiedDiscord, setCopiedDiscord] = useState(false);
+
   const [username, setUsername] = useState(profile.username ?? '');
   const [bio, setBio] = useState(profile.bio ?? '');
+  const [youtubeUrl, setYoutubeUrl] = useState(profile.youtube_url ?? '');
+  const [discordHandle, setDiscordHandle] = useState(profile.discord_handle ?? '');
+
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
   const [removeBanner, setRemoveBanner] = useState(false);
@@ -41,6 +124,13 @@ export function ProfileView({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    setUsername(profile.username ?? '');
+    setBio(profile.bio ?? '');
+    setYoutubeUrl(profile.youtube_url ?? '');
+    setDiscordHandle(profile.discord_handle ?? '');
+  }, [profile]);
 
   useEffect(() => {
     return () => {
@@ -56,6 +146,52 @@ export function ProfileView({
   const displayedBannerUrl = removeBanner
     ? null
     : bannerPreviewUrl ?? (!bannerImgFailed ? savedBannerUrl : null);
+
+  const shareableUrl = profile.username
+    ? `${window.location.origin}/${profile.username}`
+    : window.location.origin;
+
+  const stats = useMemo(() => {
+    let audioCount = 0;
+    let videoCount = 0;
+    let reactionTotal = 0;
+    for (const t of tracks) {
+      if (t.media_type === 'video') videoCount += 1;
+      else audioCount += 1;
+      reactionTotal += t.reactions.reduce((acc, r) => acc + r.count, 0);
+    }
+    return {
+      totalPosts: tracks.length,
+      audioCount,
+      videoCount,
+      reactionTotal,
+    };
+  }, [tracks]);
+
+  const displayedTracks = useMemo(
+    () => tracks.filter((t) => t.media_type === showcaseTab),
+    [tracks, showcaseTab],
+  );
+
+  const handleCopyProfileLink = async () => {
+    const ok = await copyTextToClipboard(shareableUrl);
+    if (ok) {
+      setCopiedProfileLink(true);
+      showSuccess('Profile link copied', shareableUrl);
+      window.setTimeout(() => setCopiedProfileLink(false), 2200);
+    } else {
+      showError('Copy failed', 'Could not access clipboard.');
+    }
+  };
+
+  const handleCopyDiscord = async (handle: string) => {
+    const ok = await copyTextToClipboard(handle);
+    if (ok) {
+      setCopiedDiscord(true);
+      showSuccess('Discord handle copied', handle);
+      window.setTimeout(() => setCopiedDiscord(false), 2200);
+    }
+  };
 
   const handleBannerSelect = (e: ChangeEvent<HTMLInputElement>) => {
     setFormError(null);
@@ -93,9 +229,16 @@ export function ProfileView({
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
+    if (!currentUser || !isOwnProfile) return;
     setFormError(null);
 
-    const parsed = profileUpdateSchema.safeParse({username, bio});
+    const parsed = profileUpdateSchema.safeParse({
+      username,
+      bio,
+      youtubeUrl,
+      discordHandle,
+    });
+
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message ?? 'Invalid profile values.';
       setFormError(msg);
@@ -119,10 +262,12 @@ export function ProfileView({
         nextBannerUrl = null;
       }
 
-      const updated = await authService.upsertProfile(user, {
+      const updated = await authService.upsertProfile(currentUser, {
         username: parsed.data.username,
         bio: parsed.data.bio,
         bannerUrl: nextBannerUrl,
+        youtubeUrl: parsed.data.youtubeUrl ?? '',
+        discordHandle: parsed.data.discordHandle ?? '',
       });
 
       if (bannerPreviewUrl) {
@@ -132,8 +277,9 @@ export function ProfileView({
       setBannerFile(null);
       setRemoveBanner(false);
       setUploadProgress(null);
+      setIsEditing(false);
 
-      onProfileUpdated(updated);
+      onProfileUpdated?.(updated);
       showSuccess('Profile updated', `Saved changes for @${updated.username}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save profile.';
@@ -146,6 +292,7 @@ export function ProfileView({
   };
 
   const handleSignOutClick = async () => {
+    if (!onSignOut) return;
     setSigningOut(true);
     try {
       await onSignOut();
@@ -155,11 +302,23 @@ export function ProfileView({
     }
   };
 
+  const safeYouTubeLink = isSafeHttpUrl(profile.youtube_url)
+    ? profile.youtube_url!
+    : null;
+  const discordValue = profile.discord_handle?.trim() || null;
+  const isDiscordInviteUrl = discordValue ? isSafeHttpUrl(discordValue) : false;
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#14181F]">
-        {/* Profile Banner */}
-        <div className="relative h-36 w-full overflow-hidden bg-zinc-900 sm:h-44">
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Hero Profile Card */}
+      <motion.section
+        initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
+        animate={{opacity: 1, y: 0}}
+        transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#14181F]"
+      >
+        {/* Banner */}
+        <div className="relative h-40 w-full overflow-hidden bg-zinc-900 sm:h-52">
           {displayedBannerUrl ? (
             <img
               src={displayedBannerUrl}
@@ -169,7 +328,7 @@ export function ProfileView({
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="relative h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(20,184,166,0.28),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(245,158,11,0.2),transparent_50%),linear-gradient(135deg,#121922_0%,#0B0D10_65%,#141A21_100%)]">
+            <div className="relative h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(20,184,166,0.3),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(245,158,11,0.22),transparent_50%),linear-gradient(135deg,#121922_0%,#0B0D10_65%,#141A21_100%)]">
               <svg
                 viewBox="0 0 600 160"
                 fill="none"
@@ -186,187 +345,455 @@ export function ProfileView({
             </div>
           )}
 
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
 
-          <input
-            ref={bannerInputRef}
-            id="profile-banner-input"
-            type="file"
-            accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
-            disabled={saving}
-            onChange={handleBannerSelect}
-            className="sr-only"
-          />
-
-          <div className="absolute right-3 top-3 flex items-center gap-2">
-            {(displayedBannerUrl || bannerFile) && (
-              <button
-                type="button"
-                onClick={handleRemoveBanner}
+          {isOwnProfile && isEditing ? (
+            <>
+              <input
+                ref={bannerInputRef}
+                id="profile-banner-input"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
                 disabled={saving}
-                aria-label="Remove profile banner"
-                className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/80 disabled:opacity-50"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Remove</span>
-              </button>
-            )}
+                onChange={handleBannerSelect}
+                className="sr-only"
+              />
+              <div className="absolute right-3 top-3 flex items-center gap-2">
+                {(displayedBannerUrl || bannerFile) && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveBanner}
+                    disabled={saving}
+                    aria-label="Remove profile banner"
+                    className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-black/65 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Remove</span>
+                  </button>
+                )}
 
-            <label
-              htmlFor="profile-banner-input"
-              className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/60 px-3.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/80"
-            >
-              <Camera className="h-3.5 w-3.5 text-teal-400" />
-              <span>{displayedBannerUrl ? 'Change Banner' : 'Upload Banner'}</span>
-            </label>
-          </div>
+                <label
+                  htmlFor="profile-banner-input"
+                  className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/65 px-3.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/85"
+                >
+                  <Camera className="h-3.5 w-3.5 text-teal-400" />
+                  <span>{displayedBannerUrl ? 'Change Banner' : 'Upload Banner'}</span>
+                </label>
+              </div>
+            </>
+          ) : null}
 
           {bannerFile ? (
-            <span className="absolute bottom-3 left-3 rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-medium text-teal-300 backdrop-blur-md">
+            <span className="absolute bottom-3 left-3 rounded-lg bg-black/75 px-2.5 py-1 text-[11px] font-medium text-teal-300 backdrop-blur-md">
               Preview — click Save Changes to apply
             </span>
           ) : null}
         </div>
 
+        {/* Identity & Actions */}
         <div className="p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex items-end gap-4">
               <UserAvatar
                 username={profile.username}
                 avatarUrl={profile.avatar_url}
                 size="lg"
-                className="-mt-10 ring-4 ring-white dark:ring-[#14181F]"
+                className="-mt-12 h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[#14181F]"
               />
-              <div>
-                <h1 className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-white">
+              <div className="min-w-0">
+                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                   @{profile.username ?? 'member'}
                 </h1>
-                <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  <span className="font-mono tabular-nums">{userTrackCount}</span>{' '}
-                  {userTrackCount === 1 ? 'demo dropped' : 'demos dropped'}
-                  <span aria-hidden="true"> · </span>
-                  <span className="font-mono tabular-nums">{userReactionTotal}</span>{' '}
-                  reactions received
-                </p>
+                {profile.username ? (
+                  <p className="mt-0.5 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                    /{profile.username}
+                  </p>
+                ) : null}
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-300 dark:hover:bg-zinc-800"
-            >
-              {theme === 'dark' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <motion.button
+                type="button"
+                onClick={handleCopyProfileLink}
+                whileTap={prefersReducedMotion ? undefined : {scale: 0.96}}
+                className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  copiedProfileLink
+                    ? 'border-teal-500/60 bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#0B0D10] dark:text-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {copiedProfileLink ? (
+                  <>
+                    <Check className="h-4 w-4 text-teal-500" />
+                    <span>Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-teal-500" />
+                    <span>Copy Profile Link</span>
+                  </>
+                )}
+              </motion.button>
+
+              {isOwnProfile ? (
                 <>
-                  <Sun className="h-4 w-4 text-amber-400" />
-                  <span>Light Mode</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing((prev) => !prev)}
+                    className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      isEditing
+                        ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#0B0D10] dark:text-zinc-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {isEditing ? (
+                      <>
+                        <X className="h-4 w-4" />
+                        <span>Close Editor</span>
+                      </>
+                    ) : (
+                      <>
+                        <Edit3 className="h-4 w-4" />
+                        <span>Edit Profile</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={
+                      theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+                    }
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#0B0D10] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-4 w-4 text-amber-400" />
+                    ) : (
+                      <Moon className="h-4 w-4 text-teal-600" />
+                    )}
+                  </button>
                 </>
-              ) : (
-                <>
-                  <Moon className="h-4 w-4 text-teal-600" />
-                  <span>Dark Mode</span>
-                </>
-              )}
-            </button>
+              ) : null}
+            </div>
           </div>
 
-          <form
-            onSubmit={handleSave}
-            className="mt-6 space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-800"
-          >
+          {/* Bio */}
+          {profile.bio ? (
+            <p className="mt-4 max-w-2xl whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+              {profile.bio}
+            </p>
+          ) : isOwnProfile ? (
+            <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">
+              No bio yet — tap Edit Profile to add your sound style, YouTube, and Discord.
+            </p>
+          ) : null}
+
+          {/* Social Links (STRICTLY YouTube & Discord only) */}
+          {safeYouTubeLink || discordValue ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {safeYouTubeLink ? (
+                <a
+                  href={safeYouTubeLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-bold text-rose-600 transition-colors hover:bg-rose-500/20 dark:text-rose-300"
+                >
+                  <YouTubeBadgeIcon />
+                  <span>YouTube</span>
+                  <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+                </a>
+              ) : null}
+
+              {discordValue ? (
+                isDiscordInviteUrl ? (
+                  <a
+                    href={discordValue}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3.5 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/25 dark:text-[#9AA4FF]"
+                  >
+                    <DiscordBadgeIcon />
+                    <span>Discord Server</span>
+                    <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDiscord(discordValue)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3.5 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/25 dark:text-[#9AA4FF]"
+                  >
+                    <DiscordBadgeIcon />
+                    <span>{copiedDiscord ? 'Copied Discord!' : discordValue}</span>
+                    {copiedDiscord ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+                    )}
+                  </button>
+                )
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Quick Stats Row */}
+          <div className="mt-5 grid grid-cols-3 gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
             <div>
-              <label
-                htmlFor="profile-username"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-              >
-                Handle
-              </label>
-              <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-teal-500 dark:border-zinc-800 dark:bg-[#0B0D10]">
-                <span className="pl-3.5 text-sm font-semibold text-zinc-400">@</span>
-                <input
-                  id="profile-username"
-                  type="text"
-                  maxLength={20}
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    if (formError) setFormError(null);
-                  }}
-                  className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none dark:text-zinc-100"
-                />
-              </div>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                3–20 chars, letters, numbers, and underscores.
+              <p className="font-mono text-lg font-bold tabular-nums text-zinc-900 dark:text-white">
+                {stats.totalPosts}
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Total Tradez
               </p>
             </div>
-
             <div>
-              <label
-                htmlFor="profile-bio"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-              >
-                Music &amp; Crew Bio
-              </label>
-              <textarea
-                id="profile-bio"
-                rows={3}
-                maxLength={280}
-                value={bio}
-                onChange={(e) => {
-                  setBio(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="Share your sound style, island crew, or favorite mixes..."
-                className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              />
-              <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
-                {bio.length}/280
+              <p className="font-mono text-lg font-bold tabular-nums text-zinc-900 dark:text-white">
+                {stats.audioCount} / {stats.videoCount}
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Audio / Video
               </p>
             </div>
+            <div>
+              <p className="font-mono text-lg font-bold tabular-nums text-zinc-900 dark:text-white">
+                {stats.reactionTotal}
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Reactions
+              </p>
+            </div>
+          </div>
 
-            {uploadProgress !== null ? (
-              <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-3">
-                <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                  <span>Uploading banner image...</span>
-                  <span className="font-mono tabular-nums">{uploadProgress}%</span>
+          {/* Owner Inline Profile Editor */}
+          {isOwnProfile && isEditing ? (
+            <form
+              onSubmit={handleSave}
+              className="mt-6 space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-800"
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="profile-username"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Handle
+                  </label>
+                  <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-teal-500 dark:border-zinc-800 dark:bg-[#0B0D10]">
+                    <span className="pl-3.5 text-sm font-semibold text-zinc-400">@</span>
+                    <input
+                      id="profile-username"
+                      type="text"
+                      maxLength={20}
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none dark:text-zinc-100"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    3–20 chars: letters, numbers, _, ., -
+                  </p>
                 </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                  <div
-                    className="h-full bg-teal-500 transition-[width] duration-150"
-                    style={{width: `${uploadProgress}%`}}
+
+                <div>
+                  <label
+                    htmlFor="profile-youtube"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    YouTube Channel (optional)
+                  </label>
+                  <input
+                    id="profile-youtube"
+                    type="text"
+                    maxLength={160}
+                    value={youtubeUrl}
+                    onChange={(e) => {
+                      setYoutubeUrl(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    placeholder="https://youtube.com/@channel or @handle"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
               </div>
-            ) : null}
 
-            {formError ? (
-              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
-                {formError}
-              </p>
-            ) : null}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="profile-discord"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Discord Handle or Server Invite (optional)
+                  </label>
+                  <input
+                    id="profile-discord"
+                    type="text"
+                    maxLength={120}
+                    value={discordHandle}
+                    onChange={(e) => {
+                      setDiscordHandle(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    placeholder="username or https://discord.gg/..."
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  />
+                </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleSignOutClick}
-                disabled={signingOut}
-                className="flex min-h-[44px] items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
-              </button>
+                <div>
+                  <label
+                    htmlFor="profile-bio"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Music &amp; Crew Bio
+                  </label>
+                  <textarea
+                    id="profile-bio"
+                    rows={2}
+                    maxLength={280}
+                    value={bio}
+                    onChange={(e) => {
+                      setBio(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
+                    placeholder="Share your sound style, island crew, or favorite mixes..."
+                    className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  />
+                </div>
+              </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-500 px-5 text-sm font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Save className="h-4 w-4" />
-                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
-              </button>
-            </div>
-          </form>
+              {uploadProgress !== null ? (
+                <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-3">
+                  <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    <span>Uploading banner image...</span>
+                    <span className="font-mono tabular-nums">{uploadProgress}%</span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                    <div
+                      className="h-full bg-teal-500 transition-[width] duration-150"
+                      style={{width: `${uploadProgress}%`}}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              {formError ? (
+                <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                  {formError}
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                {onSignOut ? (
+                  <button
+                    type="button"
+                    onClick={handleSignOutClick}
+                    disabled={signingOut}
+                    className="flex min-h-[44px] items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-500 px-5 text-sm font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
+                  <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </form>
+          ) : null}
         </div>
+      </motion.section>
+
+      {/* Interactive Demo Showcase Tabs */}
+      <section aria-label="Creator uploads" className="space-y-4">
+        <div
+          role="tablist"
+          aria-label="Profile media categories"
+          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-zinc-800 dark:bg-[#14181F]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showcaseTab === 'audio'}
+            onClick={() => setShowcaseTab('audio')}
+            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-all whitespace-nowrap sm:text-sm ${
+              showcaseTab === 'audio'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1E2530] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            }`}
+          >
+            <FileAudio className="h-4 w-4 shrink-0 text-teal-500" aria-hidden="true" />
+            <span>Audio Demo Trades</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-70">
+              ({stats.audioCount})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showcaseTab === 'video'}
+            onClick={() => setShowcaseTab('video')}
+            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-all whitespace-nowrap sm:text-sm ${
+              showcaseTab === 'video'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1E2530] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            }`}
+          >
+            <FileVideo className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+            <span>Video Demo Snippets</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-70">
+              ({stats.videoCount})
+            </span>
+          </button>
+        </div>
+
+        {loadingTracks ? (
+          <div className="animate-pulse rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#14181F]">
+            <div className="h-5 w-48 rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="mt-4 h-20 rounded-xl bg-zinc-100 dark:bg-[#0E1116]" />
+          </div>
+        ) : displayedTracks.length === 0 ? (
+          <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-[#14181F]">
+            <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+              {showcaseTab === 'video'
+                ? 'No video demo snippets uploaded yet'
+                : 'No audio demo trades uploaded yet'}
+            </p>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              {isOwnProfile
+                ? 'Use "Drop a Demo" to publish your first cut.'
+                : `@${profile.username ?? 'this creator'} hasn't posted any ${
+                    showcaseTab === 'video' ? 'video snippets' : 'audio demos'
+                  } yet.`}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {displayedTracks.map((track) => (
+              <TrackCard
+                key={track.id}
+                track={track}
+                currentUserId={currentUser?.id ?? null}
+                onToggleReaction={onToggleReaction}
+                onAddComment={onAddComment}
+                onDeleteComment={onDeleteComment}
+                onDeleteTrack={onDeleteTrack}
+                onNavigateToProfile={onNavigateToProfile}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

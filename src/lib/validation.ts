@@ -39,15 +39,156 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/gif',
 ]);
 
+export const RESERVED_USERNAMES = new Set([
+  'tradez',
+  'credits',
+  'profile',
+  'profiles',
+  'login',
+  'logout',
+  'signin',
+  'signup',
+  'auth',
+  'oauth',
+  'callback',
+  'api',
+  'assets',
+  'static',
+  'public',
+  'src',
+  'settings',
+  'admin',
+  'root',
+  'system',
+  'support',
+  'help',
+  'about',
+  'terms',
+  'privacy',
+  'favicon',
+  'index',
+  'app',
+  'aftloz',
+  'home',
+  'upload',
+  'drop',
+  'audio',
+  'video',
+  'demo',
+  'demos',
+  'null',
+  'undefined',
+]);
+
+export function isReservedUsername(username: string): boolean {
+  return RESERVED_USERNAMES.has(username.trim().toLowerCase());
+}
+
 export const usernameSchema = z
   .string()
   .trim()
   .min(3, 'Handle must be at least 3 characters.')
   .max(20, 'Handle cannot exceed 20 characters.')
   .regex(
-    /^[a-zA-Z0-9_]+$/,
-    'Use only letters, numbers, and underscores (no spaces or symbols).',
+    /^[a-zA-Z0-9_.-]+$/,
+    'Use only letters, numbers, underscores (_), dots (.), or hyphens (-).',
+  )
+  .refine(
+    (val) => !val.startsWith('.') && !val.endsWith('.') && !val.includes('..'),
+    'Handle cannot start, end, or repeat dots.',
+  )
+  .refine(
+    (val) => !isReservedUsername(val),
+    'That handle is reserved by the system. Choose another.',
   );
+
+export function normalizeYouTubeUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Support shorthand "@channel"
+  if (trimmed.startsWith('@') && /^@[a-zA-Z0-9_.-]{2,40}$/.test(trimmed)) {
+    return `https://www.youtube.com/${trimmed}`;
+  }
+
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isYouTubeHost =
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtu.be';
+
+    if (!isYouTubeHost) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeDiscordInput(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Check if user entered a discord invite URL
+  if (/^(https?:\/\/)?(www\.)?(discord\.gg|discord\.com\/invite)\//i.test(trimmed)) {
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(candidate);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        (host === 'discord.gg' ||
+          host === 'www.discord.gg' ||
+          host === 'discord.com' ||
+          host === 'www.discord.com')
+      ) {
+        return parsed.toString();
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Otherwise treat as Discord username/handle (2..37 chars, no spaces/URLs)
+  if (/^[a-zA-Z0-9_.-]{2,32}(#[0-9]{4})?$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  return null;
+}
+
+export const youtubeFieldSchema = z
+  .string()
+  .trim()
+  .max(160, 'YouTube link is too long.')
+  .optional()
+  .transform((val) => val ?? '')
+  .refine((val) => val === '' || normalizeYouTubeUrl(val) !== null, {
+    message: 'Enter a valid YouTube channel URL (youtube.com/...) or @handle.',
+  })
+  .transform((val) => (val === '' ? null : normalizeYouTubeUrl(val)));
+
+export const discordFieldSchema = z
+  .string()
+  .trim()
+  .max(120, 'Discord handle or invite is too long.')
+  .optional()
+  .transform((val) => val ?? '')
+  .refine((val) => val === '' || normalizeDiscordInput(val) !== null, {
+    message: 'Enter a Discord username (e.g. name) or discord.gg invite link.',
+  })
+  .transform((val) => (val === '' ? null : normalizeDiscordInput(val)));
 
 export const profileUpdateSchema = z.object({
   username: usernameSchema,
@@ -57,6 +198,8 @@ export const profileUpdateSchema = z.object({
     .max(280, 'Bio cannot exceed 280 characters.')
     .optional()
     .transform((val) => (val && val.length > 0 ? val : null)),
+  youtubeUrl: youtubeFieldSchema,
+  discordHandle: discordFieldSchema,
 });
 
 export const trackFormSchema = z.object({

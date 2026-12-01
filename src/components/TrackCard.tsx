@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import {useTheme} from '../context/ThemeContext';
+import {useToast} from '../context/ToastContext';
 import {formatFileSize, formatRelativeTime} from '../lib/formatters';
 import {commentSchema} from '../lib/validation';
 import type {
@@ -24,7 +25,7 @@ import {VideoPlayer} from './VideoPlayer';
 
 interface TrackCardProps {
   track: TrackWithDetails;
-  currentUserId: string;
+  currentUserId: string | null;
   onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
   onAddComment: (
     trackId: string,
@@ -33,6 +34,7 @@ interface TrackCardProps {
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onDeleteTrack: (trackId: string) => Promise<void>;
+  onNavigateToProfile?: (username: string) => void;
 }
 
 interface ReplyDraftTarget {
@@ -47,8 +49,10 @@ export function TrackCard({
   onAddComment,
   onDeleteComment,
   onDeleteTrack,
+  onNavigateToProfile,
 }: TrackCardProps) {
   const {theme} = useTheme();
+  const {showError} = useToast();
   const commentInputRef = useRef<HTMLInputElement | null>(null);
   const emojiPopoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -61,10 +65,10 @@ export function TrackCard({
   const [confirmDeleteTrack, setConfirmDeleteTrack] = useState(false);
   const [deletingTrack, setDeletingTrack] = useState(false);
 
-  const isOwner = track.user_id === currentUserId;
-  const handleDisplay = track.profile?.username ? `@${track.profile.username}` : '@member';
+  const isOwner = Boolean(currentUserId && track.user_id === currentUserId);
+  const handleUsername = track.profile?.username;
+  const handleDisplay = handleUsername ? `@${handleUsername}` : '@member';
 
-  // Close emoji picker on outside click or Escape
   useEffect(() => {
     if (!showEmojiPicker) return;
 
@@ -91,7 +95,6 @@ export function TrackCard({
     };
   }, [showEmojiPicker]);
 
-  // Group comments into top-level comments and threaded replies
   const threadedComments = useMemo(() => {
     const commentIds = new Set(track.comments.map((c) => c.id));
     const rootComments: CommentWithProfile[] = [];
@@ -114,6 +117,10 @@ export function TrackCard({
   }, [track.comments]);
 
   const handleStartReply = (comment: CommentWithProfile, rootParentId: string) => {
+    if (!currentUserId) {
+      showError('Sign in required', 'Sign in with Discord or Google to reply.');
+      return;
+    }
     const targetUsername = comment.profile?.username ?? 'member';
     setReplyTarget({
       parentId: rootParentId,
@@ -151,6 +158,10 @@ export function TrackCard({
 
   const handleCommentSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!currentUserId) {
+      showError('Sign in required', 'Sign in to post a comment.');
+      return;
+    }
     setCommentError(null);
 
     const parsed = commentSchema.safeParse({body: commentText});
@@ -189,11 +200,12 @@ export function TrackCard({
     rootParentId: string,
     isReply: boolean,
   ) => {
-    const commentHandle = comment.profile?.username
-      ? `@${comment.profile.username}`
-      : '@member';
+    const commentUsername = comment.profile?.username;
+    const commentHandle = commentUsername ? `@${commentUsername}` : '@member';
     const isPostOwner = comment.user_id === track.user_id;
-    const canDeleteComment = comment.user_id === currentUserId;
+    const canDeleteComment = Boolean(
+      currentUserId && comment.user_id === currentUserId,
+    );
 
     return (
       <div
@@ -205,7 +217,7 @@ export function TrackCard({
         }`}
       >
         <UserAvatar
-          username={comment.profile?.username}
+          username={commentUsername}
           avatarUrl={comment.profile?.avatar_url}
           size={isReply ? 'xs' : 'sm'}
           className="mt-0.5"
@@ -213,15 +225,29 @@ export function TrackCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span
-              className={`font-semibold ${
-                isPostOwner
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-zinc-900 dark:text-zinc-100'
-              }`}
-            >
-              {commentHandle}
-            </span>
+            {commentUsername && onNavigateToProfile ? (
+              <button
+                type="button"
+                onClick={() => onNavigateToProfile(commentUsername)}
+                className={`font-semibold hover:underline ${
+                  isPostOwner
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                {commentHandle}
+              </button>
+            ) : (
+              <span
+                className={`font-semibold ${
+                  isPostOwner
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                {commentHandle}
+              </span>
+            )}
 
             {isPostOwner ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-amber-700 dark:text-amber-300">
@@ -280,17 +306,42 @@ export function TrackCard({
       {/* Uploader header & unboxed metadata */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <UserAvatar
-            username={track.profile?.username}
-            avatarUrl={track.profile?.avatar_url}
-            size="md"
-          />
+          {handleUsername && onNavigateToProfile ? (
+            <button
+              type="button"
+              onClick={() => onNavigateToProfile(handleUsername)}
+              aria-label={`View ${handleDisplay} profile`}
+              className="shrink-0 rounded-full transition-opacity hover:opacity-85"
+            >
+              <UserAvatar
+                username={handleUsername}
+                avatarUrl={track.profile?.avatar_url}
+                size="md"
+              />
+            </button>
+          ) : (
+            <UserAvatar
+              username={handleUsername}
+              avatarUrl={track.profile?.avatar_url}
+              size="md"
+            />
+          )}
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                {handleDisplay}
-              </span>
+              {handleUsername && onNavigateToProfile ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToProfile(handleUsername)}
+                  className="font-semibold text-zinc-900 hover:text-teal-600 hover:underline dark:text-zinc-100 dark:hover:text-teal-400"
+                >
+                  {handleDisplay}
+                </button>
+              ) : (
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {handleDisplay}
+                </span>
+              )}
               <span aria-hidden="true">·</span>
               <span>{formatRelativeTime(track.created_at)}</span>
               <span aria-hidden="true">·</span>
@@ -356,7 +407,7 @@ export function TrackCard({
         ) : null}
       </div>
 
-      {/* Media Player: Accurate Interactive Waveform for Audio OR Inline Video Player */}
+      {/* Media Player */}
       <div className="mt-4">
         {track.media_type === 'video' ? (
           <VideoPlayer
@@ -379,7 +430,13 @@ export function TrackCard({
       <div className="mt-4 flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
         <ReactionBar
           reactions={track.reactions}
-          onToggleReaction={(emoji) => onToggleReaction(track.id, emoji)}
+          onToggleReaction={async (emoji) => {
+            if (!currentUserId) {
+              showError('Sign in required', 'Sign in to react to demos.');
+              return;
+            }
+            await onToggleReaction(track.id, emoji);
+          }}
         />
 
         <button
@@ -419,97 +476,103 @@ export function TrackCard({
             </div>
           )}
 
-          {/* Comment & Reply Composer with Universal Emoji Picker */}
-          <form onSubmit={handleCommentSubmit} className="relative mt-3.5">
-            {replyTarget ? (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-teal-500/30 bg-teal-500/10 px-3 py-1.5 text-xs text-teal-700 dark:text-teal-300">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <CornerDownRight className="h-3.5 w-3.5 shrink-0" />
-                  Replying to <strong className="font-bold">@{replyTarget.username}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setReplyTarget(null)}
-                  aria-label="Cancel reply"
-                  className="flex min-h-[28px] min-w-[28px] items-center justify-center rounded-lg hover:bg-teal-500/15"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : null}
-
-            <div ref={emojiPopoverRef} className="relative">
-              {showEmojiPicker ? (
-                <div className="absolute bottom-14 left-0 z-30 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl border border-zinc-200 shadow-2xl dark:border-zinc-700">
-                  <EmojiPicker
-                    onEmojiClick={handleEmojiSelect}
-                    theme={theme === 'dark' ? Theme.DARK : Theme.LIGHT}
-                    emojiStyle={EmojiStyle.GOOGLE}
-                    lazyLoadEmojis
-                    width={310}
-                    height={360}
-                    searchPlaceHolder="Search emojis..."
-                    previewConfig={{showPreview: false}}
-                  />
+          {/* Comment & Reply Composer */}
+          {currentUserId ? (
+            <form onSubmit={handleCommentSubmit} className="relative mt-3.5">
+              {replyTarget ? (
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-teal-500/30 bg-teal-500/10 px-3 py-1.5 text-xs text-teal-700 dark:text-teal-300">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <CornerDownRight className="h-3.5 w-3.5 shrink-0" />
+                    Replying to <strong className="font-bold">@{replyTarget.username}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(null)}
+                    aria-label="Cancel reply"
+                    className="flex min-h-[28px] min-w-[28px] items-center justify-center rounded-lg hover:bg-teal-500/15"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ) : null}
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEmojiPicker((prev) => !prev)}
-                  aria-label="Open emoji picker"
-                  aria-expanded={showEmojiPicker}
-                  className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border transition-colors ${
-                    showEmojiPicker
-                      ? 'border-teal-500/60 bg-teal-500/15 text-teal-600 dark:text-teal-300'
-                      : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-300 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <Smile className="h-5 w-5" />
-                </button>
+              <div ref={emojiPopoverRef} className="relative">
+                {showEmojiPicker ? (
+                  <div className="absolute bottom-14 left-0 z-30 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl border border-zinc-200 shadow-2xl dark:border-zinc-700">
+                    <EmojiPicker
+                      onEmojiClick={handleEmojiSelect}
+                      theme={theme === 'dark' ? Theme.DARK : Theme.LIGHT}
+                      emojiStyle={EmojiStyle.GOOGLE}
+                      lazyLoadEmojis
+                      width={310}
+                      height={360}
+                      searchPlaceHolder="Search emojis..."
+                      previewConfig={{showPreview: false}}
+                    />
+                  </div>
+                ) : null}
 
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={`comment-input-${track.id}`} className="sr-only">
-                    Add a comment
-                  </label>
-                  <input
-                    ref={commentInputRef}
-                    id={`comment-input-${track.id}`}
-                    type="text"
-                    maxLength={500}
-                    value={commentText}
-                    onChange={(e) => {
-                      setCommentText(e.target.value);
-                      if (commentError) setCommentError(null);
-                    }}
-                    placeholder={
-                      replyTarget
-                        ? `Reply to @${replyTarget.username}...`
-                        : 'Ask about the mix, stems, or request a trade...'
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                  />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowEmojiPicker((prev) => !prev)}
+                    aria-label="Open emoji picker"
+                    aria-expanded={showEmojiPicker}
+                    className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                      showEmojiPicker
+                        ? 'border-teal-500/60 bg-teal-500/15 text-teal-600 dark:text-teal-300'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <Smile className="h-5 w-5" />
+                  </button>
+
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor={`comment-input-${track.id}`} className="sr-only">
+                      Add a comment
+                    </label>
+                    <input
+                      ref={commentInputRef}
+                      id={`comment-input-${track.id}`}
+                      type="text"
+                      maxLength={500}
+                      value={commentText}
+                      onChange={(e) => {
+                        setCommentText(e.target.value);
+                        if (commentError) setCommentError(null);
+                      }}
+                      placeholder={
+                        replyTarget
+                          ? `Reply to @${replyTarget.username}...`
+                          : 'Ask about the mix, stems, or request a trade...'
+                      }
+                      className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingComment || commentText.trim().length === 0}
+                    aria-label="Post comment"
+                    className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-teal-500 px-4 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>{submittingComment ? 'Sending...' : 'Post'}</span>
+                  </button>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={submittingComment || commentText.trim().length === 0}
-                  aria-label="Post comment"
-                  className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-teal-500 px-4 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  <span>{submittingComment ? 'Sending...' : 'Post'}</span>
-                </button>
               </div>
-            </div>
 
-            {commentError ? (
-              <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">
-                {commentError}
-              </p>
-            ) : null}
-          </form>
+              {commentError ? (
+                <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">
+                  {commentError}
+                </p>
+              ) : null}
+            </form>
+          ) : (
+            <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+              Sign in with Discord or Google to react or join the comments.
+            </p>
+          )}
         </div>
       ) : null}
     </article>

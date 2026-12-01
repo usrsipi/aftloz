@@ -94,7 +94,7 @@ export function OnboardingModal({
               />
             </div>
             <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-              3–20 characters. Letters, numbers, and underscores only.
+              3–20 characters. Letters, numbers, _, ., or - (creates your /handle link).
             </p>
           </div>
 
