@@ -1,6 +1,6 @@
 import type {User} from '@supabase/supabase-js';
 import {RefreshCw, Search} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
 import {CrewsView} from '../components/crew/CrewsView';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
@@ -24,17 +24,23 @@ import {authService} from '../services/authService';
 import {dmService} from '../services/dmService';
 import {friendService} from '../services/friendService';
 import {buildMemberKey, memberService} from '../services/memberService';
-import {notificationService} from '../services/notificationService';
+import {
+  countUnreadGroupedNotifications,
+  notificationService,
+} from '../services/notificationService';
 import {tradezService} from '../services/tradezService';
-import type {
-  AuthProviderType,
-  MediaType,
-  MemberProfile,
-  NotificationRecord,
-  Profile,
-  ProfileSummary,
-  ReactionEmoji,
-  TrackWithDetails,
+import {
+  ALLOWED_REACTION_EMOJIS,
+  type AuthProviderType,
+  type CommentWithProfile,
+  type MediaType,
+  type MemberProfile,
+  type NotificationRecord,
+  type Profile,
+  type ProfileSummary,
+  type ReactionEmoji,
+  type Track,
+  type TrackWithDetails,
 } from '../types/database';
 
 interface TradezPageProps {
@@ -88,6 +94,10 @@ export function TradezPage({
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
   const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
 
+  const tracksRef = useRef<TrackWithDetails[]>([]);
+  tracksRef.current = tracks;
+  const inFlightReactionTracksRef = useRef<Map<string, number>>(new Map());
+
   const activeProvider: AuthProviderType | null = useMemo(
     () => (user ? authService.getAuthIdentity(user).provider : null),
     [user],
@@ -99,7 +109,7 @@ export function TradezPage({
   );
 
   const unreadNotificationsCount = useMemo(
-    () => notifications.filter((n) => !n.is_read).length,
+    () => countUnreadGroupedNotifications(notifications),
     [notifications],
   );
 
@@ -257,6 +267,90 @@ export function TradezPage({
     void loadFeed(false);
   }, [loadFeed]);
 
+  // Live Supabase Realtime updates for tracks, reactions, and comments
+  useEffect(() => {
+    const unsubTradez = tradezService.subscribeToTradezRealtime({
+      onTrackInsert: (trackId) => {
+        if (tracksRef.current.some((t) => t.id === trackId)) return;
+        void tradezService
+          .fetchTrackById(trackId, user?.id ?? null, activeProvider)
+          .then((fetched) => {
+            if (!fetched) return;
+            setTracks((prev) =>
+              prev.some((t) => t.id === fetched.id) ? prev : [fetched, ...prev],
+            );
+          })
+          .catch(() => undefined);
+      },
+      onTrackUpdate: (partial) => {
+        if (partial.is_hidden) {
+          setTracks((prev) => prev.filter((t) => t.id !== partial.id));
+          return;
+        }
+        setTracks((prev) =>
+          prev.map((t) => (t.id === partial.id ? {...t, ...partial} : t)),
+        );
+      },
+      onTrackDelete: (trackId) => {
+        setTracks((prev) => prev.filter((t) => t.id !== trackId));
+      },
+      onReactionChange: (trackId) => {
+        if (!trackId) return;
+        if ((inFlightReactionTracksRef.current.get(trackId) ?? 0) > 0) return;
+        void tradezService
+          .fetchTrackReactions(trackId, user?.id ?? null, activeProvider)
+          .then((freshReactions) => {
+            if (!freshReactions) return;
+            setTracks((prev) =>
+              prev.map((t) =>
+                t.id === trackId ? {...t, reactions: freshReactions} : t,
+              ),
+            );
+          })
+          .catch(() => undefined);
+      },
+      onCommentInsert: (commentId, trackId) => {
+        const target = tracksRef.current.find((t) => t.id === trackId);
+        if (target?.comments.some((c) => c.id === commentId)) return;
+        void tradezService
+          .fetchCommentById(commentId)
+          .then((fetchedComment) => {
+            if (!fetchedComment) return;
+            setTracks((prev) =>
+              prev.map((t) => {
+                if (t.id !== trackId) return t;
+                if (t.comments.some((c) => c.id === fetchedComment.id)) return t;
+                const parent = fetchedComment.parent_id
+                  ? t.comments.find((c) => c.id === fetchedComment.parent_id)
+                  : null;
+                const enriched: CommentWithProfile = {
+                  ...fetchedComment,
+                  reply_to_username:
+                    fetchedComment.reply_to_username ?? parent?.profile?.username ?? null,
+                };
+                return {...t, comments: [...t.comments, enriched]};
+              }),
+            );
+          })
+          .catch(() => undefined);
+      },
+      onCommentDelete: (commentId, trackId) => {
+        setTracks((prev) =>
+          prev.map((t) => {
+            if (trackId && t.id !== trackId) return t;
+            if (!t.comments.some((c) => c.id === commentId)) return t;
+            return {
+              ...t,
+              comments: t.comments.filter((c) => c.id !== commentId),
+            };
+          }),
+        );
+      },
+    });
+
+    return unsubTradez;
+  }, [user?.id, activeProvider]);
+
   // Load notifications & DM unread counts + realtime subscriptions
   const refreshNotifications = useCallback(async () => {
     if (!user || !activeProvider) {
@@ -326,6 +420,15 @@ export function TradezPage({
       prev.map((n) => (n.id === id ? {...n, is_read: true} : n)),
     );
     await notificationService.markAsRead(id);
+  };
+
+  const handleMarkManyNotificationsRead = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setNotifications((prev) =>
+      prev.map((n) => (idSet.has(n.id) ? {...n, is_read: true} : n)),
+    );
+    await notificationService.markManyAsRead(ids);
   };
 
   const handleMarkAllNotificationsRead = async () => {
@@ -475,6 +578,11 @@ export function TradezPage({
 
     const targetTrack = tracks.find((t) => t.id === trackId);
     const previousTracks = tracks;
+    inFlightReactionTracksRef.current.set(
+      trackId,
+      (inFlightReactionTracksRef.current.get(trackId) ?? 0) + 1,
+    );
+
     setTracks((prev) =>
       prev.map((t) =>
         t.id !== trackId
@@ -514,6 +622,13 @@ export function TradezPage({
     } catch (err) {
       setTracks(previousTracks);
       showError('Reaction failed', err);
+    } finally {
+      const nextCount = Math.max(
+        0,
+        (inFlightReactionTracksRef.current.get(trackId) ?? 1) - 1,
+      );
+      if (nextCount === 0) inFlightReactionTracksRef.current.delete(trackId);
+      else inFlightReactionTracksRef.current.set(trackId, nextCount);
     }
   };
 
@@ -533,6 +648,30 @@ export function TradezPage({
     }
 
     const targetTrack = tracks.find((t) => t.id === trackId);
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticComment: CommentWithProfile = {
+      id: tempId,
+      track_id: trackId,
+      user_id: user.id,
+      provider: activeProvider,
+      parent_id: replyTarget?.parentId ?? null,
+      reply_to_username: replyTarget?.username ?? null,
+      body,
+      created_at: new Date().toISOString(),
+      profile: {
+        id: profile.id,
+        provider: activeProvider,
+        username: profile.username,
+        avatar_url: profile.avatar_url,
+        is_owner: profile.is_owner,
+      },
+    };
+
+    setTracks((prev) =>
+      prev.map((t) =>
+        t.id === trackId ? {...t, comments: [...t.comments, optimisticComment]} : t,
+      ),
+    );
 
     try {
       const created = await tradezService.addComment(
@@ -552,29 +691,30 @@ export function TradezPage({
             }
           : undefined,
       );
+
+      const finalComment: CommentWithProfile = {
+        ...created,
+        profile: created.profile ?? optimisticComment.profile,
+      };
+
+      setTracks((prev) =>
+        prev.map((t) => {
+          if (t.id !== trackId) return t;
+          const withoutTemp = t.comments.filter((c) => c.id !== tempId);
+          if (withoutTemp.some((c) => c.id === finalComment.id)) {
+            return {...t, comments: withoutTemp};
+          }
+          return {...t, comments: [...withoutTemp, finalComment]};
+        }),
+      );
+    } catch (err) {
       setTracks((prev) =>
         prev.map((t) =>
           t.id === trackId
-            ? {
-                ...t,
-                comments: [
-                  ...t.comments,
-                  {
-                    ...created,
-                    profile: created.profile ?? {
-                      id: profile.id,
-                      provider: activeProvider,
-                      username: profile.username,
-                      avatar_url: profile.avatar_url,
-                      is_owner: profile.is_owner,
-                    },
-                  },
-                ],
-              }
+            ? {...t, comments: t.comments.filter((c) => c.id !== tempId)}
             : t,
         ),
       );
-    } catch (err) {
       showError('Could not post comment', err);
       throw err;
     }
@@ -672,6 +812,7 @@ export function TradezPage({
             onOpenDMs={handleOpenDMInbox}
             onOpenSignIn={openSignInModal}
             onMarkNotificationRead={handleMarkNotificationRead}
+            onMarkManyNotificationsRead={handleMarkManyNotificationsRead}
             onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
             onClearReadNotifications={handleClearReadNotifications}
             onAcceptFriendNotification={handleAcceptFriendNotification}
@@ -847,10 +988,35 @@ export function TradezPage({
             provider={activeProvider}
             defaultMediaType={activeMediaTab}
             onClose={() => setDropModalOpen(false)}
-            onTrackCreated={async (createdMediaType) => {
-              setActiveMediaTab(createdMediaType);
+            onTrackCreated={(createdTrack: Track) => {
+              const mediaType: MediaType = createdTrack.media_type ?? activeMediaTab;
+              const optimisticTrack: TrackWithDetails = {
+                ...createdTrack,
+                media_type: mediaType,
+                profile: profile
+                  ? {
+                      id: profile.id,
+                      provider: activeProvider,
+                      username: profile.username,
+                      avatar_url: profile.avatar_url,
+                      bio: profile.bio,
+                      is_owner: profile.is_owner,
+                    }
+                  : null,
+                reactions: ALLOWED_REACTION_EMOJIS.map((emoji) => ({
+                  emoji,
+                  count: 0,
+                  reactedByMe: false,
+                })),
+                comments: [],
+              };
+              setTracks((prev) =>
+                prev.some((t) => t.id === optimisticTrack.id)
+                  ? prev
+                  : [optimisticTrack, ...prev],
+              );
+              setActiveMediaTab(mediaType);
               onNavigate({kind: 'tradez'});
-              await loadFeed(true);
             }}
           />
         ) : null}

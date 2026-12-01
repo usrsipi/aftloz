@@ -6,6 +6,7 @@ import {authService} from '../../services/authService';
 import {tradezService} from '../../services/tradezService';
 import type {
   AuthProviderType,
+  CommentWithProfile,
   Profile,
   ProfileSummary,
   ReactionEmoji,
@@ -82,6 +83,86 @@ export function PublicProfileView({
     void loadPublicProfile();
   }, [loadPublicProfile]);
 
+  useEffect(() => {
+    if (!targetProfile) return;
+    const unsub = tradezService.subscribeToTradezRealtime({
+      onTrackInsert: (trackId) => {
+        void tradezService
+          .fetchTrackById(trackId, currentUser?.id ?? null, currentProvider)
+          .then((fetched) => {
+            if (!fetched) return;
+            if (
+              fetched.user_id !== targetProfile.id ||
+              (targetProfile.provider &&
+                fetched.provider &&
+                fetched.provider !== targetProfile.provider)
+            ) {
+              return;
+            }
+            setTracks((prev) =>
+              prev.some((t) => t.id === fetched.id) ? prev : [fetched, ...prev],
+            );
+          })
+          .catch(() => undefined);
+      },
+      onTrackUpdate: (partial) => {
+        if (partial.is_hidden) {
+          setTracks((prev) => prev.filter((t) => t.id !== partial.id));
+          return;
+        }
+        setTracks((prev) =>
+          prev.map((t) => (t.id === partial.id ? {...t, ...partial} : t)),
+        );
+      },
+      onTrackDelete: (trackId) => {
+        setTracks((prev) => prev.filter((t) => t.id !== trackId));
+      },
+      onReactionChange: (trackId) => {
+        if (!trackId) return;
+        setTracks((prev) => {
+          if (!prev.some((t) => t.id === trackId)) return prev;
+          void tradezService
+            .fetchTrackReactions(trackId, currentUser?.id ?? null, currentProvider)
+            .then((fresh) => {
+              if (!fresh) return;
+              setTracks((curr) =>
+                curr.map((t) => (t.id === trackId ? {...t, reactions: fresh} : t)),
+              );
+            })
+            .catch(() => undefined);
+          return prev;
+        });
+      },
+      onCommentInsert: (commentId, trackId) => {
+        void tradezService
+          .fetchCommentById(commentId)
+          .then((fetched) => {
+            if (!fetched) return;
+            setTracks((prev) =>
+              prev.map((t) => {
+                if (t.id !== trackId) return t;
+                if (t.comments.some((c) => c.id === fetched.id)) return t;
+                return {...t, comments: [...t.comments, fetched]};
+              }),
+            );
+          })
+          .catch(() => undefined);
+      },
+      onCommentDelete: (commentId, trackId) => {
+        setTracks((prev) =>
+          prev.map((t) => {
+            if (trackId && t.id !== trackId) return t;
+            return {
+              ...t,
+              comments: t.comments.filter((c) => c.id !== commentId),
+            };
+          }),
+        );
+      },
+    });
+    return unsub;
+  }, [targetProfile, currentUser?.id, currentProvider]);
+
   const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
     if (!currentUser || !currentProvider) {
       onRequireSignIn?.('Sign in with Discord or Google to react.');
@@ -144,6 +225,30 @@ export function PublicProfileView({
     }
 
     const targetTrack = tracks.find((t) => t.id === trackId);
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticComment: CommentWithProfile = {
+      id: tempId,
+      track_id: trackId,
+      user_id: currentUser.id,
+      provider: currentProvider,
+      parent_id: replyTarget?.parentId ?? null,
+      reply_to_username: replyTarget?.username ?? null,
+      body,
+      created_at: new Date().toISOString(),
+      profile: {
+        id: currentUser.id,
+        provider: currentProvider,
+        username: currentProfile?.username ?? null,
+        avatar_url: currentProfile?.avatar_url ?? null,
+        is_owner: currentProfile?.is_owner,
+      },
+    };
+
+    setTracks((prev) =>
+      prev.map((t) =>
+        t.id === trackId ? {...t, comments: [...t.comments, optimisticComment]} : t,
+      ),
+    );
 
     try {
       const created = await tradezService.addComment(
@@ -163,28 +268,28 @@ export function PublicProfileView({
             }
           : undefined,
       );
+      const finalComment: CommentWithProfile = {
+        ...created,
+        profile: created.profile ?? optimisticComment.profile,
+      };
+      setTracks((prev) =>
+        prev.map((t) => {
+          if (t.id !== trackId) return t;
+          const withoutTemp = t.comments.filter((c) => c.id !== tempId);
+          if (withoutTemp.some((c) => c.id === finalComment.id)) {
+            return {...t, comments: withoutTemp};
+          }
+          return {...t, comments: [...withoutTemp, finalComment]};
+        }),
+      );
+    } catch (err) {
       setTracks((prev) =>
         prev.map((t) =>
           t.id === trackId
-            ? {
-                ...t,
-                comments: [
-                  ...t.comments,
-                  {
-                    ...created,
-                    profile: created.profile ?? {
-                      id: currentUser.id,
-                      provider: currentProvider,
-                      username: currentProfile?.username ?? null,
-                      avatar_url: currentProfile?.avatar_url ?? null,
-                    },
-                  },
-                ],
-              }
+            ? {...t, comments: t.comments.filter((c) => c.id !== tempId)}
             : t,
         ),
       );
-    } catch (err) {
       showError('Could not post comment', err);
       throw err;
     }

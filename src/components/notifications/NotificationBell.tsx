@@ -1,8 +1,19 @@
-import {Bell, Check, CheckCheck, Trash2, X} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {formatRelativeTime} from '../../lib/formatters';
+import {groupNotifications} from '../../services/notificationService';
 import type {
   AuthProviderType,
+  DisplayNotificationItem,
   NotificationRecord,
 } from '../../types/database';
 import {UserAvatar} from '../layout/UserAvatar';
@@ -12,6 +23,7 @@ interface NotificationBellProps {
   notifications: NotificationRecord[];
   unreadCount: number;
   onMarkRead: (notificationId: string) => Promise<void>;
+  onMarkManyRead: (notificationIds: string[]) => Promise<void>;
   onMarkAllRead: () => Promise<void>;
   onClearRead: () => Promise<void>;
   onAcceptFriendRequest: (
@@ -80,11 +92,49 @@ function describeNotification(n: NotificationRecord): {
   }
 }
 
+function describeReactionGroup(
+  group: Extract<DisplayNotificationItem, {kind: 'reaction_group'}>,
+): {headline: string; subline: string} {
+  const uniqueActors = new Map<string, string>();
+  const uniqueEmojis: string[] = [];
+
+  for (const item of group.items) {
+    const key = `${item.actor_id}:${item.actor_provider}`;
+    if (!uniqueActors.has(key)) {
+      uniqueActors.set(
+        key,
+        item.actorProfile?.username ? `@${item.actorProfile.username}` : '@member',
+      );
+    }
+    const emoji = item.metadata?.emoji;
+    if (emoji && !uniqueEmojis.includes(emoji)) {
+      uniqueEmojis.push(emoji);
+    }
+  }
+
+  const emojiSummary = uniqueEmojis.slice(0, 4).join(' ');
+  const titleText = `"${group.trackTitle}"`;
+
+  if (uniqueActors.size === 1) {
+    const soleActor = Array.from(uniqueActors.values())[0];
+    return {
+      headline: `${soleActor} reacted ${emojiSummary} to ${titleText}`,
+      subline: `${group.items.length} reactions · Tap to view`,
+    };
+  }
+
+  return {
+    headline: `${group.items.length} reactions ${emojiSummary} on ${titleText}`,
+    subline: `${uniqueActors.size} people · Tap to expand`,
+  };
+}
+
 export function NotificationBell({
   isSignedIn,
   notifications,
   unreadCount,
   onMarkRead,
+  onMarkManyRead,
   onMarkAllRead,
   onClearRead,
   onAcceptFriendRequest,
@@ -98,8 +148,15 @@ export function NotificationBell({
   const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  const displayItems = useMemo(
+    () => groupNotifications(notifications),
+    [notifications],
+  );
   const hasReadNotifications = notifications.some((n) => n.is_read);
 
   useEffect(() => {
@@ -131,12 +188,31 @@ export function NotificationBell({
     setOpen((prev) => !prev);
   };
 
-  const handleItemClick = async (item: NotificationRecord) => {
+  const handleItemClick = (item: NotificationRecord) => {
     if (!item.is_read) {
       void onMarkRead(item.id);
     }
     setOpen(false);
     onSelectNotification(item);
+  };
+
+  const handleGroupJumpToDrop = (
+    group: Extract<DisplayNotificationItem, {kind: 'reaction_group'}>,
+  ) => {
+    if (group.unreadIds.length > 0) {
+      void onMarkManyRead(group.unreadIds);
+    }
+    setOpen(false);
+    onSelectNotification(group.items[0]);
+  };
+
+  const toggleGroupExpand = (groupId: string) => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
   };
 
   const handleAccept = async (
@@ -245,7 +321,7 @@ export function NotificationBell({
           </div>
 
           <div className="max-h-[70vh] divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800/80">
-            {notifications.length === 0 ? (
+            {displayItems.length === 0 ? (
               <div className="p-8 text-center">
                 <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                   No notifications yet
@@ -255,7 +331,125 @@ export function NotificationBell({
                 </p>
               </div>
             ) : (
-              notifications.map((n) => {
+              displayItems.map((entry) => {
+                if (entry.kind === 'reaction_group' && entry.items.length > 1) {
+                  const {headline, subline} = describeReactionGroup(entry);
+                  const isExpanded = expandedGroupIds.has(entry.id);
+                  const leadActor = entry.items[0].actorProfile;
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`transition-colors ${
+                        entry.hasUnread
+                          ? 'border-l-2 border-l-[#00F0FF] bg-[#00F0FF]/[0.07] dark:bg-[#161e2e]'
+                          : 'opacity-85'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleGroupExpand(entry.id)}
+                        aria-expanded={isExpanded}
+                        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]"
+                      >
+                        <UserAvatar
+                          username={leadActor?.username}
+                          avatarUrl={leadActor?.avatar_url}
+                          size="sm"
+                          className="mt-0.5 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-xs leading-snug ${
+                              entry.hasUnread
+                                ? 'font-bold text-zinc-900 dark:text-white'
+                                : 'font-medium text-zinc-600 dark:text-zinc-300'
+                            }`}
+                          >
+                            {headline}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {subline}
+                          </p>
+                          <p className="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
+                            {formatRelativeTime(entry.latestCreatedAt)}
+                          </p>
+                        </div>
+
+                        <div className="mt-1 flex shrink-0 items-center gap-1.5">
+                          {entry.hasUnread ? (
+                            <span
+                              aria-label="Unread"
+                              className="h-2 w-2 rounded-full bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]"
+                            />
+                          ) : null}
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4 text-zinc-400" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 text-zinc-400" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded ? (
+                        <div className="border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-2.5 dark:border-zinc-800 dark:bg-[#0b0e16]">
+                          <div className="space-y-2">
+                            {entry.items.map((child) => (
+                              <button
+                                key={child.id}
+                                type="button"
+                                onClick={() => handleGroupJumpToDrop(entry)}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <UserAvatar
+                                    username={child.actorProfile?.username}
+                                    avatarUrl={child.actorProfile?.avatar_url}
+                                    size="xs"
+                                  />
+                                  <span className="truncate font-semibold text-zinc-800 dark:text-zinc-200">
+                                    @{child.actorProfile?.username ?? 'member'}
+                                  </span>
+                                  <span>{child.metadata?.emoji ?? ''}</span>
+                                </span>
+                                <span className="shrink-0 text-[10px] text-zinc-400">
+                                  {formatRelativeTime(child.created_at)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="mt-2.5 flex items-center justify-between border-t border-zinc-200/60 pt-2 dark:border-zinc-800">
+                            {entry.unreadIds.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => void onMarkManyRead(entry.unreadIds)}
+                                className="text-[11px] font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                              >
+                                Mark group read
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-zinc-400">Read</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleGroupJumpToDrop(entry)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#00F0FF] px-2.5 py-1 text-[11px] font-extrabold text-[#05080d] hover:brightness-110"
+                            >
+                              <span>View drop</span>
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                }
+
+                const n =
+                  entry.kind === 'reaction_group'
+                    ? entry.items[0]
+                    : entry.notification;
                 const {headline, subline} = describeNotification(n);
                 const isFriendReq =
                   n.type === 'friend_request' && Boolean(n.friendship_id);
@@ -265,13 +459,13 @@ export function NotificationBell({
                 return (
                   <div
                     key={n.id}
-                    onClick={() => void handleItemClick(n)}
+                    onClick={() => handleItemClick(n)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        void handleItemClick(n);
+                        handleItemClick(n);
                       }
                     }}
                     className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)] ${

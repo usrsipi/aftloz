@@ -11,11 +11,12 @@ export const ALLOWED_AUDIO_EXTENSIONS = [
   '.aac',
   '.ogg',
   '.flac',
+  '.opus',
 ] as const;
 export const ALLOWED_VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm', '.m4v'] as const;
 export const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'] as const;
 
-export const AUDIO_EXTENSION_REGEX = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+export const AUDIO_EXTENSION_REGEX = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i;
 export const VIDEO_EXTENSION_REGEX = /\.(mp4|mov|webm|m4v)$/i;
 
 export const ALLOWED_AUDIO_MIME_TYPES = new Set([
@@ -27,6 +28,7 @@ export const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/aac',
   'audio/x-aac',
   'audio/ogg',
+  'audio/opus',
   'application/ogg',
   'audio/wav',
   'audio/wave',
@@ -378,6 +380,7 @@ export const crewRequestSchema = z.object({
     .trim()
     .min(2, 'Location is required.')
     .max(80, 'Location cannot exceed 80 characters.'),
+  crewType: z.enum(['bass', 'siren', 'both']).default('both'),
   description: z
     .string()
     .trim()
@@ -414,12 +417,12 @@ export function validateAudioFile(
     ALLOWED_AUDIO_MIME_TYPES.has(mime) ||
     (/\.m4a$/i.test(fileName) && mime === 'video/mp4');
 
-  // Accept any file ending in .mp3/.m4a/.wav/.aac/.ogg/.flac regardless of browser-reported MIME
+  // Accept any file ending in .mp3/.m4a/.wav/.aac/.ogg/.flac/.opus regardless of browser-reported MIME
   if (!hasAllowedExtension && !isAudioMime) {
     return {
       valid: false,
       error:
-        'Unsupported format. Choose an .mp3, .wav, .m4a, .aac, .ogg, or .flac file.',
+        'Unsupported format. Choose an .mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus file.',
     };
   }
 

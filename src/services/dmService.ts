@@ -1,5 +1,5 @@
 import {apiLogger} from '../lib/logger';
-import {getSupabaseClient} from '../lib/supabase';
+import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {dmMessageSchema} from '../lib/validation';
 import type {
   AuthProviderType,
@@ -260,28 +260,43 @@ export const dmService = {
     userId: string,
     onNewMessage: (message: DirectMessageRecord) => void,
   ): () => void {
-    const supabase = getSupabaseClient();
-    const channel = supabase
-      .channel(`dm-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'direct_messages',
-        },
-        (payload) => {
-          const msg = payload.new as DirectMessageRecord | undefined;
-          if (!msg) return;
-          if (msg.sender_id === userId || msg.recipient_id === userId) {
-            onNewMessage(msg);
-          }
-        },
-      )
-      .subscribe();
+    if (!canConnectRealtime()) {
+      return () => {};
+    }
 
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel(`dm-${userId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'direct_messages',
+          },
+          (payload) => {
+            const msg = payload.new as DirectMessageRecord | undefined;
+            if (!msg) return;
+            if (msg.sender_id === userId || msg.recipient_id === userId) {
+              onNewMessage(msg);
+            }
+          },
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch (err) {
+      apiLogger.warn('DMs', 'Could not start DM Realtime subscription', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return () => {};
+    }
   },
 };

@@ -14,7 +14,7 @@ import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 import {trackFormSchema} from '../../lib/validation';
 import {tradezService} from '../../services/tradezService';
 import {uploadService} from '../../services/uploadService';
-import type {AuthProviderType, CooldownStatus, MediaType} from '../../types/database';
+import type {AuthProviderType, CooldownStatus, MediaType, Track} from '../../types/database';
 import {SiteLimitsBanner} from '../layout/SiteLimitsBanner';
 
 interface DropMediaModalProps {
@@ -23,7 +23,7 @@ interface DropMediaModalProps {
   provider: AuthProviderType;
   defaultMediaType?: MediaType;
   onClose: () => void;
-  onTrackCreated: (createdMediaType: MediaType) => Promise<void>;
+  onTrackCreated: (createdTrack: Track) => Promise<void> | void;
 }
 
 function formatCooldown(totalSeconds: number): string {
@@ -183,7 +183,7 @@ export function DropMediaModal({
         const msg =
           mediaType === 'video'
             ? 'Select a video snippet (.mp4, .mov, .webm, or .m4v).'
-            : 'Select an audio file (.mp3, .wav, .m4a, .aac, .ogg, or .flac).';
+            : 'Select an audio file (.mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus).';
         setFormError(msg);
         showError('File required', msg);
         return;
@@ -277,7 +277,7 @@ export function DropMediaModal({
           ? Math.round(cloudinaryResult.duration * 10) / 10
           : detectedDuration;
 
-      await tradezService.createTrack({
+      const createdTrack = await tradezService.createTrack({
         userId,
         provider,
         title: parsedForm.data.title,
@@ -299,7 +299,10 @@ export function DropMediaModal({
         mediaType === 'video' ? 'Video snippet dropped' : 'Audio demo dropped',
         `"${parsedForm.data.title}" is live on AFTLOZ.`,
       );
-      await onTrackCreated(parsedForm.data.mediaType);
+      await onTrackCreated({
+        ...createdTrack,
+        media_type: createdTrack.media_type ?? parsedForm.data.mediaType,
+      });
       resetForm();
       onClose();
     } catch (err) {
@@ -414,7 +417,7 @@ export function DropMediaModal({
               disabled={isUploading || cooldown.isBlocked}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={mediaType === 'video' ? 'e.g. Studio Bass Flip Snippet' : 'e.g. Southside 808 Cut (Master v2)'}
+              placeholder="Title"
               className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">{title.length}/80</p>
@@ -422,7 +425,7 @@ export function DropMediaModal({
 
           <div>
             <label htmlFor="track-description" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              Track / trade note (optional)
+              Notes (optional)
             </label>
             <textarea
               id="track-description"
@@ -431,7 +434,7 @@ export function DropMediaModal({
               disabled={isUploading || cooldown.isBlocked}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="BPM, key, mix notes, or what you're looking to trade..."
+              placeholder="Notes"
               className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">{description.length}/400</p>
@@ -448,7 +451,7 @@ export function DropMediaModal({
               accept={
                 mediaType === 'video'
                   ? '.mp4,.mov,.webm,.m4v,video/*'
-                  : '.mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*'
+                  : 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus'
               }
               disabled={isUploading || cooldown.isBlocked}
               onChange={handleFileChange}
@@ -485,7 +488,7 @@ export function DropMediaModal({
                   <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                     {mediaType === 'video'
                       ? '.mp4, .mov, .webm, .m4v · Max 35 MB'
-                      : '.mp3, .wav, .m4a, .aac, .ogg, .flac · Max 35 MB'}
+                      : '.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Max 35 MB'}
                   </span>
                 </>
               )}

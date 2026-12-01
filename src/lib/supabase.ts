@@ -34,6 +34,18 @@ function normalizeSupabaseUrl(raw: string | undefined): string | undefined {
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return undefined;
     }
+    const isLocalHost =
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '0.0.0.0';
+    if (
+      parsed.protocol === 'http:' &&
+      !isLocalHost &&
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'https:'
+    ) {
+      parsed.protocol = 'https:';
+    }
     return parsed.origin;
   } catch {
     return undefined;
@@ -90,6 +102,23 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+export function canConnectRealtime(): boolean {
+  if (!isSupabaseConfigured || !supabase || !supabaseUrl) {
+    return false;
+  }
+  if (typeof WebSocket === 'undefined') {
+    return false;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    !supabaseUrl.startsWith('https://')
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export function getSupabaseClient(): SupabaseClient {
   if (!supabase) {

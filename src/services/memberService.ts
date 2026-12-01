@@ -1,5 +1,5 @@
 import {apiLogger} from '../lib/logger';
-import {getSupabaseClient} from '../lib/supabase';
+import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import type {MemberProfile} from '../types/database';
 
 export function buildMemberKey(id: string, provider?: string | null): string {
@@ -42,43 +42,65 @@ export const memberService = {
     myMemberKey: string | null,
     onOnlineKeysChange: (onlineKeys: Set<string>) => void,
   ): () => void {
-    const supabase = getSupabaseClient();
-    const channel = supabase.channel('online-users', {
-      config: {
-        presence: {
-          key: myMemberKey ?? `guest-${Math.random().toString(36).slice(2, 10)}`,
+    if (!canConnectRealtime()) {
+      apiLogger.warn('Members', 'Skipping Realtime presence: WebSocket unavailable on current protocol.');
+      return () => {};
+    }
+
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase.channel('online-users', {
+        config: {
+          presence: {
+            key: myMemberKey ?? `guest-${Math.random().toString(36).slice(2, 10)}`,
+          },
         },
-      },
-    });
-
-    const syncOnlineKeys = () => {
-      const state = channel.presenceState<{memberKey?: string}>();
-      const next = new Set<string>();
-      for (const entries of Object.values(state)) {
-        for (const entry of entries) {
-          if (typeof entry.memberKey === 'string' && entry.memberKey.length > 0) {
-            next.add(entry.memberKey);
-          }
-        }
-      }
-      onOnlineKeysChange(next);
-    };
-
-    channel
-      .on('presence', {event: 'sync'}, syncOnlineKeys)
-      .on('presence', {event: 'join'}, syncOnlineKeys)
-      .on('presence', {event: 'leave'}, syncOnlineKeys)
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED' && myMemberKey) {
-          void channel.track({
-            memberKey: myMemberKey,
-            online_at: new Date().toISOString(),
-          });
-        }
       });
 
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+      const syncOnlineKeys = () => {
+        try {
+          const state = channel.presenceState<{memberKey?: string}>();
+          const next = new Set<string>();
+          for (const entries of Object.values(state)) {
+            for (const entry of entries) {
+              if (typeof entry.memberKey === 'string' && entry.memberKey.length > 0) {
+                next.add(entry.memberKey);
+              }
+            }
+          }
+          onOnlineKeysChange(next);
+        } catch {
+          // Ignore transient presence state read errors
+        }
+      };
+
+      channel
+        .on('presence', {event: 'sync'}, syncOnlineKeys)
+        .on('presence', {event: 'join'}, syncOnlineKeys)
+        .on('presence', {event: 'leave'}, syncOnlineKeys)
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED' && myMemberKey) {
+            void channel
+              .track({
+                memberKey: myMemberKey,
+                online_at: new Date().toISOString(),
+              })
+              .catch(() => undefined);
+          }
+        });
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch (err) {
+      apiLogger.warn('Members', 'Could not start Realtime presence subscription', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return () => {};
+    }
   },
 };

@@ -1,7 +1,8 @@
 import {apiLogger} from '../lib/logger';
-import {getSupabaseClient} from '../lib/supabase';
+import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import type {
   AuthProviderType,
+  DisplayNotificationItem,
   NotificationMetadata,
   NotificationRecord,
   NotificationType,
@@ -145,6 +146,21 @@ export const notificationService = {
     }
   },
 
+  async markManyAsRead(notificationIds: string[]): Promise<void> {
+    if (notificationIds.length === 0) return;
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('notifications')
+      .update({is_read: true})
+      .in('id', notificationIds);
+
+    if (error && !isMissingTableError(error)) {
+      apiLogger.warn('Notifications', 'Failed to mark grouped notifications read', {
+        message: error.message,
+      });
+    }
+  },
+
   async markAllAsRead(
     userId: string,
     provider: AuthProviderType,
@@ -186,34 +202,106 @@ export const notificationService = {
     provider: AuthProviderType,
     onEvent: () => void,
   ): () => void {
-    const supabase = getSupabaseClient();
-    const channel = supabase
-      .channel(`notif-${userId}-${provider}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'notifications',
-        },
-        (payload) => {
-          const row = payload.new as Partial<RawNotificationRow> | undefined;
-          if (!row) {
-            onEvent();
-            return;
-          }
-          if (
-            row.recipient_id === userId &&
-            (!row.recipient_provider || row.recipient_provider === provider)
-          ) {
-            onEvent();
-          }
-        },
-      )
-      .subscribe();
+    if (!canConnectRealtime()) {
+      return () => {};
+    }
 
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel(`notif-${userId}-${provider}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notifications',
+          },
+          (payload) => {
+            const row = payload.new as Partial<RawNotificationRow> | undefined;
+            if (!row) {
+              onEvent();
+              return;
+            }
+            if (
+              row.recipient_id === userId &&
+              (!row.recipient_provider || row.recipient_provider === provider)
+            ) {
+              onEvent();
+            }
+          },
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch (err) {
+      apiLogger.warn('Notifications', 'Could not start notification Realtime subscription', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return () => {};
+    }
   },
 };
+
+export function groupNotifications(
+  notifications: NotificationRecord[],
+): DisplayNotificationItem[] {
+  const result: DisplayNotificationItem[] = [];
+  const reactionGroupsByTrack = new Map<
+    string,
+    Extract<DisplayNotificationItem, {kind: 'reaction_group'}>
+  >();
+
+  for (const n of notifications) {
+    if (n.type === 'reaction' && n.track_id) {
+      const existing = reactionGroupsByTrack.get(n.track_id);
+      if (existing) {
+        existing.items.push(n);
+        existing.allIds.push(n.id);
+        if (!n.is_read) {
+          existing.hasUnread = true;
+          existing.unreadIds.push(n.id);
+        }
+        continue;
+      }
+
+      const group: Extract<DisplayNotificationItem, {kind: 'reaction_group'}> = {
+        kind: 'reaction_group',
+        id: `reaction-group:${n.track_id}`,
+        trackId: n.track_id,
+        trackTitle: n.metadata?.trackTitle ?? 'your drop',
+        mediaType: n.metadata?.mediaType === 'video' ? 'video' : 'audio',
+        hasUnread: !n.is_read,
+        unreadIds: n.is_read ? [] : [n.id],
+        allIds: [n.id],
+        latestCreatedAt: n.created_at,
+        items: [n],
+      };
+      reactionGroupsByTrack.set(n.track_id, group);
+      result.push(group);
+      continue;
+    }
+
+    result.push({
+      kind: 'single',
+      id: n.id,
+      hasUnread: !n.is_read,
+      latestCreatedAt: n.created_at,
+      notification: n,
+    });
+  }
+
+  return result;
+}
+
+export function countUnreadGroupedNotifications(
+  notifications: NotificationRecord[],
+): number {
+  return groupNotifications(notifications).filter((item) => item.hasUnread).length;
+}

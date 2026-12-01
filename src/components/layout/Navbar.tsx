@@ -36,6 +36,7 @@ interface NavbarProps {
   onOpenDMs: () => void;
   onOpenSignIn: (reason?: string) => void;
   onMarkNotificationRead: (id: string) => Promise<void>;
+  onMarkManyNotificationsRead: (ids: string[]) => Promise<void>;
   onMarkAllNotificationsRead: () => Promise<void>;
   onClearReadNotifications: () => Promise<void>;
   onAcceptFriendNotification: (n: NotificationRecord) => Promise<void>;
@@ -64,6 +65,7 @@ export function Navbar({
   onOpenDMs,
   onOpenSignIn,
   onMarkNotificationRead,
+  onMarkManyNotificationsRead,
   onMarkAllNotificationsRead,
   onClearReadNotifications,
   onAcceptFriendNotification,
@@ -149,6 +151,7 @@ export function Navbar({
               notifications={notifications}
               unreadCount={unreadNotificationsCount}
               onMarkRead={onMarkNotificationRead}
+              onMarkManyRead={onMarkManyNotificationsRead}
               onMarkAllRead={onMarkAllNotificationsRead}
               onClearRead={onClearReadNotifications}
               onAcceptFriendRequest={onAcceptFriendNotification}

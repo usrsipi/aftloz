@@ -404,13 +404,14 @@ BEGIN
   END IF;
 END $$;
 
--- 8. Crew Requests table & RLS (with Logo, Proof Video, and Owner Review)
+-- 8. Crew Requests table & RLS (with Crew Type, Logo, Proof Video, and Owner Management)
 CREATE TABLE IF NOT EXISTS public.crew_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   requester_id uuid NOT NULL,
   requester_provider text NOT NULL CHECK (requester_provider IN ('discord', 'google')),
   crew_name text NOT NULL CHECK (char_length(crew_name) BETWEEN 2 AND 80),
   crew_location text NOT NULL CHECK (char_length(crew_location) BETWEEN 2 AND 80),
+  crew_type text NOT NULL DEFAULT 'both' CHECK (crew_type IN ('bass', 'siren', 'both')),
   description text NOT NULL DEFAULT '',
   logo_url text,
   logo_public_id text,
@@ -423,11 +424,16 @@ CREATE TABLE IF NOT EXISTS public.crew_requests (
 );
 
 ALTER TABLE public.crew_requests
+  ADD COLUMN IF NOT EXISTS crew_type text NOT NULL DEFAULT 'both',
   ADD COLUMN IF NOT EXISTS logo_url text,
   ADD COLUMN IF NOT EXISTS logo_public_id text,
   ADD COLUMN IF NOT EXISTS proof_video_url text,
   ADD COLUMN IF NOT EXISTS proof_video_public_id text,
   ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+
+ALTER TABLE public.crew_requests DROP CONSTRAINT IF EXISTS crew_requests_type_check;
+ALTER TABLE public.crew_requests
+  ADD CONSTRAINT crew_requests_type_check CHECK (crew_type IN ('bass', 'siren', 'both'));
 
 ALTER TABLE public.crew_requests DROP CONSTRAINT IF EXISTS crew_requests_description_check;
 ALTER TABLE public.crew_requests
@@ -470,7 +476,40 @@ CREATE POLICY "Owners can review crew requests" ON public.crew_requests
     )
   );
 
--- 9. Enable Realtime for DMs, Notifications, Friendships, and Crew Requests
+DROP POLICY IF EXISTS "Owners can delete crew requests" ON public.crew_requests;
+CREATE POLICY "Owners can delete crew requests" ON public.crew_requests
+  FOR DELETE USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = auth.uid() AND p.is_owner = true
+    )
+  );
+
+-- 9. Enable Replica Identity FULL & Realtime for Live Feed, DMs, Notifications, Friendships, and Crew Requests
+ALTER TABLE public.tracks REPLICA IDENTITY FULL;
+ALTER TABLE public.reactions REPLICA IDENTITY FULL;
+ALTER TABLE public.comments REPLICA IDENTITY FULL;
+ALTER TABLE public.notifications REPLICA IDENTITY FULL;
+ALTER TABLE public.crew_requests REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.tracks;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.reactions;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.comments;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
 DO $$
 BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.direct_messages;

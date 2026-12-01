@@ -32,6 +32,11 @@ export const uploadService = {
     file: File,
     kind: 'audio' | 'video' = 'audio',
   ): Promise<number | null> {
+    if (kind === 'audio') {
+      // Never block mobile audio uploads waiting on HTML5/WebAudio decoding
+      return null;
+    }
+
     const endTimer = apiLogger.startTimer('Upload', `extractDurationSeconds:${kind}`, {
       fileName: file.name,
       sizeBytes: file.size,
@@ -39,7 +44,7 @@ export const uploadService = {
 
     return new Promise((resolve) => {
       const objectUrl = URL.createObjectURL(file);
-      const media = document.createElement(kind);
+      const media = document.createElement('video');
       media.preload = 'metadata';
 
       let settled = false;
@@ -54,10 +59,6 @@ export const uploadService = {
         settled = true;
         clearTimeout(timeoutId);
         cleanup();
-        apiLogger.info('Upload', 'Extracted media metadata duration', {
-          kind,
-          durationSeconds: duration,
-        });
         endTimer();
         resolve(duration);
       };
@@ -68,13 +69,12 @@ export const uploadService = {
       };
 
       const onError = () => {
-        apiLogger.warn('Upload', `Could not read ${kind} duration locally before upload.`);
         finish(null);
       };
 
       const timeoutId = window.setTimeout(() => {
         finish(null);
-      }, 5000);
+      }, 1000);
 
       media.addEventListener('loadedmetadata', onLoaded);
       media.addEventListener('error', onError);

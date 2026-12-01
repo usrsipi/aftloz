@@ -1,6 +1,6 @@
 import {UPLOAD_COOLDOWN_CONFIG} from '../config/rateLimits';
 import {apiLogger} from '../lib/logger';
-import {getSupabaseClient} from '../lib/supabase';
+import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {commentSchema, reactionEmojiSchema} from '../lib/validation';
 import {
   ALLOWED_REACTION_EMOJIS,
@@ -849,6 +849,211 @@ export const tradezService = {
 
     if (error) {
       throw new Error(error.message || 'Could not delete comment.');
+    }
+  },
+
+  async fetchTrackById(
+    trackId: string,
+    currentUserId: string | null,
+    currentProvider?: AuthProviderType | null,
+  ): Promise<TrackWithDetails | null> {
+    const supabase = getSupabaseClient();
+
+    const runQuery = (selectClause: string) =>
+      supabase
+        .from('tracks')
+        .select(selectClause)
+        .eq('id', trackId)
+        .eq('is_hidden', false)
+        .maybeSingle();
+
+    let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER);
+    if (error && isMissingOwnerColumn(error)) {
+      const noOwner = await runQuery(TRACK_SELECT_WITH_PROVIDER_NO_OWNER);
+      data = noOwner.data;
+      error = noOwner.error;
+    }
+    if (error && isMissingProviderColumn(error)) {
+      const legacy = await runQuery(TRACK_SELECT_LEGACY);
+      data = legacy.data;
+      error = legacy.error;
+    }
+
+    if (error || !data) return null;
+    return mapTrackRow(
+      data as unknown as RawTrackRow,
+      currentUserId,
+      currentProvider,
+    );
+  },
+
+  async fetchTrackReactions(
+    trackId: string,
+    currentUserId: string | null,
+    currentProvider?: AuthProviderType | null,
+  ): Promise<ReactionCount[] | null> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('reactions')
+      .select('id, track_id, user_id, provider, emoji, created_at')
+      .eq('track_id', trackId);
+
+    if (error) {
+      if (isMissingProviderColumn(error)) {
+        const legacy = await supabase
+          .from('reactions')
+          .select('id, track_id, user_id, emoji, created_at')
+          .eq('track_id', trackId);
+        if (legacy.error || !legacy.data) return null;
+        return summarizeReactions(
+          legacy.data as Reaction[],
+          currentUserId,
+          currentProvider,
+        );
+      }
+      return null;
+    }
+
+    return summarizeReactions(
+      (data as Reaction[] | null) ?? [],
+      currentUserId,
+      currentProvider,
+    );
+  },
+
+  async fetchCommentById(commentId: string): Promise<CommentWithProfile | null> {
+    const supabase = getSupabaseClient();
+
+    const selectWithProvider = `
+      *,
+      profiles (
+        id,
+        provider,
+        username,
+        avatar_url,
+        is_owner
+      )
+    `;
+    const selectNoOwner = `
+      *,
+      profiles (
+        id,
+        provider,
+        username,
+        avatar_url
+      )
+    `;
+
+    let {data, error} = await supabase
+      .from('comments')
+      .select(selectWithProvider)
+      .eq('id', commentId)
+      .maybeSingle();
+
+    if (error && isMissingOwnerColumn(error)) {
+      const retry = await supabase
+        .from('comments')
+        .select(selectNoOwner)
+        .eq('id', commentId)
+        .maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data) return null;
+    return mapCommentRow(data as unknown as RawCommentRow);
+  },
+
+  subscribeToTradezRealtime(handlers: {
+    onTrackInsert: (trackId: string) => void;
+    onTrackUpdate: (track: Partial<Track> & {id: string}) => void;
+    onTrackDelete: (trackId: string) => void;
+    onReactionChange: (trackId: string | null) => void;
+    onCommentInsert: (commentId: string, trackId: string) => void;
+    onCommentDelete: (commentId: string, trackId: string | null) => void;
+  }): () => void {
+    if (!canConnectRealtime()) {
+      return () => {};
+    }
+
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel('tradez-live')
+        .on(
+          'postgres_changes',
+          {event: 'INSERT', schema: 'public', table: 'tracks'},
+          (payload) => {
+            const row = payload.new as Partial<Track> | undefined;
+            if (row?.id && !row.is_hidden) {
+              handlers.onTrackInsert(row.id);
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {event: 'UPDATE', schema: 'public', table: 'tracks'},
+          (payload) => {
+            const row = payload.new as (Partial<Track> & {id?: string}) | undefined;
+            if (row?.id) {
+              handlers.onTrackUpdate(row as Partial<Track> & {id: string});
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {event: 'DELETE', schema: 'public', table: 'tracks'},
+          (payload) => {
+            const row = payload.old as Partial<Track> | undefined;
+            if (row?.id) {
+              handlers.onTrackDelete(row.id);
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {event: '*', schema: 'public', table: 'reactions'},
+          (payload) => {
+            const newRow = payload.new as Partial<Reaction> | undefined;
+            const oldRow = payload.old as Partial<Reaction> | undefined;
+            const trackId = newRow?.track_id ?? oldRow?.track_id ?? null;
+            handlers.onReactionChange(trackId);
+          },
+        )
+        .on(
+          'postgres_changes',
+          {event: 'INSERT', schema: 'public', table: 'comments'},
+          (payload) => {
+            const row = payload.new as Partial<CommentWithProfile> | undefined;
+            if (row?.id && row?.track_id) {
+              handlers.onCommentInsert(row.id, row.track_id);
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {event: 'DELETE', schema: 'public', table: 'comments'},
+          (payload) => {
+            const row = payload.old as Partial<CommentWithProfile> | undefined;
+            if (row?.id) {
+              handlers.onCommentDelete(row.id, row.track_id ?? null);
+            }
+          },
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch (err) {
+      apiLogger.warn('Tradez', 'Could not start Tradez Realtime subscription', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return () => {};
     }
   },
 };

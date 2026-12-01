@@ -1,9 +1,10 @@
 import {apiLogger} from '../lib/logger';
-import {getSupabaseClient} from '../lib/supabase';
+import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {crewRequestSchema} from '../lib/validation';
 import type {
   AuthProviderType,
   CrewRequestRecord,
+  CrewType,
   ProfileSummary,
 } from '../types/database';
 import {dmService} from './dmService';
@@ -16,6 +17,11 @@ function isMissingTableError(err: {code?: string; message?: string} | null): boo
     err.code === 'PGRST205' ||
     (err.message ?? '').toLowerCase().includes('does not exist')
   );
+}
+
+function isMissingColumnError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return err.code === '42703' || err.code === 'PGRST204';
 }
 
 function profileKey(id: string, provider: string): string {
@@ -54,6 +60,7 @@ export const crewService = {
 
     return rows.map((row) => ({
       ...row,
+      crew_type: row.crew_type ?? 'both',
       requesterProfile: profileMap.get(
         profileKey(row.requester_id, row.requester_provider),
       ) ?? {
@@ -70,39 +77,58 @@ export const crewService = {
     provider: AuthProviderType;
     crewName: string;
     crewLocation: string;
+    crewType: CrewType;
     description: string;
-    logoUrl: string;
-    logoPublicId: string;
-    proofVideoUrl: string;
-    proofVideoPublicId: string;
+    logoUrl?: string | null;
+    logoPublicId?: string | null;
+    proofVideoUrl?: string | null;
+    proofVideoPublicId?: string | null;
   }): Promise<CrewRequestRecord> {
     const validated = crewRequestSchema.parse({
       crewName: params.crewName,
       crewLocation: params.crewLocation,
+      crewType: params.crewType,
       description: params.description,
     });
 
+    if (!params.logoUrl && !params.proofVideoUrl) {
+      throw new Error('Upload either a Crew Logo or a Video Demo of Crew.');
+    }
+
     const supabase = getSupabaseClient();
-    const fullPayload = {
+    const basePayload = {
       requester_id: params.userId,
       requester_provider: params.provider,
       crew_name: validated.crewName,
       crew_location: validated.crewLocation,
       description: validated.description,
-      logo_url: params.logoUrl,
-      logo_public_id: params.logoPublicId,
-      proof_video_url: params.proofVideoUrl,
-      proof_video_public_id: params.proofVideoPublicId,
+      logo_url: params.logoUrl ?? null,
+      logo_public_id: params.logoPublicId ?? null,
+      proof_video_url: params.proofVideoUrl ?? null,
+      proof_video_public_id: params.proofVideoPublicId ?? null,
       status: 'pending',
     };
 
     let {data, error} = await supabase
       .from('crew_requests')
-      .insert(fullPayload)
+      .insert({
+        ...basePayload,
+        crew_type: validated.crewType,
+      })
       .select()
       .single();
 
-    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+    if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_type')) {
+      const retry = await supabase
+        .from('crew_requests')
+        .insert(basePayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error && isMissingColumnError(error)) {
       throw new Error(
         'Run supabase/schema_updates.sql in Supabase SQL Editor to enable Crew logo and proof video columns.',
       );
@@ -144,7 +170,7 @@ export const crewService = {
             params.provider,
             owner.id,
             targetProvider,
-            `Crew Application: "${validated.crewName}" (${validated.crewLocation})${validated.description ? `\n${validated.description}` : ''}`,
+            `Crew Application (${validated.crewType}): "${validated.crewName}" (${validated.crewLocation})${validated.description ? `\n${validated.description}` : ''}`,
           );
         }
       }
@@ -154,7 +180,11 @@ export const crewService = {
       });
     }
 
-    return data as CrewRequestRecord;
+    const created = data as CrewRequestRecord;
+    return {
+      ...created,
+      crew_type: created.crew_type ?? validated.crewType,
+    };
   },
 
   async reviewCrewRequest(params: {
@@ -195,5 +225,58 @@ export const crewService = {
     });
 
     return data as CrewRequestRecord;
+  },
+
+  async deleteCrewRequests(requestIds: string[]): Promise<void> {
+    if (requestIds.length === 0) return;
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('crew_requests')
+      .delete()
+      .in('id', requestIds);
+
+    if (error) {
+      throw new Error(
+        error.message ||
+          'Could not delete crew records. Ensure supabase/schema_updates.sql is applied.',
+      );
+    }
+  },
+
+  subscribeToCrewRequests(onEvent: () => void): () => void {
+    if (!canConnectRealtime()) {
+      return () => {};
+    }
+
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel('crew-requests-live')
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'crew_requests',
+          },
+          () => {
+            onEvent();
+          },
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch (err) {
+      apiLogger.warn('Crew', 'Could not start crew Realtime subscription', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return () => {};
+    }
   },
 };

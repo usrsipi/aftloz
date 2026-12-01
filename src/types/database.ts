@@ -189,12 +189,15 @@ export interface NotificationRecord {
   actorProfile: ProfileSummary | null;
 }
 
+export type CrewType = 'bass' | 'siren' | 'both';
+
 export interface CrewRequestRecord {
   id: string;
   requester_id: string;
   requester_provider: AuthProviderType;
   crew_name: string;
   crew_location: string;
+  crew_type?: CrewType;
   description: string;
   logo_url?: string | null;
   logo_public_id?: string | null;
@@ -205,3 +208,24 @@ export interface CrewRequestRecord {
   created_at: string;
   requesterProfile?: ProfileSummary | null;
 }
+
+export type DisplayNotificationItem =
+  | {
+      kind: 'single';
+      id: string;
+      hasUnread: boolean;
+      latestCreatedAt: string;
+      notification: NotificationRecord;
+    }
+  | {
+      kind: 'reaction_group';
+      id: string;
+      trackId: string;
+      trackTitle: string;
+      mediaType: MediaType;
+      hasUnread: boolean;
+      unreadIds: string[];
+      allIds: string[];
+      latestCreatedAt: string;
+      items: NotificationRecord[];
+    };
