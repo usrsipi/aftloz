@@ -9,6 +9,7 @@ import type {
 interface UseDebouncedReactionsParams {
   userId: string | null;
   provider: AuthProviderType | null;
+  isOwnerActor?: boolean;
   tracksRef: {current: TrackWithDetails[]};
   setTracks: React.Dispatch<React.SetStateAction<TrackWithDetails[]>>;
   onRequireSignIn?: (reason: string) => void;
@@ -18,6 +19,7 @@ interface UseDebouncedReactionsParams {
 export function useDebouncedReactions({
   userId,
   provider,
+  isOwnerActor = false,
   tracksRef,
   setTracks,
   onRequireSignIn,
@@ -92,6 +94,7 @@ export function useDebouncedReactions({
           'google') as AuthProviderType,
         trackTitle: targetTrack.title,
         mediaType: targetTrack.media_type,
+        isOwnerActor,
       };
 
       const timerId = window.setTimeout(() => {
@@ -137,7 +140,7 @@ export function useDebouncedReactions({
 
       timersRef.current.set(key, timerId);
     },
-    [userId, provider, tracksRef, setTracks, onRequireSignIn, onError],
+    [userId, provider, isOwnerActor, tracksRef, setTracks, onRequireSignIn, onError],
   );
 
   return {

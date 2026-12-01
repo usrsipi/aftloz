@@ -5,18 +5,43 @@ import {
   CheckCheck,
   ChevronDown,
   ChevronUp,
+  CornerDownRight,
+  Crown,
+  MessageSquare,
+  ShieldCheck,
+  ShieldX,
+  Sparkles,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {formatRelativeTime} from '../../lib/formatters';
-import {groupNotifications} from '../../services/notificationService';
+import {
+  groupNotifications,
+  isOwnerNotification,
+} from '../../services/notificationService';
 import type {
   AuthProviderType,
   DisplayNotificationItem,
   NotificationRecord,
 } from '../../types/database';
 import {UserAvatar} from '../layout/UserAvatar';
+
+export type NotificationFilterTab =
+  | 'all'
+  | 'reactions'
+  | 'comments'
+  | 'crews'
+  | 'friends';
+
+const FILTER_TABS: ReadonlyArray<{id: NotificationFilterTab; label: string}> = [
+  {id: 'all', label: 'All'},
+  {id: 'reactions', label: 'Reactions'},
+  {id: 'comments', label: 'Comments'},
+  {id: 'crews', label: 'Crews'},
+  {id: 'friends', label: 'Friends'},
+];
 
 interface NotificationBellProps {
   isSignedIn: boolean;
@@ -25,7 +50,7 @@ interface NotificationBellProps {
   onMarkRead: (notificationId: string) => Promise<void>;
   onMarkManyRead: (notificationIds: string[]) => Promise<void>;
   onMarkAllRead: () => Promise<void>;
-  onClearRead: () => Promise<void>;
+  onDeleteAll: () => Promise<void>;
   onAcceptFriendRequest: (
     notification: NotificationRecord,
   ) => Promise<void>;
@@ -36,9 +61,37 @@ interface NotificationBellProps {
   onRequireSignIn: () => void;
 }
 
+function matchesFilterTab(
+  n: NotificationRecord,
+  tab: NotificationFilterTab,
+): boolean {
+  if (tab === 'all') return true;
+  if (tab === 'reactions') return n.type === 'reaction';
+  if (tab === 'comments') return n.type === 'comment' || n.type === 'reply';
+  if (tab === 'crews') {
+    return (
+      n.type === 'crew_request' ||
+      n.type === 'crew_approved' ||
+      n.type === 'crew_rejected' ||
+      n.type === 'crew_status' ||
+      n.type === 'crew_edit'
+    );
+  }
+  if (tab === 'friends') {
+    return (
+      n.type === 'friend_request' ||
+      n.type === 'friend_accepted' ||
+      n.type === 'friend_accept'
+    );
+  }
+  return true;
+}
+
 function describeNotification(n: NotificationRecord): {
   headline: string;
   subline?: string;
+  badgeLabel?: string;
+  badgeTone: 'cyan' | 'violet' | 'green' | 'red' | 'amber' | 'gold' | 'neutral';
 } {
   const actor = n.actorProfile?.username
     ? `@${n.actorProfile.username}`
@@ -46,29 +99,50 @@ function describeNotification(n: NotificationRecord): {
   const title = n.metadata?.trackTitle
     ? `"${n.metadata.trackTitle}"`
     : 'your drop';
+  const isOwnerActor = isOwnerNotification(n);
 
   switch (n.type) {
     case 'reaction':
       return {
-        headline: `${actor} reacted ${n.metadata?.emoji ?? ''} to ${title}`,
+        headline: isOwnerActor
+          ? `Founder ${actor} noticed ${title}!`
+          : `${actor} reacted ${n.metadata?.emoji ?? ''} to ${title}`,
+        subline: isOwnerActor
+          ? `Reacted ${n.metadata?.emoji ?? '🔥'} to your post`
+          : undefined,
+        badgeLabel: isOwnerActor ? 'Founder' : undefined,
+        badgeTone: isOwnerActor ? 'gold' : 'cyan',
       };
     case 'comment':
       return {
-        headline: `${actor} commented on ${title}`,
+        headline: isOwnerActor
+          ? `Founder ${actor} commented on ${title}!`
+          : `${actor} commented on ${title}`,
         subline: n.metadata?.preview,
+        badgeLabel: isOwnerActor ? 'Founder · Post Comment' : 'Post Comment',
+        badgeTone: isOwnerActor ? 'gold' : 'cyan',
       };
     case 'reply':
       return {
-        headline: `${actor} replied to your comment`,
+        headline: isOwnerActor
+          ? `Founder ${actor} replied to your comment!`
+          : `${actor} replied to your comment`,
         subline: n.metadata?.preview,
+        badgeLabel: isOwnerActor ? 'Founder · Comment Reply' : 'Comment Reply',
+        badgeTone: isOwnerActor ? 'gold' : 'violet',
       };
     case 'friend_request':
       return {
         headline: `${actor} sent you a friend request`,
+        badgeLabel: 'Friend Request',
+        badgeTone: 'cyan',
       };
     case 'friend_accepted':
+    case 'friend_accept':
       return {
         headline: `${actor} accepted your friend request`,
+        badgeLabel: 'Friends',
+        badgeTone: 'green',
       };
     case 'crew_request':
       return {
@@ -76,19 +150,85 @@ function describeNotification(n: NotificationRecord): {
         subline: n.metadata?.crewLocation
           ? `${n.metadata.crewLocation}${n.metadata?.preview ? ` — ${n.metadata.preview}` : ''}`
           : n.metadata?.preview,
+        badgeLabel: 'Crew Application',
+        badgeTone: 'amber',
       };
     case 'crew_approved':
       return {
         headline: `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`,
-        subline: 'Welcome to the verified AFTLOZ crew roster.',
+        subline: 'Listed in the verified Community Crews directory.',
+        badgeLabel: 'Crew Approved',
+        badgeTone: 'green',
       };
     case 'crew_rejected':
       return {
         headline: `Crew application "${n.metadata?.crewName ?? 'Crew'}" was declined`,
         subline: 'You can submit an updated application anytime in Crews.',
+        badgeLabel: 'Crew Declined',
+        badgeTone: 'red',
       };
+    case 'crew_status': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`
+          : `Crew update for "${n.metadata?.crewName ?? 'Crew'}"`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Crew Approved' : 'Crew Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    case 'crew_edit': {
+      const status = n.metadata?.status;
+      if (status === 'approved') {
+        return {
+          headline: `Crew edit approved for "${n.metadata?.crewName ?? 'Crew'}"`,
+          subline: n.metadata?.preview || 'Your requested update is now live.',
+          badgeLabel: 'Edit Approved',
+          badgeTone: 'green',
+        };
+      }
+      if (status === 'rejected') {
+        return {
+          headline: `Crew edit declined for "${n.metadata?.crewName ?? 'Crew'}"`,
+          subline: n.metadata?.preview,
+          badgeLabel: 'Edit Declined',
+          badgeTone: 'red',
+        };
+      }
+      return {
+        headline: `${actor} requested a crew edit for "${n.metadata?.crewName ?? 'Crew'}"`,
+        subline: n.metadata?.preview,
+        badgeLabel: 'Edit Request',
+        badgeTone: 'amber',
+      };
+    }
     default:
-      return {headline: `${actor} interacted with your post`};
+      return {
+        headline: `${actor} interacted with your post`,
+        badgeTone: 'neutral',
+      };
+  }
+}
+
+function getBadgeStyle(
+  tone: 'cyan' | 'violet' | 'green' | 'red' | 'amber' | 'gold' | 'neutral',
+): string {
+  switch (tone) {
+    case 'gold':
+      return 'border-[#FFB800]/65 bg-[#FFB800]/20 text-amber-900 dark:text-[#FFB800]';
+    case 'green':
+      return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+    case 'red':
+      return 'border-[#FF4D5A]/50 bg-[#FF4D5A]/15 text-[#FF4D5A]';
+    case 'amber':
+      return 'border-[#FFB800]/45 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]';
+    case 'violet':
+      return 'border-violet-500/45 bg-violet-500/15 text-violet-700 dark:text-violet-300';
+    case 'cyan':
+      return 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]';
+    default:
+      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
   }
 }
 
@@ -115,6 +255,20 @@ function describeReactionGroup(
   const emojiSummary = uniqueEmojis.slice(0, 4).join(' ');
   const titleText = `"${group.trackTitle}"`;
 
+  if (group.hasOwnerActor && group.ownerActorProfile?.username) {
+    const ownerHandle = `@${group.ownerActorProfile.username}`;
+    if (uniqueActors.size === 1) {
+      return {
+        headline: `Founder ${ownerHandle} noticed ${titleText}!`,
+        subline: `Reacted ${emojiSummary} · ${group.items.length} reactions`,
+      };
+    }
+    return {
+      headline: `Founder ${ownerHandle} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
+      subline: `On ${titleText} · Tap to expand`,
+    };
+  }
+
   if (uniqueActors.size === 1) {
     const soleActor = Array.from(uniqueActors.values())[0];
     return {
@@ -136,15 +290,17 @@ export function NotificationBell({
   onMarkRead,
   onMarkManyRead,
   onMarkAllRead,
-  onClearRead,
+  onDeleteAll,
   onAcceptFriendRequest,
   onDeclineFriendRequest,
   onSelectNotification,
   onRequireSignIn,
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<NotificationFilterTab>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [clearingRead, setClearingRead] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -153,11 +309,31 @@ export function NotificationBell({
   );
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const displayItems = useMemo(
-    () => groupNotifications(notifications),
-    [notifications],
+  const filteredNotifications = useMemo(
+    () => notifications.filter((n) => matchesFilterTab(n, activeTab)),
+    [notifications, activeTab],
   );
-  const hasReadNotifications = notifications.some((n) => n.is_read);
+
+  const displayItems = useMemo(
+    () => groupNotifications(filteredNotifications),
+    [filteredNotifications],
+  );
+
+  const unreadByTab = useMemo(() => {
+    const counts: Record<NotificationFilterTab, number> = {
+      all: unreadCount,
+      reactions: 0,
+      comments: 0,
+      crews: 0,
+      friends: 0,
+    };
+    for (const tab of ['reactions', 'comments', 'crews', 'friends'] as const) {
+      counts[tab] = groupNotifications(
+        notifications.filter((n) => matchesFilterTab(n, tab)),
+      ).filter((item) => item.hasUnread).length;
+    }
+    return counts;
+  }, [notifications, unreadCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -249,13 +425,25 @@ export function NotificationBell({
     }
   };
 
-  const handleClearAll = async () => {
-    if (clearingRead) return;
-    setClearingRead(true);
+  const handleMarkAllClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (markingAll || unreadCount === 0) return;
+    setMarkingAll(true);
     try {
-      await onClearRead();
+      await onMarkAllRead();
     } finally {
-      setClearingRead(false);
+      setMarkingAll(false);
+    }
+  };
+
+  const handleDeleteAllClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (deletingAll || notifications.length === 0) return;
+    setDeletingAll(true);
+    try {
+      await onDeleteAll();
+    } finally {
+      setDeletingAll(false);
     }
   };
 
@@ -280,8 +468,9 @@ export function NotificationBell({
         <div
           role="region"
           aria-label="Notifications"
-          className="fixed right-3 top-16 z-50 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:absolute sm:right-0 sm:top-full sm:mt-2 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+          className="fixed right-3 top-16 z-50 w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:absolute sm:right-0 sm:top-full sm:mt-2 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
         >
+          {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-[#1f2432]">
             <div className="flex items-center gap-2">
               <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
@@ -294,37 +483,73 @@ export function NotificationBell({
               ) : null}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               {unreadCount > 0 ? (
                 <button
                   type="button"
-                  onClick={() => void onMarkAllRead()}
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/10 dark:text-[#00F0FF]"
+                  disabled={markingAll}
+                  onClick={(e) => void handleMarkAllClick(e)}
+                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/10 disabled:opacity-50 whitespace-nowrap dark:text-[#00F0FF]"
                 >
                   <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Mark all read</span>
                 </button>
               ) : null}
 
-              {hasReadNotifications ? (
-                <button
-                  type="button"
-                  disabled={clearingRead}
-                  onClick={() => void handleClearAll()}
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 hover:text-[#FF4D5A] disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-[#FF4D5A]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Clear All</span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                disabled={deletingAll || notifications.length === 0}
+                onClick={(e) => void handleDeleteAllClick(e)}
+                aria-label="Delete all notifications"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:text-zinc-400 dark:hover:text-[#FF4D5A]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete All</span>
+              </button>
             </div>
           </div>
 
-          <div className="max-h-[70vh] divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800/80">
+          {/* Category Filter Tabs */}
+          <div
+            role="tablist"
+            aria-label="Notification categories"
+            className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 px-3 py-2 dark:border-[#1f2432]"
+          >
+            {FILTER_TABS.map((tab) => {
+              const selected = activeTab === tab.id;
+              const tabUnread = unreadByTab[tab.id];
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    selected
+                      ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tabUnread > 0 ? (
+                    <span className="font-mono text-[10px] tabular-nums opacity-80">
+                      {tabUnread}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Feed */}
+          <div className="max-h-[65vh] divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800/80">
             {displayItems.length === 0 ? (
               <div className="p-8 text-center">
                 <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  No notifications yet
+                  {activeTab === 'all'
+                    ? 'No notifications yet'
+                    : `No ${activeTab} notifications`}
                 </p>
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                   Reactions, replies, crew updates, and friend requests appear here.
@@ -335,33 +560,47 @@ export function NotificationBell({
                 if (entry.kind === 'reaction_group' && entry.items.length > 1) {
                   const {headline, subline} = describeReactionGroup(entry);
                   const isExpanded = expandedGroupIds.has(entry.id);
-                  const leadActor = entry.items[0].actorProfile;
+                  const leadActor =
+                    entry.hasOwnerActor && entry.ownerActorProfile
+                      ? entry.ownerActorProfile
+                      : entry.items[0].actorProfile;
 
                   return (
                     <div
                       key={entry.id}
                       className={`transition-colors ${
-                        entry.hasUnread
-                          ? 'border-l-2 border-l-[#00F0FF] bg-[#00F0FF]/[0.07] dark:bg-[#161e2e]'
-                          : 'opacity-85'
+                        entry.hasOwnerActor
+                          ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                          : entry.hasUnread
+                            ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                            : 'opacity-85'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => toggleGroupExpand(entry.id)}
                         aria-expanded={isExpanded}
-                        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]"
+                        className="relative z-10 flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-zinc-50/70 dark:hover:bg-white/[0.03]"
                       >
                         <UserAvatar
                           username={leadActor?.username}
                           avatarUrl={leadActor?.avatar_url}
                           size="sm"
-                          className="mt-0.5 shrink-0"
+                          className={`mt-0.5 shrink-0 ${
+                            entry.hasOwnerActor ? 'border-[#FFB800]' : ''
+                          }`}
                         />
                         <div className="min-w-0 flex-1">
+                          {entry.hasOwnerActor ? (
+                            <span className="mb-1 inline-flex items-center gap-1 rounded-md border border-[#FFB800]/65 bg-[#FFB800]/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-[#FFB800]">
+                              <Crown className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Founder</span>
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                            </span>
+                          ) : null}
                           <p
                             className={`text-xs leading-snug ${
-                              entry.hasUnread
+                              entry.hasUnread || entry.hasOwnerActor
                                 ? 'font-bold text-zinc-900 dark:text-white'
                                 : 'font-medium text-zinc-600 dark:text-zinc-300'
                             }`}
@@ -371,7 +610,7 @@ export function NotificationBell({
                           <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                             {subline}
                           </p>
-                          <p className="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
+                          <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
                             {formatRelativeTime(entry.latestCreatedAt)}
                           </p>
                         </div>
@@ -380,7 +619,11 @@ export function NotificationBell({
                           {entry.hasUnread ? (
                             <span
                               aria-label="Unread"
-                              className="h-2 w-2 rounded-full bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]"
+                              className={`h-2 w-2 rounded-full ${
+                                entry.hasOwnerActor
+                                  ? 'bg-[#FFB800] shadow-[0_0_8px_rgba(255,184,0,0.9)]'
+                                  : 'bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]'
+                              }`}
                             />
                           ) : null}
                           {isExpanded ? (
@@ -392,31 +635,40 @@ export function NotificationBell({
                       </button>
 
                       {isExpanded ? (
-                        <div className="border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-2.5 dark:border-zinc-800 dark:bg-[#0b0e16]">
+                        <div className="relative z-10 border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-2.5 dark:border-zinc-800 dark:bg-[#0b0e16]">
                           <div className="space-y-2">
-                            {entry.items.map((child) => (
-                              <button
-                                key={child.id}
-                                type="button"
-                                onClick={() => handleGroupJumpToDrop(entry)}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
-                              >
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <UserAvatar
-                                    username={child.actorProfile?.username}
-                                    avatarUrl={child.actorProfile?.avatar_url}
-                                    size="xs"
-                                  />
-                                  <span className="truncate font-semibold text-zinc-800 dark:text-zinc-200">
-                                    @{child.actorProfile?.username ?? 'member'}
+                            {entry.items.map((child) => {
+                              const childIsOwner = isOwnerNotification(child);
+                              return (
+                                <button
+                                  key={child.id}
+                                  type="button"
+                                  onClick={() => handleGroupJumpToDrop(entry)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+                                >
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <UserAvatar
+                                      username={child.actorProfile?.username}
+                                      avatarUrl={child.actorProfile?.avatar_url}
+                                      size="xs"
+                                    />
+                                    <span className="truncate font-semibold text-zinc-800 dark:text-zinc-200">
+                                      @{child.actorProfile?.username ?? 'member'}
+                                    </span>
+                                    {childIsOwner ? (
+                                      <Crown
+                                        className="h-3 w-3 shrink-0 text-[#FFB800]"
+                                        aria-label="Founder"
+                                      />
+                                    ) : null}
+                                    <span>{child.metadata?.emoji ?? ''}</span>
                                   </span>
-                                  <span>{child.metadata?.emoji ?? ''}</span>
-                                </span>
-                                <span className="shrink-0 text-[10px] text-zinc-400">
-                                  {formatRelativeTime(child.created_at)}
-                                </span>
-                              </button>
-                            ))}
+                                  <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                                    {formatRelativeTime(child.created_at)}
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
 
                           <div className="mt-2.5 flex items-center justify-between border-t border-zinc-200/60 pt-2 dark:border-zinc-800">
@@ -450,7 +702,13 @@ export function NotificationBell({
                   entry.kind === 'reaction_group'
                     ? entry.items[0]
                     : entry.notification;
-                const {headline, subline} = describeNotification(n);
+                const {headline, subline, badgeLabel, badgeTone} =
+                  describeNotification(n);
+                const isFounderVip =
+                  isOwnerNotification(n) &&
+                  (n.type === 'reaction' ||
+                    n.type === 'comment' ||
+                    n.type === 'reply');
                 const isFriendReq =
                   n.type === 'friend_request' && Boolean(n.friendship_id);
                 const busy = busyId === n.id;
@@ -468,22 +726,51 @@ export function NotificationBell({
                         handleItemClick(n);
                       }
                     }}
-                    className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)] ${
-                      !n.is_read
-                        ? 'border-l-2 border-l-[#00F0FF] bg-[#00F0FF]/[0.07] dark:bg-[#161e2e]'
-                        : 'opacity-75'
+                    className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors ${
+                      isFounderVip
+                        ? `aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50 ${
+                            n.is_read ? 'opacity-90' : ''
+                          }`
+                        : !n.is_read
+                          ? 'bg-[#00F0FF]/[0.07] hover:bg-[#00F0FF]/[0.11] dark:bg-[#141c2b] dark:hover:bg-[#192235]'
+                          : 'opacity-80 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
                     }`}
                   >
                     <UserAvatar
                       username={n.actorProfile?.username}
                       avatarUrl={n.actorProfile?.avatar_url}
                       size="sm"
-                      className="mt-0.5 shrink-0"
+                      className={`mt-0.5 shrink-0 ${
+                        isFounderVip ? 'border-[#FFB800]' : ''
+                      }`}
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="relative z-10 min-w-0 flex-1">
+                      {badgeLabel ? (
+                        <span
+                          className={`mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${getBadgeStyle(
+                            badgeTone,
+                          )}`}
+                        >
+                          {isFounderVip ? (
+                            <Crown className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : n.type === 'comment' ? (
+                            <MessageSquare className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : n.type === 'reply' ? (
+                            <CornerDownRight className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : badgeTone === 'green' ? (
+                            <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : badgeTone === 'red' ? (
+                            <ShieldX className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : n.type === 'friend_request' ? (
+                            <UserPlus className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : null}
+                          <span>{badgeLabel}</span>
+                        </span>
+                      ) : null}
+
                       <p
                         className={`text-xs leading-snug ${
-                          !n.is_read
+                          !n.is_read || isFounderVip
                             ? 'font-bold text-zinc-900 dark:text-white'
                             : 'font-medium text-zinc-600 dark:text-zinc-300'
                         }`}
@@ -495,7 +782,7 @@ export function NotificationBell({
                           {subline}
                         </p>
                       ) : null}
-                      <p className="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
+                      <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
                         {formatRelativeTime(n.created_at)}
                       </p>
 
@@ -508,7 +795,7 @@ export function NotificationBell({
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300"
                             >
                               <Check className="h-3 w-3" />
-                              <span>Friends ✓</span>
+                              <span>Friends</span>
                             </button>
                           ) : (
                             <>
@@ -539,7 +826,11 @@ export function NotificationBell({
                     {!n.is_read ? (
                       <span
                         aria-label="Unread"
-                        className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]"
+                        className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
+                          isFounderVip
+                            ? 'bg-[#FFB800] shadow-[0_0_8px_rgba(255,184,0,0.9)]'
+                            : 'bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]'
+                        }`}
                       />
                     ) : null}
                   </div>

@@ -166,14 +166,14 @@ function AFTLOZShell() {
     inFlightProfileRef.current = null;
     setSession(null);
     setProfile(null);
-    navigate({kind: 'tradez'});
+    navigate({kind: 'home'});
   };
 
   const handleAccountDeleted = () => {
     inFlightProfileRef.current = null;
     setSession(null);
     setProfile(null);
-    navigate({kind: 'tradez'});
+    navigate({kind: 'home'});
   };
 
   if (!isSupabaseConfigured) {

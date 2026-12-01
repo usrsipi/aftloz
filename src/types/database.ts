@@ -161,10 +161,23 @@ export type NotificationType =
   | 'reply'
   | 'friend_request'
   | 'friend_accepted'
+  | 'friend_accept'
   | 'crew_request'
   | 'crew_approved'
   | 'crew_rejected'
+  | 'crew_status'
+  | 'crew_edit'
   | 'dm';
+
+export type CrewType = 'bass' | 'siren' | 'both';
+
+export type CrewEditField =
+  | 'crew_name'
+  | 'crew_logo'
+  | 'crew_type'
+  | 'crew_location'
+  | 'description'
+  | 'other';
 
 export interface NotificationMetadata {
   emoji?: string;
@@ -173,6 +186,9 @@ export interface NotificationMetadata {
   preview?: string;
   crewName?: string;
   crewLocation?: string;
+  crewId?: string;
+  crewEditField?: CrewEditField;
+  status?: 'approved' | 'rejected';
 }
 
 export interface NotificationRecord {
@@ -187,24 +203,40 @@ export interface NotificationRecord {
   friendship_id: string | null;
   metadata: NotificationMetadata;
   is_read: boolean;
+  is_owner_actor?: boolean;
   created_at: string;
   actorProfile: ProfileSummary | null;
 }
-
-export type CrewType = 'bass' | 'siren' | 'both';
 
 export interface CrewRequestRecord {
   id: string;
   requester_id: string;
   requester_provider: AuthProviderType;
   crew_name: string;
-  crew_location: string;
+  crew_location: string | null;
   crew_type?: CrewType;
   description: string;
   logo_url?: string | null;
   logo_public_id?: string | null;
   proof_video_url?: string | null;
   proof_video_public_id?: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewed_at?: string | null;
+  created_at: string;
+  requesterProfile?: ProfileSummary | null;
+}
+
+export interface CrewEditRequestRecord {
+  id: string;
+  crew_id: string;
+  crew_name: string;
+  requester_id: string;
+  requester_provider: AuthProviderType;
+  edit_field: CrewEditField;
+  proposed_value: string;
+  proposed_logo_url?: string | null;
+  proposed_logo_public_id?: string | null;
+  reason_note: string;
   status: 'pending' | 'approved' | 'rejected';
   reviewed_at?: string | null;
   created_at: string;
@@ -231,6 +263,8 @@ export type DisplayNotificationItem =
       trackTitle: string;
       mediaType: MediaType;
       hasUnread: boolean;
+      hasOwnerActor: boolean;
+      ownerActorProfile: ProfileSummary | null;
       unreadIds: string[];
       allIds: string[];
       latestCreatedAt: string;

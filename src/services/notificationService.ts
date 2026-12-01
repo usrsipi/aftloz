@@ -18,6 +18,15 @@ function isMissingTableError(err: {code?: string; message?: string} | null): boo
   );
 }
 
+function isMissingColumnError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    (err.message ?? '').includes('is_owner_actor')
+  );
+}
+
 function profileKey(id: string, provider: string): string {
   return `${id}:${provider}`;
 }
@@ -34,7 +43,12 @@ interface RawNotificationRow {
   friendship_id: string | null;
   metadata: NotificationMetadata | null;
   is_read: boolean;
+  is_owner_actor?: boolean;
   created_at: string;
+}
+
+export function isOwnerNotification(n: NotificationRecord): boolean {
+  return Boolean(n.is_owner_actor || n.actorProfile?.is_owner);
 }
 
 export const notificationService = {
@@ -47,19 +61,21 @@ export const notificationService = {
     trackId?: string | null;
     commentId?: string | null;
     friendshipId?: string | null;
+    isOwnerActor?: boolean;
     metadata?: NotificationMetadata;
   }): Promise<void> {
     if (
       params.recipientId === params.actorId &&
       params.recipientProvider === params.actorProvider &&
-      params.type !== 'crew_request'
+      params.type !== 'crew_request' &&
+      params.type !== 'crew_edit'
     ) {
       return;
     }
 
     try {
       const supabase = getSupabaseClient();
-      const {error} = await supabase.from('notifications').insert({
+      const baseRow = {
         recipient_id: params.recipientId,
         recipient_provider: params.recipientProvider,
         actor_id: params.actorId,
@@ -70,7 +86,17 @@ export const notificationService = {
         friendship_id: params.friendshipId ?? null,
         metadata: params.metadata ?? {},
         is_read: false,
+      };
+
+      let {error} = await supabase.from('notifications').insert({
+        ...baseRow,
+        is_owner_actor: Boolean(params.isOwnerActor),
       });
+
+      if (error && isMissingColumnError(error)) {
+        const retry = await supabase.from('notifications').insert(baseRow);
+        error = retry.error;
+      }
 
       if (error && !isMissingTableError(error)) {
         apiLogger.warn('Notifications', 'Could not insert notification', {
@@ -96,7 +122,7 @@ export const notificationService = {
       .eq('recipient_id', userId)
       .eq('recipient_provider', provider)
       .order('created_at', {ascending: false})
-      .limit(50);
+      .limit(60);
 
     if (error) {
       if (isMissingTableError(error)) {
@@ -120,16 +146,21 @@ export const notificationService = {
       profileMap.set(profileKey(p.id, p.provider ?? 'google'), p);
     }
 
-    return rows.map((row) => ({
-      ...row,
-      metadata: row.metadata ?? {},
-      actorProfile: profileMap.get(profileKey(row.actor_id, row.actor_provider)) ?? {
-        id: row.actor_id,
-        provider: row.actor_provider,
-        username: null,
-        avatar_url: null,
-      },
-    }));
+    return rows.map((row) => {
+      const actorProfile =
+        profileMap.get(profileKey(row.actor_id, row.actor_provider)) ?? {
+          id: row.actor_id,
+          provider: row.actor_provider,
+          username: null,
+          avatar_url: null,
+        };
+      return {
+        ...row,
+        metadata: row.metadata ?? {},
+        is_owner_actor: Boolean(row.is_owner_actor || actorProfile.is_owner),
+        actorProfile,
+      };
+    });
   },
 
   async markAsRead(notificationId: string): Promise<void> {
@@ -170,17 +201,14 @@ export const notificationService = {
       .from('notifications')
       .update({is_read: true})
       .eq('recipient_id', userId)
-      .eq('recipient_provider', provider)
-      .eq('is_read', false);
+      .eq('recipient_provider', provider);
 
     if (error && !isMissingTableError(error)) {
-      apiLogger.warn('Notifications', 'Failed to mark all read', {
-        message: error.message,
-      });
+      throw new Error(error.message || 'Could not mark notifications as read.');
     }
   },
 
-  async clearReadNotifications(
+  async deleteAllNotifications(
     userId: string,
     provider: AuthProviderType,
   ): Promise<void> {
@@ -189,11 +217,10 @@ export const notificationService = {
       .from('notifications')
       .delete()
       .eq('recipient_id', userId)
-      .eq('recipient_provider', provider)
-      .eq('is_read', true);
+      .eq('recipient_provider', provider);
 
     if (error && !isMissingTableError(error)) {
-      throw new Error(error.message || 'Could not clear read notifications.');
+      throw new Error(error.message || 'Could not delete notifications.');
     }
   },
 
@@ -218,8 +245,10 @@ export const notificationService = {
             table: 'notifications',
           },
           (payload) => {
-            const row = payload.new as Partial<RawNotificationRow> | undefined;
-            if (!row) {
+            const newRow = payload.new as Partial<RawNotificationRow> | undefined;
+            const oldRow = payload.old as Partial<RawNotificationRow> | undefined;
+            const row = newRow?.recipient_id ? newRow : oldRow;
+            if (!row || !row.recipient_id) {
               onEvent();
               return;
             }
@@ -260,6 +289,7 @@ export function groupNotifications(
 
   for (const n of notifications) {
     if (n.type === 'reaction' && n.track_id) {
+      const ownerActor = isOwnerNotification(n);
       const existing = reactionGroupsByTrack.get(n.track_id);
       if (existing) {
         existing.items.push(n);
@@ -267,6 +297,12 @@ export function groupNotifications(
         if (!n.is_read) {
           existing.hasUnread = true;
           existing.unreadIds.push(n.id);
+        }
+        if (ownerActor) {
+          existing.hasOwnerActor = true;
+          if (!existing.ownerActorProfile) {
+            existing.ownerActorProfile = n.actorProfile;
+          }
         }
         continue;
       }
@@ -278,6 +314,8 @@ export function groupNotifications(
         trackTitle: n.metadata?.trackTitle ?? 'your drop',
         mediaType: n.metadata?.mediaType === 'video' ? 'video' : 'audio',
         hasUnread: !n.is_read,
+        hasOwnerActor: ownerActor,
+        ownerActorProfile: ownerActor ? n.actorProfile : null,
         unreadIds: n.is_read ? [] : [n.id],
         allIds: [n.id],
         latestCreatedAt: n.created_at,

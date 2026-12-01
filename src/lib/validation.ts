@@ -88,6 +88,7 @@ export const RESERVED_USERNAMES = new Set([
   'drop',
   'audio',
   'video',
+  'videos',
   'demo',
   'demos',
   'crews',
@@ -378,8 +379,9 @@ export const crewRequestSchema = z.object({
   crewLocation: z
     .string()
     .trim()
-    .min(2, 'Location is required.')
-    .max(80, 'Location cannot exceed 80 characters.'),
+    .max(80, 'Location cannot exceed 80 characters.')
+    .optional()
+    .transform((val) => val ?? ''),
   crewType: z.enum(['bass', 'siren', 'both']).default('both'),
   description: z
     .string()
@@ -387,6 +389,28 @@ export const crewRequestSchema = z.object({
     .max(500, 'Description cannot exceed 500 characters.')
     .optional()
     .transform((val) => val ?? ''),
+});
+
+export const crewEditRequestSchema = z.object({
+  editField: z.enum([
+    'crew_name',
+    'crew_logo',
+    'crew_type',
+    'crew_location',
+    'description',
+    'other',
+  ]),
+  proposedValue: z
+    .string()
+    .trim()
+    .max(500, 'Proposed change cannot exceed 500 characters.')
+    .optional()
+    .transform((val) => val ?? ''),
+  reasonNote: z
+    .string()
+    .trim()
+    .min(3, 'Explain why this crew needs editing (at least 3 characters).')
+    .max(500, 'Reason note cannot exceed 500 characters.'),
 });
 
 export const reactionEmojiSchema = z.enum(ALLOWED_REACTION_EMOJIS);

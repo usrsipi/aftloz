@@ -1,8 +1,9 @@
+import type {MediaType} from '../types/database';
 import {isReservedUsername} from './validation';
 
 export type AppRoute =
   | {kind: 'home'}
-  | {kind: 'tradez'}
+  | {kind: 'tradez'; mediaTab?: MediaType}
   | {kind: 'crews'}
   | {kind: 'messages'}
   | {kind: 'profile'}
@@ -25,7 +26,12 @@ export function parsePathname(pathname: string): AppRoute {
   }
 
   const lower = trimmed.toLowerCase();
-  if (lower === 'tradez') return {kind: 'tradez'};
+  if (lower === 'tradez' || lower === 'audio') {
+    return {kind: 'tradez', mediaTab: 'audio'};
+  }
+  if (lower === 'videos' || lower === 'video') {
+    return {kind: 'tradez', mediaTab: 'video'};
+  }
   if (lower === 'crews') return {kind: 'crews'};
   if (lower === 'messages') return {kind: 'messages'};
   if (lower === 'profile') return {kind: 'profile'};
@@ -53,7 +59,7 @@ export function buildPathForRoute(route: AppRoute): string {
     case 'home':
       return '/';
     case 'tradez':
-      return '/tradez';
+      return route.mediaTab === 'video' ? '/videos' : '/tradez';
     case 'crews':
       return '/crews';
     case 'messages':

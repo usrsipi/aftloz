@@ -3,7 +3,8 @@ import {Loader2, RefreshCw, Search} from 'lucide-react';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
-import {DiscordSidebar} from '../components/layout/DiscordSidebar';
+import {HomeView} from '../components/home/HomeView';
+import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {Navbar} from '../components/layout/Navbar';
@@ -88,7 +89,9 @@ export function TradezPage({
   const {showError, showSuccess} = useToast();
   const {setTrackOrder} = useAudioPlayer();
 
-  const [activeMediaTab, setActiveMediaTab] = useState<MediaType>('audio');
+  const [activeMediaTab, setActiveMediaTab] = useState<MediaType>(
+    route.kind === 'tradez' && route.mediaTab ? route.mediaTab : 'audio',
+  );
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -125,6 +128,7 @@ export function TradezPage({
   const tracksRef = useRef<TrackWithDetails[]>([]);
   tracksRef.current = tracks;
   const loadedTabsRef = useRef<Set<MediaType>>(new Set());
+  const ignoreNotifRealtimeUntilRef = useRef(0);
 
   const activeProvider: AuthProviderType | null = useMemo(
     () => (user ? authService.getAuthIdentity(user).provider : null),
@@ -146,9 +150,16 @@ export function TradezPage({
     setSignInModalOpen(true);
   }, []);
 
+  useEffect(() => {
+    if (route.kind === 'tradez' && route.mediaTab) {
+      setActiveMediaTab(route.mediaTab);
+    }
+  }, [route]);
+
   const {toggleReaction, shouldIgnoreRealtimeReaction} = useDebouncedReactions({
     userId: user?.id ?? null,
     provider: activeProvider,
+    isOwnerActor: profile?.is_owner === true,
     tracksRef,
     setTracks,
     onRequireSignIn: openSignInModal,
@@ -241,22 +252,15 @@ export function TradezPage({
   );
 
   const handleSelectChannel = useCallback(
-    (
-      channel:
-        | 'audio'
-        | 'video'
-        | 'crews'
-        | 'messages'
-        | 'profile'
-        | 'settings'
-        | 'credits',
-    ) => {
-      if (channel === 'audio') {
+    (channel: SidebarChannel) => {
+      if (channel === 'home') {
+        onNavigate({kind: 'home'});
+      } else if (channel === 'audio') {
         setActiveMediaTab('audio');
-        onNavigate({kind: 'tradez'});
+        onNavigate({kind: 'tradez', mediaTab: 'audio'});
       } else if (channel === 'video') {
         setActiveMediaTab('video');
-        onNavigate({kind: 'tradez'});
+        onNavigate({kind: 'tradez', mediaTab: 'video'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
       } else if (channel === 'messages') {
@@ -275,7 +279,7 @@ export function TradezPage({
   const handleSelectMediaTab = useCallback(
     (tab: MediaType) => {
       setActiveMediaTab(tab);
-      onNavigate({kind: 'tradez'});
+      onNavigate({kind: 'tradez', mediaTab: tab});
     },
     [onNavigate],
   );
@@ -500,6 +504,7 @@ export function TradezPage({
       user.id,
       activeProvider,
       () => {
+        if (Date.now() < ignoreNotifRealtimeUntilRef.current) return;
         void refreshNotifications();
       },
     );
@@ -511,7 +516,9 @@ export function TradezPage({
     });
 
     const pollInterval = window.setInterval(() => {
-      void refreshNotifications();
+      if (Date.now() >= ignoreNotifRealtimeUntilRef.current) {
+        void refreshNotifications();
+      }
       void refreshUnreadDms();
     }, 25000);
 
@@ -523,6 +530,7 @@ export function TradezPage({
   }, [user, activeProvider, refreshNotifications, refreshUnreadDms]);
 
   const handleMarkNotificationRead = async (id: string) => {
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? {...n, is_read: true} : n)),
     );
@@ -531,6 +539,7 @@ export function TradezPage({
 
   const handleMarkManyNotificationsRead = async (ids: string[]) => {
     if (ids.length === 0) return;
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
     const idSet = new Set(ids);
     setNotifications((prev) =>
       prev.map((n) => (idSet.has(n.id) ? {...n, is_read: true} : n)),
@@ -540,20 +549,28 @@ export function TradezPage({
 
   const handleMarkAllNotificationsRead = async () => {
     if (!user || !activeProvider) return;
-    setNotifications((prev) => prev.map((n) => ({...n, is_read: true})));
-    await notificationService.markAllAsRead(user.id, activeProvider);
-  };
-
-  const handleClearReadNotifications = async () => {
-    if (!user || !activeProvider) return;
     const prevList = notifications;
-    setNotifications((prev) => prev.filter((n) => !n.is_read));
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
+    setNotifications((prev) => prev.map((n) => ({...n, is_read: true})));
     try {
-      await notificationService.clearReadNotifications(user.id, activeProvider);
-      showSuccess('Cleared read notifications');
+      await notificationService.markAllAsRead(user.id, activeProvider);
     } catch (err) {
       setNotifications(prevList);
-      showError('Could not clear notifications', err);
+      showError('Could not mark notifications read', err);
+    }
+  };
+
+  const handleDeleteAllNotifications = async () => {
+    if (!user || !activeProvider) return;
+    const prevList = notifications;
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
+    setNotifications([]);
+    try {
+      await notificationService.deleteAllNotifications(user.id, activeProvider);
+      showSuccess('Notifications cleared');
+    } catch (err) {
+      setNotifications(prevList);
+      showError('Could not delete notifications', err);
     }
   };
 
@@ -602,7 +619,9 @@ export function TradezPage({
     if (
       n.type === 'crew_request' ||
       n.type === 'crew_approved' ||
-      n.type === 'crew_rejected'
+      n.type === 'crew_rejected' ||
+      n.type === 'crew_status' ||
+      n.type === 'crew_edit'
     ) {
       onNavigate({kind: 'crews'});
       return;
@@ -628,7 +647,7 @@ export function TradezPage({
       }
 
       setActiveMediaTab(targetMedia);
-      onNavigate({kind: 'tradez'});
+      onNavigate({kind: 'tradez', mediaTab: targetMedia});
       setHighlightedTrackId(targetTrackId);
       if (n.type === 'comment' || n.type === 'reply') {
         setExpandCommentsTrackId(targetTrackId);
@@ -749,6 +768,7 @@ export function TradezPage({
                 'google') as AuthProviderType,
               trackTitle: targetTrack.title,
               mediaType: targetTrack.media_type,
+              isOwnerActor: profile.is_owner === true,
             }
           : undefined,
       );
@@ -882,7 +902,7 @@ export function TradezPage({
             onMarkNotificationRead={handleMarkNotificationRead}
             onMarkManyNotificationsRead={handleMarkManyNotificationsRead}
             onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-            onClearReadNotifications={handleClearReadNotifications}
+            onDeleteAllNotifications={handleDeleteAllNotifications}
             onAcceptFriendNotification={handleAcceptFriendNotification}
             onDeclineFriendNotification={handleDeclineFriendNotification}
             onSelectNotification={handleSelectNotification}
@@ -891,9 +911,17 @@ export function TradezPage({
           <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6">
             <ErrorBoundary
               resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
-              onResetRoute={() => onNavigate({kind: 'tradez'})}
+              onResetRoute={() => onNavigate({kind: 'home'})}
             >
-              {route.kind === 'public-profile' ? (
+              {route.kind === 'home' ? (
+                <HomeView
+                  isSignedIn={Boolean(user)}
+                  audioCount={counts.audio}
+                  videoCount={counts.video}
+                  onNavigate={onNavigate}
+                  onOpenSignIn={openSignInModal}
+                />
+              ) : route.kind === 'public-profile' ? (
                 <PublicProfileView
                   username={route.username}
                   currentUser={user}
@@ -903,7 +931,7 @@ export function TradezPage({
                   onSignOut={user ? onSignOut : undefined}
                   onOpenDMWithProfile={handleOpenDMWithProfile}
                   onNavigateToProfile={navigateToProfile}
-                  onBackHome={() => onNavigate({kind: 'tradez'})}
+                  onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'audio'})}
                   onRequireSignIn={openSignInModal}
                 />
               ) : route.kind === 'crews' ? (
@@ -1102,7 +1130,7 @@ export function TradezPage({
                   [mediaType]: prev[mediaType] + 1,
                 }));
                 setActiveMediaTab(mediaType);
-                onNavigate({kind: 'tradez'});
+                onNavigate({kind: 'tradez', mediaTab: mediaType});
               }}
             />
           </Suspense>

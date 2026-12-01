@@ -53,6 +53,7 @@ export function PublicProfileView({
   const {toggleReaction, shouldIgnoreRealtimeReaction} = useDebouncedReactions({
     userId: currentUser?.id ?? null,
     provider: currentProvider,
+    isOwnerActor: currentProfile?.is_owner === true,
     tracksRef,
     setTracks,
     onRequireSignIn: (reason) => onRequireSignIn?.(reason),
@@ -229,6 +230,7 @@ export function PublicProfileView({
                 'google') as AuthProviderType,
               trackTitle: targetTrack.title,
               mediaType: targetTrack.media_type,
+              isOwnerActor: currentProfile?.is_owner === true,
             }
           : undefined,
       );

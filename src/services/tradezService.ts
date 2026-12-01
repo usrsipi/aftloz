@@ -682,6 +682,7 @@ export const tradezService = {
       recipientProvider: AuthProviderType;
       trackTitle: string;
       mediaType: MediaType;
+      isOwnerActor?: boolean;
     },
   ): Promise<{added: boolean}> {
     const validEmoji = reactionEmojiSchema.parse(emoji);
@@ -748,6 +749,7 @@ export const tradezService = {
         actorProvider: provider,
         type: 'reaction',
         trackId,
+        isOwnerActor: notifyTarget.isOwnerActor,
         metadata: {
           emoji: validEmoji,
           trackTitle: notifyTarget.trackTitle,
@@ -770,6 +772,7 @@ export const tradezService = {
       recipientProvider: AuthProviderType;
       trackTitle: string;
       mediaType: MediaType;
+      isOwnerActor?: boolean;
     },
   ): Promise<void> {
     const validEmoji = reactionEmojiSchema.parse(emoji);
@@ -855,6 +858,7 @@ export const tradezService = {
         actorProvider: provider,
         type: 'reaction',
         trackId,
+        isOwnerActor: notifyTarget.isOwnerActor,
         metadata: {
           emoji: validEmoji,
           trackTitle: notifyTarget.trackTitle,
@@ -880,6 +884,7 @@ export const tradezService = {
       ownerProvider: AuthProviderType;
       trackTitle: string;
       mediaType: MediaType;
+      isOwnerActor?: boolean;
     },
   ): Promise<CommentWithProfile> {
     const validated = commentSchema.parse({body: rawBody});
@@ -988,6 +993,7 @@ export const tradezService = {
         type: 'reply',
         trackId,
         commentId: mapped.id,
+        isOwnerActor: trackContext?.isOwnerActor,
         metadata: {
           preview,
           trackTitle: trackContext?.trackTitle,
@@ -1010,6 +1016,7 @@ export const tradezService = {
         type: 'comment',
         trackId,
         commentId: mapped.id,
+        isOwnerActor: trackContext.isOwnerActor,
         metadata: {
           preview,
           trackTitle: trackContext.trackTitle,

@@ -1,14 +1,15 @@
 import {apiLogger} from '../lib/logger';
 import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
-import {crewRequestSchema} from '../lib/validation';
+import {crewEditRequestSchema, crewRequestSchema} from '../lib/validation';
 import type {
   AuthProviderType,
+  CrewEditField,
+  CrewEditRequestRecord,
   CrewNameStatus,
   CrewRequestRecord,
   CrewType,
   ProfileSummary,
 } from '../types/database';
-import {dmService} from './dmService';
 import {notificationService} from './notificationService';
 
 function isMissingTableError(err: {code?: string; message?: string} | null): boolean {
@@ -38,6 +39,23 @@ function isMissingFunctionError(err: {code?: string; message?: string} | null): 
   );
 }
 
+export function formatCrewEditFieldLabel(field: CrewEditField): string {
+  switch (field) {
+    case 'crew_name':
+      return 'Crew Name';
+    case 'crew_logo':
+      return 'Crew Logo';
+    case 'crew_type':
+      return 'Crew Type';
+    case 'crew_location':
+      return 'Location';
+    case 'description':
+      return 'Bio';
+    case 'other':
+      return 'Other';
+  }
+}
+
 export const crewService = {
   async checkCrewNameStatus(crewName: string): Promise<CrewNameStatus> {
     const trimmed = crewName.trim();
@@ -64,7 +82,6 @@ export const crewService = {
       return {hasPending: false, hasApproved: false};
     }
 
-    // Fallback: inspect visible rows when RPC hasn't been deployed yet
     const {data: visibleRows} = await supabase
       .from('crew_requests')
       .select('crew_name, status')
@@ -113,6 +130,7 @@ export const crewService = {
 
     return rows.map((row) => ({
       ...row,
+      crew_location: row.crew_location ?? '',
       crew_type: row.crew_type ?? 'both',
       requesterProfile: profileMap.get(
         profileKey(row.requester_id, row.requester_provider),
@@ -129,23 +147,21 @@ export const crewService = {
     userId: string;
     provider: AuthProviderType;
     crewName: string;
-    crewLocation: string;
+    crewLocation?: string;
     crewType: CrewType;
     description: string;
-    logoUrl?: string | null;
-    logoPublicId?: string | null;
-    proofVideoUrl?: string | null;
-    proofVideoPublicId?: string | null;
+    logoUrl: string;
+    logoPublicId: string;
   }): Promise<CrewRequestRecord> {
     const validated = crewRequestSchema.parse({
       crewName: params.crewName,
-      crewLocation: params.crewLocation,
+      crewLocation: params.crewLocation ?? '',
       crewType: params.crewType,
       description: params.description,
     });
 
-    if (!params.logoUrl && !params.proofVideoUrl) {
-      throw new Error('Upload either a Crew Logo or a Video Demo of Crew.');
+    if (!params.logoUrl) {
+      throw new Error('Upload a Crew Logo image.');
     }
 
     const supabase = getSupabaseClient();
@@ -155,10 +171,8 @@ export const crewService = {
       crew_name: validated.crewName,
       crew_location: validated.crewLocation,
       description: validated.description,
-      logo_url: params.logoUrl ?? null,
-      logo_public_id: params.logoPublicId ?? null,
-      proof_video_url: params.proofVideoUrl ?? null,
-      proof_video_public_id: params.proofVideoPublicId ?? null,
+      logo_url: params.logoUrl,
+      logo_public_id: params.logoPublicId,
       status: 'pending',
     };
 
@@ -183,7 +197,7 @@ export const crewService = {
 
     if (error && isMissingColumnError(error)) {
       throw new Error(
-        'Run supabase/schema_updates.sql in Supabase SQL Editor to enable Crew logo and proof video columns.',
+        'Run supabase/schema_updates.sql and supabase/migrations/002_home_crews_notifications.sql in Supabase SQL Editor.',
       );
     }
 
@@ -191,11 +205,16 @@ export const crewService = {
       if (isMissingTableError(error)) {
         throw new Error('Run supabase/schema_updates.sql to enable Crew Requests.');
       }
+      if ((error.message ?? '').includes('crew_location')) {
+        throw new Error(
+          'Run supabase/migrations/002_home_crews_notifications.sql so Crew Location can be left optional.',
+        );
+      }
       apiLogger.error('Crew', 'Failed to submit crew request', error);
       throw new Error(error.message || 'Could not submit crew request.');
     }
 
-    // Role-based lookup for all platform owners (is_owner = true)
+    // Notify owners via Notifications (no auto-DM)
     try {
       const {data: ownerProfiles} = await supabase
         .from('profiles')
@@ -212,29 +231,13 @@ export const crewService = {
           type: 'crew_request',
           metadata: {
             crewName: validated.crewName,
-            crewLocation: validated.crewLocation,
+            crewLocation: validated.crewLocation || undefined,
             preview: validated.description || 'New crew application submitted',
           },
         });
-
-        if (owner.id !== params.userId || targetProvider !== params.provider) {
-          const crewTypeLabel =
-            validated.crewType === 'bass'
-              ? 'Bass Crew'
-              : validated.crewType === 'siren'
-                ? 'Siren Crew'
-                : 'Bass / Siren Crew';
-          await dmService.sendMessage(
-            params.userId,
-            params.provider,
-            owner.id,
-            targetProvider,
-            `Crew Application (${crewTypeLabel}): "${validated.crewName}" (${validated.crewLocation})${validated.description ? `\n${validated.description}` : ''}`,
-          );
-        }
       }
     } catch (notifyErr) {
-      apiLogger.warn('Crew', 'Optional owner alert failed', {
+      apiLogger.warn('Crew', 'Optional owner notification failed', {
         reason: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
       });
     }
@@ -242,6 +245,7 @@ export const crewService = {
     const created = data as CrewRequestRecord;
     return {
       ...created,
+      crew_location: created.crew_location ?? '',
       crew_type: created.crew_type ?? validated.crewType,
     };
   },
@@ -254,7 +258,7 @@ export const crewService = {
     requesterId: string;
     requesterProvider: AuthProviderType;
     crewName: string;
-    crewLocation: string;
+    crewLocation?: string | null;
   }): Promise<CrewRequestRecord> {
     const supabase = getSupabaseClient();
     const {data, error} = await supabase
@@ -279,7 +283,8 @@ export const crewService = {
       type: params.status === 'approved' ? 'crew_approved' : 'crew_rejected',
       metadata: {
         crewName: params.crewName,
-        crewLocation: params.crewLocation,
+        crewLocation: params.crewLocation ?? undefined,
+        status: params.status,
       },
     });
 
@@ -302,6 +307,221 @@ export const crewService = {
     }
   },
 
+  async fetchCrewEditRequests(): Promise<CrewEditRequestRecord[]> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('crew_edit_requests')
+      .select('*')
+      .order('created_at', {ascending: false});
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return [];
+      }
+      throw new Error(error.message || 'Could not load crew edit requests.');
+    }
+
+    const rows = (data as CrewEditRequestRecord[] | null) ?? [];
+    if (rows.length === 0) return [];
+
+    const requesterIds = Array.from(new Set(rows.map((r) => r.requester_id)));
+    const {data: profilesData} = await supabase
+      .from('profiles')
+      .select('id, provider, username, avatar_url, is_owner')
+      .in('id', requesterIds);
+
+    const profileMap = new Map<string, ProfileSummary>();
+    for (const p of (profilesData as ProfileSummary[] | null) ?? []) {
+      profileMap.set(profileKey(p.id, p.provider ?? 'google'), p);
+    }
+
+    return rows.map((row) => ({
+      ...row,
+      requesterProfile: profileMap.get(
+        profileKey(row.requester_id, row.requester_provider),
+      ) ?? {
+        id: row.requester_id,
+        provider: row.requester_provider,
+        username: null,
+        avatar_url: null,
+      },
+    }));
+  },
+
+  async submitCrewEditRequest(params: {
+    crewId: string;
+    crewName: string;
+    userId: string;
+    provider: AuthProviderType;
+    editField: CrewEditField;
+    proposedValue: string;
+    proposedLogoUrl?: string | null;
+    proposedLogoPublicId?: string | null;
+    reasonNote: string;
+  }): Promise<CrewEditRequestRecord> {
+    const validated = crewEditRequestSchema.parse({
+      editField: params.editField,
+      proposedValue: params.proposedValue,
+      reasonNote: params.reasonNote,
+    });
+
+    if (validated.editField === 'crew_logo' && !params.proposedLogoUrl) {
+      throw new Error('Upload the proposed new Crew Logo image.');
+    }
+    if (validated.editField !== 'crew_logo' && !validated.proposedValue) {
+      throw new Error('Enter the proposed new value or details.');
+    }
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('crew_edit_requests')
+      .insert({
+        crew_id: params.crewId,
+        crew_name: params.crewName,
+        requester_id: params.userId,
+        requester_provider: params.provider,
+        edit_field: validated.editField,
+        proposed_value: validated.proposedValue,
+        proposed_logo_url: params.proposedLogoUrl ?? null,
+        proposed_logo_public_id: params.proposedLogoPublicId ?? null,
+        reason_note: validated.reasonNote,
+        status: 'pending',
+      })
+      .select()
+      .single();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        throw new Error(
+          'Run supabase/migrations/002_home_crews_notifications.sql in Supabase SQL Editor to enable Crew Edit Requests.',
+        );
+      }
+      throw new Error(error.message || 'Could not submit crew edit request.');
+    }
+
+    try {
+      const {data: ownerProfiles} = await supabase
+        .from('profiles')
+        .select('id, provider')
+        .eq('is_owner', true);
+
+      const fieldLabel = formatCrewEditFieldLabel(validated.editField);
+      for (const owner of ownerProfiles ?? []) {
+        const targetProvider = (owner.provider ?? 'google') as AuthProviderType;
+        await notificationService.createNotification({
+          recipientId: owner.id,
+          recipientProvider: targetProvider,
+          actorId: params.userId,
+          actorProvider: params.provider,
+          type: 'crew_edit',
+          metadata: {
+            crewId: params.crewId,
+            crewName: params.crewName,
+            crewEditField: validated.editField,
+            preview: `${fieldLabel}: ${validated.reasonNote.slice(0, 120)}`,
+          },
+        });
+      }
+    } catch (notifyErr) {
+      apiLogger.warn('Crew', 'Optional owner edit-request notification failed', {
+        reason: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+      });
+    }
+
+    return data as CrewEditRequestRecord;
+  },
+
+  async reviewCrewEditRequest(params: {
+    editRequest: CrewEditRequestRecord;
+    status: 'approved' | 'rejected';
+    reviewerId: string;
+    reviewerProvider: AuthProviderType;
+  }): Promise<CrewEditRequestRecord> {
+    const supabase = getSupabaseClient();
+    const req = params.editRequest;
+
+    if (params.status === 'approved') {
+      const crewPatch: Record<string, unknown> = {};
+      if (req.edit_field === 'crew_name' && req.proposed_value.trim().length >= 2) {
+        crewPatch.crew_name = req.proposed_value.trim().slice(0, 80);
+      } else if (req.edit_field === 'crew_location') {
+        crewPatch.crew_location = req.proposed_value.trim().slice(0, 80);
+      } else if (
+        req.edit_field === 'crew_type' &&
+        (req.proposed_value === 'bass' ||
+          req.proposed_value === 'siren' ||
+          req.proposed_value === 'both')
+      ) {
+        crewPatch.crew_type = req.proposed_value;
+      } else if (req.edit_field === 'description') {
+        crewPatch.description = req.proposed_value.trim().slice(0, 500);
+      } else if (req.edit_field === 'crew_logo' && req.proposed_logo_url) {
+        crewPatch.logo_url = req.proposed_logo_url;
+        crewPatch.logo_public_id = req.proposed_logo_public_id ?? null;
+      }
+
+      if (Object.keys(crewPatch).length > 0) {
+        const {error: crewUpdateErr} = await supabase
+          .from('crew_requests')
+          .update(crewPatch)
+          .eq('id', req.crew_id);
+
+        if (crewUpdateErr) {
+          throw new Error(
+            crewUpdateErr.message || 'Could not apply approved edit to crew.',
+          );
+        }
+      }
+    }
+
+    const {data, error} = await supabase
+      .from('crew_edit_requests')
+      .update({
+        status: params.status,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', req.id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not update crew edit request.');
+    }
+
+    await notificationService.createNotification({
+      recipientId: req.requester_id,
+      recipientProvider: req.requester_provider,
+      actorId: params.reviewerId,
+      actorProvider: params.reviewerProvider,
+      type: 'crew_edit',
+      metadata: {
+        crewId: req.crew_id,
+        crewName: req.crew_name,
+        crewEditField: req.edit_field,
+        status: params.status,
+        preview:
+          params.status === 'approved'
+            ? `${formatCrewEditFieldLabel(req.edit_field)} update applied.`
+            : `${formatCrewEditFieldLabel(req.edit_field)} edit request declined.`,
+      },
+    });
+
+    return data as CrewEditRequestRecord;
+  },
+
+  async deleteCrewEditRequests(editIds: string[]): Promise<void> {
+    if (editIds.length === 0) return;
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('crew_edit_requests')
+      .delete()
+      .in('id', editIds);
+
+    if (error && !isMissingTableError(error)) {
+      throw new Error(error.message || 'Could not delete edit requests.');
+    }
+  },
+
   subscribeToCrewRequests(onEvent: () => void): () => void {
     if (!canConnectRealtime()) {
       return () => {};
@@ -317,6 +537,17 @@ export const crewService = {
             event: '*',
             schema: 'public',
             table: 'crew_requests',
+          },
+          () => {
+            onEvent();
+          },
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'crew_edit_requests',
           },
           () => {
             onEvent();
