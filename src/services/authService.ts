@@ -6,6 +6,19 @@ import type {Profile} from '../types/database';
 
 export type OAuthProvider = 'discord' | 'google';
 
+export interface OAuthCallbackResult {
+  session: Session | null;
+  oauthError: string | null;
+}
+
+let inFlightOAuthCallback: Promise<OAuthCallbackResult> | null = null;
+
+function buildCleanUrl(searchParams: URLSearchParams, keepHash: boolean): string {
+  const query = searchParams.toString();
+  const hash = keepHash ? window.location.hash : '';
+  return `${window.location.pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
 export const authService = {
   async signInWithOAuth(provider: OAuthProvider): Promise<void> {
     const endTimer = apiLogger.startTimer('Auth', `signInWithOAuth:${provider}`);
@@ -27,6 +40,166 @@ export const authService = {
       hasUrl: Boolean(data?.url),
     });
     endTimer();
+  },
+
+  async handleOAuthCallbackFromUrl(): Promise<OAuthCallbackResult> {
+    if (inFlightOAuthCallback) {
+      return inFlightOAuthCallback;
+    }
+
+    inFlightOAuthCallback = (async (): Promise<OAuthCallbackResult> => {
+      const supabase = getSupabaseClient();
+      const searchParams = new URLSearchParams(window.location.search);
+      const rawHash = window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.hash;
+      const hashParams = new URLSearchParams(rawHash);
+
+      // 1. Check for OAuth provider/Supabase errors in query or hash
+      const urlError = searchParams.get('error') || hashParams.get('error');
+      const urlErrorDesc =
+        searchParams.get('error_description') ||
+        hashParams.get('error_description');
+
+      if (urlError || urlErrorDesc) {
+        const readableMessage =
+          urlErrorDesc ||
+          (urlError === 'access_denied'
+            ? 'Sign-in was cancelled before authorization completed.'
+            : `Sign-in failed (${urlError}).`);
+
+        apiLogger.warn('Auth', 'OAuth callback returned an error in URL', {
+          errorCode: urlError ?? 'unknown',
+        });
+
+        searchParams.delete('error');
+        searchParams.delete('error_description');
+        searchParams.delete('error_code');
+        const hadHashError =
+          hashParams.has('error') || hashParams.has('error_description');
+        window.history.replaceState(
+          null,
+          '',
+          buildCleanUrl(searchParams, !hadHashError),
+        );
+
+        return {
+          session: null,
+          oauthError: readableMessage,
+        };
+      }
+
+      // 2. Implicit / hash fragment flow (#access_token=...&refresh_token=...)
+      if (
+        rawHash.includes('access_token=') &&
+        rawHash.includes('refresh_token=')
+      ) {
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+
+        if (accessToken && refreshToken) {
+          const {data: existingData, error: existingErr} =
+            await supabase.auth.getSession();
+
+          if (existingErr) {
+            apiLogger.error(
+              'Auth',
+              'Failed checking active session before hash hydration',
+              existingErr,
+            );
+          }
+
+          if (existingData.session) {
+            apiLogger.info(
+              'Auth',
+              'Session already active; cleaning OAuth hash from URL',
+              {userId: existingData.session.user.id},
+            );
+            window.history.replaceState(
+              null,
+              '',
+              window.location.pathname + window.location.search,
+            );
+            return {session: existingData.session, oauthError: null};
+          }
+
+          apiLogger.info(
+            'Auth',
+            'Hydrating Supabase session from OAuth URL hash tokens',
+          );
+          const {data, error} = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+
+          window.history.replaceState(
+            null,
+            '',
+            window.location.pathname + window.location.search,
+          );
+
+          if (error) {
+            apiLogger.error('Auth', 'setSession from OAuth hash failed', error);
+            return {
+              session: null,
+              oauthError:
+                error.message ||
+                'Could not complete sign-in from OAuth redirect.',
+            };
+          }
+
+          apiLogger.info('Auth', 'Session established from URL hash', {
+            hasSession: Boolean(data.session),
+            userId: data.session?.user?.id ?? null,
+          });
+          return {session: data.session, oauthError: null};
+        }
+      }
+
+      // 3. PKCE authorization code flow (?code=...)
+      const pkceCode = searchParams.get('code');
+      if (pkceCode) {
+        const {data: existingData} = await supabase.auth.getSession();
+        searchParams.delete('code');
+        searchParams.delete('state');
+        const cleanedUrl = buildCleanUrl(searchParams, true);
+
+        if (existingData.session) {
+          window.history.replaceState(null, '', cleanedUrl);
+          return {session: existingData.session, oauthError: null};
+        }
+
+        apiLogger.info(
+          'Auth',
+          'Exchanging PKCE authorization code for Supabase session',
+        );
+        const {data, error} =
+          await supabase.auth.exchangeCodeForSession(pkceCode);
+
+        window.history.replaceState(null, '', cleanedUrl);
+
+        if (error) {
+          apiLogger.error('Auth', 'PKCE exchangeCodeForSession failed', error);
+          return {
+            session: null,
+            oauthError:
+              error.message || 'Could not verify OAuth authorization code.',
+          };
+        }
+
+        apiLogger.info('Auth', 'Session established via PKCE code exchange', {
+          hasSession: Boolean(data.session),
+          userId: data.session?.user?.id ?? null,
+        });
+        return {session: data.session, oauthError: null};
+      }
+
+      return {session: null, oauthError: null};
+    })().finally(() => {
+      inFlightOAuthCallback = null;
+    });
+
+    return inFlightOAuthCallback;
   },
 
   async signOut(): Promise<void> {
@@ -54,7 +227,7 @@ export const authService = {
     }
 
     apiLogger.info('Auth', 'Session retrieved', {
-      authenticated: Boolean(data.session?.user),
+      hasSession: Boolean(data.session),
       userId: data.session?.user?.id ?? null,
     });
     endTimer();
@@ -69,6 +242,7 @@ export const authService = {
       data: {subscription},
     } = supabase.auth.onAuthStateChange((event, session) => {
       apiLogger.info('Auth', `Auth state changed: ${event}`, {
+        hasSession: Boolean(session),
         userId: session?.user?.id ?? null,
       });
       callback(event, session);

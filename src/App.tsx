@@ -1,5 +1,5 @@
 import type {Session} from '@supabase/supabase-js';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {MissingEnvScreen} from './components/MissingEnvScreen';
 import {OnboardingModal} from './components/OnboardingModal';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
@@ -16,20 +16,38 @@ function AFTLOZShell() {
 
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [loadingProfile, setLoadingProfile] = useState(false);
 
+  const inFlightProfileRef = useRef<{
+    userId: string;
+    promise: Promise<void>;
+  } | null>(null);
+
   const loadUserProfile = useCallback(
     async (userId: string) => {
-      setLoadingProfile(true);
-      try {
-        const fetched = await authService.getProfile(userId);
-        setProfile(fetched);
-      } catch (err) {
-        showError('Profile load failed', err);
-      } finally {
-        setLoadingProfile(false);
+      if (inFlightProfileRef.current?.userId === userId) {
+        return inFlightProfileRef.current.promise;
       }
+
+      const promise = (async () => {
+        setLoadingProfile(true);
+        try {
+          const fetched = await authService.getProfile(userId);
+          setProfile(fetched);
+        } catch (err) {
+          showError('Profile load failed', err);
+        } finally {
+          setLoadingProfile(false);
+          if (inFlightProfileRef.current?.userId === userId) {
+            inFlightProfileRef.current = null;
+          }
+        }
+      })();
+
+      inFlightProfileRef.current = {userId, promise};
+      return promise;
     },
     [showError],
   );
@@ -42,16 +60,47 @@ function AFTLOZShell() {
 
     let mounted = true;
 
+    const unsubscribe = authService.onAuthStateChange((event, nextSession) => {
+      if (!mounted) return;
+
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        setAuthError(null);
+        setSession(nextSession);
+        if (nextSession?.user) {
+          void loadUserProfile(nextSession.user.id);
+        }
+      } else if (event === 'SIGNED_OUT') {
+        inFlightProfileRef.current = null;
+        setSession(null);
+        setProfile(null);
+      } else if (event === 'INITIAL_SESSION' && nextSession?.user) {
+        setSession(nextSession);
+      }
+    });
+
     const bootstrap = async () => {
       try {
-        const currentSession = await authService.getSession();
+        const callbackResult = await authService.handleOAuthCallbackFromUrl();
         if (!mounted) return;
-        setSession(currentSession);
-        if (currentSession?.user) {
-          await loadUserProfile(currentSession.user.id);
+
+        if (callbackResult.oauthError) {
+          setAuthError(callbackResult.oauthError);
+        }
+
+        const activeSession =
+          callbackResult.session ?? (await authService.getSession());
+        if (!mounted) return;
+
+        setSession(activeSession);
+        if (activeSession?.user) {
+          setAuthError(null);
+          await loadUserProfile(activeSession.user.id);
         }
       } catch (err) {
         if (mounted) {
+          const msg =
+            err instanceof Error ? err.message : 'Authentication check failed.';
+          setAuthError(msg);
           showError('Authentication check failed', err);
         }
       } finally {
@@ -62,16 +111,6 @@ function AFTLOZShell() {
     };
 
     void bootstrap();
-
-    const unsubscribe = authService.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
-      setSession(nextSession);
-      if (nextSession?.user) {
-        void loadUserProfile(nextSession.user.id);
-      } else {
-        setProfile(null);
-      }
-    });
 
     return () => {
       mounted = false;
@@ -103,7 +142,12 @@ function AFTLOZShell() {
   }
 
   if (!session?.user) {
-    return <LandingPage />;
+    return (
+      <LandingPage
+        authError={authError}
+        onDismissAuthError={() => setAuthError(null)}
+      />
+    );
   }
 
   if (!profile || !profile.username) {

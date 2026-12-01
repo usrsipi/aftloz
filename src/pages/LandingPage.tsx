@@ -1,11 +1,14 @@
-import {Moon, Radio, Sun, Volume2} from 'lucide-react';
+import {AlertCircle, Moon, Radio, Sun, X} from 'lucide-react';
 import {useState} from 'react';
 import {TapaPatternDivider} from '../components/TapaPatternDivider';
 import {useTheme} from '../context/ThemeContext';
 import {useToast} from '../context/ToastContext';
 import {authService, type OAuthProvider} from '../services/authService';
 
-const HERO_IMAGE_SRC = '/src/assets/images/aftloz_hero_rig_1796084495502.jpg';
+interface LandingPageProps {
+  authError?: string | null;
+  onDismissAuthError?: () => void;
+}
 
 function DiscordMark() {
   return (
@@ -42,11 +45,144 @@ function GoogleMark() {
   );
 }
 
-export function LandingPage() {
+function SoundSystemArtwork() {
+  return (
+    <div className="relative flex h-full min-h-[320px] flex-col justify-between overflow-hidden rounded-2xl border border-zinc-200 bg-[#0D1015] p-6 text-white sm:min-h-[420px] sm:p-8 dark:border-zinc-800">
+      {/* Pure CSS multi-layered Pasifika twilight & sound-system glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,rgba(20,184,166,0.22),transparent_52%),radial-gradient(circle_at_20%_80%,rgba(245,158,11,0.16),transparent_48%),linear-gradient(160deg,#141922_0%,#0B0D10_60%,#090B0E_100%)]"
+      />
+
+      {/* Crisp inline SVG horn array & acoustic dispersion rings */}
+      <svg
+        viewBox="0 0 420 260"
+        fill="none"
+        aria-hidden="true"
+        className="relative z-10 mx-auto my-auto w-full max-w-[360px]"
+      >
+        {/* Subtle tapa diamond border line */}
+        <path
+          d="M24 20H396M24 240H396"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="1"
+        />
+
+        {/* Acoustic dispersion arcs */}
+        <path
+          d="M268 78C294 98 294 162 268 182"
+          stroke="#14B8A6"
+          strokeOpacity="0.35"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M294 58C330 88 330 172 294 202"
+          stroke="#14B8A6"
+          strokeOpacity="0.22"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M320 38C366 78 366 182 320 222"
+          stroke="#F59E0B"
+          strokeOpacity="0.22"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+
+        {/* Dual Horn Drivers */}
+        <g>
+          <rect
+            x="48"
+            y="62"
+            width="54"
+            height="136"
+            rx="10"
+            fill="#14181F"
+            stroke="rgba(255,255,255,0.14)"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M102 92L224 52V208L102 168V92Z"
+            fill="url(#hornMetal)"
+            stroke="rgba(20,184,166,0.55)"
+            strokeWidth="1.5"
+          />
+          <ellipse
+            cx="224"
+            cy="130"
+            rx="16"
+            ry="78"
+            fill="#0B0D10"
+            stroke="rgba(245,158,11,0.55)"
+            strokeWidth="1.5"
+          />
+          <ellipse
+            cx="224"
+            cy="130"
+            rx="7"
+            ry="28"
+            fill="#14B8A6"
+            fillOpacity="0.25"
+            stroke="#14B8A6"
+            strokeWidth="1.2"
+          />
+        </g>
+
+        {/* Tapa notched accent ticks along the rig frame */}
+        <path
+          d="M64 84L75 76L86 84L75 92L64 84Z"
+          stroke="#F59E0B"
+          strokeOpacity="0.7"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M64 130L75 122L86 130L75 138L64 130Z"
+          stroke="#14B8A6"
+          strokeOpacity="0.85"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M64 176L75 168L86 176L75 184L64 176Z"
+          stroke="#F59E0B"
+          strokeOpacity="0.7"
+          strokeWidth="1.3"
+        />
+
+        <defs>
+          <linearGradient
+            id="hornMetal"
+            x1="102"
+            y1="52"
+            x2="224"
+            y2="208"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#262E3A" />
+            <stop offset="50%" stopColor="#161B23" />
+            <stop offset="100%" stopColor="#0E1218" />
+          </linearGradient>
+        </defs>
+      </svg>
+
+      <div className="relative z-10 mt-6">
+        <div className="flex items-center gap-2 text-xs font-medium text-teal-400">
+          <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Community Audio Exchange</span>
+        </div>
+        <p className="mt-1 font-display text-lg font-bold text-white">
+          Built for the siren &amp; street-zound crews.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
   const {theme, toggleTheme} = useTheme();
   const {showError} = useToast();
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
-  const [imgFailed, setImgFailed] = useState(false);
 
   const handleOAuth = async (provider: OAuthProvider) => {
     setLoadingProvider(provider);
@@ -95,6 +231,31 @@ export function LandingPage() {
               Drop clean horn cuts, swap siren mixes, and connect with crews building
               mobile rigs across the Pacific. Sign in to listen, react, and trade tracks.
             </p>
+
+            {authError ? (
+              <div
+                role="alert"
+                className="mt-6 flex max-w-md items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-rose-700 dark:text-rose-200"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold">Sign-in could not be completed</p>
+                  <p className="mt-0.5 break-words text-xs leading-relaxed opacity-90">
+                    {authError}
+                  </p>
+                </div>
+                {onDismissAuthError ? (
+                  <button
+                    type="button"
+                    onClick={onDismissAuthError}
+                    aria-label="Dismiss sign-in error"
+                    className="-m-1 flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-500/15 dark:text-rose-300"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Sign-in CTAs */}
             <div className="mt-8 flex max-w-sm flex-col gap-3">
@@ -157,43 +318,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Right Column: Editorial Pasifika Sound-System Photography */}
+          {/* Right Column: Pure CSS Gradient + Inline SVG Sound-System Artwork */}
           <div className="lg:col-span-6">
-            <div className="relative h-full min-h-[300px] overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-900 sm:min-h-[420px] dark:border-zinc-800">
-              {!imgFailed ? (
-                <img
-                  src={HERO_IMAGE_SRC}
-                  alt="Custom Polynesian street sound-system trunk rig with chrome horn speakers and amplifiers at dusk"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full min-h-[320px] flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-[#10191A] to-zinc-950 p-8 text-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-teal-500/30 bg-teal-500/10 text-teal-400">
-                    <Volume2 className="h-8 w-8" />
-                  </div>
-                  <p className="mt-4 font-display text-lg font-bold text-white">
-                    AFTLOZ Sound-System Collective
-                  </p>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    Pasifika siren &amp; horn rig audio exchange
-                  </p>
-                </div>
-              )}
-
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-
-              <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
-                <div className="flex items-center gap-2 text-xs font-medium text-teal-300">
-                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Community Audio Exchange</span>
-                </div>
-                <p className="mt-1 font-display text-lg font-bold text-white">
-                  Built for the siren &amp; street-zound crews.
-                </p>
-              </div>
-            </div>
+            <SoundSystemArtwork />
           </div>
         </div>
       </main>
