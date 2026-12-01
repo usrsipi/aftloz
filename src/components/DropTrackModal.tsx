@@ -1,31 +1,36 @@
-import {Check, FileAudio, Upload, X} from 'lucide-react';
-import {useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {Check, FileAudio, FileVideo, Upload, X} from 'lucide-react';
+import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../context/ToastContext';
 import {formatAudioTime, formatFileSize} from '../lib/formatters';
 import {trackFormSchema} from '../lib/validation';
 import {tradezService} from '../services/tradezService';
 import {uploadService} from '../services/uploadService';
+import type {MediaType} from '../types/database';
 
 interface DropTrackModalProps {
   isOpen: boolean;
   userId: string;
+  defaultMediaType?: MediaType;
   onClose: () => void;
-  onTrackCreated: () => Promise<void>;
+  onTrackCreated: (createdMediaType: MediaType) => Promise<void>;
 }
 
 export function DropTrackModal({
   isOpen,
   userId,
+  defaultMediaType = 'audio',
   onClose,
   onTrackCreated,
 }: DropTrackModalProps) {
   const {showError, showSuccess} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [mediaType, setMediaType] = useState<MediaType>(defaultMediaType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const [detectedDuration, setDetectedDuration] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -33,20 +38,42 @@ export function DropTrackModal({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStage, setUploadStage] = useState('');
 
+  useEffect(() => {
+    if (isOpen) {
+      setMediaType(defaultMediaType);
+    }
+  }, [isOpen, defaultMediaType]);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+    };
+  }, [videoPreviewUrl]);
+
   if (!isOpen) return null;
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null);
+    setDetectedDuration(null);
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+      setVideoPreviewUrl(null);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
 
   const resetForm = () => {
     setTitle('');
     setDescription('');
     setRightsConfirmed(false);
-    setSelectedFile(null);
-    setDetectedDuration(null);
+    clearSelectedFile();
     setFormError(null);
     setUploadProgress(0);
     setUploadStage('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const handleClose = () => {
@@ -55,22 +82,44 @@ export function DropTrackModal({
     onClose();
   };
 
+  const handleMediaTypeChange = (nextType: MediaType) => {
+    if (isUploading || nextType === mediaType) return;
+    setMediaType(nextType);
+    setFormError(null);
+    clearSelectedFile();
+  };
+
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     setFormError(null);
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const validation = uploadService.validateFile(file);
+    const validation =
+      mediaType === 'video'
+        ? uploadService.validateVideoFile(file)
+        : uploadService.validateAudioFile(file);
+
     if (!validation.valid) {
-      setSelectedFile(null);
-      setDetectedDuration(null);
+      clearSelectedFile();
       setFormError(validation.error);
-      showError('Invalid audio file', validation.error);
+      showError(
+        mediaType === 'video' ? 'Invalid video file' : 'Invalid audio file',
+        validation.error,
+      );
       return;
     }
 
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+      setVideoPreviewUrl(null);
+    }
+
     setSelectedFile(file);
-    const duration = await uploadService.extractDurationSeconds(file);
+    if (mediaType === 'video') {
+      setVideoPreviewUrl(URL.createObjectURL(file));
+    }
+
+    const duration = await uploadService.extractDurationSeconds(file, mediaType);
     setDetectedDuration(duration);
   };
 
@@ -79,29 +128,37 @@ export function DropTrackModal({
     setFormError(null);
 
     if (!selectedFile) {
-      const msg = 'Select an audio file (.mp3, .m4a, .aac, .ogg, or .wav).';
+      const msg =
+        mediaType === 'video'
+          ? 'Select a video snippet (.mp4, .mov, .webm, or .m4v).'
+          : 'Select an audio file (.mp3, .m4a, .aac, .ogg, or .wav).';
       setFormError(msg);
-      showError('Audio file required', msg);
+      showError('File required', msg);
       return;
     }
 
-    const fileValidation = uploadService.validateFile(selectedFile);
+    const fileValidation =
+      mediaType === 'video'
+        ? uploadService.validateVideoFile(selectedFile)
+        : uploadService.validateAudioFile(selectedFile);
+
     if (!fileValidation.valid) {
       setFormError(fileValidation.error);
-      showError('Invalid audio file', fileValidation.error);
+      showError('Invalid file', fileValidation.error);
       return;
     }
 
     const parsedForm = trackFormSchema.safeParse({
       title,
       description,
+      mediaType,
       rightsConfirmed,
     });
 
     if (!parsedForm.success) {
       const msg = parsedForm.error.issues[0]?.message ?? 'Please check the form fields.';
       setFormError(msg);
-      showError('Check your track details', msg);
+      showError('Check your post details', msg);
       return;
     }
 
@@ -111,19 +168,23 @@ export function DropTrackModal({
 
     try {
       const signed = await uploadService.fetchSignedUploadPayload();
-      setUploadStage('Uploading audio...');
+      setUploadStage(
+        mediaType === 'video' ? 'Uploading video snippet...' : 'Uploading audio...',
+      );
 
-      const cloudinaryResult = await uploadService.uploadAudioToCloudinary(
+      const cloudinaryResult = await uploadService.uploadMediaToCloudinary(
         selectedFile,
         signed,
         (percent) => {
           setUploadProgress(Math.max(8, Math.min(95, percent)));
-          setUploadStage(`Uploading audio... ${percent}%`);
+          setUploadStage(
+            `${mediaType === 'video' ? 'Uploading video' : 'Uploading audio'}... ${percent}%`,
+          );
         },
       );
 
       setUploadProgress(97);
-      setUploadStage('Publishing track to Tradez...');
+      setUploadStage('Publishing to Tradez...');
 
       const finalDuration =
         typeof cloudinaryResult.duration === 'number' &&
@@ -139,16 +200,20 @@ export function DropTrackModal({
         cloudinaryPublicId: cloudinaryResult.public_id,
         durationSeconds: finalDuration,
         fileSizeBytes: cloudinaryResult.bytes ?? selectedFile.size,
+        mediaType: parsedForm.data.mediaType,
       });
 
       setUploadProgress(100);
-      showSuccess('Track dropped', `"${parsedForm.data.title}" is now live on Tradez.`);
-      await onTrackCreated();
+      showSuccess(
+        mediaType === 'video' ? 'Video snippet dropped' : 'Audio demo dropped',
+        `"${parsedForm.data.title}" is now live on Tradez.`,
+      );
+      await onTrackCreated(parsedForm.data.mediaType);
       resetForm();
       onClose();
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Failed to upload track.';
+        err instanceof Error ? err.message : 'Failed to upload demo.';
       setFormError(message);
       showError('Upload failed', message);
     } finally {
@@ -172,10 +237,10 @@ export function DropTrackModal({
               id="drop-track-title"
               className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-white"
             >
-              Drop a Track
+              Drop a Demo
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Share your siren cut, horn test, or mix with the AFTLOZ crew.
+              Share an audio track trade or a short video demo snippet.
             </p>
           </div>
           <button
@@ -189,13 +254,41 @@ export function DropTrackModal({
           </button>
         </div>
 
+        {/* Media Type Switcher */}
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[#0B0D10]">
+          <button
+            type="button"
+            onClick={() => handleMediaTypeChange('audio')}
+            disabled={isUploading}
+            className={`min-h-[40px] rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+              mediaType === 'audio'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1B212B] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            Audio Demo Trade
+          </button>
+          <button
+            type="button"
+            onClick={() => handleMediaTypeChange('video')}
+            disabled={isUploading}
+            className={`min-h-[40px] rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+              mediaType === 'video'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1B212B] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            Video Demo Snippet
+          </button>
+        </div>
+
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label
               htmlFor="track-title"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Track title <span className="text-rose-500">*</span>
+              Title <span className="text-rose-500">*</span>
             </label>
             <input
               id="track-title"
@@ -205,7 +298,11 @@ export function DropTrackModal({
               disabled={isUploading}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Otara Dual-Horn Bass Cut"
+              placeholder={
+                mediaType === 'video'
+                  ? 'e.g. Studio Bass Flip Snippet'
+                  : 'e.g. Southside 808 Cut (Master v2)'
+              }
               className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-[#0B0D10]"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
@@ -218,7 +315,7 @@ export function DropTrackModal({
               htmlFor="track-description"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Rig / trade note (optional)
+              Track / trade note (optional)
             </label>
             <textarea
               id="track-description"
@@ -227,7 +324,7 @@ export function DropTrackModal({
               disabled={isUploading}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Horn drivers, amp setup, BPM, or what you're looking to trade..."
+              placeholder="BPM, key, mix notes, or what you're looking to trade..."
               className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:bg-[#0B0D10]"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
@@ -237,19 +334,24 @@ export function DropTrackModal({
 
           <div>
             <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              Audio file <span className="text-rose-500">*</span>
+              {mediaType === 'video' ? 'Video snippet file' : 'Audio file'}{' '}
+              <span className="text-rose-500">*</span>
             </span>
             <input
               ref={fileInputRef}
-              id="track-audio-file"
+              id="track-media-file"
               type="file"
-              accept=".mp3,.m4a,.aac,.ogg,.wav,audio/*"
+              accept={
+                mediaType === 'video'
+                  ? '.mp4,.mov,.webm,.m4v,video/*'
+                  : '.mp3,.m4a,.aac,.ogg,.wav,audio/*'
+              }
               disabled={isUploading}
               onChange={handleFileChange}
               className="sr-only"
             />
             <label
-              htmlFor="track-audio-file"
+              htmlFor="track-media-file"
               className={`mt-1.5 flex min-h-[92px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-4 text-center transition-colors ${
                 selectedFile
                   ? 'border-teal-500/60 bg-teal-500/5'
@@ -259,7 +361,11 @@ export function DropTrackModal({
               {selectedFile ? (
                 <div className="flex w-full items-center gap-3 text-left">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400">
-                    <FileAudio className="h-5 w-5" />
+                    {mediaType === 'video' ? (
+                      <FileVideo className="h-5 w-5" />
+                    ) : (
+                      <FileAudio className="h-5 w-5" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -278,14 +384,30 @@ export function DropTrackModal({
                 <>
                   <Upload className="h-5 w-5 text-zinc-400" aria-hidden="true" />
                   <span className="mt-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                    Tap to choose audio file
+                    {mediaType === 'video'
+                      ? 'Tap to choose video snippet'
+                      : 'Tap to choose audio file'}
                   </span>
                   <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    .mp3, .m4a, .aac, .ogg, .wav · Max 35 MB
+                    {mediaType === 'video'
+                      ? '.mp4, .mov, .webm, .m4v · Max 35 MB'
+                      : '.mp3, .m4a, .aac, .ogg, .wav · Max 35 MB'}
                   </span>
                 </>
               )}
             </label>
+
+            {mediaType === 'video' && videoPreviewUrl ? (
+              <div className="mt-3 overflow-hidden rounded-xl border border-zinc-200 bg-black dark:border-zinc-800">
+                <video
+                  src={videoPreviewUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="aspect-video w-full object-contain"
+                />
+              </div>
+            ) : null}
           </div>
 
           <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[#0B0D10]">
@@ -304,7 +426,7 @@ export function DropTrackModal({
               </span>
             </span>
             <span className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-              I confirm that I created this audio or hold rights to share and trade it
+              I confirm that I created this demo or hold rights to share and trade it
               with the AFTLOZ community.
             </span>
           </label>
@@ -344,7 +466,7 @@ export function DropTrackModal({
               disabled={isUploading}
               className="min-h-[44px] rounded-xl bg-teal-500 px-5 text-sm font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isUploading ? 'Uploading...' : 'Publish Track'}
+              {isUploading ? 'Uploading...' : 'Publish Demo'}
             </button>
           </div>
         </form>

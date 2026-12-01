@@ -26,7 +26,8 @@ function AFTLOZShell() {
   } | null>(null);
 
   const loadUserProfile = useCallback(
-    async (userId: string) => {
+    async (user: Session['user']) => {
+      const userId = user.id;
       if (inFlightProfileRef.current?.userId === userId) {
         return inFlightProfileRef.current.promise;
       }
@@ -34,7 +35,7 @@ function AFTLOZShell() {
       const promise = (async () => {
         setLoadingProfile(true);
         try {
-          const fetched = await authService.getProfile(userId);
+          const fetched = await authService.getProfile(user);
           setProfile(fetched);
         } catch (err) {
           showError('Profile load failed', err);
@@ -67,7 +68,7 @@ function AFTLOZShell() {
         setAuthError(null);
         setSession(nextSession);
         if (nextSession?.user) {
-          void loadUserProfile(nextSession.user.id);
+          void loadUserProfile(nextSession.user);
         }
       } else if (event === 'SIGNED_OUT') {
         inFlightProfileRef.current = null;
@@ -94,7 +95,7 @@ function AFTLOZShell() {
         setSession(activeSession);
         if (activeSession?.user) {
           setAuthError(null);
-          await loadUserProfile(activeSession.user.id);
+          await loadUserProfile(activeSession.user);
         }
       } catch (err) {
         if (mounted) {

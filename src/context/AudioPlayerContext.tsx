@@ -10,7 +10,7 @@ import {
 
 interface AudioPlayerContextValue {
   activeTrackId: string | null;
-  registerAudio: (trackId: string, element: HTMLAudioElement | null) => void;
+  registerAudio: (trackId: string, element: HTMLMediaElement | null) => void;
   requestPlay: (trackId: string) => void;
   notifyPaused: (trackId: string) => void;
   pauseAll: () => void;
@@ -20,32 +20,32 @@ const AudioPlayerContext = createContext<AudioPlayerContextValue | null>(null);
 
 export function AudioPlayerProvider({children}: {children: ReactNode}) {
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
-  const audioRegistryRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const mediaRegistryRef = useRef<Map<string, HTMLMediaElement>>(new Map());
 
   const registerAudio = useCallback(
-    (trackId: string, element: HTMLAudioElement | null) => {
+    (trackId: string, element: HTMLMediaElement | null) => {
       if (element) {
-        audioRegistryRef.current.set(trackId, element);
+        mediaRegistryRef.current.set(trackId, element);
       } else {
-        audioRegistryRef.current.delete(trackId);
+        mediaRegistryRef.current.delete(trackId);
       }
     },
     [],
   );
 
   const pauseAll = useCallback(() => {
-    audioRegistryRef.current.forEach((audio) => {
-      if (!audio.paused) {
-        audio.pause();
+    mediaRegistryRef.current.forEach((media) => {
+      if (!media.paused) {
+        media.pause();
       }
     });
     setActiveTrackId(null);
   }, []);
 
   const requestPlay = useCallback((trackId: string) => {
-    audioRegistryRef.current.forEach((audio, id) => {
-      if (id !== trackId && !audio.paused) {
-        audio.pause();
+    mediaRegistryRef.current.forEach((media, id) => {
+      if (id !== trackId && !media.paused) {
+        media.pause();
       }
     });
     setActiveTrackId(trackId);

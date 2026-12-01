@@ -2,8 +2,9 @@ import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {commentSchema, reactionEmojiSchema} from '../lib/validation';
 import {
-  ALLOWED_REACTION_EMOJIS,
+  REACTION_CONFIG,
   type CommentWithProfile,
+  type MediaType,
   type Profile,
   type Reaction,
   type ReactionCount,
@@ -15,15 +16,37 @@ import {
 type ProfileSummary = Pick<Profile, 'id' | 'username' | 'avatar_url'>;
 type UploaderProfile = Pick<Profile, 'id' | 'username' | 'avatar_url' | 'bio'>;
 
+const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_]+)\]\s*/;
+
 function extractProfile<T>(rel: T | T[] | null | undefined): T | null {
   if (!rel) return null;
   return Array.isArray(rel) ? (rel[0] ?? null) : rel;
+}
+
+function inferMediaType(row: {
+  media_type?: string | null;
+  audio_url?: string | null;
+}): MediaType {
+  if (row.media_type === 'video' || row.media_type === 'audio') {
+    return row.media_type;
+  }
+  const url = (row.audio_url ?? '').split('?')[0].toLowerCase();
+  if (
+    url.endsWith('.mp4') ||
+    url.endsWith('.mov') ||
+    url.endsWith('.webm') ||
+    url.endsWith('.m4v')
+  ) {
+    return 'video';
+  }
+  return 'audio';
 }
 
 interface RawCommentRow {
   id: string;
   track_id: string;
   user_id: string;
+  parent_id?: string | null;
   body: string;
   created_at: string;
   profile?: ProfileSummary | ProfileSummary[] | null;
@@ -41,10 +64,11 @@ function summarizeReactions(
   rows: Reaction[],
   currentUserId: string | null,
 ): ReactionCount[] {
-  return ALLOWED_REACTION_EMOJIS.map((emoji) => {
+  return REACTION_CONFIG.map(({emoji, label}) => {
     const matching = rows.filter((r) => r.emoji === emoji);
     return {
       emoji,
+      label,
       count: matching.length,
       reactedByMe: Boolean(
         currentUserId && matching.some((r) => r.user_id === currentUserId),
@@ -53,25 +77,71 @@ function summarizeReactions(
   });
 }
 
+function mapCommentRow(
+  row: RawCommentRow,
+  postOwnerProfile?: UploaderProfile | null,
+): CommentWithProfile {
+  let parsedParentId = row.parent_id ?? null;
+  let replyToUsername: string | null = null;
+  let cleanBody = row.body;
+
+  const tokenMatch = cleanBody.match(REPLY_TOKEN_PREFIX);
+  if (tokenMatch) {
+    if (!parsedParentId) {
+      parsedParentId = tokenMatch[1];
+    }
+    replyToUsername = tokenMatch[2];
+    cleanBody = cleanBody.slice(tokenMatch[0].length);
+  }
+
+  let profile = extractProfile(row.profile) ?? extractProfile(row.profiles);
+  if (!profile && postOwnerProfile && row.user_id === postOwnerProfile.id) {
+    profile = {
+      id: postOwnerProfile.id,
+      username: postOwnerProfile.username,
+      avatar_url: postOwnerProfile.avatar_url,
+    };
+  }
+
+  return {
+    id: row.id,
+    track_id: row.track_id,
+    user_id: row.user_id,
+    parent_id: parsedParentId,
+    reply_to_username: replyToUsername,
+    body: cleanBody,
+    created_at: row.created_at,
+    profile,
+  };
+}
+
 function mapTrackRow(
   row: RawTrackRow,
   currentUserId: string | null,
 ): TrackWithDetails {
-  const uploaderProfile = extractProfile(row.profile) ?? extractProfile(row.profiles);
+  const uploaderProfile =
+    extractProfile(row.profile) ?? extractProfile(row.profiles);
   const rawComments = Array.isArray(row.comments) ? row.comments : [];
-  const comments: CommentWithProfile[] = rawComments
-    .map((c) => ({
-      id: c.id,
-      track_id: c.track_id,
-      user_id: c.user_id,
-      body: c.body,
-      created_at: c.created_at,
-      profile: extractProfile(c.profile) ?? extractProfile(c.profiles),
-    }))
+
+  const mappedComments = rawComments
+    .map((c) => mapCommentRow(c, uploaderProfile))
     .sort(
       (a, b) =>
         new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
     );
+
+  // Fill reply_to_username from parent comment when parent_id came from DB column
+  const commentById = new Map(mappedComments.map((c) => [c.id, c]));
+  const comments: CommentWithProfile[] = mappedComments.map((c) => {
+    if (c.parent_id && !c.reply_to_username) {
+      const parent = commentById.get(c.parent_id);
+      return {
+        ...c,
+        reply_to_username: parent?.profile?.username ?? null,
+      };
+    }
+    return c;
+  });
 
   return {
     id: row.id,
@@ -84,6 +154,7 @@ function mapTrackRow(
       row.duration_seconds !== null ? Number(row.duration_seconds) : null,
     file_size_bytes:
       row.file_size_bytes !== null ? Number(row.file_size_bytes) : null,
+    media_type: inferMediaType(row),
     is_hidden: row.is_hidden,
     created_at: row.created_at,
     profile: uploaderProfile,
@@ -106,16 +177,7 @@ export const tradezService = {
       .from('tracks')
       .select(
         `
-        id,
-        user_id,
-        title,
-        description,
-        audio_url,
-        cloudinary_public_id,
-        duration_seconds,
-        file_size_bytes,
-        is_hidden,
-        created_at,
+        *,
         profiles (
           id,
           username,
@@ -130,11 +192,7 @@ export const tradezService = {
           created_at
         ),
         comments (
-          id,
-          track_id,
-          user_id,
-          body,
-          created_at,
+          *,
           profiles (
             id,
             username,
@@ -155,7 +213,9 @@ export const tradezService = {
     const mapped = rawRows.map((row) => mapTrackRow(row, currentUserId));
 
     apiLogger.info('Tradez', 'Fetched tracks feed', {
-      trackCount: mapped.length,
+      totalCount: mapped.length,
+      audioCount: mapped.filter((t) => t.media_type === 'audio').length,
+      videoCount: mapped.filter((t) => t.media_type === 'video').length,
     });
     endTimer();
     return mapped;
@@ -169,38 +229,58 @@ export const tradezService = {
     cloudinaryPublicId: string;
     durationSeconds: number | null;
     fileSizeBytes: number;
+    mediaType: MediaType;
   }): Promise<Track> {
     const endTimer = apiLogger.startTimer('Tradez', 'createTrack', {
       userId: params.userId,
       title: params.title,
+      mediaType: params.mediaType,
       fileSizeBytes: params.fileSizeBytes,
     });
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase
+    const basePayload = {
+      user_id: params.userId,
+      title: params.title,
+      description: params.description,
+      audio_url: params.audioUrl,
+      cloudinary_public_id: params.cloudinaryPublicId,
+      duration_seconds: params.durationSeconds,
+      file_size_bytes: params.fileSizeBytes,
+      is_hidden: false,
+    };
+
+    // Include media_type when column exists; fall back gracefully if schema hasn't added it yet
+    let {data, error} = await supabase
       .from('tracks')
-      .insert({
-        user_id: params.userId,
-        title: params.title,
-        description: params.description,
-        audio_url: params.audioUrl,
-        cloudinary_public_id: params.cloudinaryPublicId,
-        duration_seconds: params.durationSeconds,
-        file_size_bytes: params.fileSizeBytes,
-        is_hidden: false,
-      })
+      .insert({...basePayload, media_type: params.mediaType})
       .select()
       .single();
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      apiLogger.warn(
+        'Tradez',
+        'tracks.media_type column not found; falling back to base insert (extension inference active)',
+      );
+      const retry = await supabase
+        .from('tracks')
+        .insert(basePayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       apiLogger.error('Tradez', 'Failed to insert track row', error, {
         userId: params.userId,
       });
-      throw new Error(error.message || 'Could not save track to Tradez.');
+      throw new Error(error.message || 'Could not save post to Tradez.');
     }
 
     apiLogger.info('Tradez', 'Track created in database', {
       trackId: (data as Track).id,
+      mediaType: params.mediaType,
     });
     endTimer();
     return data as Track;
@@ -221,7 +301,7 @@ export const tradezService = {
 
     if (error) {
       apiLogger.error('Tradez', 'Failed to delete track', error, {trackId});
-      throw new Error(error.message || 'Could not delete track.');
+      throw new Error(error.message || 'Could not delete post.');
     }
 
     apiLogger.info('Tradez', 'Track deleted', {trackId});
@@ -305,36 +385,66 @@ export const tradezService = {
     trackId: string,
     userId: string,
     rawBody: string,
+    replyTarget?: {parentId: string; username: string} | null,
   ): Promise<CommentWithProfile> {
     const validated = commentSchema.parse({body: rawBody});
     const endTimer = apiLogger.startTimer('Comments', 'addComment', {
       trackId,
       userId,
+      isReply: Boolean(replyTarget),
     });
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase
-      .from('comments')
-      .insert({
-        track_id: trackId,
-        user_id: userId,
-        body: validated.body,
-      })
-      .select(
-        `
+    const selectClause = `
+      *,
+      profiles (
         id,
-        track_id,
-        user_id,
-        body,
-        created_at,
-        profiles (
-          id,
-          username,
-          avatar_url
-        )
-      `,
+        username,
+        avatar_url
       )
+    `;
+
+    let {data, error} = await supabase
+      .from('comments')
+      .insert(
+        replyTarget
+          ? {
+              track_id: trackId,
+              user_id: userId,
+              parent_id: replyTarget.parentId,
+              body: validated.body,
+            }
+          : {
+              track_id: trackId,
+              user_id: userId,
+              body: validated.body,
+            },
+      )
+      .select(selectClause)
       .single();
+
+    if (
+      replyTarget &&
+      error &&
+      (error.code === '42703' || error.code === 'PGRST204')
+    ) {
+      apiLogger.warn(
+        'Comments',
+        'comments.parent_id column not found; falling back to reply token prefix',
+      );
+      const encodedBody = `[reply:${replyTarget.parentId}:${replyTarget.username}] ${validated.body}`;
+      const retry = await supabase
+        .from('comments')
+        .insert({
+          track_id: trackId,
+          user_id: userId,
+          body: encodedBody,
+        })
+        .select(selectClause)
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       apiLogger.error('Comments', 'Failed to post comment', error, {trackId});
@@ -342,18 +452,15 @@ export const tradezService = {
     }
 
     const row = data as unknown as RawCommentRow;
-    const mapped: CommentWithProfile = {
-      id: row.id,
-      track_id: row.track_id,
-      user_id: row.user_id,
-      body: row.body,
-      created_at: row.created_at,
-      profile: extractProfile(row.profile) ?? extractProfile(row.profiles),
-    };
+    const mapped = mapCommentRow(row);
+    if (replyTarget && !mapped.reply_to_username) {
+      mapped.reply_to_username = replyTarget.username;
+    }
 
     apiLogger.info('Comments', 'Comment posted', {
       trackId,
       commentId: mapped.id,
+      parentId: mapped.parent_id ?? null,
     });
     endTimer();
     return mapped;

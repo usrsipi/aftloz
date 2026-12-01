@@ -54,21 +54,19 @@ function SoundSystemArtwork() {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,rgba(20,184,166,0.22),transparent_52%),radial-gradient(circle_at_20%_80%,rgba(245,158,11,0.16),transparent_48%),linear-gradient(160deg,#141922_0%,#0B0D10_60%,#090B0E_100%)]"
       />
 
-      {/* Crisp inline SVG horn array & acoustic dispersion rings */}
+      {/* Crisp inline SVG acoustic horn & dispersion rings */}
       <svg
         viewBox="0 0 420 260"
         fill="none"
         aria-hidden="true"
         className="relative z-10 mx-auto my-auto w-full max-w-[360px]"
       >
-        {/* Subtle tapa diamond border line */}
         <path
           d="M24 20H396M24 240H396"
           stroke="rgba(255,255,255,0.08)"
           strokeWidth="1"
         />
 
-        {/* Acoustic dispersion arcs */}
         <path
           d="M268 78C294 98 294 162 268 182"
           stroke="#14B8A6"
@@ -91,7 +89,6 @@ function SoundSystemArtwork() {
           strokeLinecap="round"
         />
 
-        {/* Dual Horn Drivers */}
         <g>
           <rect
             x="48"
@@ -130,7 +127,7 @@ function SoundSystemArtwork() {
           />
         </g>
 
-        {/* Tapa notched accent ticks along the rig frame */}
+        {/* Tapa notched accent ticks along the speaker frame */}
         <path
           d="M64 84L75 76L86 84L75 92L64 84Z"
           stroke="#F59E0B"
@@ -169,10 +166,10 @@ function SoundSystemArtwork() {
       <div className="relative z-10 mt-6">
         <div className="flex items-center gap-2 text-xs font-medium text-teal-400">
           <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Community Audio Exchange</span>
+          <span>Community Audio &amp; Demo Exchange</span>
         </div>
         <p className="mt-1 font-display text-lg font-bold text-white">
-          Built for the siren &amp; street-zound crews.
+          Built for Pasifika music creators &amp; sound crews.
         </p>
       </div>
     </div>
@@ -199,7 +196,6 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#0B0D10] dark:text-zinc-100">
-      {/* Compact Header */}
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-5 sm:px-6">
         <span className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 dark:text-white">
           AFTLOZ
@@ -217,10 +213,9 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-4 sm:px-6 lg:pt-10">
         <div className="grid items-stretch gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left Column: Brand + Auth Gate */}
           <div className="flex flex-col justify-center lg:col-span-6">
             <p className="text-xs font-semibold tracking-wider text-teal-600 dark:text-teal-400">
-              Pasifika Siren &amp; Sound-System Hub
+              Pasifika Music &amp; Sound-System Hub
             </p>
 
             <h1 className="mt-3 font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-balance text-zinc-900 sm:text-5xl dark:text-white">
@@ -228,8 +223,8 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-zinc-600 dark:text-zinc-300">
-              Drop clean horn cuts, swap siren mixes, and connect with crews building
-              mobile rigs across the Pacific. Sign in to listen, react, and trade tracks.
+              Drop clean audio cuts, share video demo snippets, and connect with crews
+              crafting music across the Pacific. Sign in to listen, react, and trade tracks.
             </p>
 
             {authError ? (
@@ -257,7 +252,6 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
               </div>
             ) : null}
 
-            {/* Sign-in CTAs */}
             <div className="mt-8 flex max-w-sm flex-col gap-3">
               <button
                 type="button"
@@ -296,15 +290,15 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
                   Direct Audio Tradez
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  Stream .mp3, .m4a, .aac, .ogg, and .wav up to 35 MB.
+                  Interactive waveforms for .mp3, .m4a, .aac, .ogg, and .wav.
                 </p>
               </div>
               <div>
                 <p className="font-display text-sm font-bold text-zinc-900 dark:text-white">
-                  Rig &amp; Horn Notes
+                  Video Demo Snippets
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  Share driver wiring, amp specs, and trade requests.
+                  Share quick mix previews, live sessions, and work-in-progress clips.
                 </p>
               </div>
               <div>
@@ -312,13 +306,12 @@ export function LandingPage({authError, onDismissAuthError}: LandingPageProps) {
                   Built For Mobile
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  Fast metadata-first playback that respects phone memory.
+                  Smooth playback and responsive controls on any phone or Chromebook.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Pure CSS Gradient + Inline SVG Sound-System Artwork */}
           <div className="lg:col-span-6">
             <SoundSystemArtwork />
           </div>

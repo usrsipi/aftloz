@@ -4,29 +4,47 @@ import {
   cloudinaryResponseSchema,
   signedUploadPayloadSchema,
   validateAudioFile,
+  validateImageFile,
+  validateVideoFile,
 } from '../lib/validation';
 import type {CloudinaryUploadResult, SignedUploadPayload} from '../types/database';
 
 export const uploadService = {
+  validateAudioFile(file: File): {valid: true} | {valid: false; error: string} {
+    return validateAudioFile(file);
+  },
+
+  validateVideoFile(file: File): {valid: true} | {valid: false; error: string} {
+    return validateVideoFile(file);
+  },
+
+  validateImageFile(file: File): {valid: true} | {valid: false; error: string} {
+    return validateImageFile(file);
+  },
+
+  // Backward-compatible alias
   validateFile(file: File): {valid: true} | {valid: false; error: string} {
     return validateAudioFile(file);
   },
 
-  async extractDurationSeconds(file: File): Promise<number | null> {
-    const endTimer = apiLogger.startTimer('Upload', 'extractDurationSeconds', {
+  async extractDurationSeconds(
+    file: File,
+    kind: 'audio' | 'video' = 'audio',
+  ): Promise<number | null> {
+    const endTimer = apiLogger.startTimer('Upload', `extractDurationSeconds:${kind}`, {
       fileName: file.name,
       sizeBytes: file.size,
     });
 
     return new Promise((resolve) => {
       const objectUrl = URL.createObjectURL(file);
-      const audio = document.createElement('audio');
-      audio.preload = 'metadata';
+      const media = document.createElement(kind);
+      media.preload = 'metadata';
 
       let settled = false;
       const cleanup = () => {
-        audio.removeEventListener('loadedmetadata', onLoaded);
-        audio.removeEventListener('error', onError);
+        media.removeEventListener('loadedmetadata', onLoaded);
+        media.removeEventListener('error', onError);
         URL.revokeObjectURL(objectUrl);
       };
 
@@ -35,7 +53,8 @@ export const uploadService = {
         settled = true;
         clearTimeout(timeoutId);
         cleanup();
-        apiLogger.info('Upload', 'Extracted audio metadata duration', {
+        apiLogger.info('Upload', 'Extracted media metadata duration', {
+          kind,
           durationSeconds: duration,
         });
         endTimer();
@@ -43,12 +62,12 @@ export const uploadService = {
       };
 
       const onLoaded = () => {
-        const raw = audio.duration;
+        const raw = media.duration;
         finish(Number.isFinite(raw) && raw > 0 ? Math.round(raw * 10) / 10 : null);
       };
 
       const onError = () => {
-        apiLogger.warn('Upload', 'Could not read audio duration locally before upload.');
+        apiLogger.warn('Upload', `Could not read ${kind} duration locally before upload.`);
         finish(null);
       };
 
@@ -56,9 +75,9 @@ export const uploadService = {
         finish(null);
       }, 5000);
 
-      audio.addEventListener('loadedmetadata', onLoaded);
-      audio.addEventListener('error', onError);
-      audio.src = objectUrl;
+      media.addEventListener('loadedmetadata', onLoaded);
+      media.addEventListener('error', onError);
+      media.src = objectUrl;
     });
   },
 
@@ -73,7 +92,7 @@ export const uploadService = {
     if (error) {
       apiLogger.error('Upload', 'Failed to fetch signed upload signature', error);
       throw new Error(
-        error.message || 'Unable to authorize audio upload with the server.',
+        error.message || 'Unable to authorize upload with the server.',
       );
     }
 
@@ -92,13 +111,14 @@ export const uploadService = {
     return parsed.data;
   },
 
-  async uploadAudioToCloudinary(
+  async uploadMediaToCloudinary(
     file: File,
     signed: SignedUploadPayload,
     onProgress?: (percent: number) => void,
   ): Promise<CloudinaryUploadResult> {
     const endTimer = apiLogger.startTimer('Upload', 'cloudinaryDirectUpload', {
       fileName: file.name,
+      fileType: file.type,
       fileSize: file.size,
       cloudName: signed.cloudName,
       folder: signed.folder,
@@ -156,7 +176,7 @@ export const uploadService = {
           const parsed = cloudinaryResponseSchema.safeParse(json);
           if (!parsed.success) {
             apiLogger.error('Upload', 'Unexpected Cloudinary response shape', parsed.error);
-            reject(new Error('Audio uploaded, but response metadata was invalid.'));
+            reject(new Error('File uploaded, but response metadata was invalid.'));
             return;
           }
 
@@ -169,23 +189,31 @@ export const uploadService = {
           resolve(parsed.data);
         } catch (parseErr) {
           apiLogger.error('Upload', 'Failed to parse Cloudinary JSON response', parseErr);
-          reject(new Error('Could not parse audio storage response.'));
+          reject(new Error('Could not parse media storage response.'));
         }
       };
 
       xhr.onerror = () => {
-        const netErr = new Error('Network error while uploading audio to Cloudinary.');
+        const netErr = new Error('Network error while uploading to Cloudinary.');
         apiLogger.error('Upload', 'XHR network error during upload', netErr);
         reject(netErr);
       };
 
       xhr.onabort = () => {
-        const abortErr = new Error('Audio upload was cancelled.');
+        const abortErr = new Error('Upload was cancelled.');
         apiLogger.warn('Upload', 'XHR upload aborted');
         reject(abortErr);
       };
 
       xhr.send(formData);
     });
+  },
+
+  async uploadAudioToCloudinary(
+    file: File,
+    signed: SignedUploadPayload,
+    onProgress?: (percent: number) => void,
+  ): Promise<CloudinaryUploadResult> {
+    return this.uploadMediaToCloudinary(file, signed, onProgress);
   },
 };

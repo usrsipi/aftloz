@@ -1,5 +1,7 @@
 import type {User} from '@supabase/supabase-js';
 import {
+  FileAudio,
+  FileVideo,
   LogOut,
   Moon,
   Plus,
@@ -14,11 +16,16 @@ import {DropTrackModal} from '../components/DropTrackModal';
 import {ProfileView} from '../components/ProfileView';
 import {TapaPatternDivider} from '../components/TapaPatternDivider';
 import {TrackCard} from '../components/TrackCard';
+import {UserAvatar} from '../components/UserAvatar';
 import {useTheme} from '../context/ThemeContext';
 import {useToast} from '../context/ToastContext';
-import {isSafeHttpUrl} from '../lib/validation';
 import {tradezService} from '../services/tradezService';
-import type {Profile, ReactionEmoji, TrackWithDetails} from '../types/database';
+import type {
+  MediaType,
+  Profile,
+  ReactionEmoji,
+  TrackWithDetails,
+} from '../types/database';
 
 type ActiveTab = 'tradez' | 'profile';
 
@@ -39,6 +46,7 @@ export function TradezPage({
   const {showError, showSuccess} = useToast();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('tradez');
+  const [activeMediaTab, setActiveMediaTab] = useState<MediaType>('audio');
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -75,16 +83,30 @@ export function TradezPage({
     void loadFeed(false);
   }, [loadFeed]);
 
+  const counts = useMemo(() => {
+    let audio = 0;
+    let video = 0;
+    for (const item of tracks) {
+      if (item.media_type === 'video') {
+        video += 1;
+      } else {
+        audio += 1;
+      }
+    }
+    return {audio, video};
+  }, [tracks]);
+
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return tracks;
     return tracks.filter((t) => {
+      if (t.media_type !== activeMediaTab) return false;
+      if (!q) return true;
       const titleMatch = t.title.toLowerCase().includes(q);
       const descMatch = t.description?.toLowerCase().includes(q) ?? false;
       const userMatch = t.profile?.username?.toLowerCase().includes(q) ?? false;
       return titleMatch || descMatch || userMatch;
     });
-  }, [tracks, searchQuery]);
+  }, [tracks, activeMediaTab, searchQuery]);
 
   const userStats = useMemo(() => {
     const ownTracks = tracks.filter((t) => t.user_id === user.id);
@@ -127,9 +149,18 @@ export function TradezPage({
     }
   };
 
-  const handleAddComment = async (trackId: string, body: string) => {
+  const handleAddComment = async (
+    trackId: string,
+    body: string,
+    replyTarget?: {parentId: string; username: string} | null,
+  ) => {
     try {
-      const created = await tradezService.addComment(trackId, user.id, body);
+      const created = await tradezService.addComment(
+        trackId,
+        user.id,
+        body,
+        replyTarget,
+      );
       setTracks((prev) =>
         prev.map((t) =>
           t.id === trackId
@@ -181,24 +212,18 @@ export function TradezPage({
 
     try {
       await tradezService.deleteTrack(trackId, user.id);
-      showSuccess('Track removed');
+      showSuccess('Demo removed');
     } catch (err) {
       setTracks(previousTracks);
-      showError('Could not delete track', err);
+      showError('Could not delete demo', err);
     }
   };
-
-  const safeAvatarUrl = isSafeHttpUrl(profile.avatar_url)
-    ? profile.avatar_url
-    : null;
-  const avatarInitial = (profile.username?.[0] ?? 'A').toUpperCase();
 
   return (
     <div className="min-h-screen bg-zinc-50 pb-24 text-zinc-900 md:pb-12 dark:bg-[#0B0D10] dark:text-zinc-100">
       {/* Top Bar: Clean 3-Zone Contract */}
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-zinc-50/90 backdrop-blur-md dark:border-zinc-800/90 dark:bg-[#0B0D10]/90">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
-          {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('tradez')}
@@ -207,7 +232,6 @@ export function TradezPage({
             AFTLOZ
           </button>
 
-          {/* Zone 2: Clean Desktop Navigation Links */}
           <nav
             aria-label="Primary navigation"
             className="hidden items-center gap-6 md:flex"
@@ -236,7 +260,6 @@ export function TradezPage({
             </button>
           </nav>
 
-          {/* Zone 3: Primary CTA */}
           <div className="shrink-0">
             <button
               type="button"
@@ -244,13 +267,12 @@ export function TradezPage({
               className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Drop a Track</span>
+              <span>Drop a Demo</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
         {activeTab === 'profile' ? (
           <ProfileView
@@ -264,14 +286,14 @@ export function TradezPage({
         ) : (
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
             {/* Left Feed Column */}
-            <section aria-label="Tradez audio feed" className="min-w-0 space-y-5">
+            <section aria-label="Tradez demo feed" className="min-w-0 space-y-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                     Tradez
                   </h1>
                   <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    All For The Love Of Zounds · Latest community siren cuts &amp; rig tests
+                    All For The Love Of Zounds · Latest community audio trades &amp; video demos
                   </p>
                 </div>
 
@@ -285,8 +307,8 @@ export function TradezPage({
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Filter tracks or @handle..."
-                      aria-label="Filter tracks or handles"
+                      placeholder="Filter demos or @handle..."
+                      aria-label="Filter demos or handles"
                       className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-teal-500 focus:outline-none dark:border-zinc-800 dark:bg-[#14181F] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                     />
                   </div>
@@ -305,8 +327,51 @@ export function TradezPage({
                 </div>
               </div>
 
+              {/* Subcategory Switcher: Audio Demo Trades vs Video Demo Snippets */}
+              <div
+                role="tablist"
+                aria-label="Tradez categories"
+                className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-zinc-800 dark:bg-[#14181F]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMediaTab === 'audio'}
+                  onClick={() => setActiveMediaTab('audio')}
+                  className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-all whitespace-nowrap sm:text-sm ${
+                    activeMediaTab === 'audio'
+                      ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1E2530] dark:text-white'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <FileAudio className="h-4 w-4 shrink-0 text-teal-500" aria-hidden="true" />
+                  <span className="truncate">Audio Demo Trades</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-70">
+                    ({counts.audio})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMediaTab === 'video'}
+                  onClick={() => setActiveMediaTab('video')}
+                  className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-all whitespace-nowrap sm:text-sm ${
+                    activeMediaTab === 'video'
+                      ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1E2530] dark:text-white'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <FileVideo className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                  <span className="truncate">Video Demo Snippets</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-70">
+                    ({counts.video})
+                  </span>
+                </button>
+              </div>
+
               {loadingFeed ? (
-                <div className="space-y-4" aria-label="Loading tracks">
+                <div className="space-y-4" aria-label="Loading demos">
                   {[1, 2, 3].map((item) => (
                     <div
                       key={item}
@@ -340,17 +405,25 @@ export function TradezPage({
               ) : filteredTracks.length === 0 ? (
                 <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-[#14181F]">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-500/15 text-teal-600 dark:text-teal-400">
-                    <Radio className="h-6 w-6" />
+                    {activeMediaTab === 'video' ? (
+                      <FileVideo className="h-6 w-6" />
+                    ) : (
+                      <Radio className="h-6 w-6" />
+                    )}
                   </div>
                   <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
                     {searchQuery.trim()
-                      ? 'No matching tracks found'
-                      : 'No tracks on Tradez yet'}
+                      ? 'No matching demos found'
+                      : activeMediaTab === 'video'
+                        ? 'No video demo snippets yet'
+                        : 'No audio demo trades yet'}
                   </h2>
                   <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                     {searchQuery.trim()
                       ? 'Try clearing your search filter.'
-                      : 'Be the first to drop a horn test or siren cut for the crew.'}
+                      : activeMediaTab === 'video'
+                        ? 'Drop the first short video demo snippet for the crew.'
+                        : 'Be the first to drop an audio cut or mix for trade.'}
                   </p>
                   {!searchQuery.trim() ? (
                     <button
@@ -358,7 +431,9 @@ export function TradezPage({
                       onClick={() => setDropModalOpen(true)}
                       className="mt-5 min-h-[44px] rounded-xl bg-teal-500 px-5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
                     >
-                      Drop a Track
+                      {activeMediaTab === 'video'
+                        ? 'Drop a Video Snippet'
+                        : 'Drop an Audio Demo'}
                     </button>
                   ) : null}
                 </div>
@@ -384,24 +459,18 @@ export function TradezPage({
               <div className="sticky top-20 space-y-5">
                 <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#14181F]">
                   <div className="flex items-center gap-3">
-                    {safeAvatarUrl ? (
-                      <img
-                        src={safeAvatarUrl}
-                        alt={`@${profile.username ?? 'member'} avatar`}
-                        referrerPolicy="no-referrer"
-                        className="h-11 w-11 rounded-full border border-zinc-200 object-cover dark:border-zinc-700"
-                      />
-                    ) : (
-                      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-teal-500/40 bg-teal-500/15 font-display text-base font-bold text-teal-700 dark:text-teal-300">
-                        {avatarInitial}
-                      </div>
-                    )}
+                    <UserAvatar
+                      username={profile.username}
+                      avatarUrl={profile.avatar_url}
+                      size="md"
+                      className="h-11 w-11"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-display text-base font-bold text-zinc-900 dark:text-white">
                         @{profile.username ?? 'member'}
                       </p>
                       <p className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                        {userStats.trackCount} tracks · {userStats.reactionTotal} reactions
+                        {userStats.trackCount} demos · {userStats.reactionTotal} reactions
                       </p>
                     </div>
                   </div>
@@ -412,7 +481,7 @@ export function TradezPage({
                     </p>
                   ) : (
                     <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-500">
-                      Add your siren rig setup in your profile bio.
+                      Add your sound style and crew info in your profile bio.
                     </p>
                   )}
 
@@ -424,7 +493,7 @@ export function TradezPage({
                       onClick={() => setActiveTab('profile')}
                       className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0B0D10] dark:text-zinc-200 dark:hover:bg-zinc-800"
                     >
-                      <span>Edit Handle &amp; Bio</span>
+                      <span>Edit Banner, Handle &amp; Bio</span>
                       <UserIcon className="h-4 w-4 text-zinc-400" />
                     </button>
 
@@ -457,10 +526,10 @@ export function TradezPage({
                     Upload Guidelines
                   </h2>
                   <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                    <li>Formats: .mp3, .m4a, .aac, .ogg, .wav</li>
+                    <li>Audio: .mp3, .m4a, .aac, .ogg, .wav</li>
+                    <li>Video snippets: .mp4, .mov, .webm, .m4v</li>
                     <li>Max file size: 35 MB per drop</li>
-                    <li>Include horn drivers or amp specs in rig notes</li>
-                    <li>Only upload audio you have rights to share</li>
+                    <li>Include BPM, key, or mix notes in descriptions</li>
                   </ul>
                 </div>
               </div>
@@ -515,8 +584,10 @@ export function TradezPage({
       <DropTrackModal
         isOpen={dropModalOpen}
         userId={user.id}
+        defaultMediaType={activeMediaTab}
         onClose={() => setDropModalOpen(false)}
-        onTrackCreated={async () => {
+        onTrackCreated={async (createdMediaType) => {
+          setActiveMediaTab(createdMediaType);
           await loadFeed(true);
         }}
       />

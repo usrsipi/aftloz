@@ -19,6 +19,16 @@ function buildCleanUrl(searchParams: URLSearchParams, keepHash: boolean): string
   return `${window.location.pathname}${query ? `?${query}` : ''}${hash}`;
 }
 
+function extractUserAvatar(user: User): string | null {
+  if (typeof user.user_metadata?.avatar_url === 'string' && user.user_metadata.avatar_url) {
+    return user.user_metadata.avatar_url;
+  }
+  if (typeof user.user_metadata?.picture === 'string' && user.user_metadata.picture) {
+    return user.user_metadata.picture;
+  }
+  return null;
+}
+
 export const authService = {
   async signInWithOAuth(provider: OAuthProvider): Promise<void> {
     const endTimer = apiLogger.startTimer('Auth', `signInWithOAuth:${provider}`);
@@ -55,7 +65,6 @@ export const authService = {
         : window.location.hash;
       const hashParams = new URLSearchParams(rawHash);
 
-      // 1. Check for OAuth provider/Supabase errors in query or hash
       const urlError = searchParams.get('error') || hashParams.get('error');
       const urlErrorDesc =
         searchParams.get('error_description') ||
@@ -89,7 +98,6 @@ export const authService = {
         };
       }
 
-      // 2. Implicit / hash fragment flow (#access_token=...&refresh_token=...)
       if (
         rawHash.includes('access_token=') &&
         rawHash.includes('refresh_token=')
@@ -156,7 +164,6 @@ export const authService = {
         }
       }
 
-      // 3. PKCE authorization code flow (?code=...)
       const pkceCode = searchParams.get('code');
       if (pkceCode) {
         const {data: existingData} = await supabase.auth.getSession();
@@ -253,13 +260,14 @@ export const authService = {
     };
   },
 
-  async getProfile(userId: string): Promise<Profile | null> {
+  async getProfile(user: User): Promise<Profile | null> {
+    const userId = user.id;
     const endTimer = apiLogger.startTimer('Profiles', 'getProfile', {userId});
     const supabase = getSupabaseClient();
 
     const {data, error} = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, bio, created_at')
+      .select('*')
       .eq('id', userId)
       .maybeSingle();
 
@@ -268,13 +276,33 @@ export const authService = {
       throw new Error(error.message || 'Could not load your profile.');
     }
 
+    const profile = data as Profile | null;
+    // Sync avatar_url from OAuth provider if profile exists without one
+    if (profile && !profile.avatar_url) {
+      const oauthAvatar = extractUserAvatar(user);
+      if (oauthAvatar) {
+        const {data: synced} = await supabase
+          .from('profiles')
+          .update({avatar_url: oauthAvatar})
+          .eq('id', userId)
+          .select('*')
+          .maybeSingle();
+        if (synced) {
+          endTimer();
+          return synced as Profile;
+        }
+      }
+    }
+
     apiLogger.info('Profiles', 'Fetched user profile', {
       userId,
-      found: Boolean(data),
-      hasUsername: Boolean(data?.username),
+      found: Boolean(profile),
+      hasUsername: Boolean(profile?.username),
+      hasAvatar: Boolean(profile?.avatar_url),
+      hasBanner: Boolean(profile?.banner_url),
     });
     endTimer();
-    return data as Profile | null;
+    return profile;
   },
 
   async saveOnboardingUsername(
@@ -290,7 +318,11 @@ export const authService = {
 
   async upsertProfile(
     user: User,
-    input: {username: string; bio?: string | null},
+    input: {
+      username: string;
+      bio?: string | null;
+      bannerUrl?: string | null;
+    },
   ): Promise<Profile> {
     const validated = profileUpdateSchema.parse({
       username: input.username,
@@ -300,27 +332,27 @@ export const authService = {
     const endTimer = apiLogger.startTimer('Profiles', 'upsertProfile', {
       userId: user.id,
       username: validated.username,
+      updatingBanner: input.bannerUrl !== undefined,
     });
     const supabase = getSupabaseClient();
 
-    const avatarUrl =
-      typeof user.user_metadata?.avatar_url === 'string'
-        ? user.user_metadata.avatar_url
-        : typeof user.user_metadata?.picture === 'string'
-          ? user.user_metadata.picture
-          : null;
+    const avatarUrl = extractUserAvatar(user);
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       id: user.id,
       username: validated.username,
       bio: validated.bio,
       avatar_url: avatarUrl,
     };
 
+    if (input.bannerUrl !== undefined) {
+      payload.banner_url = input.bannerUrl;
+    }
+
     const {data, error} = await supabase
       .from('profiles')
       .upsert(payload, {onConflict: 'id'})
-      .select('id, username, avatar_url, bio, created_at')
+      .select('*')
       .single();
 
     if (error) {
@@ -332,6 +364,15 @@ export const authService = {
       if (error.code === '23505') {
         throw new Error(
           `Handle "@${validated.username}" is already taken. Try another one.`,
+        );
+      }
+
+      if (
+        (error.code === '42703' || error.code === 'PGRST204') &&
+        input.bannerUrl !== undefined
+      ) {
+        throw new Error(
+          'Your Supabase profiles table needs a banner_url text column. Run: ALTER TABLE profiles ADD COLUMN IF NOT EXISTS banner_url text;',
         );
       }
 
