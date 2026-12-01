@@ -7,6 +7,7 @@ export interface Profile {
   username: string | null;
   avatar_url: string | null;
   banner_url?: string | null;
+  banner_position_y?: number | null;
   bio: string | null;
   youtube_url?: string | null;
   tiktok_url?: string | null;
@@ -17,6 +18,11 @@ export interface Profile {
   provider_user_id?: string | null;
   created_at: string;
 }
+
+export type ProfileSummary = Pick<
+  Profile,
+  'id' | 'provider' | 'username' | 'avatar_url'
+>;
 
 export interface Track {
   id: string;
@@ -54,7 +60,7 @@ export interface Comment {
 
 export interface CommentWithProfile extends Comment {
   reply_to_username?: string | null;
-  profile: Pick<Profile, 'id' | 'provider' | 'username' | 'avatar_url'> | null;
+  profile: ProfileSummary | null;
 }
 
 export interface ReactionCount {
@@ -93,4 +99,84 @@ export interface CloudinaryUploadResult {
   public_id: string;
   duration?: number;
   bytes?: number;
+}
+
+export type FriendshipStatus = 'pending' | 'accepted' | 'declined';
+
+export interface FriendshipRecord {
+  id: string;
+  requester_id: string;
+  requester_provider: AuthProviderType;
+  addressee_id: string;
+  addressee_provider: AuthProviderType;
+  status: FriendshipStatus;
+  created_at: string;
+  updated_at: string;
+  otherProfile?: ProfileSummary | null;
+  direction?: 'incoming' | 'outgoing';
+}
+
+export interface DirectMessageRecord {
+  id: string;
+  sender_id: string;
+  sender_provider: AuthProviderType;
+  recipient_id: string;
+  recipient_provider: AuthProviderType;
+  body: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface ConversationThread {
+  partnerKey: string;
+  partnerId: string;
+  partnerProvider: AuthProviderType;
+  partnerProfile: ProfileSummary;
+  lastMessage: DirectMessageRecord | null;
+  unreadCount: number;
+}
+
+export type NotificationType =
+  | 'reaction'
+  | 'comment'
+  | 'reply'
+  | 'friend_request'
+  | 'friend_accepted'
+  | 'crew_request'
+  | 'dm';
+
+export interface NotificationMetadata {
+  emoji?: string;
+  trackTitle?: string;
+  mediaType?: MediaType;
+  preview?: string;
+  crewName?: string;
+  crewLocation?: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  recipient_id: string;
+  recipient_provider: AuthProviderType;
+  actor_id: string;
+  actor_provider: AuthProviderType;
+  type: NotificationType;
+  track_id: string | null;
+  comment_id: string | null;
+  friendship_id: string | null;
+  metadata: NotificationMetadata;
+  is_read: boolean;
+  created_at: string;
+  actorProfile: ProfileSummary | null;
+}
+
+export interface CrewRequestRecord {
+  id: string;
+  requester_id: string;
+  requester_provider: AuthProviderType;
+  crew_name: string;
+  crew_location: string;
+  description: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
 }

@@ -7,6 +7,7 @@ import {tradezService} from '../../services/tradezService';
 import type {
   AuthProviderType,
   Profile,
+  ProfileSummary,
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
@@ -19,6 +20,7 @@ interface PublicProfileViewProps {
   currentProvider: AuthProviderType | null;
   onProfileUpdated?: (profile: Profile) => void;
   onSignOut?: () => Promise<void>;
+  onOpenDMWithProfile?: (target: ProfileSummary) => void;
   onNavigateToProfile: (username: string) => void;
   onBackHome: () => void;
   onRequireSignIn?: (reason: string) => void;
@@ -31,6 +33,7 @@ export function PublicProfileView({
   currentProvider,
   onProfileUpdated,
   onSignOut,
+  onOpenDMWithProfile,
   onNavigateToProfile,
   onBackHome,
   onRequireSignIn,
@@ -85,6 +88,7 @@ export function PublicProfileView({
       return;
     }
 
+    const targetTrack = tracks.find((t) => t.id === trackId);
     const previous = tracks;
     setTracks((prev) =>
       prev.map((t) =>
@@ -102,7 +106,22 @@ export function PublicProfileView({
     );
 
     try {
-      await tradezService.toggleReaction(trackId, currentUser.id, currentProvider, emoji);
+      await tradezService.toggleReaction(
+        trackId,
+        currentUser.id,
+        currentProvider,
+        emoji,
+        targetTrack
+          ? {
+              recipientId: targetTrack.user_id,
+              recipientProvider: (targetTrack.provider ??
+                targetTrack.profile?.provider ??
+                'google') as AuthProviderType,
+              trackTitle: targetTrack.title,
+              mediaType: targetTrack.media_type,
+            }
+          : undefined,
+      );
     } catch (err) {
       setTracks(previous);
       showError('Reaction failed', err);
@@ -112,12 +131,19 @@ export function PublicProfileView({
   const handleAddComment = async (
     trackId: string,
     body: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
   ) => {
     if (!currentUser || !currentProvider) {
       onRequireSignIn?.('Sign in with Discord or Google to comment.');
       return;
     }
+
+    const targetTrack = tracks.find((t) => t.id === trackId);
 
     try {
       const created = await tradezService.addComment(
@@ -126,6 +152,16 @@ export function PublicProfileView({
         currentProvider,
         body,
         replyTarget,
+        targetTrack
+          ? {
+              ownerId: targetTrack.user_id,
+              ownerProvider: (targetTrack.provider ??
+                targetTrack.profile?.provider ??
+                'google') as AuthProviderType,
+              trackTitle: targetTrack.title,
+              mediaType: targetTrack.media_type,
+            }
+          : undefined,
       );
       setTracks((prev) =>
         prev.map((t) =>
@@ -191,8 +227,8 @@ export function PublicProfileView({
   if (loading) {
     return (
       <div className="mx-auto max-w-4xl">
-        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[#11141c]">
-          <div className="h-44 bg-zinc-200 dark:bg-zinc-800" />
+        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <div className="aspect-[3/1] max-h-64 bg-zinc-200 dark:bg-zinc-800" />
           <div className="space-y-3 p-6">
             <div className="h-6 w-48 rounded bg-zinc-200 dark:bg-zinc-800" />
             <div className="h-4 w-72 rounded bg-zinc-100 dark:bg-zinc-800/70" />
@@ -204,7 +240,7 @@ export function PublicProfileView({
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-[#FF4D5A]/30 bg-white p-8 text-center dark:bg-[#11141c]">
+      <div className="mx-auto max-w-xl rounded-2xl border border-[#FF4D5A]/30 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
         <p className="font-display text-lg font-bold text-zinc-900 dark:text-white">
           Could not load @{username}
         </p>
@@ -231,7 +267,7 @@ export function PublicProfileView({
 
   if (notFound || !targetProfile) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[#11141c]">
+      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
           <UserX className="h-6 w-6" aria-hidden="true" />
         </div>
@@ -283,6 +319,7 @@ export function PublicProfileView({
           onProfileUpdated?.(updated);
         }}
         onSignOut={isOwnProfile ? onSignOut : undefined}
+        onOpenDMWithProfile={onOpenDMWithProfile}
         onToggleReaction={handleToggleReaction}
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}

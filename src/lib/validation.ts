@@ -4,9 +4,19 @@ import {ALLOWED_REACTION_EMOJIS} from '../types/database';
 export const MAX_MEDIA_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
 export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
 
-export const ALLOWED_AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.ogg', '.wav'] as const;
+export const ALLOWED_AUDIO_EXTENSIONS = [
+  '.mp3',
+  '.wav',
+  '.m4a',
+  '.aac',
+  '.ogg',
+  '.flac',
+] as const;
 export const ALLOWED_VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm', '.m4v'] as const;
 export const ALLOWED_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'] as const;
+
+export const AUDIO_EXTENSION_REGEX = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+export const VIDEO_EXTENSION_REGEX = /\.(mp4|mov|webm|m4v)$/i;
 
 export const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/mpeg',
@@ -22,6 +32,8 @@ export const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/wave',
   'audio/x-wav',
   'audio/vnd.wave',
+  'audio/flac',
+  'audio/x-flac',
 ]);
 
 export const ALLOWED_VIDEO_MIME_TYPES = new Set([
@@ -340,6 +352,32 @@ export const commentSchema = z.object({
     .max(500, 'Comment cannot exceed 500 characters.'),
 });
 
+export const dmMessageSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Write a message before sending.')
+    .max(1000, 'Message cannot exceed 1000 characters.'),
+});
+
+export const crewRequestSchema = z.object({
+  crewName: z
+    .string()
+    .trim()
+    .min(2, 'Crew name must be at least 2 characters.')
+    .max(80, 'Crew name cannot exceed 80 characters.'),
+  crewLocation: z
+    .string()
+    .trim()
+    .min(2, 'Location is required (e.g. Tonga, Auckland, Sydney).')
+    .max(80, 'Location cannot exceed 80 characters.'),
+  description: z
+    .string()
+    .trim()
+    .min(5, 'Add a short crew bio or sound-system description.')
+    .max(500, 'Description cannot exceed 500 characters.'),
+});
+
 export const reactionEmojiSchema = z.enum(ALLOWED_REACTION_EMOJIS);
 
 export const signedUploadPayloadSchema = z.object({
@@ -360,22 +398,28 @@ export const cloudinaryResponseSchema = z.object({
 export function validateAudioFile(
   file: File,
 ): {valid: true} | {valid: false; error: string} {
-  const lowerName = file.name.toLowerCase();
-  const hasAllowedExtension = ALLOWED_AUDIO_EXTENSIONS.some((ext) =>
-    lowerName.endsWith(ext),
-  );
+  const fileName = file.name.trim();
+  const mime = (file.type ?? '').trim().toLowerCase();
+  const hasAllowedExtension = AUDIO_EXTENSION_REGEX.test(fileName);
+  const isGenericMobileMime =
+    mime === '' || mime === 'application/octet-stream';
+  const isAudioMime =
+    mime.startsWith('audio/') ||
+    ALLOWED_AUDIO_MIME_TYPES.has(mime) ||
+    (/\.m4a$/i.test(fileName) && mime === 'video/mp4');
 
-  if (!hasAllowedExtension) {
+  if (!hasAllowedExtension && !isAudioMime) {
     return {
       valid: false,
-      error: 'Unsupported format. Choose an .mp3, .m4a, .aac, .ogg, or .wav file.',
+      error:
+        'Unsupported format. Choose an .mp3, .wav, .m4a, .aac, .ogg, or .flac file.',
     };
   }
 
-  if (file.type && !ALLOWED_AUDIO_MIME_TYPES.has(file.type.toLowerCase())) {
+  if (!isGenericMobileMime && !isAudioMime && !hasAllowedExtension) {
     return {
       valid: false,
-      error: `Invalid audio MIME type (${file.type}). Upload a valid audio file.`,
+      error: `Invalid audio file type (${file.type}). Upload a valid audio file.`,
     };
   }
 
@@ -397,22 +441,26 @@ export function validateAudioFile(
 export function validateVideoFile(
   file: File,
 ): {valid: true} | {valid: false; error: string} {
-  const lowerName = file.name.toLowerCase();
-  const hasAllowedExtension = ALLOWED_VIDEO_EXTENSIONS.some((ext) =>
-    lowerName.endsWith(ext),
-  );
+  const fileName = file.name.trim();
+  const mime = (file.type ?? '').trim().toLowerCase();
+  const hasAllowedExtension = VIDEO_EXTENSION_REGEX.test(fileName);
+  const isGenericMobileMime =
+    mime === '' || mime === 'application/octet-stream';
+  const isVideoMime =
+    mime.startsWith('video/') || ALLOWED_VIDEO_MIME_TYPES.has(mime);
 
-  if (!hasAllowedExtension) {
+  if (!hasAllowedExtension && !isVideoMime) {
     return {
       valid: false,
-      error: 'Unsupported video format. Choose an .mp4, .mov, .webm, or .m4v file.',
+      error:
+        'Unsupported video format. Choose an .mp4, .mov, .webm, or .m4v file.',
     };
   }
 
-  if (file.type && !ALLOWED_VIDEO_MIME_TYPES.has(file.type.toLowerCase())) {
+  if (!isGenericMobileMime && !isVideoMime && !hasAllowedExtension) {
     return {
       valid: false,
-      error: `Invalid video MIME type (${file.type}). Upload a valid video snippet.`,
+      error: `Invalid video file type (${file.type}). Upload a valid video snippet.`,
     };
   }
 

@@ -1,16 +1,20 @@
 import {
-  Hash,
+  FileAudio,
+  Film,
   LogIn,
   Menu,
+  MessageCircle,
   PanelLeft,
   Plus,
-  Radio,
-  Settings,
   Sparkles,
   User as UserIcon,
 } from 'lucide-react';
 import type {AppRoute} from '../../lib/routing';
-import type {MediaType} from '../../types/database';
+import type {
+  MediaType,
+  NotificationRecord,
+} from '../../types/database';
+import {NotificationBell} from '../notifications/NotificationBell';
 import {AftlozLogo} from './AftlozLogo';
 
 interface NavbarProps {
@@ -18,12 +22,22 @@ interface NavbarProps {
   route: AppRoute;
   activeMediaTab: MediaType;
   desktopPanelOpen: boolean;
+  notifications: NotificationRecord[];
+  unreadNotificationsCount: number;
+  unreadDmsCount: number;
   onToggleDesktopPanel: () => void;
   onOpenMobileDrawer: () => void;
+  onSelectMediaTab: (tab: MediaType) => void;
   onNavigate: (route: AppRoute) => void;
   onOpenDrop: () => void;
   onOpenProfile: () => void;
-  onOpenSignIn: () => void;
+  onOpenDMs: () => void;
+  onOpenSignIn: (reason?: string) => void;
+  onMarkNotificationRead: (id: string) => Promise<void>;
+  onMarkAllNotificationsRead: () => Promise<void>;
+  onAcceptFriendNotification: (n: NotificationRecord) => Promise<void>;
+  onDeclineFriendNotification: (n: NotificationRecord) => Promise<void>;
+  onSelectNotification: (n: NotificationRecord) => void;
 }
 
 export function Navbar({
@@ -31,56 +45,67 @@ export function Navbar({
   route,
   activeMediaTab,
   desktopPanelOpen,
+  notifications,
+  unreadNotificationsCount,
+  unreadDmsCount,
   onToggleDesktopPanel,
   onOpenMobileDrawer,
+  onSelectMediaTab,
   onNavigate,
   onOpenDrop,
   onOpenProfile,
+  onOpenDMs,
   onOpenSignIn,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onAcceptFriendNotification,
+  onDeclineFriendNotification,
+  onSelectNotification,
 }: NavbarProps) {
-  const channelTitle =
+  const pageTitle =
     route.kind === 'public-profile'
       ? `@${route.username}`
       : route.kind === 'profile'
-        ? 'profile'
+        ? 'Profile'
         : route.kind === 'settings'
-          ? 'settings'
+          ? 'Settings'
           : route.kind === 'credits'
-            ? 'credits'
+            ? 'Credits'
             : activeMediaTab === 'video'
-              ? 'video-snippets'
-              : 'audio-tradez';
+              ? 'Video Snippets'
+              : 'Audio Trades';
 
+  const isTradez = route.kind === 'home' || route.kind === 'tradez';
   const activeMobileTab =
     route.kind === 'profile'
       ? 'profile'
-      : route.kind === 'settings'
-        ? 'settings'
-        : route.kind === 'credits'
-          ? 'credits'
-          : 'tradez';
+      : route.kind === 'credits'
+        ? 'credits'
+        : isTradez
+          ? activeMediaTab
+          : 'other';
 
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur-md dark:border-[#1f2432] dark:bg-[var(--aftloz-bg)]/90">
-        <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             {/* Mobile drawer button */}
             <button
               type="button"
               onClick={onOpenMobileDrawer}
               aria-label="Open navigation menu"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 md:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 md:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            {/* Desktop channel panel toggle */}
+            {/* Desktop sidebar toggle */}
             <button
               type="button"
               onClick={onToggleDesktopPanel}
-              aria-label={desktopPanelOpen ? 'Collapse channels sidebar' : 'Expand channels sidebar'}
-              title={desktopPanelOpen ? 'Collapse channels' : 'Expand channels'}
+              aria-label={desktopPanelOpen ? 'Collapse navigation' : 'Expand navigation'}
+              title={desktopPanelOpen ? 'Collapse navigation' : 'Expand navigation'}
               className="hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white"
             >
               <PanelLeft className="h-4 w-4" />
@@ -95,11 +120,10 @@ export function Navbar({
               <AftlozLogo size="sm" showWordmark />
             </button>
 
-            {/* Desktop Channel Title */}
+            {/* Desktop Page Title */}
             <div className="hidden min-w-0 items-center gap-2 md:flex">
-              <Hash className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
               <span className="truncate font-display text-sm font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                {channelTitle}
+                {pageTitle}
               </span>
               <span className="hidden text-xs text-zinc-400 lg:inline dark:text-zinc-500">
                 — All For The Love Of Zounds
@@ -108,19 +132,54 @@ export function Navbar({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell
+              isSignedIn={isSignedIn}
+              notifications={notifications}
+              unreadCount={unreadNotificationsCount}
+              onMarkRead={onMarkNotificationRead}
+              onMarkAllRead={onMarkAllNotificationsRead}
+              onAcceptFriendRequest={onAcceptFriendNotification}
+              onDeclineFriendRequest={onDeclineFriendNotification}
+              onSelectNotification={onSelectNotification}
+              onRequireSignIn={() =>
+                onOpenSignIn('Sign in with Discord or Google to view notifications.')
+              }
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!isSignedIn) {
+                  onOpenSignIn('Sign in with Discord or Google to send direct messages.');
+                  return;
+                }
+                onOpenDMs();
+              }}
+              aria-label={`Direct Messages${unreadDmsCount > 0 ? ` (${unreadDmsCount} unread)` : ''}`}
+              className="relative flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              {unreadDmsCount > 0 ? (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00F0FF] px-1 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d] shadow">
+                  {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
+                </span>
+              ) : null}
+            </button>
+
             {isSignedIn ? (
               <button
                 type="button"
                 onClick={onOpenDrop}
-                className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
+                className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Drop a Demo</span>
+                <span className="hidden sm:inline">Drop a Demo</span>
+                <span className="sm:hidden">Drop</span>
               </button>
             ) : (
               <button
                 type="button"
-                onClick={onOpenSignIn}
+                onClick={() => onOpenSignIn()}
                 className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm"
               >
                 <LogIn className="h-4 w-4" aria-hidden="true" />
@@ -139,15 +198,28 @@ export function Navbar({
         <div className="grid h-16 grid-cols-5 items-center">
           <button
             type="button"
-            onClick={() => onNavigate({kind: 'tradez'})}
+            onClick={() => onSelectMediaTab('audio')}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-              activeMobileTab === 'tradez'
+              activeMobileTab === 'audio'
                 ? 'text-cyan-600 dark:text-[#00F0FF]'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            <Radio className="h-5 w-5" aria-hidden="true" />
-            <span>Tradez</span>
+            <FileAudio className="h-5 w-5" aria-hidden="true" />
+            <span>Audio</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectMediaTab('video')}
+            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
+              activeMobileTab === 'video'
+                ? 'text-cyan-600 dark:text-[#00F0FF]'
+                : 'text-zinc-500 dark:text-zinc-400'
+            }`}
+          >
+            <Film className="h-5 w-5" aria-hidden="true" />
+            <span>Videos</span>
           </button>
 
           <button
@@ -170,19 +242,6 @@ export function Navbar({
           >
             <UserIcon className="h-5 w-5" aria-hidden="true" />
             <span>Profile</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'settings'})}
-            className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-              activeMobileTab === 'settings'
-                ? 'text-cyan-600 dark:text-[#00F0FF]'
-                : 'text-zinc-500 dark:text-zinc-400'
-            }`}
-          >
-            <Settings className="h-5 w-5" aria-hidden="true" />
-            <span>Settings</span>
           </button>
 
           <button

@@ -1,16 +1,23 @@
 import type {User} from '@supabase/supabase-js';
 import {motion, useReducedMotion} from 'motion/react';
-import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {authService} from '../../services/authService';
+import {
+  friendService,
+  type PairFriendshipState,
+} from '../../services/friendService';
 import {uploadService} from '../../services/uploadService';
 import type {
   AuthProviderType,
+  FriendshipRecord,
   Profile,
+  ProfileSummary,
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
+import {BannerCropperModal} from './BannerCropperModal';
 import {ProfileHero} from './ProfileHero';
 import {ProfileMediaTabs} from './ProfileMediaTabs';
 import {SocialLinksEditor, type ProfileSavePayload} from './SocialLinksEditor';
@@ -24,11 +31,17 @@ interface ProfileViewProps {
   isOwnProfile: boolean;
   onProfileUpdated?: (profile: Profile) => void;
   onSignOut?: () => Promise<void>;
+  onOpenDMWithProfile?: (target: ProfileSummary) => void;
   onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
   onAddComment: (
     trackId: string,
     body: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onDeleteTrack: (trackId: string) => Promise<void>;
@@ -45,6 +58,7 @@ export function ProfileView({
   isOwnProfile,
   onProfileUpdated,
   onSignOut,
+  onOpenDMWithProfile,
   onToggleReaction,
   onAddComment,
   onDeleteComment,
@@ -53,30 +67,69 @@ export function ProfileView({
   onRequireSignIn,
 }: ProfileViewProps) {
   const prefersReducedMotion = useReducedMotion();
-  const {showError, showSuccess} = useToast();
+  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isEditing, setIsEditing] = useState(false);
-  const [bannerFile, setBannerFile] = useState<File | null>(null);
-  const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
-  const [removeBanner, setRemoveBanner] = useState(false);
+  const [cropperFile, setCropperFile] = useState<File | null>(null);
+  const [bannerSaving, setBannerSaving] = useState(false);
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [friendships, setFriendships] = useState<FriendshipRecord[]>([]);
+  const [loadingFriendships, setLoadingFriendships] = useState(false);
+  const [friendshipState, setFriendshipState] = useState<PairFriendshipState>({
+    status: 'none',
+    friendshipId: null,
+  });
+  const [friendBusy, setFriendBusy] = useState(false);
+
+  const targetProvider = (profile.provider ?? 'google') as AuthProviderType;
+
+  const loadFriendsData = useCallback(async () => {
+    if (!currentUser || !currentProvider) {
+      setFriendships([]);
+      setFriendshipState({status: 'none', friendshipId: null});
+      return;
+    }
+
+    if (isOwnProfile) {
+      setLoadingFriendships(true);
+      try {
+        const list = await friendService.getFriendships(
+          currentUser.id,
+          currentProvider,
+        );
+        setFriendships(list);
+      } catch {
+        // Silent fallback when friends table not migrated yet
+      } finally {
+        setLoadingFriendships(false);
+      }
+    } else {
+      try {
+        const state = await friendService.getFriendshipStatus(
+          currentUser.id,
+          currentProvider,
+          profile.id,
+          targetProvider,
+        );
+        setFriendshipState(state);
+      } catch {
+        // Ignore gracefully
+      }
+    }
+  }, [currentUser, currentProvider, isOwnProfile, profile.id, targetProvider]);
+
   useEffect(() => {
-    return () => {
-      if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl);
-    };
-  }, [bannerPreviewUrl]);
+    void loadFriendsData();
+  }, [loadFriendsData]);
 
   const savedBannerUrl = isSafeHttpUrl(profile.banner_url)
     ? (profile.banner_url ?? null)
     : null;
-  const displayedBannerUrl = removeBanner
-    ? null
-    : bannerPreviewUrl ?? (!bannerImgFailed ? savedBannerUrl : null);
+  const displayedBannerUrl = !bannerImgFailed ? savedBannerUrl : null;
 
   const stats = useMemo(() => {
     let audioCount = 0;
@@ -104,24 +157,99 @@ export function ProfileView({
     if (!validation.valid) {
       setFormError(validation.error);
       showError('Invalid banner', validation.error);
+      if (bannerInputRef.current) bannerInputRef.current.value = '';
       return;
     }
 
-    if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl);
-    setBannerFile(file);
-    setBannerPreviewUrl(URL.createObjectURL(file));
-    setRemoveBanner(false);
-    setBannerImgFailed(false);
+    setCropperFile(file);
   };
 
-  const handleRemoveBanner = () => {
-    if (bannerPreviewUrl) {
-      URL.revokeObjectURL(bannerPreviewUrl);
-      setBannerPreviewUrl(null);
+  const handleApplyBannerCrop = async (
+    croppedFile: File,
+    positionY: number,
+  ) => {
+    if (!currentUser || !isOwnProfile) return;
+    const toastId = 'banner-upload-progress';
+    setBannerSaving(true);
+    setFormError(null);
+
+    try {
+      upsertProgressToast(
+        toastId,
+        'Uploading banner to AFTLOZ...',
+        'Preparing signed upload',
+        8,
+      );
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(
+        croppedFile,
+        signed,
+        (pct) => {
+          upsertProgressToast(
+            toastId,
+            'Uploading banner to AFTLOZ...',
+            'Uploading image',
+            pct,
+          );
+        },
+      );
+
+      const updated = await authService.upsertProfile(currentUser, {
+        username: profile.username ?? 'member',
+        bio: profile.bio ?? null,
+        bannerUrl: uploaded.secure_url,
+        bannerPositionY: positionY,
+        youtubeUrl: profile.youtube_url ?? '',
+        tiktokUrl: profile.tiktok_url ?? '',
+        discordHandle: profile.discord_handle ?? '',
+        instagramUrl: profile.instagram_url ?? '',
+        robloxUrl: profile.roblox_url ?? '',
+      });
+
+      dismissToast(toastId);
+      setBannerImgFailed(false);
+      setCropperFile(null);
+      if (bannerInputRef.current) bannerInputRef.current.value = '';
+      onProfileUpdated?.(updated);
+      showSuccess('Banner updated');
+    } catch (err) {
+      dismissToast(toastId);
+      const msg =
+        err instanceof Error ? err.message : 'Could not update banner.';
+      setFormError(msg);
+      showError('Banner upload failed', msg);
+    } finally {
+      setBannerSaving(false);
     }
-    setBannerFile(null);
-    setRemoveBanner(true);
-    if (bannerInputRef.current) bannerInputRef.current.value = '';
+  };
+
+  const handleRemoveBanner = async () => {
+    if (!currentUser || !isOwnProfile) return;
+    setBannerSaving(true);
+    setFormError(null);
+    try {
+      const updated = await authService.upsertProfile(currentUser, {
+        username: profile.username ?? 'member',
+        bio: profile.bio ?? null,
+        bannerUrl: null,
+        bannerPositionY: 50,
+        youtubeUrl: profile.youtube_url ?? '',
+        tiktokUrl: profile.tiktok_url ?? '',
+        discordHandle: profile.discord_handle ?? '',
+        instagramUrl: profile.instagram_url ?? '',
+        robloxUrl: profile.roblox_url ?? '',
+      });
+      if (bannerInputRef.current) bannerInputRef.current.value = '';
+      setBannerImgFailed(false);
+      onProfileUpdated?.(updated);
+      showSuccess('Banner removed');
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not remove banner.';
+      showError('Update failed', msg);
+    } finally {
+      setBannerSaving(false);
+    }
   };
 
   const handleSave = async (payload: ProfileSavePayload) => {
@@ -130,24 +258,9 @@ export function ProfileView({
     setSaving(true);
 
     try {
-      let nextBannerUrl: string | null | undefined = undefined;
-      if (bannerFile) {
-        setUploadProgress(5);
-        const signed = await uploadService.fetchSignedUploadPayload();
-        const uploaded = await uploadService.uploadMediaToCloudinary(
-          bannerFile,
-          signed,
-          (pct) => setUploadProgress(pct),
-        );
-        nextBannerUrl = uploaded.secure_url;
-      } else if (removeBanner) {
-        nextBannerUrl = null;
-      }
-
       const updated = await authService.upsertProfile(currentUser, {
         username: payload.username,
         bio: payload.bio,
-        bannerUrl: nextBannerUrl,
         youtubeUrl: payload.youtubeUrl ?? '',
         tiktokUrl: payload.tiktokUrl ?? '',
         discordHandle: payload.discordHandle ?? '',
@@ -155,25 +268,92 @@ export function ProfileView({
         robloxUrl: payload.robloxUrl ?? '',
       });
 
-      if (bannerPreviewUrl) {
-        URL.revokeObjectURL(bannerPreviewUrl);
-        setBannerPreviewUrl(null);
-      }
-      setBannerFile(null);
-      setRemoveBanner(false);
-      setUploadProgress(null);
       setIsEditing(false);
-
       onProfileUpdated?.(updated);
       showSuccess('Profile saved', `@${updated.username}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save profile.';
       setFormError(msg);
       showError('Update failed', msg);
-      setUploadProgress(null);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSendFriendRequest = async () => {
+    if (!currentUser || !currentProvider) {
+      onRequireSignIn?.('Sign in with Discord or Google to add friends.');
+      return;
+    }
+    setFriendBusy(true);
+    try {
+      const created = await friendService.sendFriendRequest(
+        currentUser.id,
+        currentProvider,
+        profile.id,
+        targetProvider,
+      );
+      setFriendshipState({status: 'pending_outgoing', friendshipId: created.id});
+      showSuccess('Friend request sent', `@${profile.username ?? 'member'}`);
+    } catch (err) {
+      showError('Friend request failed', err);
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const handleAcceptFriendRequest = async () => {
+    if (!currentUser || !currentProvider || !friendshipState.friendshipId) return;
+    setFriendBusy(true);
+    try {
+      await friendService.acceptFriendRequest(
+        friendshipState.friendshipId,
+        currentUser.id,
+        currentProvider,
+        profile.id,
+        targetProvider,
+      );
+      setFriendshipState({
+        status: 'accepted',
+        friendshipId: friendshipState.friendshipId,
+      });
+      showSuccess('Friend added', `@${profile.username ?? 'member'}`);
+    } catch (err) {
+      showError('Could not accept request', err);
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const handleRemoveOrDeclineFriend = async () => {
+    if (!friendshipState.friendshipId) return;
+    setFriendBusy(true);
+    try {
+      await friendService.removeOrDeclineFriendship(friendshipState.friendshipId);
+      setFriendshipState({status: 'none', friendshipId: null});
+      showSuccess(
+        friendshipState.status === 'accepted'
+          ? 'Removed from friends'
+          : 'Friend request cancelled',
+      );
+    } catch (err) {
+      showError('Could not update friend', err);
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const handleOpenDM = () => {
+    if (!currentUser || !currentProvider) {
+      onRequireSignIn?.('Sign in with Discord or Google to send a DM.');
+      return;
+    }
+    onOpenDMWithProfile?.({
+      id: profile.id,
+      provider: targetProvider,
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+    });
   };
 
   return (
@@ -182,17 +362,23 @@ export function ProfileView({
         initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
-        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[#11141c]"
+        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
       >
         <ProfileHero
           profile={profile}
           isOwnProfile={isOwnProfile}
           isEditing={isEditing}
           saving={saving}
+          bannerSaving={bannerSaving}
           displayedBannerUrl={displayedBannerUrl}
-          hasPendingBannerFile={Boolean(bannerFile)}
           bannerInputRef={bannerInputRef}
           stats={stats}
+          friendshipState={friendshipState}
+          friendBusy={friendBusy}
+          onSendFriendRequest={handleSendFriendRequest}
+          onAcceptFriendRequest={handleAcceptFriendRequest}
+          onRemoveOrDeclineFriend={handleRemoveOrDeclineFriend}
+          onOpenDM={handleOpenDM}
           onBannerSelect={handleBannerSelect}
           onRemoveBanner={handleRemoveBanner}
           onBannerLoadError={() => setBannerImgFailed(true)}
@@ -203,7 +389,7 @@ export function ProfileView({
           <SocialLinksEditor
             profile={profile}
             saving={saving}
-            uploadProgress={uploadProgress}
+            uploadProgress={null}
             formError={formError}
             onClearFormError={() => setFormError(null)}
             onSave={handleSave}
@@ -221,12 +407,52 @@ export function ProfileView({
         currentProvider={currentProvider}
         audioCount={stats.audioCount}
         videoCount={stats.videoCount}
+        friendships={friendships}
+        loadingFriendships={loadingFriendships}
+        onAcceptFriendship={async (fid, reqId, reqProv) => {
+          if (!currentUser || !currentProvider) return;
+          try {
+            await friendService.acceptFriendRequest(
+              fid,
+              currentUser.id,
+              currentProvider,
+              reqId,
+              reqProv,
+            );
+            showSuccess('Friend request accepted');
+            await loadFriendsData();
+          } catch (err) {
+            showError('Accept failed', err);
+          }
+        }}
+        onRemoveFriendship={async (fid) => {
+          try {
+            await friendService.removeOrDeclineFriendship(fid);
+            showSuccess('Updated friends list');
+            await loadFriendsData();
+          } catch (err) {
+            showError('Update failed', err);
+          }
+        }}
+        onOpenDMWithProfile={onOpenDMWithProfile}
         onToggleReaction={onToggleReaction}
         onAddComment={onAddComment}
         onDeleteComment={onDeleteComment}
         onDeleteTrack={onDeleteTrack}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}
+      />
+
+      <BannerCropperModal
+        isOpen={Boolean(cropperFile)}
+        file={cropperFile}
+        initialPositionY={profile.banner_position_y ?? 50}
+        saving={bannerSaving}
+        onCancel={() => {
+          setCropperFile(null);
+          if (bannerInputRef.current) bannerInputRef.current.value = '';
+        }}
+        onApply={handleApplyBannerCrop}
       />
     </div>
   );

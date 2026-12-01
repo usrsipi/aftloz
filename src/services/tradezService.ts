@@ -15,6 +15,7 @@ import {
   type Track,
   type TrackWithDetails,
 } from '../types/database';
+import {notificationService} from './notificationService';
 
 type ProfileSummary = Pick<Profile, 'id' | 'provider' | 'username' | 'avatar_url'>;
 type UploaderProfile = Pick<
@@ -534,6 +535,12 @@ export const tradezService = {
     userId: string,
     provider: AuthProviderType,
     emoji: ReactionEmoji,
+    notifyTarget?: {
+      recipientId: string;
+      recipientProvider: AuthProviderType;
+      trackTitle: string;
+      mediaType: MediaType;
+    },
   ): Promise<{added: boolean}> {
     const validEmoji = reactionEmojiSchema.parse(emoji);
     const supabase = getSupabaseClient();
@@ -590,6 +597,23 @@ export const tradezService = {
     if (insertError) {
       throw new Error(insertError.message || 'Could not add reaction.');
     }
+
+    if (notifyTarget) {
+      await notificationService.createNotification({
+        recipientId: notifyTarget.recipientId,
+        recipientProvider: notifyTarget.recipientProvider,
+        actorId: userId,
+        actorProvider: provider,
+        type: 'reaction',
+        trackId,
+        metadata: {
+          emoji: validEmoji,
+          trackTitle: notifyTarget.trackTitle,
+          mediaType: notifyTarget.mediaType,
+        },
+      });
+    }
+
     return {added: true};
   },
 
@@ -598,7 +622,18 @@ export const tradezService = {
     userId: string,
     provider: AuthProviderType,
     rawBody: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
+    trackContext?: {
+      ownerId: string;
+      ownerProvider: AuthProviderType;
+      trackTitle: string;
+      mediaType: MediaType;
+    },
   ): Promise<CommentWithProfile> {
     const validated = commentSchema.parse({body: rawBody});
     const supabase = getSupabaseClient();
@@ -673,6 +708,47 @@ export const tradezService = {
     const mapped = mapCommentRow(row);
     if (replyTarget && !mapped.reply_to_username) {
       mapped.reply_to_username = replyTarget.username;
+    }
+
+    const preview = validated.body.slice(0, 120);
+
+    if (replyTarget?.recipientId && replyTarget.recipientProvider) {
+      await notificationService.createNotification({
+        recipientId: replyTarget.recipientId,
+        recipientProvider: replyTarget.recipientProvider,
+        actorId: userId,
+        actorProvider: provider,
+        type: 'reply',
+        trackId,
+        commentId: mapped.id,
+        metadata: {
+          preview,
+          trackTitle: trackContext?.trackTitle,
+          mediaType: trackContext?.mediaType,
+        },
+      });
+    }
+
+    if (
+      trackContext &&
+      (!replyTarget?.recipientId ||
+        replyTarget.recipientId !== trackContext.ownerId ||
+        replyTarget.recipientProvider !== trackContext.ownerProvider)
+    ) {
+      await notificationService.createNotification({
+        recipientId: trackContext.ownerId,
+        recipientProvider: trackContext.ownerProvider,
+        actorId: userId,
+        actorProvider: provider,
+        type: 'comment',
+        trackId,
+        commentId: mapped.id,
+        metadata: {
+          preview,
+          trackTitle: trackContext.trackTitle,
+          mediaType: trackContext.mediaType,
+        },
+      });
     }
 
     return mapped;

@@ -13,13 +13,20 @@ interface VideoSnippetsListProps {
   searchQuery: string;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  highlightedTrackId?: string | null;
+  expandCommentsTrackId?: string | null;
   onRetry: () => void;
   onOpenDrop: () => void;
   onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
   onAddComment: (
     trackId: string,
     body: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onDeleteTrack: (trackId: string) => Promise<void>;
@@ -34,6 +41,8 @@ export function VideoSnippetsList({
   searchQuery,
   currentUserId,
   currentProvider,
+  highlightedTrackId,
+  expandCommentsTrackId,
   onRetry,
   onOpenDrop,
   onToggleReaction,
@@ -116,6 +125,8 @@ export function VideoSnippetsList({
           track={track}
           currentUserId={currentUserId}
           currentProvider={currentProvider}
+          isHighlighted={highlightedTrackId === track.id}
+          autoExpandComments={expandCommentsTrackId === track.id}
           onToggleReaction={onToggleReaction}
           onAddComment={onAddComment}
           onDeleteComment={onDeleteComment}

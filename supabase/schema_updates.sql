@@ -1,10 +1,11 @@
 -- Idempotent Schema Migration for AFTLOZ
 -- Run in your Supabase SQL Editor.
 
--- 1. Profile columns (banner, 5 social links, and provider identity isolation)
+-- 1. Profile columns (banner, crop offset, 5 social links, and provider identity isolation)
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'google',
   ADD COLUMN IF NOT EXISTS banner_url text,
+  ADD COLUMN IF NOT EXISTS banner_position_y numeric NOT NULL DEFAULT 50,
   ADD COLUMN IF NOT EXISTS youtube_url text,
   ADD COLUMN IF NOT EXISTS tiktok_url text,
   ADD COLUMN IF NOT EXISTS discord_handle text,
@@ -216,3 +217,182 @@ CREATE TRIGGER trg_enforce_track_upload_cooldown
   BEFORE INSERT ON public.tracks
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_track_upload_cooldown();
+
+-- 5. Friendships table & RLS
+CREATE TABLE IF NOT EXISTS public.friendships (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  requester_id uuid NOT NULL,
+  requester_provider text NOT NULL CHECK (requester_provider IN ('discord', 'google')),
+  addressee_id uuid NOT NULL,
+  addressee_provider text NOT NULL CHECK (addressee_provider IN ('discord', 'google')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT friendships_requester_fkey FOREIGN KEY (requester_id, requester_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE,
+  CONSTRAINT friendships_addressee_fkey FOREIGN KEY (addressee_id, addressee_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS friendships_pair_unique_idx
+  ON public.friendships (
+    LEAST(requester_id::text || ':' || requester_provider, addressee_id::text || ':' || addressee_provider),
+    GREATEST(requester_id::text || ':' || requester_provider, addressee_id::text || ':' || addressee_provider)
+  );
+
+ALTER TABLE public.friendships ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='friendships' AND policyname='Users can view own friendships') THEN
+    CREATE POLICY "Users can view own friendships" ON public.friendships
+      FOR SELECT USING (auth.uid() = requester_id OR auth.uid() = addressee_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='friendships' AND policyname='Users can send friend requests') THEN
+    CREATE POLICY "Users can send friend requests" ON public.friendships
+      FOR INSERT WITH CHECK (auth.uid() = requester_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='friendships' AND policyname='Users can update own friendships') THEN
+    CREATE POLICY "Users can update own friendships" ON public.friendships
+      FOR UPDATE USING (auth.uid() = requester_id OR auth.uid() = addressee_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='friendships' AND policyname='Users can delete own friendships') THEN
+    CREATE POLICY "Users can delete own friendships" ON public.friendships
+      FOR DELETE USING (auth.uid() = requester_id OR auth.uid() = addressee_id);
+  END IF;
+END $$;
+
+-- 6. Direct Messages table & RLS
+CREATE TABLE IF NOT EXISTS public.direct_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sender_id uuid NOT NULL,
+  sender_provider text NOT NULL CHECK (sender_provider IN ('discord', 'google')),
+  recipient_id uuid NOT NULL,
+  recipient_provider text NOT NULL CHECK (recipient_provider IN ('discord', 'google')),
+  body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 1000),
+  is_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT dm_sender_fkey FOREIGN KEY (sender_id, sender_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE,
+  CONSTRAINT dm_recipient_fkey FOREIGN KEY (recipient_id, recipient_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS direct_messages_recipient_idx
+  ON public.direct_messages (recipient_id, recipient_provider, is_read, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS direct_messages_sender_idx
+  ON public.direct_messages (sender_id, sender_provider, created_at DESC);
+
+ALTER TABLE public.direct_messages ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='direct_messages' AND policyname='Users can view own messages') THEN
+    CREATE POLICY "Users can view own messages" ON public.direct_messages
+      FOR SELECT USING (auth.uid() = sender_id OR auth.uid() = recipient_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='direct_messages' AND policyname='Users can send messages') THEN
+    CREATE POLICY "Users can send messages" ON public.direct_messages
+      FOR INSERT WITH CHECK (auth.uid() = sender_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='direct_messages' AND policyname='Recipients can mark messages read') THEN
+    CREATE POLICY "Recipients can mark messages read" ON public.direct_messages
+      FOR UPDATE USING (auth.uid() = recipient_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='direct_messages' AND policyname='Senders can delete own messages') THEN
+    CREATE POLICY "Senders can delete own messages" ON public.direct_messages
+      FOR DELETE USING (auth.uid() = sender_id);
+  END IF;
+END $$;
+
+-- 7. Notifications table & RLS
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  recipient_id uuid NOT NULL,
+  recipient_provider text NOT NULL CHECK (recipient_provider IN ('discord', 'google')),
+  actor_id uuid NOT NULL,
+  actor_provider text NOT NULL CHECK (actor_provider IN ('discord', 'google')),
+  type text NOT NULL CHECK (type IN ('reaction', 'comment', 'reply', 'friend_request', 'friend_accepted', 'crew_request', 'dm')),
+  track_id uuid REFERENCES public.tracks(id) ON DELETE CASCADE,
+  comment_id uuid REFERENCES public.comments(id) ON DELETE CASCADE,
+  friendship_id uuid REFERENCES public.friendships(id) ON DELETE CASCADE,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  is_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT notifications_recipient_fkey FOREIGN KEY (recipient_id, recipient_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE,
+  CONSTRAINT notifications_actor_fkey FOREIGN KEY (actor_id, actor_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS notifications_recipient_idx
+  ON public.notifications (recipient_id, recipient_provider, is_read, created_at DESC);
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='notifications' AND policyname='Users can view own notifications') THEN
+    CREATE POLICY "Users can view own notifications" ON public.notifications
+      FOR SELECT USING (auth.uid() = recipient_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='notifications' AND policyname='Users can insert notifications as actor') THEN
+    CREATE POLICY "Users can insert notifications as actor" ON public.notifications
+      FOR INSERT WITH CHECK (auth.uid() = actor_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='notifications' AND policyname='Users can update own notifications') THEN
+    CREATE POLICY "Users can update own notifications" ON public.notifications
+      FOR UPDATE USING (auth.uid() = recipient_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='notifications' AND policyname='Users can delete own notifications') THEN
+    CREATE POLICY "Users can delete own notifications" ON public.notifications
+      FOR DELETE USING (auth.uid() = recipient_id);
+  END IF;
+END $$;
+
+-- 8. Crew Requests table & RLS
+CREATE TABLE IF NOT EXISTS public.crew_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  requester_id uuid NOT NULL,
+  requester_provider text NOT NULL CHECK (requester_provider IN ('discord', 'google')),
+  crew_name text NOT NULL CHECK (char_length(crew_name) BETWEEN 2 AND 80),
+  crew_location text NOT NULL CHECK (char_length(crew_location) BETWEEN 2 AND 80),
+  description text NOT NULL CHECK (char_length(description) BETWEEN 5 AND 500),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT crew_requests_requester_fkey FOREIGN KEY (requester_id, requester_provider) REFERENCES public.profiles(id, provider) ON DELETE CASCADE
+);
+
+ALTER TABLE public.crew_requests ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='crew_requests' AND policyname='Users can view own or creator crew requests') THEN
+    CREATE POLICY "Users can view own or creator crew requests" ON public.crew_requests
+      FOR SELECT USING (
+        auth.uid() = requester_id
+        OR EXISTS (
+          SELECT 1 FROM public.profiles p
+          WHERE p.id = auth.uid() AND lower(p.username) = 'usrsipi'
+        )
+      );
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='crew_requests' AND policyname='Users can submit crew requests') THEN
+    CREATE POLICY "Users can submit crew requests" ON public.crew_requests
+      FOR INSERT WITH CHECK (auth.uid() = requester_id);
+  END IF;
+END $$;
+
+-- 9. Enable Realtime for DMs, Notifications, and Friendships
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.direct_messages;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.friendships;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

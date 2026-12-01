@@ -1,4 +1,13 @@
-import {Check, Clock, FileAudio, FileVideo, Info, Upload, X} from 'lucide-react';
+import {
+  Check,
+  Clock,
+  FileAudio,
+  FileVideo,
+  Info,
+  Loader2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
@@ -32,8 +41,9 @@ export function DropMediaModal({
   onClose,
   onTrackCreated,
 }: DropMediaModalProps) {
-  const {showError, showSuccess} = useToast();
+  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const progressToastIdRef = useRef<string | null>(null);
 
   const [mediaType, setMediaType] = useState<MediaType>(defaultMediaType);
   const [title, setTitle] = useState('');
@@ -57,7 +67,10 @@ export function DropMediaModal({
   useEffect(() => {
     if (isOpen) {
       setMediaType(defaultMediaType);
-      void tradezService.checkUploadCooldown(userId, provider).then(setCooldown);
+      void tradezService
+        .checkUploadCooldown(userId, provider)
+        .then(setCooldown)
+        .catch(() => undefined);
     }
   }, [isOpen, defaultMediaType, userId, provider]);
 
@@ -120,92 +133,141 @@ export function DropMediaModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const validation =
-      mediaType === 'video'
-        ? uploadService.validateVideoFile(file)
-        : uploadService.validateAudioFile(file);
+    try {
+      const validation =
+        mediaType === 'video'
+          ? uploadService.validateVideoFile(file)
+          : uploadService.validateAudioFile(file);
 
-    if (!validation.valid) {
-      clearSelectedFile();
-      setFormError(validation.error);
-      showError(mediaType === 'video' ? 'Invalid video file' : 'Invalid audio file', validation.error);
-      return;
+      if (!validation.valid) {
+        clearSelectedFile();
+        setFormError(validation.error);
+        showError(
+          mediaType === 'video' ? 'Invalid video file' : 'Invalid audio file',
+          validation.error,
+        );
+        return;
+      }
+
+      if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+      setSelectedFile(file);
+      setVideoPreviewUrl(mediaType === 'video' ? URL.createObjectURL(file) : null);
+
+      try {
+        const dur = await uploadService.extractDurationSeconds(file, mediaType);
+        setDetectedDuration(dur);
+      } catch {
+        setDetectedDuration(null);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not read selected file.';
+      setFormError(msg);
+      showError('File selection error', msg);
     }
-
-    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
-    setSelectedFile(file);
-    setVideoPreviewUrl(mediaType === 'video' ? URL.createObjectURL(file) : null);
-    setDetectedDuration(await uploadService.extractDurationSeconds(file, mediaType));
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isUploading) return;
     setFormError(null);
 
-    const freshCooldown = await tradezService.checkUploadCooldown(userId, provider);
-    if (freshCooldown.isBlocked) {
-      setCooldown(freshCooldown);
-      const msg = `Cooldown: posted 3 times in 5m — ready in ${formatCooldown(
-        freshCooldown.remainingSeconds,
-      )}.`;
-      setFormError(msg);
-      showError('Upload cooldown active', msg);
-      return;
-    }
-
-    if (!selectedFile) {
-      const msg =
-        mediaType === 'video'
-          ? 'Select a video snippet (.mp4, .mov, .webm, or .m4v).'
-          : 'Select an audio file (.mp3, .m4a, .aac, .ogg, or .wav).';
-      setFormError(msg);
-      showError('File required', msg);
-      return;
-    }
-
-    const fileValidation =
-      mediaType === 'video'
-        ? uploadService.validateVideoFile(selectedFile)
-        : uploadService.validateAudioFile(selectedFile);
-    if (!fileValidation.valid) {
-      setFormError(fileValidation.error);
-      showError('Invalid file', fileValidation.error);
-      return;
-    }
-
-    const parsedForm = trackFormSchema.safeParse({
-      title,
-      description,
-      mediaType,
-      rightsConfirmed,
-    });
-    if (!parsedForm.success) {
-      const msg = parsedForm.error.issues[0]?.message ?? 'Please check the form fields.';
-      setFormError(msg);
-      showError('Check your post details', msg);
-      return;
-    }
-
-    setIsUploading(true);
-    setUploadProgress(5);
-    setUploadStage('Preparing upload...');
-
     try {
+      if (!selectedFile) {
+        const msg =
+          mediaType === 'video'
+            ? 'Select a video snippet (.mp4, .mov, .webm, or .m4v).'
+            : 'Select an audio file (.mp3, .wav, .m4a, .aac, .ogg, or .flac).';
+        setFormError(msg);
+        showError('File required', msg);
+        return;
+      }
+
+      const fileValidation =
+        mediaType === 'video'
+          ? uploadService.validateVideoFile(selectedFile)
+          : uploadService.validateAudioFile(selectedFile);
+      if (!fileValidation.valid) {
+        setFormError(fileValidation.error);
+        showError('Invalid file', fileValidation.error);
+        return;
+      }
+
+      const parsedForm = trackFormSchema.safeParse({
+        title,
+        description,
+        mediaType,
+        rightsConfirmed,
+      });
+      if (!parsedForm.success) {
+        const msg =
+          parsedForm.error.issues[0]?.message ?? 'Please check the form fields.';
+        setFormError(msg);
+        showError('Check your post details', msg);
+        return;
+      }
+
+      setIsUploading(true);
+      setUploadProgress(5);
+      setUploadStage('Uploading to AFTLOZ...');
+      progressToastIdRef.current = upsertProgressToast(
+        null,
+        'Uploading to AFTLOZ...',
+        parsedForm.data.title,
+        5,
+      );
+
+      const freshCooldown = await tradezService.checkUploadCooldown(
+        userId,
+        provider,
+      );
+      if (freshCooldown.isBlocked) {
+        setCooldown(freshCooldown);
+        const msg = `Cooldown: posted 3 times in 5m — ready in ${formatCooldown(
+          freshCooldown.remainingSeconds,
+        )}.`;
+        setFormError(msg);
+        showError('Upload cooldown active', msg);
+        return;
+      }
+
       const signed = await uploadService.fetchSignedUploadPayload();
+      setUploadProgress(10);
+      progressToastIdRef.current = upsertProgressToast(
+        progressToastIdRef.current,
+        'Uploading to AFTLOZ...',
+        parsedForm.data.title,
+        10,
+      );
+
       const cloudinaryResult = await uploadService.uploadMediaToCloudinary(
         selectedFile,
         signed,
         (percent) => {
-          setUploadProgress(Math.max(8, Math.min(95, percent)));
-          setUploadStage(`${mediaType === 'video' ? 'Uploading video' : 'Uploading audio'}... ${percent}%`);
+          const clamped = Math.max(10, Math.min(95, percent));
+          setUploadProgress(clamped);
+          setUploadStage('Uploading to AFTLOZ...');
+          progressToastIdRef.current = upsertProgressToast(
+            progressToastIdRef.current,
+            'Uploading to AFTLOZ...',
+            parsedForm.data.title,
+            clamped,
+          );
         },
       );
 
       setUploadProgress(97);
-      setUploadStage('Dropping...');
+      setUploadStage('Saving drop to AFTLOZ...');
+      progressToastIdRef.current = upsertProgressToast(
+        progressToastIdRef.current,
+        'Saving drop to AFTLOZ...',
+        parsedForm.data.title,
+        97,
+      );
 
       const finalDuration =
-        typeof cloudinaryResult.duration === 'number' && Number.isFinite(cloudinaryResult.duration)
+        typeof cloudinaryResult.duration === 'number' &&
+        Number.isFinite(cloudinaryResult.duration)
           ? Math.round(cloudinaryResult.duration * 10) / 10
           : detectedDuration;
 
@@ -221,19 +283,35 @@ export function DropMediaModal({
         mediaType: parsedForm.data.mediaType,
       });
 
+      if (progressToastIdRef.current) {
+        dismissToast(progressToastIdRef.current);
+        progressToastIdRef.current = null;
+      }
+
       setUploadProgress(100);
       showSuccess(
         mediaType === 'video' ? 'Video snippet dropped' : 'Audio demo dropped',
-        `"${parsedForm.data.title}" is live on Tradez.`,
+        `"${parsedForm.data.title}" is live on AFTLOZ.`,
       );
       await onTrackCreated(parsedForm.data.mediaType);
       resetForm();
       onClose();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to upload demo.';
+      if (progressToastIdRef.current) {
+        dismissToast(progressToastIdRef.current);
+        progressToastIdRef.current = null;
+      }
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Network error while uploading. Please try again.';
       setFormError(message);
       showError('Upload failed', message);
     } finally {
+      if (progressToastIdRef.current) {
+        dismissToast(progressToastIdRef.current);
+        progressToastIdRef.current = null;
+      }
       setIsUploading(false);
     }
   };
@@ -245,7 +323,7 @@ export function DropMediaModal({
       aria-modal="true"
       aria-labelledby="drop-track-title"
     >
-      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[#11141c]">
+      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
 
         <div className="flex items-center justify-between gap-4">
@@ -299,7 +377,7 @@ export function DropMediaModal({
           </div>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[#090a0f]">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[var(--aftloz-bg)]">
           {(['audio', 'video'] as const).map((type) => (
             <button
               key={type}
@@ -312,7 +390,7 @@ export function DropMediaModal({
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              {type === 'audio' ? 'Audio Demo Trade' : 'Video Demo Snippet'}
+              {type === 'audio' ? 'Audio Trades' : 'Video Snippets'}
             </button>
           ))}
         </div>
@@ -331,7 +409,7 @@ export function DropMediaModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={mediaType === 'video' ? 'e.g. Studio Bass Flip Snippet' : 'e.g. Southside 808 Cut (Master v2)'}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">{title.length}/80</p>
           </div>
@@ -348,7 +426,7 @@ export function DropMediaModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="BPM, key, mix notes, or what you're looking to trade..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">{description.length}/400</p>
           </div>
@@ -361,7 +439,11 @@ export function DropMediaModal({
               ref={fileInputRef}
               id="track-media-file"
               type="file"
-              accept={mediaType === 'video' ? '.mp4,.mov,.webm,.m4v,video/*' : '.mp3,.m4a,.aac,.ogg,.wav,audio/*'}
+              accept={
+                mediaType === 'video'
+                  ? '.mp4,.mov,.webm,.m4v,video/*'
+                  : '.mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*'
+              }
               disabled={isUploading || cooldown.isBlocked}
               onChange={handleFileChange}
               className="sr-only"
@@ -371,7 +453,7 @@ export function DropMediaModal({
               className={`mt-1.5 flex min-h-[84px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-3 text-center transition-colors ${
                 selectedFile
                   ? 'border-[#00F0FF]/65 bg-[#00F0FF]/5'
-                  : 'border-zinc-300 bg-zinc-50 hover:border-[#00F0FF]/60 dark:border-zinc-700 dark:bg-[#090a0f]'
+                  : 'border-zinc-300 bg-zinc-50 hover:border-[#00F0FF]/60 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
               } ${isUploading || cooldown.isBlocked ? 'pointer-events-none opacity-60' : ''}`}
             >
               {selectedFile ? (
@@ -395,7 +477,9 @@ export function DropMediaModal({
                     {mediaType === 'video' ? 'Tap to choose video snippet' : 'Tap to choose audio file'}
                   </span>
                   <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {mediaType === 'video' ? '.mp4, .mov, .webm, .m4v · Max 35 MB' : '.mp3, .m4a, .aac, .ogg, .wav · Max 35 MB'}
+                    {mediaType === 'video'
+                      ? '.mp4, .mov, .webm, .m4v · Max 35 MB'
+                      : '.mp3, .wav, .m4a, .aac, .ogg, .flac · Max 35 MB'}
                   </span>
                 </>
               )}
@@ -408,7 +492,7 @@ export function DropMediaModal({
             ) : null}
           </div>
 
-          <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[#090a0f]">
+          <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
             <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
               <input
                 type="checkbox"
@@ -427,19 +511,24 @@ export function DropMediaModal({
           </label>
 
           {isUploading ? (
-            <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/5 p-3.5">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                <span>{uploadStage}</span>
-                <span className="font-mono tabular-nums">{uploadProgress}%</span>
+            <div className="rounded-xl border border-[#00F0FF]/45 bg-[#00F0FF]/10 p-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-zinc-900 dark:text-white">
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#00F0FF]" aria-hidden="true" />
+                  <span>{uploadStage || 'Uploading to AFTLOZ...'}</span>
+                </span>
+                <span className="font-mono tabular-nums text-cyan-700 dark:text-[#00F0FF]">
+                  {uploadProgress}%
+                </span>
               </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                 <div className="h-full bg-[#00F0FF] transition-[width] duration-150" style={{width: `${uploadProgress}%`}} />
               </div>
             </div>
           ) : null}
 
           {formError ? (
-            <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+            <p className="rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/12 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
               {formError}
             </p>
           ) : null}
@@ -456,9 +545,18 @@ export function DropMediaModal({
             <button
               type="submit"
               disabled={isUploading || cooldown.isBlocked}
-              className="min-h-[44px] rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isUploading ? 'Uploading...' : cooldown.isBlocked ? `Wait ${formatCooldown(cooldown.remainingSeconds)}` : 'Publish Demo'}
+              {isUploading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Uploading... {uploadProgress}%</span>
+                </>
+              ) : cooldown.isBlocked ? (
+                <span>Wait {formatCooldown(cooldown.remainingSeconds)}</span>
+              ) : (
+                <span>Post Drop</span>
+              )}
             </button>
           </div>
         </form>

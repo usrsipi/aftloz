@@ -1,5 +1,5 @@
 import {MessageSquare, Trash2} from 'lucide-react';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {useToast} from '../../context/ToastContext';
 import {formatFileSize, formatRelativeTime} from '../../lib/formatters';
@@ -18,11 +18,18 @@ interface TrackCardProps {
   track: TrackWithDetails;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isHighlighted?: boolean;
+  autoExpandComments?: boolean;
   onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void>;
   onAddComment: (
     trackId: string,
     body: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onDeleteTrack: (trackId: string) => Promise<void>;
@@ -34,6 +41,8 @@ export function TrackCard({
   track,
   currentUserId,
   currentProvider,
+  isHighlighted = false,
+  autoExpandComments = false,
   onToggleReaction,
   onAddComment,
   onDeleteComment,
@@ -44,9 +53,15 @@ export function TrackCard({
   const {activeTrackId} = useAudioPlayer();
   const {showError} = useToast();
 
-  const [commentsExpanded, setCommentsExpanded] = useState(false);
+  const [commentsExpanded, setCommentsExpanded] = useState(autoExpandComments);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (autoExpandComments) {
+      setCommentsExpanded(true);
+    }
+  }, [autoExpandComments]);
 
   const isPlayingHere = activeTrackId === track.id;
   const isOwner = Boolean(
@@ -69,10 +84,13 @@ export function TrackCard({
 
   return (
     <article
-      className={`rounded-2xl border bg-white p-4 transition-all duration-150 sm:p-5 dark:bg-[#11141c] ${
-        isPlayingHere
-          ? 'border-[#00F0FF]/55 shadow-[0_0_28px_-12px_rgba(0,240,255,0.45)]'
-          : 'border-zinc-200 dark:border-[#1f2432]'
+      id={`track-${track.id}`}
+      className={`rounded-2xl border bg-white p-4 transition-all duration-150 sm:p-5 dark:bg-[var(--aftloz-surface)] ${
+        isHighlighted
+          ? 'border-[#FFB800] ring-2 ring-[#FFB800]/35 shadow-[0_0_32px_-10px_rgba(255,184,0,0.45)]'
+          : isPlayingHere
+            ? 'border-[#00F0FF]/55 shadow-[0_0_28px_-12px_rgba(0,240,255,0.45)]'
+            : 'border-zinc-200 dark:border-[#1f2432]'
       }`}
     >
       <div className="flex items-start justify-between gap-3">

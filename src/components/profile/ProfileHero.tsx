@@ -1,19 +1,25 @@
 import {
   Camera,
   Check,
+  Clock,
   Copy,
   Edit3,
   ExternalLink,
   FileAudio,
   Flame,
+  Loader2,
+  MessageCircle,
   Radio,
   Trash2,
+  UserCheck,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useState, type ChangeEvent, type RefObject} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {isSafeHttpUrl} from '../../lib/validation';
+import type {PairFriendshipState} from '../../services/friendService';
 import type {Profile} from '../../types/database';
 import {UserAvatar} from '../layout/UserAvatar';
 
@@ -22,8 +28,8 @@ interface ProfileHeroProps {
   isOwnProfile: boolean;
   isEditing: boolean;
   saving: boolean;
+  bannerSaving?: boolean;
   displayedBannerUrl: string | null;
-  hasPendingBannerFile: boolean;
   bannerInputRef: RefObject<HTMLInputElement | null>;
   stats: {
     totalPosts: number;
@@ -31,8 +37,14 @@ interface ProfileHeroProps {
     videoCount: number;
     reactionTotal: number;
   };
+  friendshipState?: PairFriendshipState;
+  friendBusy?: boolean;
+  onSendFriendRequest?: () => Promise<void>;
+  onAcceptFriendRequest?: () => Promise<void>;
+  onRemoveOrDeclineFriend?: () => Promise<void>;
+  onOpenDM?: () => void;
   onBannerSelect: (e: ChangeEvent<HTMLInputElement>) => void;
-  onRemoveBanner: () => void;
+  onRemoveBanner: () => Promise<void>;
   onBannerLoadError: () => void;
   onToggleEdit: () => void;
 }
@@ -91,10 +103,16 @@ export function ProfileHero({
   isOwnProfile,
   isEditing,
   saving,
+  bannerSaving = false,
   displayedBannerUrl,
-  hasPendingBannerFile,
   bannerInputRef,
   stats,
+  friendshipState,
+  friendBusy = false,
+  onSendFriendRequest,
+  onAcceptFriendRequest,
+  onRemoveOrDeclineFriend,
+  onOpenDM,
   onBannerSelect,
   onRemoveBanner,
   onBannerLoadError,
@@ -124,6 +142,11 @@ export function ProfileHero({
     safeYouTube || safeTikTok || safeInstagram || discordValue || robloxValue,
   );
 
+  const bannerPositionY =
+    typeof profile.banner_position_y === 'number' && Number.isFinite(profile.banner_position_y)
+      ? Math.max(0, Math.min(100, profile.banner_position_y))
+      : 50;
+
   const handleCopyLink = async () => {
     const ok = await copyText(shareableUrl);
     if (ok) {
@@ -151,15 +174,18 @@ export function ProfileHero({
     }
   };
 
+  const friendStatus = friendshipState?.status ?? 'none';
+
   return (
     <>
-      <div className="relative h-40 w-full overflow-hidden bg-zinc-900 sm:h-52">
+      <div className="relative aspect-[3/1] w-full max-h-64 overflow-hidden bg-zinc-900">
         {displayedBannerUrl ? (
           <img
             src={displayedBannerUrl}
             alt={`@${profile.username ?? 'member'} banner`}
             referrerPolicy="no-referrer"
             onError={onBannerLoadError}
+            style={{objectPosition: `center ${bannerPositionY}%`}}
             className="h-full w-full object-cover"
           />
         ) : (
@@ -176,45 +202,51 @@ export function ProfileHero({
 
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
 
-        {isOwnProfile && isEditing ? (
+        {/* Always visible banner edit controls for own profile */}
+        {isOwnProfile ? (
           <>
             <input
               ref={bannerInputRef}
               id="profile-banner-input"
               type="file"
               accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
-              disabled={saving}
+              disabled={saving || bannerSaving}
               onChange={onBannerSelect}
               className="sr-only"
             />
             <div className="absolute right-3 top-3 flex items-center gap-2">
-              {(displayedBannerUrl || hasPendingBannerFile) && (
+              {displayedBannerUrl ? (
                 <button
                   type="button"
-                  onClick={onRemoveBanner}
-                  disabled={saving}
+                  onClick={() => void onRemoveBanner()}
+                  disabled={saving || bannerSaving}
                   aria-label="Remove banner"
                   className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-black/65 px-3 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/85 disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Remove</span>
                 </button>
-              )}
+              ) : null}
               <label
                 htmlFor="profile-banner-input"
-                className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/65 px-3.5 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/85"
+                aria-label={displayedBannerUrl ? 'Edit banner' : 'Upload banner'}
+                className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/70 px-3.5 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/90"
               >
-                <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
-                <span>{displayedBannerUrl ? 'Change Banner' : 'Upload Banner'}</span>
+                {bannerSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00F0FF]" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
+                )}
+                <span>
+                  {bannerSaving
+                    ? 'Saving...'
+                    : displayedBannerUrl
+                      ? 'Edit Banner'
+                      : 'Upload Banner'}
+                </span>
               </label>
             </div>
           </>
-        ) : null}
-
-        {hasPendingBannerFile ? (
-          <span className="absolute bottom-3 left-3 rounded-lg bg-black/75 px-2.5 py-1 text-[11px] font-medium text-[#00F0FF] backdrop-blur-md">
-            Preview — save to apply
-          </span>
         ) : null}
       </div>
 
@@ -267,7 +299,96 @@ export function ProfileHero({
                 {isEditing ? <X className="h-4 w-4" /> : <Edit3 className="h-4 w-4" />}
                 <span>{isEditing ? 'Close' : 'Edit Profile'}</span>
               </button>
-            ) : null}
+            ) : (
+              <>
+                {friendStatus === 'none' && onSendFriendRequest ? (
+                  <button
+                    type="button"
+                    disabled={friendBusy}
+                    onClick={() => void onSendFriendRequest()}
+                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-3.5 text-xs font-bold text-cyan-700 transition-colors hover:bg-[#00F0FF]/20 disabled:opacity-50 dark:text-[#00F0FF] whitespace-nowrap shrink-0"
+                  >
+                    {friendBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" />
+                    )}
+                    <span>Add Friend</span>
+                  </button>
+                ) : null}
+
+                {friendStatus === 'pending_outgoing' && onRemoveOrDeclineFriend ? (
+                  <button
+                    type="button"
+                    disabled={friendBusy}
+                    onClick={() => void onRemoveOrDeclineFriend()}
+                    title="Click to cancel friend request"
+                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3.5 text-xs font-bold text-amber-700 transition-colors hover:bg-[#FF4D5A]/15 hover:border-[#FF4D5A]/45 hover:text-[#FF4D5A] disabled:opacity-50 dark:text-[#FFB800] whitespace-nowrap shrink-0"
+                  >
+                    {friendBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Clock className="h-4 w-4" />
+                    )}
+                    <span>Pending</span>
+                  </button>
+                ) : null}
+
+                {friendStatus === 'pending_incoming' ? (
+                  <>
+                    {onAcceptFriendRequest ? (
+                      <button
+                        type="button"
+                        disabled={friendBusy}
+                        onClick={() => void onAcceptFriendRequest()}
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white transition-all hover:brightness-110 disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        <Check className="h-4 w-4" />
+                        <span>Accept Friend</span>
+                      </button>
+                    ) : null}
+                    {onRemoveOrDeclineFriend ? (
+                      <button
+                        type="button"
+                        disabled={friendBusy}
+                        onClick={() => void onRemoveOrDeclineFriend()}
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 whitespace-nowrap shrink-0"
+                      >
+                        <span>Decline</span>
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+
+                {friendStatus === 'accepted' && onRemoveOrDeclineFriend ? (
+                  <button
+                    type="button"
+                    disabled={friendBusy}
+                    onClick={() => void onRemoveOrDeclineFriend()}
+                    title="Click to unfriend"
+                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/12 px-3.5 text-xs font-bold text-emerald-700 transition-colors hover:border-[#FF4D5A]/45 hover:bg-[#FF4D5A]/12 hover:text-[#FF4D5A] disabled:opacity-50 dark:text-emerald-300 whitespace-nowrap shrink-0"
+                  >
+                    {friendBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UserCheck className="h-4 w-4" />
+                    )}
+                    <span>Friends</span>
+                  </button>
+                ) : null}
+
+                {onOpenDM ? (
+                  <button
+                    type="button"
+                    onClick={onOpenDM}
+                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 whitespace-nowrap shrink-0"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    <span>Send DM</span>
+                  </button>
+                ) : null}
+              </>
+            )}
           </div>
         </div>
 

@@ -430,6 +430,7 @@ export const authService = {
       username: string;
       bio?: string | null;
       bannerUrl?: string | null;
+      bannerPositionY?: number | null;
       youtubeUrl?: string | null;
       tiktokUrl?: string | null;
       discordHandle?: string | null;
@@ -490,6 +491,9 @@ export const authService = {
       fullPayload.banner_url = input.bannerUrl;
       coreProviderPayload.banner_url = input.bannerUrl;
     }
+    if (typeof input.bannerPositionY === 'number' && Number.isFinite(input.bannerPositionY)) {
+      fullPayload.banner_position_y = Math.min(100, Math.max(0, Math.round(input.bannerPositionY)));
+    }
     if (input.youtubeUrl !== undefined) {
       fullPayload.youtube_url = validated.youtubeUrl;
     }
@@ -512,7 +516,7 @@ export const authService = {
       .select('*')
       .single();
 
-    // If newer columns (like instagram_url/roblox_url) are not yet migrated, retry (id, provider) upsert without them
+    // If newer columns (like banner_position_y/instagram_url/roblox_url) are not yet migrated, retry (id, provider) upsert without them
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       apiLogger.warn(
         'Profiles',

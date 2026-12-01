@@ -19,7 +19,12 @@ interface CommentSectionProps {
   onAddComment: (
     trackId: string,
     body: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
   onNavigateToProfile?: (username: string) => void;
@@ -47,6 +52,8 @@ export function CommentSection({
   const [replyTarget, setReplyTarget] = useState<{
     parentId: string;
     username: string;
+    recipientId?: string;
+    recipientProvider?: AuthProviderType;
   } | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
@@ -84,6 +91,8 @@ export function CommentSection({
     setReplyTarget({
       parentId: rootParentId,
       username: comment.profile?.username ?? 'member',
+      recipientId: comment.user_id,
+      recipientProvider: (comment.provider ?? comment.profile?.provider ?? 'google') as AuthProviderType,
     });
     window.setTimeout(() => {
       commentInputRef.current?.focus();

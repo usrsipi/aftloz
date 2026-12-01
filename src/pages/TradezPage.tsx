@@ -2,28 +2,31 @@ import type {User} from '@supabase/supabase-js';
 import {RefreshCw, Search} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
+import {RequestCrewModal} from '../components/crew/RequestCrewModal';
+import {DirectMessagesDrawer} from '../components/dm/DirectMessagesDrawer';
 import {CreditsView} from '../components/layout/CreditsView';
-import {
-  DiscordSidebar,
-  type FeedSortOrder,
-} from '../components/layout/DiscordSidebar';
+import {DiscordSidebar} from '../components/layout/DiscordSidebar';
 import {Navbar} from '../components/layout/Navbar';
 import {ProfileView} from '../components/profile/ProfileView';
 import {PublicProfileView} from '../components/profile/PublicProfileView';
 import {SettingsView} from '../components/settings/SettingsView';
 import {AudioTradezList} from '../components/tradez/AudioTradezList';
 import {DropMediaModal} from '../components/tradez/DropMediaModal';
-import {TradezTabs} from '../components/tradez/TradezTabs';
 import {VideoSnippetsList} from '../components/tradez/VideoSnippetsList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {useToast} from '../context/ToastContext';
 import type {AppRoute} from '../lib/routing';
 import {authService} from '../services/authService';
+import {dmService} from '../services/dmService';
+import {friendService} from '../services/friendService';
+import {notificationService} from '../services/notificationService';
 import {tradezService} from '../services/tradezService';
 import type {
   AuthProviderType,
   MediaType,
+  NotificationRecord,
   Profile,
+  ProfileSummary,
   ReactionEmoji,
   TrackWithDetails,
 } from '../types/database';
@@ -55,7 +58,6 @@ export function TradezPage({
   const {setTrackOrder} = useAudioPlayer();
 
   const [activeMediaTab, setActiveMediaTab] = useState<MediaType>('audio');
-  const [sortBy, setSortBy] = useState<FeedSortOrder>('newest');
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -69,9 +71,23 @@ export function TradezPage({
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
 
+  // Community state: Notifications, DMs, Crew Requests, Deep-link track highlight
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [unreadDmsCount, setUnreadDmsCount] = useState(0);
+  const [dmDrawerOpen, setDmDrawerOpen] = useState(false);
+  const [dmPartner, setDmPartner] = useState<ProfileSummary | null>(null);
+  const [crewModalOpen, setCrewModalOpen] = useState(false);
+  const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
+  const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
+
   const activeProvider: AuthProviderType | null = useMemo(
     () => (user ? authService.getAuthIdentity(user).provider : null),
     [user],
+  );
+
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.is_read).length,
+    [notifications],
   );
 
   const openSignInModal = useCallback((reason?: string) => {
@@ -116,6 +132,35 @@ export function TradezPage({
     onNavigate({kind: 'profile'});
   }, [user, onNavigate, openSignInModal]);
 
+  const handleOpenRequestCrew = useCallback(() => {
+    if (!user) {
+      openSignInModal('Sign in with Discord or Google to submit a crew request.');
+      return;
+    }
+    setCrewModalOpen(true);
+  }, [user, openSignInModal]);
+
+  const handleOpenDMInbox = useCallback(() => {
+    if (!user) {
+      openSignInModal('Sign in with Discord or Google to send direct messages.');
+      return;
+    }
+    setDmPartner(null);
+    setDmDrawerOpen(true);
+  }, [user, openSignInModal]);
+
+  const handleOpenDMWithProfile = useCallback(
+    (target: ProfileSummary) => {
+      if (!user) {
+        openSignInModal('Sign in with Discord or Google to send direct messages.');
+        return;
+      }
+      setDmPartner(target);
+      setDmDrawerOpen(true);
+    },
+    [user, openSignInModal],
+  );
+
   const handleSelectChannel = useCallback(
     (channel: 'audio' | 'video' | 'profile' | 'settings' | 'credits') => {
       if (channel === 'audio') {
@@ -133,6 +178,14 @@ export function TradezPage({
       }
     },
     [handleOpenOwnProfile, onNavigate],
+  );
+
+  const handleSelectMediaTab = useCallback(
+    (tab: MediaType) => {
+      setActiveMediaTab(tab);
+      onNavigate({kind: 'tradez'});
+    },
+    [onNavigate],
   );
 
   const loadFeed = useCallback(
@@ -164,30 +217,170 @@ export function TradezPage({
     void loadFeed(false);
   }, [loadFeed]);
 
+  // Load notifications & DM unread counts + realtime subscriptions
+  const refreshNotifications = useCallback(async () => {
+    if (!user || !activeProvider) {
+      setNotifications([]);
+      return;
+    }
+    try {
+      const list = await notificationService.fetchNotifications(
+        user.id,
+        activeProvider,
+      );
+      setNotifications(list);
+    } catch {
+      // Non-fatal if tables aren't migrated yet
+    }
+  }, [user, activeProvider]);
+
+  const refreshUnreadDms = useCallback(async () => {
+    if (!user || !activeProvider) {
+      setUnreadDmsCount(0);
+      return;
+    }
+    try {
+      const count = await dmService.fetchUnreadCount(user.id, activeProvider);
+      setUnreadDmsCount(count);
+    } catch {
+      // Non-fatal
+    }
+  }, [user, activeProvider]);
+
+  useEffect(() => {
+    if (!user || !activeProvider) {
+      setNotifications([]);
+      setUnreadDmsCount(0);
+      return;
+    }
+
+    void refreshNotifications();
+    void refreshUnreadDms();
+
+    const unsubNotif = notificationService.subscribeToNotifications(
+      user.id,
+      activeProvider,
+      () => {
+        void refreshNotifications();
+      },
+    );
+
+    const unsubDm = dmService.subscribeToMessages(user.id, () => {
+      void refreshUnreadDms();
+    });
+
+    const pollInterval = window.setInterval(() => {
+      void refreshNotifications();
+      void refreshUnreadDms();
+    }, 20000);
+
+    return () => {
+      unsubNotif();
+      unsubDm();
+      window.clearInterval(pollInterval);
+    };
+  }, [user, activeProvider, refreshNotifications, refreshUnreadDms]);
+
+  const handleMarkNotificationRead = async (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? {...n, is_read: true} : n)),
+    );
+    await notificationService.markAsRead(id);
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!user || !activeProvider) return;
+    setNotifications((prev) => prev.map((n) => ({...n, is_read: true})));
+    await notificationService.markAllAsRead(user.id, activeProvider);
+  };
+
+  const handleAcceptFriendNotification = async (n: NotificationRecord) => {
+    if (!user || !activeProvider || !n.friendship_id) return;
+    try {
+      await friendService.acceptFriendRequest(
+        n.friendship_id,
+        user.id,
+        activeProvider,
+        n.actor_id,
+        n.actor_provider,
+      );
+      await handleMarkNotificationRead(n.id);
+      showSuccess(
+        'Friend accepted',
+        n.actorProfile?.username ? `@${n.actorProfile.username}` : undefined,
+      );
+    } catch (err) {
+      showError('Could not accept friend request', err);
+    }
+  };
+
+  const handleDeclineFriendNotification = async (n: NotificationRecord) => {
+    if (!n.friendship_id) return;
+    try {
+      await friendService.removeOrDeclineFriendship(n.friendship_id);
+      await handleMarkNotificationRead(n.id);
+      showSuccess('Friend request declined');
+    } catch (err) {
+      showError('Could not decline request', err);
+    }
+  };
+
+  const handleSelectNotification = (n: NotificationRecord) => {
+    if (n.type === 'friend_request' || n.type === 'friend_accepted') {
+      if (n.actorProfile?.username) {
+        navigateToProfile(n.actorProfile.username);
+      } else {
+        handleOpenOwnProfile();
+      }
+      return;
+    }
+
+    if (n.type === 'crew_request') {
+      if (n.actorProfile) {
+        handleOpenDMWithProfile(n.actorProfile);
+      }
+      return;
+    }
+
+    if (n.track_id) {
+      const foundTrack = tracks.find((t) => t.id === n.track_id);
+      const targetMedia: MediaType =
+        foundTrack?.media_type ??
+        (n.metadata?.mediaType === 'video' ? 'video' : 'audio');
+
+      setActiveMediaTab(targetMedia);
+      onNavigate({kind: 'tradez'});
+      setHighlightedTrackId(n.track_id);
+      if (n.type === 'comment' || n.type === 'reply') {
+        setExpandCommentsTrackId(n.track_id);
+      }
+
+      window.setTimeout(() => {
+        const el = document.getElementById(`track-${n.track_id}`);
+        el?.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }, 160);
+
+      window.setTimeout(() => {
+        setHighlightedTrackId((curr) => (curr === n.track_id ? null : curr));
+      }, 4200);
+    }
+  };
+
   const counts = useMemo(() => {
     let audio = 0;
     let video = 0;
-    let totalReactions = 0;
-    const creators = new Set<string>();
 
     for (const item of tracks) {
       if (item.media_type === 'video') video += 1;
       else audio += 1;
-      totalReactions += item.reactions.reduce((acc, r) => acc + r.count, 0);
-      creators.add(`${item.user_id}:${item.provider ?? ''}`);
     }
 
-    return {
-      audio,
-      video,
-      totalReactions,
-      creatorCount: creators.size,
-    };
+    return {audio, video};
   }, [tracks]);
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = tracks.filter((t) => {
+    return tracks.filter((t) => {
       if (t.media_type !== activeMediaTab) return false;
       if (!q) return true;
       return (
@@ -196,18 +389,7 @@ export function TradezPage({
         (t.profile?.username?.toLowerCase().includes(q) ?? false)
       );
     });
-
-    if (sortBy === 'top') {
-      return [...list].sort((a, b) => {
-        const aTotal = a.reactions.reduce((acc, r) => acc + r.count, 0);
-        const bTotal = b.reactions.reduce((acc, r) => acc + r.count, 0);
-        if (bTotal !== aTotal) return bTotal - aTotal;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      });
-    }
-
-    return list;
-  }, [tracks, activeMediaTab, searchQuery, sortBy]);
+  }, [tracks, activeMediaTab, searchQuery]);
 
   const ownTracks = useMemo(
     () =>
@@ -235,6 +417,7 @@ export function TradezPage({
       return;
     }
 
+    const targetTrack = tracks.find((t) => t.id === trackId);
     const previousTracks = tracks;
     setTracks((prev) =>
       prev.map((t) =>
@@ -256,7 +439,22 @@ export function TradezPage({
     );
 
     try {
-      await tradezService.toggleReaction(trackId, user.id, activeProvider, emoji);
+      await tradezService.toggleReaction(
+        trackId,
+        user.id,
+        activeProvider,
+        emoji,
+        targetTrack
+          ? {
+              recipientId: targetTrack.user_id,
+              recipientProvider: (targetTrack.provider ??
+                targetTrack.profile?.provider ??
+                'google') as AuthProviderType,
+              trackTitle: targetTrack.title,
+              mediaType: targetTrack.media_type,
+            }
+          : undefined,
+      );
     } catch (err) {
       setTracks(previousTracks);
       showError('Reaction failed', err);
@@ -266,12 +464,19 @@ export function TradezPage({
   const handleAddComment = async (
     trackId: string,
     body: string,
-    replyTarget?: {parentId: string; username: string} | null,
+    replyTarget?: {
+      parentId: string;
+      username: string;
+      recipientId?: string;
+      recipientProvider?: AuthProviderType;
+    } | null,
   ) => {
     if (!user || !profile || !activeProvider) {
       openSignInModal('Sign in with Discord or Google to comment.');
       return;
     }
+
+    const targetTrack = tracks.find((t) => t.id === trackId);
 
     try {
       const created = await tradezService.addComment(
@@ -280,6 +485,16 @@ export function TradezPage({
         activeProvider,
         body,
         replyTarget,
+        targetTrack
+          ? {
+              ownerId: targetTrack.user_id,
+              ownerProvider: (targetTrack.provider ??
+                targetTrack.profile?.provider ??
+                'google') as AuthProviderType,
+              trackTitle: targetTrack.title,
+              mediaType: targetTrack.media_type,
+            }
+          : undefined,
       );
       setTracks((prev) =>
         prev.map((t) =>
@@ -350,17 +565,13 @@ export function TradezPage({
         provider={activeProvider}
         route={route}
         activeMediaTab={activeMediaTab}
-        sortBy={sortBy}
         audioCount={counts.audio}
         videoCount={counts.video}
-        totalReactions={counts.totalReactions}
-        creatorCount={counts.creatorCount}
         desktopPanelOpen={desktopPanelOpen}
         mobileDrawerOpen={mobileDrawerOpen}
         onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
         onSelectChannel={handleSelectChannel}
-        onChangeSort={setSortBy}
-        onOpenDrop={handleOpenDrop}
+        onOpenRequestCrew={handleOpenRequestCrew}
         onOpenSignIn={openSignInModal}
         onSignOut={onSignOut}
       />
@@ -371,12 +582,22 @@ export function TradezPage({
           route={route}
           activeMediaTab={activeMediaTab}
           desktopPanelOpen={desktopPanelOpen}
+          notifications={notifications}
+          unreadNotificationsCount={unreadNotificationsCount}
+          unreadDmsCount={unreadDmsCount}
           onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
+          onSelectMediaTab={handleSelectMediaTab}
           onNavigate={onNavigate}
           onOpenDrop={handleOpenDrop}
           onOpenProfile={handleOpenOwnProfile}
-          onOpenSignIn={() => openSignInModal()}
+          onOpenDMs={handleOpenDMInbox}
+          onOpenSignIn={openSignInModal}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+          onAcceptFriendNotification={handleAcceptFriendNotification}
+          onDeclineFriendNotification={handleDeclineFriendNotification}
+          onSelectNotification={handleSelectNotification}
         />
 
         <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6">
@@ -388,6 +609,7 @@ export function TradezPage({
               currentProvider={activeProvider}
               onProfileUpdated={onProfileUpdated}
               onSignOut={user ? onSignOut : undefined}
+              onOpenDMWithProfile={handleOpenDMWithProfile}
               onNavigateToProfile={navigateToProfile}
               onBackHome={() => onNavigate({kind: 'tradez'})}
               onRequireSignIn={openSignInModal}
@@ -412,6 +634,7 @@ export function TradezPage({
               isOwnProfile
               onProfileUpdated={onProfileUpdated}
               onSignOut={onSignOut}
+              onOpenDMWithProfile={handleOpenDMWithProfile}
               onToggleReaction={handleToggleReaction}
               onAddComment={handleAddComment}
               onDeleteComment={handleDeleteComment}
@@ -420,11 +643,16 @@ export function TradezPage({
               onRequireSignIn={openSignInModal}
             />
           ) : (
-            <section aria-label="Tradez demo feed" className="min-w-0 space-y-5">
+            <section
+              aria-label={
+                activeMediaTab === 'video' ? 'Video Snippets feed' : 'Audio Trades feed'
+              }
+              className="min-w-0 space-y-5"
+            >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                    Tradez
+                    {activeMediaTab === 'video' ? 'Video Snippets' : 'Audio Trades'}
                   </h1>
                   <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                     All For The Love Of Zounds
@@ -459,13 +687,6 @@ export function TradezPage({
                 </div>
               </div>
 
-              <TradezTabs
-                activeTab={activeMediaTab}
-                audioCount={counts.audio}
-                videoCount={counts.video}
-                onChangeTab={setActiveMediaTab}
-              />
-
               {activeMediaTab === 'audio' ? (
                 <AudioTradezList
                   tracks={filteredTracks}
@@ -474,6 +695,8 @@ export function TradezPage({
                   searchQuery={searchQuery}
                   currentUserId={user?.id ?? null}
                   currentProvider={activeProvider}
+                  highlightedTrackId={highlightedTrackId}
+                  expandCommentsTrackId={expandCommentsTrackId}
                   onRetry={() => void loadFeed(false)}
                   onOpenDrop={handleOpenDrop}
                   onToggleReaction={handleToggleReaction}
@@ -491,6 +714,8 @@ export function TradezPage({
                   searchQuery={searchQuery}
                   currentUserId={user?.id ?? null}
                   currentProvider={activeProvider}
+                  highlightedTrackId={highlightedTrackId}
+                  expandCommentsTrackId={expandCommentsTrackId}
                   onRetry={() => void loadFeed(false)}
                   onOpenDrop={handleOpenDrop}
                   onToggleReaction={handleToggleReaction}
@@ -507,18 +732,37 @@ export function TradezPage({
       </div>
 
       {user && activeProvider ? (
-        <DropMediaModal
-          isOpen={dropModalOpen}
-          userId={user.id}
-          provider={activeProvider}
-          defaultMediaType={activeMediaTab}
-          onClose={() => setDropModalOpen(false)}
-          onTrackCreated={async (createdMediaType) => {
-            setActiveMediaTab(createdMediaType);
-            onNavigate({kind: 'tradez'});
-            await loadFeed(true);
-          }}
-        />
+        <>
+          <DropMediaModal
+            isOpen={dropModalOpen}
+            userId={user.id}
+            provider={activeProvider}
+            defaultMediaType={activeMediaTab}
+            onClose={() => setDropModalOpen(false)}
+            onTrackCreated={async (createdMediaType) => {
+              setActiveMediaTab(createdMediaType);
+              onNavigate({kind: 'tradez'});
+              await loadFeed(true);
+            }}
+          />
+
+          <DirectMessagesDrawer
+            isOpen={dmDrawerOpen}
+            userId={user.id}
+            provider={activeProvider}
+            initialPartner={dmPartner}
+            onClose={() => setDmDrawerOpen(false)}
+            onUnreadCountChange={setUnreadDmsCount}
+            onNavigateToProfile={navigateToProfile}
+          />
+
+          <RequestCrewModal
+            isOpen={crewModalOpen}
+            userId={user.id}
+            provider={activeProvider}
+            onClose={() => setCrewModalOpen(false)}
+          />
+        </>
       ) : null}
 
       <SignInModal
