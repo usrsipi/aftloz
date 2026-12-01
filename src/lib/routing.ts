@@ -5,7 +5,9 @@ export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'; mediaTab?: MediaType}
   | {kind: 'crews'}
+  | {kind: 'notifications'}
   | {kind: 'messages'}
+  | {kind: 'owner'}
   | {kind: 'profile'}
   | {kind: 'settings'}
   | {kind: 'credits'}
@@ -33,7 +35,9 @@ export function parsePathname(pathname: string): AppRoute {
     return {kind: 'tradez', mediaTab: 'video'};
   }
   if (lower === 'crews') return {kind: 'crews'};
+  if (lower === 'notifications') return {kind: 'notifications'};
   if (lower === 'messages') return {kind: 'messages'};
+  if (lower === 'owner' || lower === 'owner-hub') return {kind: 'owner'};
   if (lower === 'profile') return {kind: 'profile'};
   if (lower === 'settings') return {kind: 'settings'};
   if (lower === 'credits') return {kind: 'credits'};
@@ -62,8 +66,12 @@ export function buildPathForRoute(route: AppRoute): string {
       return route.mediaTab === 'video' ? '/videos' : '/tradez';
     case 'crews':
       return '/crews';
+    case 'notifications':
+      return '/notifications';
     case 'messages':
       return '/messages';
+    case 'owner':
+      return '/owner';
     case 'profile':
       return '/profile';
     case 'settings':

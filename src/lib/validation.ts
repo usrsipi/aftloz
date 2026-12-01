@@ -3,6 +3,8 @@ import {ALLOWED_REACTION_EMOJIS} from '../types/database';
 
 export const MAX_MEDIA_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
 export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
+export const MAX_VIDEO_DURATION_SECONDS = 60; // 1:00
+export const MAX_AUDIO_DURATION_SECONDS = 600; // 10:00
 
 export const ALLOWED_AUDIO_EXTENSIONS = [
   '.mp3',
@@ -22,6 +24,8 @@ export const VIDEO_EXTENSION_REGEX = /\.(mp4|mov|webm|m4v)$/i;
 export const ALLOWED_AUDIO_MIME_TYPES = new Set([
   'audio/mpeg',
   'audio/mp3',
+  'audio/mpeg3',
+  'audio/x-mpeg-3',
   'audio/mp4',
   'audio/x-m4a',
   'audio/m4a',
@@ -72,6 +76,10 @@ export const RESERVED_USERNAMES = new Set([
   'src',
   'settings',
   'admin',
+  'owner',
+  'owner-hub',
+  'notifications',
+  'notification',
   'root',
   'system',
   'support',
@@ -123,6 +131,19 @@ export const usernameSchema = z
     (val) => !isReservedUsername(val),
     'That handle is reserved by the system. Choose another.',
   );
+
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .max(40, 'Display name cannot exceed 40 characters.')
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null));
+
+export const genreNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Genre must be at least 2 characters.')
+  .max(40, 'Genre cannot exceed 40 characters.');
 
 export function normalizeYouTubeUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -323,6 +344,7 @@ export const robloxFieldSchema = z
 
 export const profileUpdateSchema = z.object({
   username: usernameSchema,
+  displayName: displayNameSchema,
   bio: z
     .string()
     .trim()
@@ -348,6 +370,11 @@ export const trackFormSchema = z.object({
     .max(400, 'Track or trade note cannot exceed 400 characters.')
     .optional()
     .transform((val) => (val && val.length > 0 ? val : null)),
+  genre: z
+    .string()
+    .trim()
+    .min(1, 'Select a genre or choose Skip (Undetermined).')
+    .max(40, 'Genre cannot exceed 40 characters.'),
   mediaType: z.enum(['audio', 'video']),
   rightsConfirmed: z.literal(true, {
     message: 'Confirm that you have rights to share this demo.',
@@ -442,9 +469,20 @@ export function validateAudioFile(
     mime.startsWith('audio/') ||
     ALLOWED_AUDIO_MIME_TYPES.has(mime) ||
     (/\.m4a$/i.test(fileName) && mime === 'video/mp4');
+  const isAndroidGenericMime =
+    mime === '' || mime === 'application/octet-stream' || mime === 'binary/octet-stream';
 
-  // Accept any file ending in .mp3/.m4a/.wav/.aac/.ogg/.flac/.opus regardless of browser-reported MIME
+  // Accept any file ending in .mp3/.m4a/.wav/.aac/.ogg/.flac/.opus (including Android empty/octet-stream MIME)
+  // OR any file with an audio/* MIME type (even if Android content URI drops extension)
   if (!hasAllowedExtension && !isAudioMime) {
+    return {
+      valid: false,
+      error:
+        'Unsupported format. Choose an .mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus file.',
+    };
+  }
+
+  if (!isAudioMime && !isAndroidGenericMime && !hasAllowedExtension) {
     return {
       valid: false,
       error:

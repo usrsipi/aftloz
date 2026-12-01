@@ -1,8 +1,10 @@
 import {Crown, Users, X} from 'lucide-react';
 import {useMemo} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
+import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {buildMemberKey} from '../../services/memberService';
 import type {MemberProfile} from '../../types/database';
+import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
 interface MemberListSidebarProps {
@@ -82,7 +84,7 @@ export function MemberListSidebar({
                   : 'text-zinc-800 dark:text-zinc-200'
               }`}
             >
-              @{m.username ?? 'member'}
+              {getDisplayName(m)}
             </span>
             {isVip ? (
               <Crown
@@ -90,10 +92,17 @@ export function MemberListSidebar({
                 aria-label="Founder"
               />
             ) : null}
+            <ProviderBadge provider={m.provider} compact className="ml-auto" />
           </div>
           {isVip ? (
             <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-amber-600/90 dark:text-[#FFB800]/80">
-              Founder / VIP
+              {hasDistinctDisplayName(m) && getHandleTag(m)
+                ? `${getHandleTag(m)} · Founder`
+                : 'Founder / VIP'}
+            </span>
+          ) : hasDistinctDisplayName(m) && getHandleTag(m) ? (
+            <span className="block truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+              {getHandleTag(m)}
             </span>
           ) : m.bio ? (
             <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400">

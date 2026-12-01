@@ -1,5 +1,6 @@
 import type {User} from '@supabase/supabase-js';
 import {
+  Bell,
   Crown,
   FileAudio,
   Film,
@@ -12,9 +13,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import {getDisplayName, getHandleTag} from '../../lib/profileDisplay';
 import type {AppRoute} from '../../lib/routing';
 import type {AuthProviderType, MediaType, Profile} from '../../types/database';
 import {AftlozLogo} from './AftlozLogo';
+import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
 export type SidebarChannel =
@@ -22,7 +25,9 @@ export type SidebarChannel =
   | 'audio'
   | 'video'
   | 'crews'
+  | 'notifications'
   | 'messages'
+  | 'owner'
   | 'profile'
   | 'settings'
   | 'credits';
@@ -35,7 +40,9 @@ interface DiscordSidebarProps {
   activeMediaTab: MediaType;
   audioCount: number;
   videoCount: number;
+  unreadNotificationsCount: number;
   unreadDmsCount: number;
+  ownerPendingCount: number;
   desktopPanelOpen: boolean;
   mobileDrawerOpen: boolean;
   onCloseMobileDrawer: () => void;
@@ -52,7 +59,9 @@ export function DiscordSidebar({
   activeMediaTab,
   audioCount,
   videoCount,
+  unreadNotificationsCount,
   unreadDmsCount,
+  ownerPendingCount,
   desktopPanelOpen,
   mobileDrawerOpen,
   onCloseMobileDrawer,
@@ -69,13 +78,17 @@ export function DiscordSidebar({
           : 'audio'
         : route.kind === 'crews'
           ? 'crews'
-          : route.kind === 'messages'
-            ? 'messages'
-            : route.kind === 'settings'
-              ? 'settings'
-              : route.kind === 'credits'
-                ? 'credits'
-                : 'public';
+          : route.kind === 'notifications'
+            ? 'notifications'
+            : route.kind === 'messages'
+              ? 'messages'
+              : route.kind === 'owner'
+                ? 'owner'
+                : route.kind === 'settings'
+                  ? 'settings'
+                  : route.kind === 'credits'
+                    ? 'credits'
+                    : 'public';
 
   const handleChannelClick = (channel: SidebarChannel) => {
     onSelectChannel(channel);
@@ -83,6 +96,8 @@ export function DiscordSidebar({
   };
 
   const isVipFounder = profile?.is_owner === true;
+  const displayName = profile ? getDisplayName(profile, '@member') : '@member';
+  const handleTag = profile ? getHandleTag(profile) : null;
 
   const renderChannelPanelContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
@@ -149,7 +164,7 @@ export function DiscordSidebar({
                 }`}
                 aria-hidden="true"
               />
-              <span className="truncate">Audio Trades</span>
+              <span className="truncate">Audio Demos</span>
             </span>
             <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-400 dark:text-zinc-500">
               {audioCount}
@@ -174,7 +189,7 @@ export function DiscordSidebar({
                 }`}
                 aria-hidden="true"
               />
-              <span className="truncate">Video Snippets</span>
+              <span className="truncate">Video Demos</span>
             </span>
             <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-400 dark:text-zinc-500">
               {videoCount}
@@ -203,6 +218,33 @@ export function DiscordSidebar({
               aria-hidden="true"
             />
             <span>Crews</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleChannelClick('notifications')}
+            className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
+              activeChannel === 'notifications'
+                ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 truncate">
+              <Bell
+                className={`h-4 w-4 shrink-0 ${
+                  activeChannel === 'notifications'
+                    ? 'text-[#00F0FF]'
+                    : 'text-zinc-400 dark:text-zinc-500'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Notifications</span>
+            </span>
+            {unreadNotificationsCount > 0 ? (
+              <span className="rounded-full bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
+                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+              </span>
+            ) : null}
           </button>
 
           <button
@@ -252,6 +294,37 @@ export function DiscordSidebar({
             <span>Credits</span>
           </button>
         </div>
+
+        {/* Dedicated Owner Hub Section (visible ONLY when is_owner === true) */}
+        {isVipFounder ? (
+          <>
+            <div className="my-3.5 border-t border-[#FFB800]/30" />
+            <div className="space-y-1">
+              <p className="px-3 pb-1 font-mono text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
+                Owner
+              </p>
+              <button
+                type="button"
+                onClick={() => handleChannelClick('owner')}
+                className={`flex min-h-[40px] w-full items-center justify-between rounded-xl border px-3 text-xs font-bold transition-colors ${
+                  activeChannel === 'owner'
+                    ? 'border-[#FFB800]/65 bg-[#FFB800]/18 text-amber-900 dark:text-[#FFB800]'
+                    : 'border-transparent text-amber-800 hover:border-[#FFB800]/35 hover:bg-[#FFB800]/10 dark:text-amber-300 dark:hover:text-[#FFB800]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 truncate">
+                  <Crown className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+                  <span className="truncate">Owner Hub</span>
+                </span>
+                {ownerPendingCount > 0 ? (
+                  <span className="rounded-full bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+                    {ownerPendingCount > 99 ? '99+' : ownerPendingCount}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          </>
+        ) : null}
       </nav>
 
       {/* Bottom user dock */}
@@ -272,9 +345,7 @@ export function DiscordSidebar({
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
-                  <span className="truncate">
-                    @{profile.username ?? 'member'}
-                  </span>
+                  <span className="truncate">{displayName}</span>
                   {isVipFounder ? (
                     <Crown
                       className="h-3 w-3 shrink-0 text-[#FFB800]"
@@ -282,8 +353,9 @@ export function DiscordSidebar({
                     />
                   ) : null}
                 </span>
-                <span className="block truncate text-[10px] font-medium capitalize text-zinc-500 dark:text-zinc-400">
-                  {provider ?? 'AFTLOZ'}
+                <span className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                  {handleTag ? <span className="truncate font-mono">{handleTag}</span> : null}
+                  <ProviderBadge provider={provider ?? profile.provider} compact />
                 </span>
               </span>
             </button>

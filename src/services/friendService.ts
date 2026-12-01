@@ -65,10 +65,18 @@ export const friendService = {
       ),
     );
 
-    const {data: profilesData} = await supabase
+    let {data: profilesData, error: profErr} = await supabase
       .from('profiles')
-      .select('id, provider, username, avatar_url')
+      .select('id, provider, username, display_name, avatar_url, is_owner, discord_accent_color')
       .in('id', otherIds);
+
+    if (profErr && (profErr.code === '42703' || profErr.code === 'PGRST204')) {
+      const fallback = await supabase
+        .from('profiles')
+        .select('id, provider, username, avatar_url, is_owner')
+        .in('id', otherIds);
+      profilesData = fallback.data as typeof profilesData;
+    }
 
     const profileMap = new Map<string, ProfileSummary>();
     for (const p of (profilesData as ProfileSummary[] | null) ?? []) {

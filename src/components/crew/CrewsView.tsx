@@ -1,18 +1,16 @@
 import {
   AlertTriangle,
-  Check,
-  CheckSquare,
   Crown,
   Image as ImageIcon,
+  LayoutGrid,
+  List,
   Loader2,
   LogIn,
   MapPin,
   Pencil,
   ShieldCheck,
   ShieldPlus,
-  Square,
   Trash2,
-  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -24,34 +22,30 @@ import {
   type FormEvent,
 } from 'react';
 import {useToast} from '../../context/ToastContext';
-import {formatFileSize, formatRelativeTime} from '../../lib/formatters';
+import {formatFileSize} from '../../lib/formatters';
 import {crewRequestSchema, isSafeHttpUrl} from '../../lib/validation';
-import {
-  crewService,
-  formatCrewEditFieldLabel,
-} from '../../services/crewService';
+import {crewService} from '../../services/crewService';
 import {uploadService} from '../../services/uploadService';
 import type {
   AuthProviderType,
-  CrewEditRequestRecord,
   CrewNameStatus,
   CrewRequestRecord,
   CrewType,
   Profile,
 } from '../../types/database';
-import {UserAvatar} from '../layout/UserAvatar';
 import {CrewEditRequestModal} from './CrewEditRequestModal';
+import {DirectEditCrewModal} from './DirectEditCrewModal';
 
 interface CrewsViewProps {
   userId: string | null;
   provider: AuthProviderType | null;
   profile: Profile | null;
-  onNavigateToProfile: (username: string) => void;
+  onNavigateToProfile?: (username: string) => void;
   onOpenSignIn: (reason?: string) => void;
+  onOpenOwnerHub?: () => void;
 }
 
-type CrewsSubTab = 'roster' | 'request' | 'applications';
-type OwnerReviewTab = 'pending' | 'approved' | 'rejected';
+type CrewsSubTab = 'roster' | 'request';
 
 const CREW_TYPE_OPTIONS: ReadonlyArray<{value: CrewType; label: string}> = [
   {value: 'bass', label: 'Bass Crew'},
@@ -79,16 +73,15 @@ export function CrewsView({
   userId,
   provider,
   profile,
-  onNavigateToProfile,
   onOpenSignIn,
+  onOpenOwnerHub,
 }: CrewsViewProps) {
   const {showError, showSuccess} = useToast();
   const isOwner = profile?.is_owner === true;
 
   const [subTab, setSubTab] = useState<CrewsSubTab>('roster');
-  const [ownerTab, setOwnerTab] = useState<OwnerReviewTab>('pending');
+  const [crewViewMode, setCrewViewMode] = useState<'grid' | 'list'>('grid');
   const [requests, setRequests] = useState<CrewRequestRecord[]>([]);
-  const [editRequests, setEditRequests] = useState<CrewEditRequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -108,47 +101,38 @@ export function CrewsView({
   const [uploadStage, setUploadStage] = useState('');
   const [uploadPercent, setUploadPercent] = useState(0);
 
-  // Crew edit modal
-  const [editingCrew, setEditingCrew] = useState<CrewRequestRecord | null>(null);
-
-  // Owner review & bulk delete state
-  const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [reviewingEditId, setReviewingEditId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [deletingIds, setDeletingIds] = useState(false);
-  const [confirmDeleteAllTab, setConfirmDeleteAllTab] = useState<
-    'approved' | 'rejected' | null
-  >(null);
+  // Member request-edit vs Owner direct edit/delete
+  const [editingCrewRequest, setEditingCrewRequest] = useState<CrewRequestRecord | null>(
+    null,
+  );
+  const [directEditingCrew, setDirectEditingCrew] = useState<CrewRequestRecord | null>(
+    null,
+  );
+  const [confirmDeleteCrewId, setConfirmDeleteCrewId] = useState<string | null>(null);
+  const [deletingCrewId, setDeletingCrewId] = useState<string | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadCrews = useCallback(
-    async (silent = false) => {
+  const loadCrews = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setLoadError(null);
+    }
+    try {
+      const crewList = await crewService.fetchCrewRequests();
+      setRequests(crewList);
+    } catch (err) {
       if (!silent) {
-        setLoading(true);
-        setLoadError(null);
+        setLoadError(
+          err instanceof Error ? err.message : 'Could not load crew directory.',
+        );
       }
-      try {
-        const [crewList, editList] = await Promise.all([
-          crewService.fetchCrewRequests(),
-          userId ? crewService.fetchCrewEditRequests().catch(() => []) : Promise.resolve([]),
-        ]);
-        setRequests(crewList);
-        setEditRequests(editList);
-      } catch (err) {
-        if (!silent) {
-          setLoadError(
-            err instanceof Error ? err.message : 'Could not load crew directory.',
-          );
-        }
-      } finally {
-        if (!silent) {
-          setLoading(false);
-        }
+    } finally {
+      if (!silent) {
+        setLoading(false);
       }
-    },
-    [userId],
-  );
+    }
+  }, []);
 
   useEffect(() => {
     void loadCrews(false);
@@ -194,46 +178,10 @@ export function CrewsView({
     [requests],
   );
 
-  const pendingApplications = useMemo(
-    () => requests.filter((r) => r.status === 'pending'),
+  const pendingCount = useMemo(
+    () => requests.filter((r) => r.status === 'pending').length,
     [requests],
   );
-
-  const rejectedApplications = useMemo(
-    () => requests.filter((r) => r.status === 'rejected'),
-    [requests],
-  );
-
-  const pendingEditRequests = useMemo(
-    () => editRequests.filter((e) => e.status === 'pending'),
-    [editRequests],
-  );
-
-  const reviewedEditRequests = useMemo(
-    () =>
-      editRequests.filter((e) =>
-        ownerTab === 'approved'
-          ? e.status === 'approved'
-          : ownerTab === 'rejected'
-            ? e.status === 'rejected'
-            : false,
-      ),
-    [editRequests, ownerTab],
-  );
-
-  const duplicateCrewNames = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const r of [...pendingApplications, ...approvedCrews]) {
-      const normalized = r.crew_name.trim().toLowerCase();
-      if (!normalized) continue;
-      counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
-    }
-    const dupes = new Set<string>();
-    for (const [name, count] of counts.entries()) {
-      if (count > 1) dupes.add(name);
-    }
-    return dupes;
-  }, [pendingApplications, approvedCrews]);
 
   const myPendingRequests = useMemo(
     () =>
@@ -247,19 +195,6 @@ export function CrewsView({
         : [],
     [requests, userId, provider],
   );
-
-  const activeManageList = useMemo(() => {
-    if (ownerTab === 'approved') return approvedCrews;
-    if (ownerTab === 'rejected') return rejectedApplications;
-    return pendingApplications;
-  }, [ownerTab, approvedCrews, rejectedApplications, pendingApplications]);
-
-  const selectedInActiveTab = useMemo(() => {
-    const activeSet = new Set(activeManageList.map((item) => item.id));
-    return Array.from(selectedIds).filter((id) => activeSet.has(id));
-  }, [activeManageList, selectedIds]);
-
-  const totalPendingCount = pendingApplications.length + pendingEditRequests.length;
 
   const handleLogoChange = (e: ChangeEvent<HTMLInputElement>) => {
     setFormError(null);
@@ -371,6 +306,7 @@ export function CrewsView({
               id: profile.id,
               provider,
               username: profile.username,
+              display_name: profile.display_name,
               avatar_url: profile.avatar_url,
               is_owner: profile.is_owner,
             }
@@ -398,188 +334,66 @@ export function CrewsView({
     }
   };
 
-  const handleReview = async (
-    req: CrewRequestRecord,
-    status: 'approved' | 'rejected',
-  ) => {
-    if (!isOwner || !userId || !provider || reviewingId) return;
-    setReviewingId(req.id);
-    const previous = requests;
-
-    setRequests((prev) =>
-      prev.map((item) =>
-        item.id === req.id
-          ? {...item, status, reviewed_at: new Date().toISOString()}
-          : item,
-      ),
-    );
-
-    try {
-      const updated = await crewService.reviewCrewRequest({
-        requestId: req.id,
-        status,
-        reviewerId: userId,
-        reviewerProvider: provider,
-        requesterId: req.requester_id,
-        requesterProvider: req.requester_provider,
-        crewName: req.crew_name,
-        crewLocation: req.crew_location,
-      });
-
-      setRequests((prev) =>
-        prev.map((item) =>
-          item.id === req.id
-            ? {...item, status: updated.status, reviewed_at: updated.reviewed_at}
-            : item,
-        ),
-      );
-      showSuccess(
-        status === 'approved' ? 'Crew approved' : 'Crew declined',
-        `"${req.crew_name}"`,
-      );
-    } catch (err) {
-      setRequests(previous);
-      showError('Review update failed', err);
-    } finally {
-      setReviewingId(null);
-    }
-  };
-
-  const handleReviewEditRequest = async (
-    editReq: CrewEditRequestRecord,
-    status: 'approved' | 'rejected',
-  ) => {
-    if (!isOwner || !userId || !provider || reviewingEditId) return;
-    setReviewingEditId(editReq.id);
-    const prevEdits = editRequests;
-
-    setEditRequests((prev) =>
-      prev.map((item) =>
-        item.id === editReq.id
-          ? {...item, status, reviewed_at: new Date().toISOString()}
-          : item,
-      ),
-    );
-
-    try {
-      const updated = await crewService.reviewCrewEditRequest({
-        editRequest: editReq,
-        status,
-        reviewerId: userId,
-        reviewerProvider: provider,
-      });
-
-      setEditRequests((prev) =>
-        prev.map((item) =>
-          item.id === editReq.id
-            ? {...item, status: updated.status, reviewed_at: updated.reviewed_at}
-            : item,
-        ),
-      );
-
-      if (status === 'approved') {
-        void loadCrews(true);
-      }
-
-      showSuccess(
-        status === 'approved' ? 'Edit applied' : 'Edit declined',
-        `"${editReq.crew_name}"`,
-      );
-    } catch (err) {
-      setEditRequests(prevEdits);
-      showError('Edit review failed', err);
-    } finally {
-      setReviewingEditId(null);
-    }
-  };
-
-  const toggleSelectId = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleSelectAllInActiveTab = () => {
-    const ids = activeManageList.map((item) => item.id);
-    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allSelected) {
-        for (const id of ids) next.delete(id);
-      } else {
-        for (const id of ids) next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const handleDeleteIds = async (idsToDelete: string[], label: string) => {
-    if (!isOwner || idsToDelete.length === 0 || deletingIds) return;
-    setDeletingIds(true);
-    const deleteSet = new Set(idsToDelete);
-    const previous = requests;
-
-    setRequests((prev) => prev.filter((item) => !deleteSet.has(item.id)));
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of idsToDelete) next.delete(id);
-      return next;
-    });
-    setConfirmDeleteAllTab(null);
-
-    try {
-      await crewService.deleteCrewRequests(idsToDelete);
-      showSuccess('Deleted', label);
-    } catch (err) {
-      setRequests(previous);
-      showError('Delete failed', err);
-    } finally {
-      setDeletingIds(false);
-    }
-  };
-
-  const handleDeleteEditRequest = async (id: string) => {
-    if (!isOwner || deletingIds) return;
-    const prevEdits = editRequests;
-    setEditRequests((prev) => prev.filter((item) => item.id !== id));
-    try {
-      await crewService.deleteCrewEditRequests([id]);
-      showSuccess('Edit request removed');
-    } catch (err) {
-      setEditRequests(prevEdits);
-      showError('Could not remove edit request', err);
-    }
-  };
-
   const handleOpenEditRequestModal = (crew: CrewRequestRecord) => {
     if (!userId || !provider) {
       onOpenSignIn('Sign in with Discord or Google to request an edit for a crew.');
       return;
     }
-    setEditingCrew(crew);
+    setEditingCrewRequest(crew);
+  };
+
+  const handleDirectDeleteCrew = async (crew: CrewRequestRecord) => {
+    if (!isOwner || deletingCrewId) return;
+    setDeletingCrewId(crew.id);
+    const prev = requests;
+    setRequests((curr) => curr.filter((item) => item.id !== crew.id));
+    setConfirmDeleteCrewId(null);
+
+    try {
+      await crewService.deleteCrewRequests([crew.id]);
+      showSuccess('Crew removed', `"${crew.crew_name}" deleted from Crews.`);
+    } catch (err) {
+      setRequests(prev);
+      showError('Could not delete crew', err);
+    } finally {
+      setDeletingCrewId(null);
+    }
   };
 
   return (
     <section aria-label="Crews" className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-          Crews
-        </h1>
-        <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-          Verified Pasifika sound crews and crew applications
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+            Crews
+          </h1>
+          <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Verified Pasifika sound crews and crew applications
+          </p>
+        </div>
+
+        {isOwner && onOpenOwnerHub ? (
+          <button
+            type="button"
+            onClick={onOpenOwnerHub}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#FFB800]/55 bg-[#FFB800]/12 px-3.5 text-xs font-extrabold text-amber-800 hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
+          >
+            <Crown className="h-4 w-4" aria-hidden="true" />
+            <span>Manage Requests in Owner Hub</span>
+            {pendingCount > 0 ? (
+              <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
+                {pendingCount}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
       </div>
 
       {/* Main Sub-Tabs */}
       <div
         role="tablist"
         aria-label="Crews sections"
-        className={`grid gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] ${
-          isOwner ? 'grid-cols-3' : 'grid-cols-2'
-        }`}
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
@@ -613,31 +427,9 @@ export function CrewsView({
           <ShieldPlus className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
           <span>Request a Crew</span>
         </button>
-
-        {isOwner ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'applications'}
-            onClick={() => setSubTab('applications')}
-            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
-              subTab === 'applications'
-                ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/55 dark:bg-[#090a0f] dark:text-[#FFB800]'
-                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-            }`}
-          >
-            <Crown className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-            <span>Crew Applications</span>
-            {totalPendingCount > 0 ? (
-              <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
-                {totalPendingCount}
-              </span>
-            ) : null}
-          </button>
-        ) : null}
       </div>
 
-      {/* Tab 1: Approved Community Crews (no owner display, optional location, Request Edit button) */}
+      {/* Tab 1: Approved Community Crews (no owner display, optional location, List/Grid toggle) */}
       {subTab === 'roster' ? (
         <div className="space-y-4">
           {myPendingRequests.length > 0 ? (
@@ -649,6 +441,43 @@ export function CrewsView({
                   : ''}{' '}
                 — awaiting review
               </p>
+            </div>
+          ) : null}
+
+          {approvedCrews.length > 0 ? (
+            <div className="flex items-center justify-end">
+              <div
+                role="group"
+                aria-label="Crew view layout"
+                className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCrewViewMode('grid')}
+                  aria-pressed={crewViewMode === 'grid'}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                    crewViewMode === 'grid'
+                      ? 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Grid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCrewViewMode('list')}
+                  aria-pressed={crewViewMode === 'list'}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                    crewViewMode === 'list'
+                      ? 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>List</span>
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -689,10 +518,18 @@ export function CrewsView({
               </button>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div
+              className={
+                crewViewMode === 'grid'
+                  ? 'grid gap-4 sm:grid-cols-2'
+                  : 'flex flex-col gap-3.5'
+              }
+            >
               {approvedCrews.map((crew) => {
                 const logoSrc = isSafeHttpUrl(crew.logo_url) ? crew.logo_url! : null;
                 const locationText = crew.crew_location?.trim() ?? '';
+                const confirmingDelete = confirmDeleteCrewId === crew.id;
+                const deletingThis = deletingCrewId === crew.id;
 
                 return (
                   <article
@@ -741,18 +578,66 @@ export function CrewsView({
                       ) : null}
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
                       <span className="rounded-md border border-emerald-500/40 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                         Verified
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditRequestModal(crew)}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[#00F0FF]"
-                      >
-                        <Pencil className="h-3 w-3" aria-hidden="true" />
-                        <span>Request Edit</span>
-                      </button>
+
+                      {isOwner ? (
+                        confirmingDelete ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingThis}
+                              onClick={() => void handleDirectDeleteCrew(crew)}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#FF4D5A] px-2.5 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              {deletingThis ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3 w-3" />
+                              )}
+                              <span>Confirm</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingThis}
+                              onClick={() => setConfirmDeleteCrewId(null)}
+                              className="min-h-[34px] rounded-lg px-2 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setDirectEditingCrew(crew)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FFB800]/50 bg-[#FFB800]/10 px-2.5 text-[11px] font-bold text-amber-800 transition-colors hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
+                            >
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
+                              <span>Edit Crew</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCrewId(crew.id)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 px-2.5 text-[11px] font-bold text-[#FF4D5A] transition-colors hover:bg-[#FF4D5A]/20"
+                            >
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              <span>Delete Crew</span>
+                            </button>
+                          </div>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditRequestModal(crew)}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          <span>Request Edit</span>
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -1014,606 +899,26 @@ export function CrewsView({
         )
       ) : null}
 
-      {/* Tab 3: Owner Crew Management Dashboard (is_owner === true) */}
-      {subTab === 'applications' && isOwner ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerTab('pending');
-                setConfirmDeleteAllTab(null);
-              }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
-                ownerTab === 'pending'
-                  ? 'border border-[#FFB800]/55 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <span>Pending</span>
-              <span className="font-mono text-[11px] tabular-nums">
-                ({totalPendingCount})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerTab('approved');
-                setConfirmDeleteAllTab(null);
-              }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
-                ownerTab === 'approved'
-                  ? 'border border-emerald-500/55 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <span>Accepted</span>
-              <span className="font-mono text-[11px] tabular-nums">
-                ({approvedCrews.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOwnerTab('rejected');
-                setConfirmDeleteAllTab(null);
-              }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
-                ownerTab === 'rejected'
-                  ? 'border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <span>Rejected</span>
-              <span className="font-mono text-[11px] tabular-nums">
-                ({rejectedApplications.length})
-              </span>
-            </button>
-          </div>
-
-          {loading ? (
-            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
-          ) : ownerTab === 'pending' ? (
-            totalPendingCount === 0 ? (
-              <div className="rounded-2xl border border-[#FFB800]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
-                <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-                  No pending crew requests
-                </p>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  New applications and crew edit requests appear here for review.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Pending Crew Edit Requests */}
-                {pendingEditRequests.length > 0 ? (
-                  <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-[#00F0FF]">
-                      Crew Edit Requests ({pendingEditRequests.length})
-                    </p>
-                    {pendingEditRequests.map((editReq) => {
-                      const applicant = editReq.requesterProfile;
-                      const busy = reviewingEditId === editReq.id;
-                      const proposedLogoSrc = isSafeHttpUrl(editReq.proposed_logo_url)
-                        ? editReq.proposed_logo_url!
-                        : null;
-
-                      return (
-                        <article
-                          key={editReq.id}
-                          className="rounded-2xl border border-[#00F0FF]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div className="flex items-start gap-3.5">
-                              {proposedLogoSrc ? (
-                                <img
-                                  src={proposedLogoSrc}
-                                  alt={`Proposed logo for ${editReq.crew_name}`}
-                                  className="h-16 w-16 shrink-0 rounded-xl border border-[#00F0FF]/50 object-cover"
-                                />
-                              ) : null}
-
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/55 bg-[#00F0FF]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
-                                    <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
-                                    <span>Edit Request</span>
-                                  </span>
-                                  <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
-                                    {editReq.crew_name}
-                                  </h3>
-                                  <span className="rounded-md border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                                    {formatCrewEditFieldLabel(editReq.edit_field)}
-                                  </span>
-                                </div>
-
-                                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                  Requested {formatRelativeTime(editReq.created_at)}
-                                </p>
-
-                                {applicant ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      applicant.username &&
-                                      onNavigateToProfile(applicant.username)
-                                    }
-                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
-                                  >
-                                    <UserAvatar
-                                      username={applicant.username}
-                                      avatarUrl={applicant.avatar_url}
-                                      size="xs"
-                                    />
-                                    <span>@{applicant.username ?? 'member'}</span>
-                                  </button>
-                                ) : null}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleReviewEditRequest(editReq, 'approved')
-                                }
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                              >
-                                {busy ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Check className="h-4 w-4" />
-                                )}
-                                <span>Accept</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleReviewEditRequest(editReq, 'rejected')
-                                }
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
-                              >
-                                <X className="h-4 w-4" />
-                                <span>Decline</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="mt-3 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
-                            {editReq.edit_field !== 'crew_logo' ? (
-                              <p className="text-zinc-800 dark:text-zinc-200">
-                                <span className="font-bold text-zinc-500 dark:text-zinc-400">
-                                  Proposed change:{' '}
-                                </span>
-                                {editReq.edit_field === 'crew_type'
-                                  ? formatCrewTypeLabel(editReq.proposed_value as CrewType)
-                                  : editReq.proposed_value}
-                              </p>
-                            ) : (
-                              <p className="text-zinc-800 dark:text-zinc-200">
-                                <span className="font-bold text-zinc-500 dark:text-zinc-400">
-                                  Proposed change:{' '}
-                                </span>
-                                New logo image attached above
-                              </p>
-                            )}
-                            <p className="text-zinc-700 dark:text-zinc-300">
-                              <span className="font-bold text-zinc-500 dark:text-zinc-400">
-                                Reason:{' '}
-                              </span>
-                              {editReq.reason_note}
-                            </p>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : null}
-
-                {/* Pending New Crew Applications */}
-                {pendingApplications.length > 0 ? (
-                  <div className="space-y-3">
-                    {pendingEditRequests.length > 0 ? (
-                      <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
-                        New Crew Applications ({pendingApplications.length})
-                      </p>
-                    ) : null}
-                    {pendingApplications.map((req) => {
-                      const applicant = req.requesterProfile;
-                      const logoSrc = isSafeHttpUrl(req.logo_url) ? req.logo_url! : null;
-                      const busy = reviewingId === req.id;
-                      const loc = req.crew_location?.trim() ?? '';
-
-                      return (
-                        <article
-                          key={req.id}
-                          className="rounded-2xl border border-[#FFB800]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div className="flex items-start gap-3.5">
-                              {logoSrc ? (
-                                <img
-                                  src={logoSrc}
-                                  alt={`${req.crew_name} logo`}
-                                  className="h-16 w-16 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
-                                />
-                              ) : null}
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
-                                    {req.crew_name}
-                                  </h3>
-                                  <span
-                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
-                                      req.crew_type,
-                                    )}`}
-                                  >
-                                    {formatCrewTypeLabel(req.crew_type)}
-                                  </span>
-                                  {duplicateCrewNames.has(req.crew_name.trim().toLowerCase()) ? (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
-                                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                      <span>Duplicate Name</span>
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                                  {loc ? (
-                                    <>
-                                      <MapPin className="h-3.5 w-3.5 text-[#00F0FF]" />
-                                      <span>{loc}</span>
-                                      <span>·</span>
-                                    </>
-                                  ) : null}
-                                  <span>{formatRelativeTime(req.created_at)}</span>
-                                </p>
-                                {applicant ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      applicant.username &&
-                                      onNavigateToProfile(applicant.username)
-                                    }
-                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
-                                  >
-                                    <UserAvatar
-                                      username={applicant.username}
-                                      avatarUrl={applicant.avatar_url}
-                                      size="xs"
-                                    />
-                                    <span>@{applicant.username ?? 'member'}</span>
-                                  </button>
-                                ) : null}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleReview(req, 'approved')}
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                              >
-                                {busy ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Check className="h-4 w-4" />
-                                )}
-                                <span>Accept</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleReview(req, 'rejected')}
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
-                              >
-                                <X className="h-4 w-4" />
-                                <span>Decline</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {req.description ? (
-                            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                              {req.description}
-                            </p>
-                          ) : null}
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            )
-          ) : (
-            /* Accepted OR Rejected Management Section */
-            <div className="space-y-3">
-              {activeManageList.length === 0 && reviewedEditRequests.length === 0 ? (
-                <div
-                  className={`rounded-2xl border bg-white p-8 text-center dark:bg-[var(--aftloz-surface)] ${
-                    ownerTab === 'approved'
-                      ? 'border-emerald-500/35'
-                      : 'border-[#FF4D5A]/35'
-                  }`}
-                >
-                  <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-                    {ownerTab === 'approved'
-                      ? 'No accepted crews'
-                      : 'No rejected crew applications'}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  {activeManageList.length > 0 ? (
-                    <>
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white px-4 py-3 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-                        <button
-                          type="button"
-                          onClick={toggleSelectAllInActiveTab}
-                          className="inline-flex min-h-[38px] items-center gap-2 rounded-xl px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                        >
-                          {selectedInActiveTab.length === activeManageList.length ? (
-                            <CheckSquare className="h-4 w-4 text-[#00F0FF]" />
-                          ) : (
-                            <Square className="h-4 w-4 text-zinc-400" />
-                          )}
-                          <span>
-                            {selectedInActiveTab.length === activeManageList.length
-                              ? 'Deselect All'
-                              : 'Select All'}
-                          </span>
-                        </button>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {selectedInActiveTab.length > 0 ? (
-                            <button
-                              type="button"
-                              disabled={deletingIds}
-                              onClick={() =>
-                                void handleDeleteIds(
-                                  selectedInActiveTab,
-                                  `${selectedInActiveTab.length} selected ${
-                                    ownerTab === 'approved' ? 'accepted' : 'rejected'
-                                  } crew(s) removed`,
-                                )
-                              }
-                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#FF4D5A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>Delete Selected ({selectedInActiveTab.length})</span>
-                            </button>
-                          ) : null}
-
-                          <button
-                            type="button"
-                            disabled={deletingIds}
-                            onClick={() =>
-                              setConfirmDeleteAllTab(
-                                ownerTab === 'approved' ? 'approved' : 'rejected',
-                              )
-                            }
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Delete All</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {confirmDeleteAllTab === ownerTab ? (
-                        <div
-                          role="alertdialog"
-                          aria-label="Confirm delete all"
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FF4D5A]/60 bg-[#FF4D5A]/12 px-4 py-3"
-                        >
-                          <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
-                            Delete all {activeManageList.length}{' '}
-                            {ownerTab === 'approved'
-                              ? 'accepted crews'
-                              : 'rejected applications'}
-                            ?
-                            {ownerTab === 'approved'
-                              ? ' This also removes them from Community Crews.'
-                              : ''}
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={deletingIds}
-                              onClick={() => setConfirmDeleteAllTab(null)}
-                              className="min-h-[36px] rounded-xl border border-zinc-300 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={deletingIds}
-                              onClick={() =>
-                                void handleDeleteIds(
-                                  activeManageList.map((item) => item.id),
-                                  `All ${activeManageList.length} ${
-                                    ownerTab === 'approved' ? 'accepted' : 'rejected'
-                                  } entries deleted`,
-                                )
-                              }
-                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#FF4D5A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                            >
-                              {deletingIds ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
-                              )}
-                              <span>Confirm Delete All</span>
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-
-                      <div className="space-y-3">
-                        {activeManageList.map((req) => {
-                          const isChecked = selectedIds.has(req.id);
-                          const logoSrc = isSafeHttpUrl(req.logo_url) ? req.logo_url! : null;
-                          const isApproved = req.status === 'approved';
-                          const loc = req.crew_location?.trim() ?? '';
-
-                          return (
-                            <article
-                              key={req.id}
-                              className={`rounded-2xl border bg-white p-4 dark:bg-[var(--aftloz-surface)] ${
-                                isApproved
-                                  ? 'border-emerald-500/45'
-                                  : 'border-[#FF4D5A]/45'
-                              }`}
-                            >
-                              <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div className="flex items-start gap-3">
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleSelectId(req.id)}
-                                    aria-label={`Select ${req.crew_name}`}
-                                    aria-pressed={isChecked}
-                                    className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:text-[#00F0FF] dark:text-zinc-300"
-                                  >
-                                    {isChecked ? (
-                                      <CheckSquare className="h-5 w-5 text-[#00F0FF]" />
-                                    ) : (
-                                      <Square className="h-5 w-5 text-zinc-400" />
-                                    )}
-                                  </button>
-
-                                  {logoSrc ? (
-                                    <img
-                                      src={logoSrc}
-                                      alt={`${req.crew_name} logo`}
-                                      className="h-12 w-12 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
-                                    />
-                                  ) : null}
-
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <h3 className="font-display text-base font-extrabold text-zinc-900 dark:text-white">
-                                        {req.crew_name}
-                                      </h3>
-                                      <span
-                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
-                                          req.crew_type,
-                                        )}`}
-                                      >
-                                        {formatCrewTypeLabel(req.crew_type)}
-                                      </span>
-                                      <span
-                                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                                          isApproved
-                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                                        }`}
-                                      >
-                                        {isApproved ? 'Accepted' : 'Rejected'}
-                                      </span>
-                                      {isApproved &&
-                                      duplicateCrewNames.has(req.crew_name.trim().toLowerCase()) ? (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
-                                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                          <span>Duplicate Name</span>
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                                      {loc ? `${loc} · ` : ''}@
-                                      {req.requesterProfile?.username ?? 'member'} ·{' '}
-                                      {formatRelativeTime(req.created_at)}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  disabled={deletingIds}
-                                  onClick={() =>
-                                    void handleDeleteIds(
-                                      [req.id],
-                                      `Deleted "${req.crew_name}"`,
-                                    )
-                                  }
-                                  aria-label={`Delete ${req.crew_name}`}
-                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  <span>Delete</span>
-                                </button>
-                              </div>
-
-                              {req.description ? (
-                                <p className="mt-2.5 pl-9 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                                  {req.description}
-                                </p>
-                              ) : null}
-                            </article>
-                          );
-                        })}
-                      </div>
-                    </>
-                  ) : null}
-
-                  {reviewedEditRequests.length > 0 ? (
-                    <div className="space-y-2.5 pt-2">
-                      <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        Reviewed Edit Requests ({reviewedEditRequests.length})
-                      </p>
-                      {reviewedEditRequests.map((editReq) => (
-                        <article
-                          key={editReq.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/10 px-2 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-[#00F0FF]">
-                                Edit Request
-                              </span>
-                              <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                                {editReq.crew_name}
-                              </span>
-                              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                                ({formatCrewEditFieldLabel(editReq.edit_field)})
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
-                              {editReq.reason_note}
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteEditRequest(editReq.id)}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Remove</span>
-                          </button>
-                        </article>
-                      ))}
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      ) : null}
-
-      {/* Request Edit Modal */}
-      {editingCrew && userId && provider ? (
+      {/* Member Request Edit Modal */}
+      {editingCrewRequest && userId && provider ? (
         <CrewEditRequestModal
-          crew={editingCrew}
+          crew={editingCrewRequest}
           userId={userId}
           provider={provider}
-          onClose={() => setEditingCrew(null)}
-          onSubmitted={(created) => {
-            setEditRequests((prev) => [created, ...prev]);
+          onClose={() => setEditingCrewRequest(null)}
+          onSubmitted={() => undefined}
+        />
+      ) : null}
+
+      {/* Owner Direct Edit Crew Modal */}
+      {directEditingCrew && isOwner ? (
+        <DirectEditCrewModal
+          crew={directEditingCrew}
+          onClose={() => setDirectEditingCrew(null)}
+          onSaved={(updated) => {
+            setRequests((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item)),
+            );
           }}
         />
       ) : null}

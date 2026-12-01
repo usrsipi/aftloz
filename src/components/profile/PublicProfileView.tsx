@@ -1,4 +1,4 @@
-import type {User} from '@supabase/supabase-js';
+import type {Session, User} from '@supabase/supabase-js';
 import {ArrowLeft, UserX} from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useToast} from '../../context/ToastContext';
@@ -17,11 +17,14 @@ import {ProfileView} from './ProfileView';
 interface PublicProfileViewProps {
   username: string;
   currentUser: User | null;
+  currentSession?: Session | null;
   currentProfile: Profile | null;
   currentProvider: AuthProviderType | null;
   onProfileUpdated?: (profile: Profile) => void;
   onSignOut?: () => Promise<void>;
   onOpenDMWithProfile?: (target: ProfileSummary) => void;
+  onEditTrack?: (track: TrackWithDetails) => void;
+  onSuggestGenre?: (track: TrackWithDetails) => void;
   onNavigateToProfile: (username: string) => void;
   onBackHome: () => void;
   onRequireSignIn?: (reason: string) => void;
@@ -30,11 +33,14 @@ interface PublicProfileViewProps {
 export function PublicProfileView({
   username,
   currentUser,
+  currentSession,
   currentProfile,
   currentProvider,
   onProfileUpdated,
   onSignOut,
   onOpenDMWithProfile,
+  onEditTrack,
+  onSuggestGenre,
   onNavigateToProfile,
   onBackHome,
   onRequireSignIn,
@@ -124,7 +130,11 @@ export function PublicProfileView({
           return;
         }
         setTracks((prev) =>
-          prev.map((t) => (t.id === partial.id ? {...t, ...partial} : t)),
+          prev.map((t) =>
+            t.id === partial.id
+              ? {...t, ...partial, genre: partial.genre ?? t.genre}
+              : t,
+          ),
         );
       },
       onTrackDelete: (trackId) => {
@@ -287,7 +297,12 @@ export function PublicProfileView({
     setTracks((prev) => prev.filter((t) => t.id !== trackId));
 
     try {
-      await tradezService.deleteTrack(trackId, currentUser.id, currentProvider);
+      await tradezService.deleteTrack(
+        trackId,
+        currentUser.id,
+        currentProvider,
+        currentProfile?.is_owner === true,
+      );
       showSuccess('Demo removed');
     } catch (err) {
       setTracks(previous);
@@ -385,8 +400,10 @@ export function PublicProfileView({
         profile={targetProfile}
         tracks={tracks}
         currentUser={currentUser}
+        currentSession={currentSession}
         currentProvider={currentProvider}
         isOwnProfile={isOwnProfile}
+        isOwner={currentProfile?.is_owner === true}
         onProfileUpdated={(updated) => {
           setTargetProfile(updated);
           onProfileUpdated?.(updated);
@@ -396,7 +413,9 @@ export function PublicProfileView({
         onToggleReaction={toggleReaction}
         onAddComment={handleAddComment}
         onDeleteComment={handleDeleteComment}
+        onEditTrack={onEditTrack}
         onDeleteTrack={handleDeleteTrack}
+        onSuggestGenre={onSuggestGenre}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}
       />

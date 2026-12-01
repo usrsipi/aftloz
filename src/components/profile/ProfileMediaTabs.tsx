@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
+import {getDisplayName} from '../../lib/profileDisplay';
 import type {
   AuthProviderType,
   FriendshipRecord,
@@ -17,6 +18,7 @@ import type {
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {TrackCard} from '../tradez/TrackCard';
 
@@ -27,6 +29,7 @@ interface ProfileMediaTabsProps {
   tracks: TrackWithDetails[];
   loadingTracks?: boolean;
   isOwnProfile: boolean;
+  isOwner?: boolean;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
   audioCount: number;
@@ -52,7 +55,9 @@ interface ProfileMediaTabsProps {
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
+  onSuggestGenre?: (track: TrackWithDetails) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -62,6 +67,7 @@ export function ProfileMediaTabs({
   tracks,
   loadingTracks = false,
   isOwnProfile,
+  isOwner = false,
   currentUserId,
   currentProvider,
   audioCount,
@@ -74,7 +80,9 @@ export function ProfileMediaTabs({
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onEditTrack,
   onDeleteTrack,
+  onSuggestGenre,
   onNavigateToProfile,
   onRequireSignIn,
 }: ProfileMediaTabsProps) {
@@ -163,7 +171,7 @@ export function ProfileMediaTabs({
           }`}
         >
           <FileAudio className="h-4 w-4 shrink-0 text-cyan-600 dark:text-[#00F0FF]" aria-hidden="true" />
-          <span className="truncate">Audio Trades</span>
+          <span className="truncate">Audio Demos</span>
           <span className="font-mono text-[11px] tabular-nums opacity-70">({audioCount})</span>
         </button>
 
@@ -179,7 +187,7 @@ export function ProfileMediaTabs({
           }`}
         >
           <FileVideo className="h-4 w-4 shrink-0 text-amber-600 dark:text-[#FFB800]" aria-hidden="true" />
-          <span className="truncate">Video Snippets</span>
+          <span className="truncate">Video Demos</span>
           <span className="font-mono text-[11px] tabular-nums opacity-70">({videoCount})</span>
         </button>
 
@@ -320,12 +328,17 @@ export function ProfileMediaTabs({
                               size="sm"
                             />
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                                @{uname ?? 'member'}
-                              </p>
-                              <p className="text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
-                                {other?.provider ?? 'AFTLOZ'} crew
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                                  {getDisplayName(other)}
+                                </p>
+                                <ProviderBadge provider={other?.provider} compact />
+                              </div>
+                              {uname ? (
+                                <p className="truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  @{uname}
+                                </p>
+                              ) : null}
                             </div>
                           </button>
 
@@ -416,13 +429,13 @@ export function ProfileMediaTabs({
       ) : displayedTracks.length === 0 ? (
         <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[#11141c]">
           <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-            {showcaseTab === 'video' ? 'No video snippets yet' : 'No audio demos yet'}
+            {showcaseTab === 'video' ? 'No video demos yet' : 'No audio demos yet'}
           </p>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             {isOwnProfile
               ? 'Hit Drop a Demo to post your first one.'
               : `@${username ?? 'member'} hasn't dropped any ${
-                  showcaseTab === 'video' ? 'video snippets' : 'audio demos'
+                  showcaseTab === 'video' ? 'video demos' : 'audio demos'
                 } yet.`}
           </p>
         </div>
@@ -434,10 +447,13 @@ export function ProfileMediaTabs({
               track={track}
               currentUserId={currentUserId}
               currentProvider={currentProvider}
+              isOwner={isOwner}
               onToggleReaction={onToggleReaction}
               onAddComment={onAddComment}
               onDeleteComment={onDeleteComment}
+              onEditTrack={onEditTrack}
               onDeleteTrack={onDeleteTrack}
+              onSuggestGenre={onSuggestGenre}
               onNavigateToProfile={onNavigateToProfile}
               onRequireSignIn={onRequireSignIn}
             />

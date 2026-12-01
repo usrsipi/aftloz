@@ -181,10 +181,18 @@ export const dmService = {
     );
 
     if (missingIds.length > 0) {
-      const {data: profData} = await supabase
+      let {data: profData, error: profErr} = await supabase
         .from('profiles')
-        .select('id, provider, username, avatar_url, is_owner')
+        .select('id, provider, username, display_name, avatar_url, is_owner, discord_accent_color')
         .in('id', missingIds);
+
+      if (profErr && isMissingColumnError(profErr)) {
+        const fallback = await supabase
+          .from('profiles')
+          .select('id, provider, username, avatar_url, is_owner')
+          .in('id', missingIds);
+        profData = fallback.data as typeof profData;
+      }
 
       for (const p of (profData as ProfileSummary[] | null) ?? []) {
         friendProfileCache.set(partnerKey(p.id, p.provider ?? 'google'), p);

@@ -1,0 +1,822 @@
+import {
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  CornerDownRight,
+  Crown,
+  LogIn,
+  MessageSquare,
+  ShieldCheck,
+  ShieldX,
+  Sparkles,
+  Tag,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import {useMemo, useState} from 'react';
+import {formatRelativeTime} from '../../lib/formatters';
+import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
+import {
+  groupNotifications,
+  isOwnerNotification,
+  isOwnerRequestNotification,
+} from '../../services/notificationService';
+import type {
+  DisplayNotificationItem,
+  NotificationRecord,
+} from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
+import {UserAvatar} from '../layout/UserAvatar';
+
+type NotificationsPageTab =
+  | 'all'
+  | 'reactions_comments'
+  | 'friends'
+  | 'crews_genres';
+
+const PAGE_TABS: ReadonlyArray<{id: NotificationsPageTab; label: string}> = [
+  {id: 'all', label: 'All'},
+  {id: 'reactions_comments', label: 'Reactions & Comments'},
+  {id: 'friends', label: 'Friends'},
+  {id: 'crews_genres', label: 'Crews & Genres'},
+];
+
+interface NotificationsViewProps {
+  isSignedIn: boolean;
+  notifications: NotificationRecord[];
+  unreadCount: number;
+  onMarkRead: (notificationId: string) => Promise<void>;
+  onMarkManyRead: (notificationIds: string[]) => Promise<void>;
+  onMarkAllRead: () => Promise<void>;
+  onDeleteNotification: (notificationId: string) => Promise<void>;
+  onDeleteManyNotifications: (notificationIds: string[]) => Promise<void>;
+  onDeleteAll: () => Promise<void>;
+  onAcceptFriendRequest: (n: NotificationRecord) => Promise<void>;
+  onDeclineFriendRequest: (n: NotificationRecord) => Promise<void>;
+  onSelectNotification: (n: NotificationRecord) => void;
+  onOpenSignIn: (reason?: string) => void;
+}
+
+function matchesPageTab(
+  n: NotificationRecord,
+  tab: NotificationsPageTab,
+): boolean {
+  if (tab === 'all') return true;
+  if (tab === 'reactions_comments') {
+    return n.type === 'reaction' || n.type === 'comment' || n.type === 'reply';
+  }
+  if (tab === 'friends') {
+    return (
+      n.type === 'friend_request' ||
+      n.type === 'friend_accepted' ||
+      n.type === 'friend_accept'
+    );
+  }
+  return (
+    n.type === 'crew_request' ||
+    n.type === 'crew_approved' ||
+    n.type === 'crew_rejected' ||
+    n.type === 'crew_status' ||
+    n.type === 'crew_edit' ||
+    n.type === 'genre_request' ||
+    n.type === 'genre_suggestion'
+  );
+}
+
+function describeNotification(n: NotificationRecord): {
+  headline: string;
+  subline?: string;
+  badgeLabel?: string;
+  badgeTone: 'cyan' | 'violet' | 'green' | 'red' | 'amber' | 'gold' | 'neutral';
+} {
+  const actorName = getDisplayName(n.actorProfile, '@member');
+  const title = n.metadata?.trackTitle ? `"${n.metadata.trackTitle}"` : 'your drop';
+  const isOwnerActor = isOwnerNotification(n);
+
+  switch (n.type) {
+    case 'reaction':
+      return {
+        headline: isOwnerActor
+          ? `Founder ${actorName} noticed ${title}!`
+          : `${actorName} reacted ${n.metadata?.emoji ?? ''} to ${title}`,
+        subline: isOwnerActor
+          ? `Reacted ${n.metadata?.emoji ?? '🔥'} to your demo`
+          : undefined,
+        badgeLabel: isOwnerActor ? 'Founder' : undefined,
+        badgeTone: isOwnerActor ? 'gold' : 'cyan',
+      };
+    case 'comment':
+      return {
+        headline: isOwnerActor
+          ? `Founder ${actorName} commented on ${title}!`
+          : `${actorName} commented on ${title}`,
+        subline: n.metadata?.preview,
+        badgeLabel: isOwnerActor ? 'Founder · Post Comment' : 'Post Comment',
+        badgeTone: isOwnerActor ? 'gold' : 'cyan',
+      };
+    case 'reply':
+      return {
+        headline: isOwnerActor
+          ? `Founder ${actorName} replied to your comment!`
+          : `${actorName} replied to your comment`,
+        subline: n.metadata?.preview,
+        badgeLabel: isOwnerActor ? 'Founder · Comment Reply' : 'Comment Reply',
+        badgeTone: isOwnerActor ? 'gold' : 'violet',
+      };
+    case 'friend_request':
+      return {
+        headline: `${actorName} sent you a friend request`,
+        badgeLabel: 'Friend Request',
+        badgeTone: 'cyan',
+      };
+    case 'friend_accepted':
+    case 'friend_accept':
+      return {
+        headline: `${actorName} accepted your friend request`,
+        badgeLabel: 'Friends',
+        badgeTone: 'green',
+      };
+    case 'crew_approved':
+      return {
+        headline: `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`,
+        subline: 'Listed in the verified Community Crews directory.',
+        badgeLabel: 'Crew Approved',
+        badgeTone: 'green',
+      };
+    case 'crew_rejected':
+      return {
+        headline: `Crew application "${n.metadata?.crewName ?? 'Crew'}" was declined`,
+        subline: 'You can submit an updated application anytime in Crews.',
+        badgeLabel: 'Crew Declined',
+        badgeTone: 'red',
+      };
+    case 'crew_status': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`
+          : `Crew update for "${n.metadata?.crewName ?? 'Crew'}"`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Crew Approved' : 'Crew Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    case 'crew_edit': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Crew edit approved for "${n.metadata?.crewName ?? 'Crew'}"`
+          : `Crew edit declined for "${n.metadata?.crewName ?? 'Crew'}"`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Edit Approved' : 'Edit Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    case 'genre_request': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Genre "${n.metadata?.genreName ?? 'Genre'}" was approved!`
+          : `Genre request "${n.metadata?.genreName ?? 'Genre'}" was declined`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Genre Approved' : 'Genre Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    case 'genre_suggestion': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Genre tag "${n.metadata?.genreName ?? 'Genre'}" applied!`
+          : `Genre suggestion "${n.metadata?.genreName ?? 'Genre'}" declined`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Suggestion Approved' : 'Suggestion Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    default:
+      return {
+        headline: `${actorName} interacted with your post`,
+        badgeTone: 'neutral',
+      };
+  }
+}
+
+function getBadgeStyle(
+  tone: 'cyan' | 'violet' | 'green' | 'red' | 'amber' | 'gold' | 'neutral',
+): string {
+  switch (tone) {
+    case 'gold':
+      return 'border-[#FFB800]/65 bg-[#FFB800]/20 text-amber-900 dark:text-[#FFB800]';
+    case 'green':
+      return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+    case 'red':
+      return 'border-[#FF4D5A]/50 bg-[#FF4D5A]/15 text-[#FF4D5A]';
+    case 'amber':
+      return 'border-[#FFB800]/45 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]';
+    case 'violet':
+      return 'border-violet-500/45 bg-violet-500/15 text-violet-700 dark:text-violet-300';
+    case 'cyan':
+      return 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]';
+    default:
+      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
+  }
+}
+
+function describeReactionGroup(
+  group: Extract<DisplayNotificationItem, {kind: 'reaction_group'}>,
+): {headline: string; subline: string} {
+  const uniqueActors = new Map<string, string>();
+  const uniqueEmojis: string[] = [];
+
+  for (const item of group.items) {
+    const key = `${item.actor_id}:${item.actor_provider}`;
+    if (!uniqueActors.has(key)) {
+      uniqueActors.set(key, getDisplayName(item.actorProfile, '@member'));
+    }
+    const emoji = item.metadata?.emoji;
+    if (emoji && !uniqueEmojis.includes(emoji)) {
+      uniqueEmojis.push(emoji);
+    }
+  }
+
+  const emojiSummary = uniqueEmojis.slice(0, 4).join(' ');
+  const titleText = `"${group.trackTitle}"`;
+
+  if (group.hasOwnerActor && group.ownerActorProfile) {
+    const ownerName = getDisplayName(group.ownerActorProfile, '@founder');
+    if (uniqueActors.size === 1) {
+      return {
+        headline: `Founder ${ownerName} noticed ${titleText}!`,
+        subline: `Reacted ${emojiSummary} · ${group.items.length} reactions`,
+      };
+    }
+    return {
+      headline: `Founder ${ownerName} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
+      subline: `On ${titleText} · Tap to expand`,
+    };
+  }
+
+  if (uniqueActors.size === 1) {
+    const soleActor = Array.from(uniqueActors.values())[0];
+    return {
+      headline: `${soleActor} reacted ${emojiSummary} to ${titleText}`,
+      subline: `${group.items.length} reactions · Tap to view`,
+    };
+  }
+
+  return {
+    headline: `${group.items.length} reactions ${emojiSummary} on ${titleText}`,
+    subline: `${uniqueActors.size} people · Tap to expand`,
+  };
+}
+
+export function NotificationsView({
+  isSignedIn,
+  notifications,
+  unreadCount,
+  onMarkRead,
+  onMarkManyRead,
+  onMarkAllRead,
+  onDeleteNotification,
+  onDeleteManyNotifications,
+  onDeleteAll,
+  onAcceptFriendRequest,
+  onDeclineFriendRequest,
+  onSelectNotification,
+  onOpenSignIn,
+}: NotificationsViewProps) {
+  const [activeTab, setActiveTab] = useState<NotificationsPageTab>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(() => new Set());
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
+
+  const userNotifications = useMemo(
+    () => notifications.filter((n) => !isOwnerRequestNotification(n)),
+    [notifications],
+  );
+
+  const filtered = useMemo(
+    () => userNotifications.filter((n) => matchesPageTab(n, activeTab)),
+    [userNotifications, activeTab],
+  );
+
+  const displayItems = useMemo(() => groupNotifications(filtered), [filtered]);
+
+  const unreadByTab = useMemo(() => {
+    const counts: Record<NotificationsPageTab, number> = {
+      all: unreadCount,
+      reactions_comments: 0,
+      friends: 0,
+      crews_genres: 0,
+    };
+    for (const tab of ['reactions_comments', 'friends', 'crews_genres'] as const) {
+      counts[tab] = groupNotifications(
+        userNotifications.filter((n) => matchesPageTab(n, tab)),
+      ).filter((item) => item.hasUnread).length;
+    }
+    return counts;
+  }, [userNotifications, unreadCount]);
+
+  if (!isSignedIn) {
+    return (
+      <section aria-label="Notifications" className="mx-auto max-w-3xl">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <Bell className="mx-auto h-9 w-9 text-[#00F0FF]" aria-hidden="true" />
+          <h1 className="mt-3 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
+            Sign in for Notifications
+          </h1>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Track reactions, replies, friend requests, crew decisions, and genre tags.
+          </p>
+          <button
+            type="button"
+            onClick={() =>
+              onOpenSignIn('Sign in with Discord or Google to view notifications.')
+            }
+            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+          >
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+            <span>Sign In</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const toggleGroupExpand = (groupId: string) => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  };
+
+  const handleMarkAll = async () => {
+    if (markingAll || unreadCount === 0) return;
+    setMarkingAll(true);
+    try {
+      await onMarkAllRead();
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const handleDeleteAllConfirm = async () => {
+    if (deletingAll || userNotifications.length === 0) return;
+    setDeletingAll(true);
+    try {
+      await onDeleteAll();
+      setConfirmDeleteAll(false);
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
+  return (
+    <section aria-label="Notifications" className="mx-auto max-w-3xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              Notifications
+            </h1>
+            {unreadCount > 0 ? (
+              <span className="rounded-md bg-[#FF4D5A]/15 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#FF4D5A]">
+                {unreadCount} new
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Reactions, comments, replies, friends, crew updates, and genre results
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {unreadCount > 0 ? (
+            <button
+              type="button"
+              disabled={markingAll}
+              onClick={() => void handleMarkAll()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-cyan-700 hover:border-[#00F0FF]/50 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-[#00F0FF]"
+            >
+              <CheckCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Mark all read</span>
+            </button>
+          ) : null}
+
+          {userNotifications.length > 0 ? (
+            confirmDeleteAll ? (
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-2.5 py-1">
+                <button
+                  type="button"
+                  disabled={deletingAll}
+                  onClick={() => void handleDeleteAllConfirm()}
+                  className="min-h-[32px] rounded-lg bg-[#FF4D5A] px-2.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAll}
+                  onClick={() => setConfirmDeleteAll(false)}
+                  className="min-h-[32px] rounded-lg px-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteAll(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete All</span>
+              </button>
+            )
+          ) : null}
+        </div>
+      </div>
+
+      {/* Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Notification categories"
+        className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+      >
+        {PAGE_TABS.map((tab) => {
+          const selected = activeTab === tab.id;
+          const tabUnread = unreadByTab[tab.id];
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                selected
+                  ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tabUnread > 0 ? (
+                <span className="rounded-md bg-[#FF4D5A]/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#FF4D5A]">
+                  {tabUnread}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Notifications List */}
+      {displayItems.length === 0 ? (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-10 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <Bell className="mx-auto h-8 w-8 text-zinc-400" aria-hidden="true" />
+          <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
+            Nothing here right now
+          </p>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Reactions, replies, friend updates, crews, and genre reviews appear here live.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:divide-zinc-800/80">
+          {displayItems.map((entry) => {
+            if (entry.kind === 'reaction_group' && entry.items.length > 1) {
+              const {headline, subline} = describeReactionGroup(entry);
+              const isExpanded = expandedGroupIds.has(entry.id);
+              const leadActor =
+                entry.hasOwnerActor && entry.ownerActorProfile
+                  ? entry.ownerActorProfile
+                  : entry.items[0].actorProfile;
+
+              return (
+                <div
+                  key={entry.id}
+                  className={
+                    entry.hasOwnerActor
+                      ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                      : entry.hasUnread
+                        ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                        : 'opacity-90'
+                  }
+                >
+                  <div className="flex items-start gap-2 px-4 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupExpand(entry.id)}
+                      aria-expanded={isExpanded}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                    >
+                      <UserAvatar
+                        username={leadActor?.username}
+                        avatarUrl={leadActor?.avatar_url}
+                        size="sm"
+                        className={`mt-0.5 shrink-0 ${
+                          entry.hasOwnerActor ? 'border-[#FFB800]' : ''
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        {entry.hasOwnerActor ? (
+                          <span className="mb-1 inline-flex items-center gap-1 rounded-md border border-[#FFB800]/65 bg-[#FFB800]/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-[#FFB800]">
+                            <Crown className="h-2.5 w-2.5" aria-hidden="true" />
+                            <span>Founder</span>
+                            <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                          </span>
+                        ) : null}
+                        <p className="text-xs font-bold leading-snug text-zinc-900 dark:text-white">
+                          {headline}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {subline}
+                        </p>
+                        <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                          {formatRelativeTime(entry.latestCreatedAt)}
+                        </p>
+                      </div>
+                      <div className="mt-1 flex shrink-0 items-center gap-1.5">
+                        {entry.hasUnread ? (
+                          <span
+                            aria-label="Unread"
+                            className={`h-2 w-2 rounded-full ${
+                              entry.hasOwnerActor
+                                ? 'bg-[#FFB800]'
+                                : 'bg-[#00F0FF]'
+                            }`}
+                          />
+                        ) : null}
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4 text-zinc-400" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-zinc-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteManyNotifications(entry.allIds)}
+                      aria-label="Delete reaction notifications"
+                      className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {isExpanded ? (
+                    <div className="border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-3 dark:border-zinc-800 dark:bg-[#0b0e16]">
+                      <div className="space-y-2">
+                        {entry.items.map((child) => {
+                          const childName = getDisplayName(child.actorProfile, '@member');
+                          const childHandle = getHandleTag(child.actorProfile);
+                          const childIsOwner = isOwnerNotification(child);
+                          return (
+                            <div
+                              key={child.id}
+                              className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (entry.unreadIds.length > 0) {
+                                    void onMarkManyRead(entry.unreadIds);
+                                  }
+                                  onSelectNotification(entry.items[0]);
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                              >
+                                <UserAvatar
+                                  username={child.actorProfile?.username}
+                                  avatarUrl={child.actorProfile?.avatar_url}
+                                  size="xs"
+                                />
+                                <span className="truncate font-semibold text-zinc-800 dark:text-zinc-200">
+                                  {childName}
+                                </span>
+                                {childHandle && hasDistinctDisplayName(child.actorProfile) ? (
+                                  <span className="truncate font-mono text-[10px] text-zinc-400">
+                                    {childHandle}
+                                  </span>
+                                ) : null}
+                                <ProviderBadge provider={child.actorProfile?.provider} compact />
+                                {childIsOwner ? (
+                                  <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
+                                ) : null}
+                                <span>{child.metadata?.emoji ?? ''}</span>
+                              </button>
+                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                                {formatRelativeTime(child.created_at)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between border-t border-zinc-200/60 pt-2 dark:border-zinc-800">
+                        {entry.unreadIds.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => void onMarkManyRead(entry.unreadIds)}
+                            className="text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                          >
+                            Mark group read
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-zinc-400">Read</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (entry.unreadIds.length > 0) {
+                              void onMarkManyRead(entry.unreadIds);
+                            }
+                            onSelectNotification(entry.items[0]);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#00F0FF] px-3 py-1.5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                        >
+                          <span>View demo</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
+
+            const n =
+              entry.kind === 'reaction_group' ? entry.items[0] : entry.notification;
+            const {headline, subline, badgeLabel, badgeTone} = describeNotification(n);
+            const isFounderVip =
+              isOwnerNotification(n) &&
+              (n.type === 'reaction' || n.type === 'comment' || n.type === 'reply');
+            const isFriendReq = n.type === 'friend_request' && Boolean(n.friendship_id);
+            const busy = busyId === n.id;
+            const isAccepted = acceptedNotifIds.has(n.id);
+
+            return (
+              <div
+                key={n.id}
+                className={`flex items-start gap-2 px-4 py-3.5 transition-colors ${
+                  isFounderVip
+                    ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50'
+                    : !n.is_read
+                      ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                      : 'opacity-85 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!n.is_read) void onMarkRead(n.id);
+                    onSelectNotification(n);
+                  }}
+                  className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                >
+                  <UserAvatar
+                    username={n.actorProfile?.username}
+                    avatarUrl={n.actorProfile?.avatar_url}
+                    size="sm"
+                    className={`mt-0.5 shrink-0 ${
+                      isFounderVip ? 'border-[#FFB800]' : ''
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      {badgeLabel ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${getBadgeStyle(
+                            badgeTone,
+                          )}`}
+                        >
+                          {isFounderVip ? (
+                            <Crown className="h-2.5 w-2.5" />
+                          ) : n.type === 'comment' ? (
+                            <MessageSquare className="h-2.5 w-2.5" />
+                          ) : n.type === 'reply' ? (
+                            <CornerDownRight className="h-2.5 w-2.5" />
+                          ) : n.type === 'genre_request' ||
+                            n.type === 'genre_suggestion' ? (
+                            <Tag className="h-2.5 w-2.5" />
+                          ) : badgeTone === 'green' ? (
+                            <ShieldCheck className="h-2.5 w-2.5" />
+                          ) : badgeTone === 'red' ? (
+                            <ShieldX className="h-2.5 w-2.5" />
+                          ) : n.type === 'friend_request' ? (
+                            <UserPlus className="h-2.5 w-2.5" />
+                          ) : null}
+                          <span>{badgeLabel}</span>
+                        </span>
+                      ) : null}
+                      <ProviderBadge provider={n.actorProfile?.provider} compact />
+                    </div>
+
+                    <p
+                      className={`text-xs leading-snug ${
+                        !n.is_read || isFounderVip
+                          ? 'font-bold text-zinc-900 dark:text-white'
+                          : 'font-medium text-zinc-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {headline}
+                    </p>
+                    {subline ? (
+                      <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {subline}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                      {formatRelativeTime(n.created_at)}
+                    </p>
+
+                    {isFriendReq ? (
+                      <div className="mt-2 flex items-center gap-2">
+                        {isAccepted ? (
+                          <span className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                            <Check className="h-3 w-3" />
+                            <span>Friends</span>
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAcceptedNotifIds((prev) => new Set(prev).add(n.id));
+                                setBusyId(n.id);
+                                void onAcceptFriendRequest(n)
+                                  .catch(() => {
+                                    setAcceptedNotifIds((prev) => {
+                                      const next = new Set(prev);
+                                      next.delete(n.id);
+                                      return next;
+                                    });
+                                  })
+                                  .finally(() => setBusyId(null));
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-500 px-3 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              <Check className="h-3 w-3" />
+                              <span>Accept</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setBusyId(n.id);
+                                void onDeclineFriendRequest(n).finally(() =>
+                                  setBusyId(null),
+                                );
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-3 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            >
+                              <X className="h-3 w-3" />
+                              <span>Decline</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </button>
+
+                <div className="flex shrink-0 items-center gap-1">
+                  {!n.is_read ? (
+                    <span
+                      aria-label="Unread"
+                      className={`h-2 w-2 rounded-full ${
+                        isFounderVip ? 'bg-[#FFB800]' : 'bg-[#00F0FF]'
+                      }`}
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteNotification(n.id)}
+                    aria-label="Delete notification"
+                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

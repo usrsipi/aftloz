@@ -1,29 +1,32 @@
-import type {User} from '@supabase/supabase-js';
+import type {Session, User} from '@supabase/supabase-js';
 import {
   AlertTriangle,
   Check,
-  Disc3,
+  Clock,
   LogIn,
   Moon,
   Palette,
-  Sliders,
-  Sparkles,
+  RefreshCw,
+  Save,
   Sun,
   Trash2,
-  Volume2,
+  UserCog,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
-import {useState, type FormEvent} from 'react';
-import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useEffect, useState, type FormEvent} from 'react';
 import {useTheme, type ThemeMode} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
-import {authService} from '../../services/authService';
+import {displayNameSchema, usernameSchema} from '../../lib/validation';
+import {authService, getHandleCooldownInfo} from '../../services/authService';
 import type {AuthProviderType, Profile} from '../../types/database';
+import {DiscordLogoIcon, ProviderBadge} from '../layout/ProviderBadge';
 
 interface SettingsViewProps {
   user: User | null;
+  session?: Session | null;
   profile: Profile | null;
   provider: AuthProviderType | null;
+  onProfileUpdated?: (profile: Profile) => void;
   onAccountDeleted: () => void;
   onOpenSignIn: (reason?: string) => void;
 }
@@ -36,50 +39,126 @@ const THEME_OPTIONS: Array<{
   icon: typeof Moon;
 }> = [
   {
-    id: 'dark',
-    label: 'Dark',
-    subtitle: 'Studio slate & cyan',
-    swatchClass: 'bg-[#090a0f] border-[#1f2432]',
+    id: 'obsidian',
+    label: 'Obsidian Dark',
+    subtitle: 'Deep sound-system obsidian & neon accents',
+    swatchClass: 'bg-[#030407] border-[#00F0FF]/45',
     icon: Moon,
   },
   {
     id: 'light',
     label: 'Light',
-    subtitle: 'Daylight studio white',
+    subtitle: 'Crisp studio daylight surface',
     swatchClass: 'bg-zinc-100 border-zinc-300',
     icon: Sun,
-  },
-  {
-    id: 'obsidian',
-    label: 'Sound-System Obsidian',
-    subtitle: 'Pitch-black subwoofer glow',
-    swatchClass: 'bg-[#030407] border-[#00F0FF]/40',
-    icon: Sparkles,
   },
 ];
 
 export function SettingsView({
   user,
+  session,
   profile,
   provider,
+  onProfileUpdated,
   onAccountDeleted,
   onOpenSignIn,
 }: SettingsViewProps) {
   const prefersReducedMotion = useReducedMotion();
   const {theme, setTheme} = useTheme();
-  const {defaultVolume, autoPlayNext, setDefaultVolume, setAutoPlayNext} =
-    useAudioPlayer();
   const {showError, showSuccess} = useToast();
+
+  const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
+  const [handleInput, setHandleInput] = useState(profile?.username ?? '');
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [syncingDiscord, setSyncingDiscord] = useState(false);
 
   const [confirmInput, setConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setDisplayName(profile?.display_name ?? '');
+    setHandleInput(profile?.username ?? '');
+    setAccountError(null);
+  }, [profile]);
+
+  const cooldownInfo = getHandleCooldownInfo(profile);
   const expectedHandle = profile?.username ? `@${profile.username}` : '';
   const isConfirmed =
     Boolean(expectedHandle) && confirmInput.trim() === expectedHandle;
 
-  const volumePercent = Math.round(defaultVolume * 100);
+  const handleSaveAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user || !profile || savingAccount) return;
+    setAccountError(null);
+
+    const parsedDisplay = displayNameSchema.safeParse(displayName);
+    if (!parsedDisplay.success) {
+      setAccountError(parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.');
+      return;
+    }
+
+    const trimmedHandle = handleInput.trim();
+    const handleChanged =
+      trimmedHandle.toLowerCase() !== (profile.username ?? '').toLowerCase();
+
+    if (handleChanged) {
+      if (cooldownInfo.isLocked) {
+        setAccountError(
+          `@handle can only be changed once every 7 days. Next handle change available in ${cooldownInfo.remainingLabel}.`,
+        );
+        return;
+      }
+      const parsedHandle = usernameSchema.safeParse(trimmedHandle);
+      if (!parsedHandle.success) {
+        setAccountError(parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.');
+        return;
+      }
+    }
+
+    setSavingAccount(true);
+    try {
+      const updated = await authService.updateAccountNames(user, profile, {
+        displayName: parsedDisplay.data,
+        username: handleChanged ? trimmedHandle : profile.username ?? undefined,
+      });
+      onProfileUpdated?.(updated);
+      showSuccess(
+        'Account updated',
+        updated.display_name ? updated.display_name : `@${updated.username}`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not update account.';
+      setAccountError(msg);
+      showError('Update failed', msg);
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const handleSyncDiscord = async () => {
+    if (!user || provider !== 'discord' || syncingDiscord) return;
+    setSyncingDiscord(true);
+    try {
+      const res = await authService.syncProfileFromDiscord(user, session ?? null, {
+        force: true,
+        currentProfile: profile,
+      });
+      if (res.needsReauth) {
+        await authService.signInWithOAuth('discord');
+        return;
+      }
+      if (res.profile) {
+        onProfileUpdated?.(res.profile);
+      }
+      showSuccess('Discord synced', 'Avatar, banner & accent updated from Discord.');
+    } catch (err) {
+      showError('Discord sync failed', err);
+    } finally {
+      setSyncingDiscord(false);
+    }
+  };
 
   const handleDeleteAccount = async (e: FormEvent) => {
     e.preventDefault();
@@ -112,7 +191,7 @@ export function SettingsView({
           Settings
         </h1>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Customize your AFTLOZ theme, audio playback, and account controls.
+          Theme appearance, display name & @handle identity, and account controls.
         </p>
       </div>
 
@@ -133,12 +212,12 @@ export function SettingsView({
               Appearance
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Switch between Dark, Light, and Sound-System Obsidian surfaces.
+              Switch between Obsidian Dark and Light surfaces.
             </p>
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {THEME_OPTIONS.map((opt) => {
             const Icon = opt.icon;
             const active = theme === opt.id;
@@ -190,96 +269,156 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Audio Preferences */}
+      {/* Account Identity */}
       <section
-        aria-labelledby="settings-audio-heading"
+        aria-labelledby="settings-account-heading"
         className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
       >
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB800]/15 text-amber-600 dark:text-[#FFB800]">
-            <Sliders className="h-4 w-4" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB800]/15 text-amber-600 dark:text-[#FFB800]">
+              <UserCog className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2
+                id="settings-account-heading"
+                className="font-display text-base font-bold text-zinc-900 dark:text-white"
+              >
+                Account & Identity
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Display Name has 0 cooldown; @handle changes once every 7 days.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2
-              id="settings-audio-heading"
-              className="font-display text-base font-bold text-zinc-900 dark:text-white"
-            >
-              Audio Preferences
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Saved locally for your Tradez playback sessions.
-            </p>
-          </div>
+
+          {provider ? <ProviderBadge provider={provider} /> : null}
         </div>
 
-        <div className="mt-5 space-y-5">
-          <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="settings-default-volume"
-                className="flex items-center gap-2 text-xs font-bold text-zinc-800 dark:text-zinc-200"
-              >
-                <Volume2 className="h-4 w-4 text-[#00F0FF]" aria-hidden="true" />
-                <span>Default Volume</span>
-              </label>
-              <span className="font-mono text-xs font-bold tabular-nums text-cyan-700 dark:text-[#00F0FF]">
-                {volumePercent}%
-              </span>
-            </div>
-
-            <div className="relative mt-3 flex h-7 items-center">
-              <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div
-                  className="h-full bg-[#00F0FF]"
-                  style={{width: `${volumePercent}%`}}
-                />
-              </div>
-              <input
-                id="settings-default-volume"
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={volumePercent}
-                onChange={(e) => setDefaultVolume(Number(e.target.value) / 100)}
-                className="aftloz-scrub relative z-10 h-6 w-full"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
-            <div className="flex items-start gap-2.5">
-              <Disc3 className="mt-0.5 h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+        {user && profile ? (
+          <form onSubmit={handleSaveAccount} className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                  Auto-Play Next Track
+                <label
+                  htmlFor="settings-display-name"
+                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                >
+                  Display Name
+                </label>
+                <input
+                  id="settings-display-name"
+                  type="text"
+                  maxLength={40}
+                  value={displayName}
+                  onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    setAccountError(null);
+                  }}
+                  placeholder="Optional public name"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+                <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Shown on posts & profile. Does not change your /{profile.username} URL.
                 </p>
-                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Automatically play the next demo in the active feed when one finishes.
-                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-handle"
+                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                >
+                  Unique @handle
+                </label>
+                <div
+                  className={`mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border bg-zinc-50 dark:bg-[var(--aftloz-bg)] ${
+                    cooldownInfo.isLocked
+                      ? 'border-zinc-200 opacity-70 dark:border-zinc-800'
+                      : 'border-zinc-200 focus-within:border-[#00F0FF] dark:border-zinc-800'
+                  }`}
+                >
+                  <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
+                  <input
+                    id="settings-handle"
+                    type="text"
+                    maxLength={20}
+                    disabled={cooldownInfo.isLocked}
+                    value={handleInput}
+                    onChange={(e) => {
+                      setHandleInput(e.target.value);
+                      setAccountError(null);
+                    }}
+                    className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none disabled:cursor-not-allowed dark:text-zinc-100"
+                  />
+                </div>
+                {cooldownInfo.isLocked ? (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-[#FFB800]">
+                    <Clock className="h-3 w-3 shrink-0" />
+                    <span>
+                      Next handle change available in {cooldownInfo.remainingLabel}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    3–20 chars · 7-day cooldown after changing.
+                  </p>
+                )}
               </div>
             </div>
 
+            {accountError ? (
+              <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                {accountError}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              {provider === 'discord' ? (
+                <button
+                  type="button"
+                  onClick={() => void handleSyncDiscord()}
+                  disabled={syncingDiscord}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/45 bg-[#5865F2]/15 px-4 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/25 disabled:opacity-50 dark:text-[#9AA4FF]"
+                >
+                  {syncingDiscord ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <DiscordLogoIcon className="h-4 w-4" />
+                  )}
+                  <span>
+                    {syncingDiscord ? 'Syncing Discord...' : 'Sync from Discord'}
+                  </span>
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <button
+                type="submit"
+                disabled={savingAccount}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                <span>{savingAccount ? 'Saving...' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-zinc-600 dark:text-zinc-300">
+              Sign in with Discord or Google to customize your Display Name or @handle.
+            </p>
             <button
               type="button"
-              role="switch"
-              aria-checked={autoPlayNext}
-              aria-label="Toggle auto-play next track"
-              onClick={() => setAutoPlayNext(!autoPlayNext)}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00F0FF] ${
-                autoPlayNext
-                  ? 'border-[#00F0FF] bg-[#00F0FF]'
-                  : 'border-zinc-300 bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800'
-              }`}
+              onClick={() =>
+                onOpenSignIn('Sign in with Discord or Google to manage your account.')
+              }
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
             >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  autoPlayNext ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span>Sign In</span>
             </button>
           </div>
-        </div>
+        )}
       </section>
 
       {/* Danger Zone */}
@@ -315,7 +454,7 @@ export function SettingsView({
               <span className="font-mono font-bold text-rose-700 dark:text-rose-300">
                 {expectedHandle}
               </span>
-              , all of your Tradez demos, comments, and reactions.
+              , all of your demos, comments, and reactions.
             </p>
 
             <div>
@@ -369,7 +508,7 @@ export function SettingsView({
               onClick={() =>
                 onOpenSignIn('Sign in with Discord or Google to manage account settings.')
               }
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>Sign In</span>

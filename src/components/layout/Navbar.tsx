@@ -82,15 +82,19 @@ export function Navbar({
           ? 'Profile'
           : route.kind === 'crews'
             ? 'Crews'
-            : route.kind === 'messages'
-              ? 'Direct Messages'
-              : route.kind === 'settings'
-                ? 'Settings'
-                : route.kind === 'credits'
-                  ? 'Credits'
-                  : activeMediaTab === 'video'
-                    ? 'Video Snippets'
-                    : 'Audio Trades';
+            : route.kind === 'notifications'
+              ? 'Notifications'
+              : route.kind === 'messages'
+                ? 'Direct Messages'
+                : route.kind === 'owner'
+                  ? 'Owner Hub'
+                  : route.kind === 'settings'
+                    ? 'Settings'
+                    : route.kind === 'credits'
+                      ? 'Credits'
+                      : activeMediaTab === 'video'
+                        ? 'Video Demos'
+                        : 'Audio Demos';
 
   const activeMobileTab =
     route.kind === 'home'
@@ -154,6 +158,7 @@ export function Navbar({
               onAcceptFriendRequest={onAcceptFriendNotification}
               onDeclineFriendRequest={onDeclineFriendNotification}
               onSelectNotification={onSelectNotification}
+              onViewAll={() => onNavigate({kind: 'notifications'})}
               onRequireSignIn={() =>
                 onOpenSignIn('Sign in with Discord or Google to view notifications.')
               }

@@ -1,4 +1,4 @@
-import type {User} from '@supabase/supabase-js';
+import type {Session, User} from '@supabase/supabase-js';
 import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
@@ -27,8 +27,10 @@ interface ProfileViewProps {
   tracks: TrackWithDetails[];
   loadingTracks?: boolean;
   currentUser: User | null;
+  currentSession?: Session | null;
   currentProvider: AuthProviderType | null;
   isOwnProfile: boolean;
+  isOwner?: boolean;
   onProfileUpdated?: (profile: Profile) => void;
   onSignOut?: () => Promise<void>;
   onOpenDMWithProfile?: (target: ProfileSummary) => void;
@@ -44,7 +46,9 @@ interface ProfileViewProps {
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
+  onSuggestGenre?: (track: TrackWithDetails) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -54,15 +58,19 @@ export function ProfileView({
   tracks,
   loadingTracks = false,
   currentUser,
+  currentSession,
   currentProvider,
   isOwnProfile,
+  isOwner = false,
   onProfileUpdated,
   onSignOut,
   onOpenDMWithProfile,
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onEditTrack,
   onDeleteTrack,
+  onSuggestGenre,
   onNavigateToProfile,
   onRequireSignIn,
 }: ProfileViewProps) {
@@ -73,6 +81,7 @@ export function ProfileView({
   const [isEditing, setIsEditing] = useState(false);
   const [cropperFile, setCropperFile] = useState<File | null>(null);
   const [bannerSaving, setBannerSaving] = useState(false);
+  const [syncingDiscord, setSyncingDiscord] = useState(false);
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -196,6 +205,7 @@ export function ProfileView({
 
       const updated = await authService.upsertProfile(currentUser, {
         username: profile.username ?? 'member',
+        displayName: profile.display_name ?? '',
         bio: profile.bio ?? null,
         bannerUrl: uploaded.secure_url,
         bannerPositionY: positionY,
@@ -204,6 +214,7 @@ export function ProfileView({
         discordHandle: profile.discord_handle ?? '',
         instagramUrl: profile.instagram_url ?? '',
         robloxUrl: profile.roblox_url ?? '',
+        currentProfile: profile,
       });
 
       dismissToast(toastId);
@@ -230,6 +241,7 @@ export function ProfileView({
     try {
       const updated = await authService.upsertProfile(currentUser, {
         username: profile.username ?? 'member',
+        displayName: profile.display_name ?? '',
         bio: profile.bio ?? null,
         bannerUrl: null,
         bannerPositionY: 50,
@@ -238,6 +250,7 @@ export function ProfileView({
         discordHandle: profile.discord_handle ?? '',
         instagramUrl: profile.instagram_url ?? '',
         robloxUrl: profile.roblox_url ?? '',
+        currentProfile: profile,
       });
       if (bannerInputRef.current) bannerInputRef.current.value = '';
       setBannerImgFailed(false);
@@ -252,6 +265,34 @@ export function ProfileView({
     }
   };
 
+  const handleSyncDiscord = async () => {
+    if (!currentUser || !isOwnProfile || profile.provider !== 'discord' || syncingDiscord) {
+      return;
+    }
+    setSyncingDiscord(true);
+    setFormError(null);
+    try {
+      const res = await authService.syncProfileFromDiscord(
+        currentUser,
+        currentSession ?? null,
+        {force: true, currentProfile: profile},
+      );
+      if (res.needsReauth) {
+        await authService.signInWithOAuth('discord');
+        return;
+      }
+      if (res.profile) {
+        setBannerImgFailed(false);
+        onProfileUpdated?.(res.profile);
+      }
+      showSuccess('Discord synced', 'Avatar, banner & accent updated.');
+    } catch (err) {
+      showError('Discord sync failed', err);
+    } finally {
+      setSyncingDiscord(false);
+    }
+  };
+
   const handleSave = async (payload: ProfileSavePayload) => {
     if (!currentUser || !isOwnProfile) return;
     setFormError(null);
@@ -260,17 +301,22 @@ export function ProfileView({
     try {
       const updated = await authService.upsertProfile(currentUser, {
         username: payload.username,
+        displayName: payload.displayName ?? '',
         bio: payload.bio,
         youtubeUrl: payload.youtubeUrl ?? '',
         tiktokUrl: payload.tiktokUrl ?? '',
         discordHandle: payload.discordHandle ?? '',
         instagramUrl: payload.instagramUrl ?? '',
         robloxUrl: payload.robloxUrl ?? '',
+        currentProfile: profile,
       });
 
       setIsEditing(false);
       onProfileUpdated?.(updated);
-      showSuccess('Profile saved', `@${updated.username}`);
+      showSuccess(
+        'Profile saved',
+        updated.display_name ? updated.display_name : `@${updated.username}`,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save profile.';
       setFormError(msg);
@@ -354,7 +400,10 @@ export function ProfileView({
       id: profile.id,
       provider: targetProvider,
       username: profile.username,
+      display_name: profile.display_name,
       avatar_url: profile.avatar_url,
+      is_owner: profile.is_owner,
+      discord_accent_color: profile.discord_accent_color,
     });
   };
 
@@ -395,10 +444,12 @@ export function ProfileView({
           <SocialLinksEditor
             profile={profile}
             saving={saving}
+            syncingDiscord={syncingDiscord}
             uploadProgress={null}
             formError={formError}
             onClearFormError={() => setFormError(null)}
             onSave={handleSave}
+            onSyncDiscord={handleSyncDiscord}
             onSignOut={onSignOut}
           />
         ) : null}
@@ -409,6 +460,7 @@ export function ProfileView({
         tracks={tracks}
         loadingTracks={loadingTracks}
         isOwnProfile={isOwnProfile}
+        isOwner={isOwner}
         currentUserId={currentUser?.id ?? null}
         currentProvider={currentProvider}
         audioCount={stats.audioCount}
@@ -444,7 +496,9 @@ export function ProfileView({
         onToggleReaction={onToggleReaction}
         onAddComment={onAddComment}
         onDeleteComment={onDeleteComment}
+        onEditTrack={onEditTrack}
         onDeleteTrack={onDeleteTrack}
+        onSuggestGenre={onSuggestGenre}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}
       />

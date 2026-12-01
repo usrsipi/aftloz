@@ -12,18 +12,30 @@ export const memberService = {
 
     let {data, error} = await supabase
       .from('profiles')
-      .select('id, provider, username, avatar_url, banner_url, banner_position_y, bio, is_owner, created_at')
+      .select(
+        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, created_at',
+      )
       .not('username', 'is', null)
       .order('created_at', {ascending: false});
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       const fallback = await supabase
         .from('profiles')
-        .select('id, provider, username, avatar_url, banner_url, bio, created_at')
+        .select('id, provider, username, avatar_url, banner_url, banner_position_y, bio, is_owner, created_at')
         .not('username', 'is', null)
         .order('created_at', {ascending: false});
       data = fallback.data as typeof data;
       error = fallback.error;
+    }
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const legacy = await supabase
+        .from('profiles')
+        .select('id, provider, username, avatar_url, banner_url, bio, created_at')
+        .not('username', 'is', null)
+        .order('created_at', {ascending: false});
+      data = legacy.data as typeof data;
+      error = legacy.error;
     }
 
     if (error) {
@@ -43,7 +55,10 @@ export const memberService = {
     onOnlineKeysChange: (onlineKeys: Set<string>) => void,
   ): () => void {
     if (!canConnectRealtime()) {
-      apiLogger.warn('Members', 'Skipping Realtime presence: WebSocket unavailable on current protocol.');
+      apiLogger.warn(
+        'Members',
+        'Skipping Realtime presence: WebSocket unavailable on current protocol.',
+      );
       return () => {};
     }
 
@@ -56,6 +71,9 @@ export const memberService = {
           },
         },
       });
+
+      let isSubscribed = false;
+      let isDestroyed = false;
 
       const syncOnlineKeys = () => {
         try {
@@ -74,23 +92,78 @@ export const memberService = {
         }
       };
 
+      const trackOnline = () => {
+        if (isDestroyed || !isSubscribed || !myMemberKey) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          return;
+        }
+        void channel
+          .track({
+            memberKey: myMemberKey,
+            online_at: new Date().toISOString(),
+          })
+          .catch(() => undefined);
+      };
+
+      const untrackOffline = () => {
+        if (!isSubscribed || !myMemberKey) return;
+        void channel.untrack().catch(() => undefined);
+      };
+
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'hidden') {
+          untrackOffline();
+        } else {
+          trackOnline();
+        }
+      };
+
+      const handlePageHide = () => {
+        untrackOffline();
+      };
+
+      const handlePageShow = () => {
+        trackOnline();
+      };
+
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+      }
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pagehide', handlePageHide);
+        window.addEventListener('beforeunload', handlePageHide);
+        window.addEventListener('pageshow', handlePageShow);
+      }
+
       channel
         .on('presence', {event: 'sync'}, syncOnlineKeys)
         .on('presence', {event: 'join'}, syncOnlineKeys)
         .on('presence', {event: 'leave'}, syncOnlineKeys)
         .subscribe((status) => {
-          if (status === 'SUBSCRIBED' && myMemberKey) {
-            void channel
-              .track({
-                memberKey: myMemberKey,
-                online_at: new Date().toISOString(),
-              })
-              .catch(() => undefined);
+          if (status === 'SUBSCRIBED') {
+            isSubscribed = true;
+            if (myMemberKey && document.visibilityState !== 'hidden') {
+              trackOnline();
+            }
+          } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+            isSubscribed = false;
           }
         });
 
       return () => {
+        isDestroyed = true;
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', handleVisibilityChange);
+        }
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('pagehide', handlePageHide);
+          window.removeEventListener('beforeunload', handlePageHide);
+          window.removeEventListener('pageshow', handlePageShow);
+        }
         try {
+          if (isSubscribed && myMemberKey) {
+            void channel.untrack().catch(() => undefined);
+          }
           void supabase.removeChannel(channel);
         } catch {
           // Ignore cleanup errors

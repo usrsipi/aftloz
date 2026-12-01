@@ -291,6 +291,53 @@ export const crewService = {
     return data as CrewRequestRecord;
   },
 
+  async updateCrewDirect(params: {
+    crewId: string;
+    crewName: string;
+    crewLocation?: string;
+    crewType: CrewType;
+    description: string;
+    logoUrl?: string | null;
+    logoPublicId?: string | null;
+  }): Promise<CrewRequestRecord> {
+    const validated = crewRequestSchema.parse({
+      crewName: params.crewName,
+      crewLocation: params.crewLocation ?? '',
+      crewType: params.crewType,
+      description: params.description,
+    });
+
+    const supabase = getSupabaseClient();
+    const patch: Record<string, unknown> = {
+      crew_name: validated.crewName,
+      crew_location: validated.crewLocation,
+      crew_type: validated.crewType,
+      description: validated.description,
+    };
+
+    if (params.logoUrl) {
+      patch.logo_url = params.logoUrl;
+      patch.logo_public_id = params.logoPublicId ?? null;
+    }
+
+    const {data, error} = await supabase
+      .from('crew_requests')
+      .update(patch)
+      .eq('id', params.crewId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not update crew details.');
+    }
+
+    return {
+      ...(data as CrewRequestRecord),
+      crew_location: (data as CrewRequestRecord).crew_location ?? '',
+      crew_type: (data as CrewRequestRecord).crew_type ?? validated.crewType,
+    };
+  },
+
   async deleteCrewRequests(requestIds: string[]): Promise<void> {
     if (requestIds.length === 0) return;
     const supabase = getSupabaseClient();

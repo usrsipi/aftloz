@@ -7,30 +7,51 @@ import {
   FileVideo,
   Info,
   Loader2,
+  Tag,
   Upload,
   X,
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
-import {trackFormSchema} from '../../lib/validation';
+import {
+  MAX_AUDIO_DURATION_SECONDS,
+  MAX_VIDEO_DURATION_SECONDS,
+  genreNameSchema,
+  trackFormSchema,
+} from '../../lib/validation';
+import {genreService} from '../../services/genreService';
 import {tradezService} from '../../services/tradezService';
 import {uploadService} from '../../services/uploadService';
-import type {AuthProviderType, CooldownStatus, MediaType, Track} from '../../types/database';
+import {
+  UNDETERMINED_GENRE,
+  type AuthProviderType,
+  type CooldownStatus,
+  type MediaType,
+  type Track,
+} from '../../types/database';
 import {SiteLimitsBanner} from '../layout/SiteLimitsBanner';
 
 interface DropMediaModalProps {
   isOpen: boolean;
   userId: string;
   provider: AuthProviderType;
+  isOwner?: boolean;
+  approvedGenres: string[];
   defaultMediaType?: MediaType;
   onClose: () => void;
   onTrackCreated: (createdTrack: Track) => Promise<void> | void;
 }
 
-type DiagnosticStep = 'checking' | 'signing' | 'uploading' | 'saving';
+type DiagnosticStep = 'checking' | 'auth' | 'signing' | 'uploading' | 'saving';
 
-const STEP_ORDER: DiagnosticStep[] = ['checking', 'signing', 'uploading', 'saving'];
+const STEP_ORDER: DiagnosticStep[] = [
+  'checking',
+  'auth',
+  'signing',
+  'uploading',
+  'saving',
+];
 
 function formatCooldown(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -42,13 +63,15 @@ function formatCooldown(totalSeconds: number): string {
 function getStepLabel(step: DiagnosticStep, uploadPercent: number): string {
   switch (step) {
     case 'checking':
-      return '1. Checking file';
+      return '1. File Check';
+    case 'auth':
+      return '2. Auth Token';
     case 'signing':
-      return '2. Signing upload';
+      return '3. Edge Signature';
     case 'uploading':
-      return `3. Uploading (${uploadPercent}%)`;
+      return `4. Cloudinary (${uploadPercent}%)`;
     case 'saving':
-      return '4. Saving post';
+      return '5. Database Save';
   }
 }
 
@@ -56,6 +79,8 @@ export function DropMediaModal({
   isOpen,
   userId,
   provider,
+  isOwner = false,
+  approvedGenres,
   defaultMediaType = 'audio',
   onClose,
   onTrackCreated,
@@ -67,6 +92,8 @@ export function DropMediaModal({
   const [mediaType, setMediaType] = useState<MediaType>(defaultMediaType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [genreChoice, setGenreChoice] = useState<string>(UNDETERMINED_GENRE);
+  const [customGenre, setCustomGenre] = useState('');
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
@@ -128,6 +155,8 @@ export function DropMediaModal({
   const resetForm = () => {
     setTitle('');
     setDescription('');
+    setGenreChoice(UNDETERMINED_GENRE);
+    setCustomGenre('');
     setRightsConfirmed(false);
     clearSelectedFile();
     setFormError(null);
@@ -180,16 +209,28 @@ export function DropMediaModal({
       setSelectedFile(file);
       setVideoPreviewUrl(mediaType === 'video' ? URL.createObjectURL(file) : null);
 
-      // Never run Audio / AudioContext / WaveSurfer in DropMediaModal;
-      // Cloudinary supplies audio duration after upload completes.
-      if (mediaType === 'video') {
-        try {
-          const dur = await uploadService.extractDurationSeconds(file, 'video');
-          setDetectedDuration(dur);
-        } catch {
-          setDetectedDuration(null);
+      // Non-blocking duration check with automatic 2s timeout fallback
+      try {
+        const dur = await uploadService.extractDurationSeconds(file, mediaType);
+        if (dur !== null) {
+          const maxSecs =
+            mediaType === 'video'
+              ? MAX_VIDEO_DURATION_SECONDS
+              : MAX_AUDIO_DURATION_SECONDS;
+          if (dur > maxSecs) {
+            clearSelectedFile();
+            const capMsg =
+              mediaType === 'video'
+                ? `Video is ${formatAudioTime(dur)}. Video Demos max length is 1:00.`
+                : `Audio is ${formatAudioTime(dur)}. Audio Demos max length is 10:00.`;
+            setFormError(capMsg);
+            setFailedStep('checking');
+            showError('Duration limit exceeded', capMsg);
+            return;
+          }
         }
-      } else {
+        setDetectedDuration(dur);
+      } catch {
         setDetectedDuration(null);
       }
     } catch (err) {
@@ -233,14 +274,14 @@ export function DropMediaModal({
     let currentStep: DiagnosticStep = 'checking';
 
     try {
-      // Step 1: Checking file & form inputs
+      // Step 1: File Check & Form Validation
       setActiveStep('checking');
       if (!selectedFile) {
         const msg =
           mediaType === 'video'
-            ? 'Select a video snippet (.mp4, .mov, .webm, or .m4v).'
+            ? 'Select a video file (.mp4, .mov, .webm, or .m4v).'
             : 'Select an audio file (.mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus).';
-        setFormError(`[Step 1: Checking file] ${msg}`);
+        setFormError(`[1. File Check] ${msg}`);
         setFailedStep('checking');
         showError('File required', msg);
         return;
@@ -251,25 +292,66 @@ export function DropMediaModal({
           ? uploadService.validateVideoFile(selectedFile)
           : uploadService.validateAudioFile(selectedFile);
       if (!fileValidation.valid) {
-        setFormError(`[Step 1: Checking file] ${fileValidation.error}`);
+        setFormError(`[1. File Check] ${fileValidation.error}`);
         setFailedStep('checking');
         showError('Invalid file', fileValidation.error);
         return;
       }
 
+      await uploadService.verifyFileReadable(selectedFile);
+
+      let resolvedGenre = genreChoice;
+      let pendingGenreRequest: string | null = null;
+
+      if (genreChoice === '__other__') {
+        const parsedCustom = genreNameSchema.safeParse(customGenre);
+        if (!parsedCustom.success) {
+          const msg =
+            parsedCustom.error.issues[0]?.message ?? 'Enter a valid genre name.';
+          setFormError(`[1. File Check] ${msg}`);
+          setFailedStep('checking');
+          showError('Invalid genre', msg);
+          return;
+        }
+        if (isOwner) {
+          resolvedGenre = parsedCustom.data;
+        } else {
+          resolvedGenre = UNDETERMINED_GENRE;
+          pendingGenreRequest = parsedCustom.data;
+        }
+      }
+
       const parsedForm = trackFormSchema.safeParse({
         title,
         description,
+        genre: resolvedGenre,
         mediaType,
         rightsConfirmed,
       });
       if (!parsedForm.success) {
         const msg =
           parsedForm.error.issues[0]?.message ?? 'Please check the form fields.';
-        setFormError(`[Step 1: Checking file] ${msg}`);
+        setFormError(`[1. File Check] ${msg}`);
         setFailedStep('checking');
-        showError('Check your post details', msg);
+        showError('Check your demo details', msg);
         return;
+      }
+
+      if (detectedDuration !== null) {
+        const maxSecs =
+          mediaType === 'video'
+            ? MAX_VIDEO_DURATION_SECONDS
+            : MAX_AUDIO_DURATION_SECONDS;
+        if (detectedDuration > maxSecs) {
+          const capMsg =
+            mediaType === 'video'
+              ? `Video is ${formatAudioTime(detectedDuration)}. Max duration is 1:00.`
+              : `Audio is ${formatAudioTime(detectedDuration)}. Max duration is 10:00.`;
+          setFormError(`[1. File Check] ${capMsg}`);
+          setFailedStep('checking');
+          showError('Duration limit exceeded', capMsg);
+          return;
+        }
       }
 
       setIsUploading(true);
@@ -290,58 +372,69 @@ export function DropMediaModal({
         const msg = `Cooldown: posted 3 times in 5m — ready in ${formatCooldown(
           freshCooldown.remainingSeconds,
         )}.`;
-        setFormError(`[Step 1: Checking file] ${msg}`);
+        setFormError(`[1. File Check] ${msg}`);
         setFailedStep('checking');
         showError('Upload cooldown active', msg);
         return;
       }
 
-      // Step 2: Signing upload
-      currentStep = 'signing';
-      setActiveStep('signing');
+      // Step 2: Auth Token Verification / Refresh
+      currentStep = 'auth';
+      setActiveStep('auth');
       setUploadProgress(10);
       progressToastIdRef.current = upsertProgressToast(
         progressToastIdRef.current,
-        '2. Signing upload...',
+        '2. Verifying session...',
         parsedForm.data.title,
         10,
       );
+      await uploadService.ensureFreshAuthToken();
 
-      const signed = await uploadService.fetchSignedUploadPayload();
-
-      // Step 3: Direct upload to Cloudinary
-      currentStep = 'uploading';
-      setActiveStep('uploading');
-      setUploadProgress(12);
+      // Step 3: Edge Function Upload Signature
+      currentStep = 'signing';
+      setActiveStep('signing');
+      setUploadProgress(16);
       progressToastIdRef.current = upsertProgressToast(
         progressToastIdRef.current,
-        '3. Uploading to Cloudinary...',
+        '3. Fetching upload signature...',
         parsedForm.data.title,
-        12,
+        16,
+      );
+      const signed = await uploadService.fetchSignedUploadPayload();
+
+      // Step 4: Direct Upload to Cloudinary
+      currentStep = 'uploading';
+      setActiveStep('uploading');
+      setUploadProgress(20);
+      progressToastIdRef.current = upsertProgressToast(
+        progressToastIdRef.current,
+        '4. Uploading to Cloudinary...',
+        parsedForm.data.title,
+        20,
       );
 
       const cloudinaryResult = await uploadService.uploadMediaToCloudinary(
         selectedFile,
         signed,
         (percent) => {
-          const clamped = Math.max(12, Math.min(95, percent));
+          const clamped = Math.max(20, Math.min(94, Math.round(20 + (percent * 74) / 100)));
           setUploadProgress(clamped);
           progressToastIdRef.current = upsertProgressToast(
             progressToastIdRef.current,
-            `3. Uploading (${clamped}%)...`,
+            `4. Uploading (${percent}%)...`,
             parsedForm.data.title,
             clamped,
           );
         },
       );
 
-      // Step 4: Saving post to Supabase
+      // Step 5: Database Save
       currentStep = 'saving';
       setActiveStep('saving');
       setUploadProgress(97);
       progressToastIdRef.current = upsertProgressToast(
         progressToastIdRef.current,
-        '4. Saving post...',
+        '5. Saving demo...',
         parsedForm.data.title,
         97,
       );
@@ -357,12 +450,26 @@ export function DropMediaModal({
         provider,
         title: parsedForm.data.title,
         description: parsedForm.data.description,
+        genre: parsedForm.data.genre,
         audioUrl: cloudinaryResult.secure_url,
         cloudinaryPublicId: cloudinaryResult.public_id,
         durationSeconds: finalDuration,
         fileSizeBytes: cloudinaryResult.bytes ?? selectedFile.size,
         mediaType: parsedForm.data.mediaType,
       });
+
+      if (pendingGenreRequest) {
+        await genreService
+          .submitGenreRequest({
+            userId,
+            provider,
+            requestedGenre: pendingGenreRequest,
+            trackId: createdTrack.id,
+            trackTitle: createdTrack.title,
+            mediaType: parsedForm.data.mediaType,
+          })
+          .catch(() => undefined);
+      }
 
       if (progressToastIdRef.current) {
         dismissToast(progressToastIdRef.current);
@@ -371,11 +478,14 @@ export function DropMediaModal({
 
       setUploadProgress(100);
       showSuccess(
-        mediaType === 'video' ? 'Video snippet dropped' : 'Audio demo dropped',
-        `"${parsedForm.data.title}" is live on AFTLOZ.`,
+        mediaType === 'video' ? 'Video demo dropped' : 'Audio demo dropped',
+        pendingGenreRequest
+          ? `"${parsedForm.data.title}" is live! Genre "${pendingGenreRequest}" sent for review.`
+          : `"${parsedForm.data.title}" is live on AFTLOZ.`,
       );
       await onTrackCreated({
         ...createdTrack,
+        genre: createdTrack.genre ?? parsedForm.data.genre,
         media_type: createdTrack.media_type ?? parsedForm.data.mediaType,
       });
       resetForm();
@@ -426,7 +536,7 @@ export function DropMediaModal({
               Drop a Demo
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Share an audio trade or short video snippet.
+              Share an Audio Demo (max 10:00) or Video Demo (max 1:00).
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -491,7 +601,7 @@ export function DropMediaModal({
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              {type === 'audio' ? 'Audio Trades' : 'Video Snippets'}
+              {type === 'audio' ? 'Audio Demos' : 'Video Demos'}
             </button>
           ))}
         </div>
@@ -520,6 +630,84 @@ export function DropMediaModal({
             </p>
           </div>
 
+          {/* Genre Picker */}
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                <Tag className="h-3.5 w-3.5 text-[#00F0FF]" aria-hidden="true" />
+                <span>Genre</span>
+              </span>
+              <button
+                type="button"
+                disabled={isUploading || cooldown.isBlocked}
+                onClick={() => {
+                  setGenreChoice(UNDETERMINED_GENRE);
+                  setCustomGenre('');
+                }}
+                className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                  genreChoice === UNDETERMINED_GENRE
+                    ? 'bg-zinc-800 text-white dark:bg-zinc-200 dark:text-zinc-900'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                }`}
+              >
+                Skip (Undetermined)
+              </button>
+            </div>
+
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {approvedGenres.map((genre) => {
+                const selected = genreChoice === genre;
+                return (
+                  <button
+                    key={genre}
+                    type="button"
+                    disabled={isUploading || cooldown.isBlocked}
+                    onClick={() => setGenreChoice(genre)}
+                    className={`min-h-[34px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                      selected
+                        ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                    }`}
+                  >
+                    {genre}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                disabled={isUploading || cooldown.isBlocked}
+                onClick={() => setGenreChoice('__other__')}
+                className={`min-h-[34px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                  genreChoice === '__other__'
+                    ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                }`}
+              >
+                + Other
+              </button>
+            </div>
+
+            {genreChoice === '__other__' ? (
+              <div className="mt-2">
+                <input
+                  type="text"
+                  maxLength={40}
+                  disabled={isUploading || cooldown.isBlocked}
+                  value={customGenre}
+                  onChange={(e) => setCustomGenre(e.target.value)}
+                  placeholder="Request a new genre (e.g. Island Bass)"
+                  className="min-h-[42px] w-full rounded-xl border border-[#FFB800]/50 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#FFB800] focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                />
+                {!isOwner ? (
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Your post will publish as Undetermined while the Owner reviews your new genre request.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
           <div>
             <label
               htmlFor="track-description"
@@ -544,7 +732,7 @@ export function DropMediaModal({
 
           <div>
             <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              {mediaType === 'video' ? 'Video snippet file' : 'Audio file'}{' '}
+              {mediaType === 'video' ? 'Video Demo file' : 'Audio Demo file'}{' '}
               <span className="text-[#FF4D5A]">*</span>
             </span>
             <input
@@ -595,13 +783,13 @@ export function DropMediaModal({
                   <Upload className="h-5 w-5 text-zinc-400" aria-hidden="true" />
                   <span className="mt-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
                     {mediaType === 'video'
-                      ? 'Tap to choose video snippet'
+                      ? 'Tap to choose video demo'
                       : 'Tap to choose audio file'}
                   </span>
                   <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                     {mediaType === 'video'
-                      ? '.mp4, .mov, .webm, .m4v · Max 35 MB'
-                      : '.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Max 35 MB'}
+                      ? '.mp4, .mov, .webm, .m4v · Max 1:00 · 35 MB'
+                      : '.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Max 10:00 · 35 MB'}
                   </span>
                 </>
               )}
@@ -640,10 +828,10 @@ export function DropMediaModal({
             </span>
           </label>
 
-          {/* 4-Step Upload Diagnostics */}
+          {/* 5-Step Upload Diagnostics */}
           {(isUploading || failedStep) ? (
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-bg)]">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                 {STEP_ORDER.map((step, idx) => {
                   const isFailed = failedStep === step;
                   const isDone =
@@ -655,7 +843,7 @@ export function DropMediaModal({
                   return (
                     <div
                       key={step}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold ${
+                      className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
                         isFailed
                           ? 'border-[#FF4D5A]/60 bg-[#FF4D5A]/15 text-[#FF4D5A]'
                           : isDone
@@ -666,13 +854,13 @@ export function DropMediaModal({
                       }`}
                     >
                       {isFailed ? (
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        <AlertCircle className="h-3 w-3 shrink-0" />
                       ) : isDone ? (
-                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <Check className="h-3 w-3 shrink-0" />
                       ) : isCurrent ? (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                        <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                       ) : (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-current opacity-50" />
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-50" />
                       )}
                       <span className="truncate">{getStepLabel(step, uploadProgress)}</span>
                     </div>
@@ -716,7 +904,7 @@ export function DropMediaModal({
                   ) : (
                     <>
                       <Copy className="h-3 w-3" />
-                      <span>Copy</span>
+                      <span>Copy Error</span>
                     </>
                   )}
                 </button>
@@ -750,14 +938,14 @@ export function DropMediaModal({
               ) : cooldown.isBlocked ? (
                 <span>Wait {formatCooldown(cooldown.remainingSeconds)}</span>
               ) : (
-                <span>Post Drop</span>
+                <span>Post Demo</span>
               )}
             </button>
           </div>
         </form>
       </div>
 
-      {/* Unmissable Floating Upload Progress Overlay with Live 4-Step Diagnostics */}
+      {/* Unmissable Floating Upload Progress Overlay with Live 5-Step Diagnostics */}
       {isUploading ? (
         <div
           role="status"

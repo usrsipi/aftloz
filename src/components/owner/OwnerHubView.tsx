@@ -1,0 +1,1642 @@
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  CheckCheck,
+  CheckSquare,
+  Crown,
+  Loader2,
+  MapPin,
+  Pencil,
+  ShieldCheck,
+  Square,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useToast} from '../../context/ToastContext';
+import {formatRelativeTime} from '../../lib/formatters';
+import {getDisplayName} from '../../lib/profileDisplay';
+import {isSafeHttpUrl} from '../../lib/validation';
+import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
+import {genreService} from '../../services/genreService';
+import type {
+  AuthProviderType,
+  CrewEditRequestRecord,
+  CrewRequestRecord,
+  CrewType,
+  GenreRequestRecord,
+  GenreSuggestionRecord,
+  MediaType,
+  NotificationRecord,
+  Profile,
+} from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
+import {UserAvatar} from '../layout/UserAvatar';
+
+type OwnerMainTab = 'crews' | 'genres' | 'alerts';
+type CrewFilterTab = 'pending' | 'approved' | 'rejected';
+type GenreFilterTab = 'pending' | 'reviewed';
+
+interface OwnerHubViewProps {
+  userId: string | null;
+  provider: AuthProviderType | null;
+  profile: Profile | null;
+  ownerAlerts: NotificationRecord[];
+  onMarkAlertRead: (id: string) => Promise<void>;
+  onMarkAllAlertsRead: () => Promise<void>;
+  onDeleteAlert: (id: string) => Promise<void>;
+  onDeleteAllAlerts: () => Promise<void>;
+  onNavigateToProfile: (username: string) => void;
+  onJumpToTrack: (trackId: string, mediaType?: MediaType) => void;
+  onDataChanged?: () => void;
+}
+
+function formatCrewTypeLabel(crewType?: CrewType | null): string {
+  if (crewType === 'bass') return 'Bass Crew';
+  if (crewType === 'siren') return 'Siren Crew';
+  return 'Bass / Siren Crew';
+}
+
+function getCrewTypeBadgeClass(crewType?: CrewType | null): string {
+  if (crewType === 'bass') {
+    return 'border-[#00F0FF]/40 bg-[#00F0FF]/10 text-cyan-700 dark:text-[#00F0FF]';
+  }
+  if (crewType === 'siren') {
+    return 'border-[#FFB800]/45 bg-[#FFB800]/12 text-amber-700 dark:text-[#FFB800]';
+  }
+  return 'border-purple-500/40 bg-purple-500/12 text-purple-700 dark:text-purple-300';
+}
+
+export function OwnerHubView({
+  userId,
+  provider,
+  profile,
+  ownerAlerts,
+  onMarkAlertRead,
+  onMarkAllAlertsRead,
+  onDeleteAlert,
+  onDeleteAllAlerts,
+  onNavigateToProfile,
+  onJumpToTrack,
+  onDataChanged,
+}: OwnerHubViewProps) {
+  const {showError, showSuccess} = useToast();
+  const isOwner = profile?.is_owner === true;
+
+  const [mainTab, setMainTab] = useState<OwnerMainTab>('crews');
+  const [crewTab, setCrewTab] = useState<CrewFilterTab>('pending');
+  const [genreTab, setGenreTab] = useState<GenreFilterTab>('pending');
+
+  const [crewRequests, setCrewRequests] = useState<CrewRequestRecord[]>([]);
+  const [crewEdits, setCrewEdits] = useState<CrewEditRequestRecord[]>([]);
+  const [genreRequests, setGenreRequests] = useState<GenreRequestRecord[]>([]);
+  const [genreSuggestions, setGenreSuggestions] = useState<GenreSuggestionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedCrewIds, setSelectedCrewIds] = useState<Set<string>>(() => new Set());
+  const [deletingIds, setDeletingIds] = useState(false);
+  const [confirmDeleteAllCrewsTab, setConfirmDeleteAllCrewsTab] = useState<
+    'approved' | 'rejected' | null
+  >(null);
+  const [confirmDeleteAllAlerts, setConfirmDeleteAllAlerts] = useState(false);
+
+  const loadAllOwnerData = useCallback(
+    async (silent = false) => {
+      if (!isOwner) {
+        setLoading(false);
+        return;
+      }
+      if (!silent) setLoading(true);
+      try {
+        const [crews, edits, gReqs, gSugs] = await Promise.all([
+          crewService.fetchCrewRequests(),
+          crewService.fetchCrewEditRequests().catch(() => []),
+          genreService.fetchGenreRequests().catch(() => []),
+          genreService.fetchGenreSuggestions().catch(() => []),
+        ]);
+        setCrewRequests(crews);
+        setCrewEdits(edits);
+        setGenreRequests(gReqs);
+        setGenreSuggestions(gSugs);
+      } catch (err) {
+        if (!silent) {
+          showError('Could not load Owner Hub data', err);
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [isOwner, showError],
+  );
+
+  useEffect(() => {
+    void loadAllOwnerData(false);
+    const unsubCrews = crewService.subscribeToCrewRequests(() => {
+      void loadAllOwnerData(true);
+    });
+    const unsubGenres = genreService.subscribeToGenresRealtime(() => {
+      void loadAllOwnerData(true);
+    });
+    return () => {
+      unsubCrews();
+      unsubGenres();
+    };
+  }, [loadAllOwnerData]);
+
+  const approvedCrews = useMemo(
+    () => crewRequests.filter((r) => r.status === 'approved'),
+    [crewRequests],
+  );
+  const pendingCrews = useMemo(
+    () => crewRequests.filter((r) => r.status === 'pending'),
+    [crewRequests],
+  );
+  const rejectedCrews = useMemo(
+    () => crewRequests.filter((r) => r.status === 'rejected'),
+    [crewRequests],
+  );
+  const pendingCrewEdits = useMemo(
+    () => crewEdits.filter((e) => e.status === 'pending'),
+    [crewEdits],
+  );
+  const reviewedCrewEdits = useMemo(
+    () =>
+      crewEdits.filter((e) =>
+        crewTab === 'approved'
+          ? e.status === 'approved'
+          : crewTab === 'rejected'
+            ? e.status === 'rejected'
+            : false,
+      ),
+    [crewEdits, crewTab],
+  );
+
+  const duplicateCrewNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of [...pendingCrews, ...approvedCrews]) {
+      const normalized = r.crew_name.trim().toLowerCase();
+      if (!normalized) continue;
+      counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+    }
+    const dupes = new Set<string>();
+    for (const [name, count] of counts.entries()) {
+      if (count > 1) dupes.add(name);
+    }
+    return dupes;
+  }, [pendingCrews, approvedCrews]);
+
+  const activeManageCrews = useMemo(() => {
+    if (crewTab === 'approved') return approvedCrews;
+    if (crewTab === 'rejected') return rejectedCrews;
+    return pendingCrews;
+  }, [crewTab, approvedCrews, rejectedCrews, pendingCrews]);
+
+  const selectedInActiveCrewTab = useMemo(() => {
+    const activeSet = new Set(activeManageCrews.map((item) => item.id));
+    return Array.from(selectedCrewIds).filter((id) => activeSet.has(id));
+  }, [activeManageCrews, selectedCrewIds]);
+
+  const pendingGenreRequests = useMemo(
+    () => genreRequests.filter((g) => g.status === 'pending'),
+    [genreRequests],
+  );
+  const reviewedGenreRequests = useMemo(
+    () => genreRequests.filter((g) => g.status !== 'pending'),
+    [genreRequests],
+  );
+  const pendingGenreSuggestions = useMemo(
+    () => genreSuggestions.filter((s) => s.status === 'pending'),
+    [genreSuggestions],
+  );
+  const reviewedGenreSuggestions = useMemo(
+    () => genreSuggestions.filter((s) => s.status !== 'pending'),
+    [genreSuggestions],
+  );
+
+  const crewPendingTotal = pendingCrews.length + pendingCrewEdits.length;
+  const genrePendingTotal = pendingGenreRequests.length + pendingGenreSuggestions.length;
+  const unreadAlertsCount = ownerAlerts.filter((a) => !a.is_read).length;
+
+  if (!isOwner) {
+    return (
+      <section aria-label="Owner Hub" className="mx-auto max-w-3xl">
+        <div className="rounded-2xl border border-[#FFB800]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+          <Crown className="mx-auto h-9 w-9 text-[#FFB800]" aria-hidden="true" />
+          <h1 className="mt-3 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
+            Owner access required
+          </h1>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            This management hub is restricted to verified AFTLOZ owner accounts.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  const handleReviewCrew = async (
+    req: CrewRequestRecord,
+    status: 'approved' | 'rejected',
+  ) => {
+    if (!userId || !provider || busyId) return;
+    setBusyId(req.id);
+    const prev = crewRequests;
+    setCrewRequests((curr) =>
+      curr.map((item) =>
+        item.id === req.id
+          ? {...item, status, reviewed_at: new Date().toISOString()}
+          : item,
+      ),
+    );
+    try {
+      await crewService.reviewCrewRequest({
+        requestId: req.id,
+        status,
+        reviewerId: userId,
+        reviewerProvider: provider,
+        requesterId: req.requester_id,
+        requesterProvider: req.requester_provider,
+        crewName: req.crew_name,
+        crewLocation: req.crew_location,
+      });
+      onDataChanged?.();
+      showSuccess(
+        status === 'approved' ? 'Crew approved' : 'Crew declined',
+        `"${req.crew_name}"`,
+      );
+    } catch (err) {
+      setCrewRequests(prev);
+      showError('Crew review failed', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReviewCrewEdit = async (
+    editReq: CrewEditRequestRecord,
+    status: 'approved' | 'rejected',
+  ) => {
+    if (!userId || !provider || busyId) return;
+    setBusyId(editReq.id);
+    const prev = crewEdits;
+    setCrewEdits((curr) =>
+      curr.map((item) =>
+        item.id === editReq.id
+          ? {...item, status, reviewed_at: new Date().toISOString()}
+          : item,
+      ),
+    );
+    try {
+      await crewService.reviewCrewEditRequest({
+        editRequest: editReq,
+        status,
+        reviewerId: userId,
+        reviewerProvider: provider,
+      });
+      if (status === 'approved') {
+        void loadAllOwnerData(true);
+      }
+      onDataChanged?.();
+      showSuccess(
+        status === 'approved' ? 'Crew edit applied' : 'Crew edit declined',
+        `"${editReq.crew_name}"`,
+      );
+    } catch (err) {
+      setCrewEdits(prev);
+      showError('Edit review failed', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleSelectCrewId = (id: string) => {
+    setSelectedCrewIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllCrews = () => {
+    const ids = activeManageCrews.map((c) => c.id);
+    const allSelected = ids.length > 0 && ids.every((id) => selectedCrewIds.has(id));
+    setSelectedCrewIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const id of ids) next.delete(id);
+      } else {
+        for (const id of ids) next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleDeleteCrewIds = async (ids: string[], label: string) => {
+    if (ids.length === 0 || deletingIds) return;
+    setDeletingIds(true);
+    const prev = crewRequests;
+    const idSet = new Set(ids);
+    setCrewRequests((curr) => curr.filter((item) => !idSet.has(item.id)));
+    setSelectedCrewIds((curr) => {
+      const next = new Set(curr);
+      for (const id of ids) next.delete(id);
+      return next;
+    });
+    setConfirmDeleteAllCrewsTab(null);
+    try {
+      await crewService.deleteCrewRequests(ids);
+      onDataChanged?.();
+      showSuccess('Deleted', label);
+    } catch (err) {
+      setCrewRequests(prev);
+      showError('Delete failed', err);
+    } finally {
+      setDeletingIds(false);
+    }
+  };
+
+  const handleDeleteCrewEdit = async (id: string) => {
+    if (deletingIds) return;
+    const prev = crewEdits;
+    setCrewEdits((curr) => curr.filter((item) => item.id !== id));
+    try {
+      await crewService.deleteCrewEditRequests([id]);
+      showSuccess('Edit request removed');
+    } catch (err) {
+      setCrewEdits(prev);
+      showError('Remove failed', err);
+    }
+  };
+
+  const handleReviewGenreRequest = async (
+    req: GenreRequestRecord,
+    status: 'approved' | 'rejected',
+  ) => {
+    if (!userId || !provider || busyId) return;
+    setBusyId(req.id);
+    const prev = genreRequests;
+    setGenreRequests((curr) =>
+      curr.map((item) =>
+        item.id === req.id
+          ? {...item, status, reviewed_at: new Date().toISOString()}
+          : item,
+      ),
+    );
+    try {
+      await genreService.reviewGenreRequest({
+        request: req,
+        status,
+        reviewerId: userId,
+        reviewerProvider: provider,
+      });
+      onDataChanged?.();
+      showSuccess(
+        status === 'approved' ? 'Genre approved' : 'Genre declined',
+        `"${req.requested_genre}"`,
+      );
+    } catch (err) {
+      setGenreRequests(prev);
+      showError('Genre review failed', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReviewGenreSuggestion = async (
+    sug: GenreSuggestionRecord,
+    status: 'approved' | 'rejected',
+  ) => {
+    if (!userId || !provider || busyId) return;
+    setBusyId(sug.id);
+    const prev = genreSuggestions;
+    setGenreSuggestions((curr) =>
+      curr.map((item) =>
+        item.id === sug.id
+          ? {...item, status, reviewed_at: new Date().toISOString()}
+          : item,
+      ),
+    );
+    try {
+      await genreService.reviewGenreSuggestion({
+        suggestion: sug,
+        status,
+        reviewerId: userId,
+        reviewerProvider: provider,
+      });
+      onDataChanged?.();
+      showSuccess(
+        status === 'approved' ? 'Genre tag applied' : 'Suggestion declined',
+        `"${sug.suggested_genre}"`,
+      );
+    } catch (err) {
+      setGenreSuggestions(prev);
+      showError('Suggestion review failed', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteGenreRequest = async (id: string) => {
+    const prev = genreRequests;
+    setGenreRequests((curr) => curr.filter((g) => g.id !== id));
+    try {
+      await genreService.deleteGenreRequests([id]);
+      showSuccess('Genre request deleted');
+    } catch (err) {
+      setGenreRequests(prev);
+      showError('Delete failed', err);
+    }
+  };
+
+  const handleDeleteGenreSuggestion = async (id: string) => {
+    const prev = genreSuggestions;
+    setGenreSuggestions((curr) => curr.filter((s) => s.id !== id));
+    try {
+      await genreService.deleteGenreSuggestions([id]);
+      showSuccess('Genre suggestion deleted');
+    } catch (err) {
+      setGenreSuggestions(prev);
+      showError('Delete failed', err);
+    }
+  };
+
+  return (
+    <section aria-label="Owner Hub" className="mx-auto max-w-4xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <Crown className="h-5 w-5 text-[#FFB800]" aria-hidden="true" />
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              Owner Hub
+            </h1>
+          </div>
+          <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Manage incoming crew requests, genre approvals, and owner request alerts
+          </p>
+        </div>
+      </div>
+
+      {/* Top 3 Owner Hub Sub-Tabs */}
+      <div
+        role="tablist"
+        aria-label="Owner management sections"
+        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mainTab === 'crews'}
+          onClick={() => setMainTab('crews')}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+            mainTab === 'crews'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/55 dark:bg-[#090a0f] dark:text-[#FFB800]'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+          <span className="truncate">Crew Requests</span>
+          {crewPendingTotal > 0 ? (
+            <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
+              {crewPendingTotal}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mainTab === 'genres'}
+          onClick={() => setMainTab('genres')}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+            mainTab === 'genres'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/55 dark:bg-[#090a0f] dark:text-[#00F0FF]'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          <Tag className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
+          <span className="truncate">Genre Requests</span>
+          {genrePendingTotal > 0 ? (
+            <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+              {genrePendingTotal}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mainTab === 'alerts'}
+          onClick={() => setMainTab('alerts')}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+            mainTab === 'alerts'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/55 dark:bg-[#090a0f] dark:text-[#FFB800]'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          <Bell className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+          <span className="truncate">Request Alerts</span>
+          {unreadAlertsCount > 0 ? (
+            <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+              {unreadAlertsCount}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {/* Sub-tab 1: Crew Requests */}
+      {mainTab === 'crews' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+            <button
+              type="button"
+              onClick={() => {
+                setCrewTab('pending');
+                setConfirmDeleteAllCrewsTab(null);
+              }}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
+                crewTab === 'pending'
+                  ? 'border border-[#FFB800]/55 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <span>Pending</span>
+              <span className="font-mono text-[11px] tabular-nums">({crewPendingTotal})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCrewTab('approved');
+                setConfirmDeleteAllCrewsTab(null);
+              }}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
+                crewTab === 'approved'
+                  ? 'border border-emerald-500/55 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <span>Accepted</span>
+              <span className="font-mono text-[11px] tabular-nums">
+                ({approvedCrews.length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCrewTab('rejected');
+                setConfirmDeleteAllCrewsTab(null);
+              }}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
+                crewTab === 'rejected'
+                  ? 'border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <span>Rejected</span>
+              <span className="font-mono text-[11px] tabular-nums">
+                ({rejectedCrews.length})
+              </span>
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
+          ) : crewTab === 'pending' ? (
+            crewPendingTotal === 0 ? (
+              <div className="rounded-2xl border border-[#FFB800]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+                <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+                  No pending crew requests
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  New applications and crew edit requests appear here for review.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {pendingCrewEdits.length > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-[#00F0FF]">
+                      Crew Edit Requests ({pendingCrewEdits.length})
+                    </p>
+                    {pendingCrewEdits.map((editReq) => {
+                      const applicant = editReq.requesterProfile;
+                      const busy = busyId === editReq.id;
+                      const proposedLogoSrc = isSafeHttpUrl(editReq.proposed_logo_url)
+                        ? editReq.proposed_logo_url!
+                        : null;
+
+                      return (
+                        <article
+                          key={editReq.id}
+                          className="rounded-2xl border border-[#00F0FF]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                              {proposedLogoSrc ? (
+                                <img
+                                  src={proposedLogoSrc}
+                                  alt={`Proposed logo for ${editReq.crew_name}`}
+                                  className="h-16 w-16 shrink-0 rounded-xl border border-[#00F0FF]/50 object-cover"
+                                />
+                              ) : null}
+
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/55 bg-[#00F0FF]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
+                                    <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <span>Edit Request</span>
+                                  </span>
+                                  <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+                                    {editReq.crew_name}
+                                  </h3>
+                                  <span className="rounded-md border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                                    {formatCrewEditFieldLabel(editReq.edit_field)}
+                                  </span>
+                                </div>
+
+                                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                  Requested {formatRelativeTime(editReq.created_at)}
+                                </p>
+
+                                {applicant ? (
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        applicant.username &&
+                                        onNavigateToProfile(applicant.username)
+                                      }
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                    >
+                                      <UserAvatar
+                                        username={applicant.username}
+                                        avatarUrl={applicant.avatar_url}
+                                        size="xs"
+                                      />
+                                      <span>@{applicant.username ?? 'member'}</span>
+                                    </button>
+                                    <ProviderBadge provider={applicant.provider} compact />
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleReviewCrewEdit(editReq, 'approved')
+                                }
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              >
+                                {busy ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Check className="h-4 w-4" />
+                                )}
+                                <span>Accept</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleReviewCrewEdit(editReq, 'rejected')
+                                }
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                              >
+                                <X className="h-4 w-4" />
+                                <span>Decline</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+                            {editReq.edit_field !== 'crew_logo' ? (
+                              <p className="text-zinc-800 dark:text-zinc-200">
+                                <span className="font-bold text-zinc-500 dark:text-zinc-400">
+                                  Proposed change:{' '}
+                                </span>
+                                {editReq.edit_field === 'crew_type'
+                                  ? formatCrewTypeLabel(editReq.proposed_value as CrewType)
+                                  : editReq.proposed_value}
+                              </p>
+                            ) : (
+                              <p className="text-zinc-800 dark:text-zinc-200">
+                                <span className="font-bold text-zinc-500 dark:text-zinc-400">
+                                  Proposed change:{' '}
+                                </span>
+                                New logo image attached above
+                              </p>
+                            )}
+                            <p className="text-zinc-700 dark:text-zinc-300">
+                              <span className="font-bold text-zinc-500 dark:text-zinc-400">
+                                Reason:{' '}
+                              </span>
+                              {editReq.reason_note}
+                            </p>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {pendingCrews.length > 0 ? (
+                  <div className="space-y-3">
+                    {pendingCrewEdits.length > 0 ? (
+                      <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
+                        New Crew Applications ({pendingCrews.length})
+                      </p>
+                    ) : null}
+                    {pendingCrews.map((req) => {
+                      const applicant = req.requesterProfile;
+                      const logoSrc = isSafeHttpUrl(req.logo_url) ? req.logo_url! : null;
+                      const busy = busyId === req.id;
+                      const loc = req.crew_location?.trim() ?? '';
+
+                      return (
+                        <article
+                          key={req.id}
+                          className="rounded-2xl border border-[#FFB800]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                              {logoSrc ? (
+                                <img
+                                  src={logoSrc}
+                                  alt={`${req.crew_name} logo`}
+                                  className="h-16 w-16 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
+                                />
+                              ) : null}
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+                                    {req.crew_name}
+                                  </h3>
+                                  <span
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
+                                      req.crew_type,
+                                    )}`}
+                                  >
+                                    {formatCrewTypeLabel(req.crew_type)}
+                                  </span>
+                                  {duplicateCrewNames.has(req.crew_name.trim().toLowerCase()) ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
+                                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                      <span>Duplicate Name</span>
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                  {loc ? (
+                                    <>
+                                      <MapPin className="h-3.5 w-3.5 text-[#00F0FF]" />
+                                      <span>{loc}</span>
+                                      <span>·</span>
+                                    </>
+                                  ) : null}
+                                  <span>{formatRelativeTime(req.created_at)}</span>
+                                </p>
+                                {applicant ? (
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        applicant.username &&
+                                        onNavigateToProfile(applicant.username)
+                                      }
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                    >
+                                      <UserAvatar
+                                        username={applicant.username}
+                                        avatarUrl={applicant.avatar_url}
+                                        size="xs"
+                                      />
+                                      <span>@{applicant.username ?? 'member'}</span>
+                                    </button>
+                                    <ProviderBadge provider={applicant.provider} compact />
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleReviewCrew(req, 'approved')}
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              >
+                                {busy ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Check className="h-4 w-4" />
+                                )}
+                                <span>Accept</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleReviewCrew(req, 'rejected')}
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                              >
+                                <X className="h-4 w-4" />
+                                <span>Decline</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {req.description ? (
+                            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                              {req.description}
+                            </p>
+                          ) : null}
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            )
+          ) : (
+            <div className="space-y-3">
+              {activeManageCrews.length === 0 && reviewedCrewEdits.length === 0 ? (
+                <div
+                  className={`rounded-2xl border bg-white p-8 text-center dark:bg-[var(--aftloz-surface)] ${
+                    crewTab === 'approved'
+                      ? 'border-emerald-500/35'
+                      : 'border-[#FF4D5A]/35'
+                  }`}
+                >
+                  <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+                    {crewTab === 'approved'
+                      ? 'No accepted crews'
+                      : 'No rejected crew applications'}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {activeManageCrews.length > 0 ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white px-4 py-3 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                        <button
+                          type="button"
+                          onClick={toggleSelectAllCrews}
+                          className="inline-flex min-h-[38px] items-center gap-2 rounded-xl px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                        >
+                          {selectedInActiveCrewTab.length === activeManageCrews.length ? (
+                            <CheckSquare className="h-4 w-4 text-[#00F0FF]" />
+                          ) : (
+                            <Square className="h-4 w-4 text-zinc-400" />
+                          )}
+                          <span>
+                            {selectedInActiveCrewTab.length === activeManageCrews.length
+                              ? 'Deselect All'
+                              : 'Select All'}
+                          </span>
+                        </button>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {selectedInActiveCrewTab.length > 0 ? (
+                            <button
+                              type="button"
+                              disabled={deletingIds}
+                              onClick={() =>
+                                void handleDeleteCrewIds(
+                                  selectedInActiveCrewTab,
+                                  `${selectedInActiveCrewTab.length} selected ${
+                                    crewTab === 'approved' ? 'accepted' : 'rejected'
+                                  } crew(s) removed`,
+                                )
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#FF4D5A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>
+                                Delete Selected ({selectedInActiveCrewTab.length})
+                              </span>
+                            </button>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            disabled={deletingIds}
+                            onClick={() =>
+                              setConfirmDeleteAllCrewsTab(
+                                crewTab === 'approved' ? 'approved' : 'rejected',
+                              )
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Delete All</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {confirmDeleteAllCrewsTab === crewTab ? (
+                        <div
+                          role="alertdialog"
+                          aria-label="Confirm delete all"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FF4D5A]/60 bg-[#FF4D5A]/12 px-4 py-3"
+                        >
+                          <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                            Delete all {activeManageCrews.length}{' '}
+                            {crewTab === 'approved'
+                              ? 'accepted crews'
+                              : 'rejected applications'}
+                            ?
+                            {crewTab === 'approved'
+                              ? ' This also removes them from Community Crews.'
+                              : ''}
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={deletingIds}
+                              onClick={() => setConfirmDeleteAllCrewsTab(null)}
+                              className="min-h-[36px] rounded-xl border border-zinc-300 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingIds}
+                              onClick={() =>
+                                void handleDeleteCrewIds(
+                                  activeManageCrews.map((item) => item.id),
+                                  `All ${activeManageCrews.length} ${
+                                    crewTab === 'approved' ? 'accepted' : 'rejected'
+                                  } entries deleted`,
+                                )
+                              }
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#FF4D5A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              {deletingIds ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                              <span>Confirm Delete All</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="space-y-3">
+                        {activeManageCrews.map((req) => {
+                          const isChecked = selectedCrewIds.has(req.id);
+                          const logoSrc = isSafeHttpUrl(req.logo_url) ? req.logo_url! : null;
+                          const isApproved = req.status === 'approved';
+                          const loc = req.crew_location?.trim() ?? '';
+
+                          return (
+                            <article
+                              key={req.id}
+                              className={`rounded-2xl border bg-white p-4 dark:bg-[var(--aftloz-surface)] ${
+                                isApproved
+                                  ? 'border-emerald-500/45'
+                                  : 'border-[#FF4D5A]/45'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="flex items-start gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleSelectCrewId(req.id)}
+                                    aria-label={`Select ${req.crew_name}`}
+                                    aria-pressed={isChecked}
+                                    className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:text-[#00F0FF] dark:text-zinc-300"
+                                  >
+                                    {isChecked ? (
+                                      <CheckSquare className="h-5 w-5 text-[#00F0FF]" />
+                                    ) : (
+                                      <Square className="h-5 w-5 text-zinc-400" />
+                                    )}
+                                  </button>
+
+                                  {logoSrc ? (
+                                    <img
+                                      src={logoSrc}
+                                      alt={`${req.crew_name} logo`}
+                                      className="h-12 w-12 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
+                                    />
+                                  ) : null}
+
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <h3 className="font-display text-base font-extrabold text-zinc-900 dark:text-white">
+                                        {req.crew_name}
+                                      </h3>
+                                      <span
+                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
+                                          req.crew_type,
+                                        )}`}
+                                      >
+                                        {formatCrewTypeLabel(req.crew_type)}
+                                      </span>
+                                      <span
+                                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                          isApproved
+                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                                        }`}
+                                      >
+                                        {isApproved ? 'Accepted' : 'Rejected'}
+                                      </span>
+                                      {isApproved &&
+                                      duplicateCrewNames.has(
+                                        req.crew_name.trim().toLowerCase(),
+                                      ) ? (
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
+                                          <AlertTriangle
+                                            className="h-3 w-3"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Duplicate Name</span>
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                      {loc ? `${loc} · ` : ''}@
+                                      {req.requesterProfile?.username ?? 'member'} ·{' '}
+                                      {formatRelativeTime(req.created_at)}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={deletingIds}
+                                  onClick={() =>
+                                    void handleDeleteCrewIds(
+                                      [req.id],
+                                      `Deleted "${req.crew_name}"`,
+                                    )
+                                  }
+                                  aria-label={`Delete ${req.crew_name}`}
+                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+
+                              {req.description ? (
+                                <p className="mt-2.5 pl-9 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                                  {req.description}
+                                </p>
+                              ) : null}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : null}
+
+                  {reviewedCrewEdits.length > 0 ? (
+                    <div className="space-y-2.5 pt-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        Reviewed Edit Requests ({reviewedCrewEdits.length})
+                      </p>
+                      {reviewedCrewEdits.map((editReq) => (
+                        <article
+                          key={editReq.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/10 px-2 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-[#00F0FF]">
+                                Edit Request
+                              </span>
+                              <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                                {editReq.crew_name}
+                              </span>
+                              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                                ({formatCrewEditFieldLabel(editReq.edit_field)})
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
+                              {editReq.reason_note}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCrewEdit(editReq.id)}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Remove</span>
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Sub-tab 2: Genre Requests & Crowd Suggestions */}
+      {mainTab === 'genres' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+            <button
+              type="button"
+              onClick={() => setGenreTab('pending')}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+                genreTab === 'pending'
+                  ? 'border border-[#00F0FF]/55 bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <span>Pending</span>
+              <span className="font-mono text-[11px] tabular-nums">({genrePendingTotal})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setGenreTab('reviewed')}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+                genreTab === 'reviewed'
+                  ? 'border border-zinc-400/50 bg-white text-zinc-900 dark:border-zinc-600 dark:bg-[#090a0f] dark:text-white'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <span>Reviewed</span>
+              <span className="font-mono text-[11px] tabular-nums">
+                ({reviewedGenreRequests.length + reviewedGenreSuggestions.length})
+              </span>
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
+          ) : genreTab === 'pending' ? (
+            genrePendingTotal === 0 ? (
+              <div className="rounded-2xl border border-[#00F0FF]/30 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+                <Tag className="mx-auto h-8 w-8 text-[#00F0FF]" aria-hidden="true" />
+                <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
+                  No pending genre requests
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  Custom genre requests and crowd genre suggestions appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {pendingGenreRequests.length > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-[#00F0FF]">
+                      New Genre Requests ({pendingGenreRequests.length})
+                    </p>
+                    {pendingGenreRequests.map((req) => {
+                      const requester = req.requesterProfile;
+                      const busy = busyId === req.id;
+                      return (
+                        <article
+                          key={req.id}
+                          className="rounded-2xl border border-[#00F0FF]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-md border border-[#00F0FF]/55 bg-[#00F0FF]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
+                                  New Genre
+                                </span>
+                                <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+                                  {req.requested_genre}
+                                </h3>
+                              </div>
+                              {req.trackTitle ? (
+                                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
+                                  For post:{' '}
+                                  {req.track_id ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onJumpToTrack(req.track_id!)}
+                                      className="font-bold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                    >
+                                      &quot;{req.trackTitle}&quot;
+                                    </button>
+                                  ) : (
+                                    <span className="font-bold">&quot;{req.trackTitle}&quot;</span>
+                                  )}
+                                </p>
+                              ) : null}
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                {requester ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      requester.username &&
+                                      onNavigateToProfile(requester.username)
+                                    }
+                                    className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 hover:underline dark:text-zinc-200"
+                                  >
+                                    <UserAvatar
+                                      username={requester.username}
+                                      avatarUrl={requester.avatar_url}
+                                      size="xs"
+                                    />
+                                    <span>
+                                      {getDisplayName(
+                                        requester,
+                                        `@${requester.username ?? 'member'}`,
+                                      )}
+                                    </span>
+                                  </button>
+                                ) : null}
+                                <ProviderBadge provider={requester?.provider} compact />
+                                <span>· {formatRelativeTime(req.created_at)}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleReviewGenreRequest(req, 'approved')
+                                }
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              >
+                                {busy ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Check className="h-4 w-4" />
+                                )}
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleReviewGenreRequest(req, 'rejected')
+                                }
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                              >
+                                <X className="h-4 w-4" />
+                                <span>Decline</span>
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {pendingGenreSuggestions.length > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
+                      Crowd Genre Suggestions ({pendingGenreSuggestions.length})
+                    </p>
+                    {pendingGenreSuggestions.map((sug) => {
+                      const suggester = sug.suggesterProfile;
+                      const busy = busyId === sug.id;
+                      return (
+                        <article
+                          key={sug.id}
+                          className="rounded-2xl border border-[#FFB800]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-md border border-[#FFB800]/55 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-800 dark:text-[#FFB800]">
+                                  Crowd Suggestion
+                                </span>
+                                <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+                                  {sug.suggested_genre}
+                                </h3>
+                                {sug.is_new_genre ? (
+                                  <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                                    New Genre
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
+                                Post:{' '}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onJumpToTrack(
+                                      sug.track_id,
+                                      sug.trackMediaType ?? undefined,
+                                    )
+                                  }
+                                  className="font-bold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                >
+                                  &quot;{sug.trackTitle ?? 'View post'}&quot;
+                                </button>{' '}
+                                <span className="text-zinc-400">(currently Undetermined)</span>
+                              </p>
+
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                {suggester ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      suggester.username &&
+                                      onNavigateToProfile(suggester.username)
+                                    }
+                                    className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 hover:underline dark:text-zinc-200"
+                                  >
+                                    <UserAvatar
+                                      username={suggester.username}
+                                      avatarUrl={suggester.avatar_url}
+                                      size="xs"
+                                    />
+                                    <span>
+                                      {getDisplayName(
+                                        suggester,
+                                        `@${suggester.username ?? 'member'}`,
+                                      )}
+                                    </span>
+                                  </button>
+                                ) : null}
+                                <ProviderBadge provider={suggester?.provider} compact />
+                                <span>· {formatRelativeTime(sug.created_at)}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleReviewGenreSuggestion(sug, 'approved')
+                                }
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              >
+                                {busy ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Check className="h-4 w-4" />
+                                )}
+                                <span>Apply Tag</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleReviewGenreSuggestion(sug, 'rejected')
+                                }
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                              >
+                                <X className="h-4 w-4" />
+                                <span>Decline</span>
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            )
+          ) : reviewedGenreRequests.length === 0 &&
+            reviewedGenreSuggestions.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+              <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+                No reviewed genre entries
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {reviewedGenreRequests.map((req) => (
+                <article
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                        {req.requested_genre}
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          req.status === 'approved'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      New genre request · {formatRelativeTime(req.created_at)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteGenreRequest(req.id)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </article>
+              ))}
+
+              {reviewedGenreSuggestions.map((sug) => (
+                <article
+                  key={sug.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                        {sug.suggested_genre}
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          sug.status === 'approved'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                        }`}
+                      >
+                        {sug.status}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      Suggestion for &quot;{sug.trackTitle ?? 'Post'}&quot; ·{' '}
+                      {formatRelativeTime(sug.created_at)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteGenreSuggestion(sug.id)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Sub-tab 3: Request Alerts (isolated from standard Notifications) */}
+      {mainTab === 'alerts' ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Incoming crew applications, crew edit requests, and genre review alerts
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {unreadAlertsCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void onMarkAllAlertsRead()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-cyan-700 hover:border-[#00F0FF]/50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-[#00F0FF]"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span>Mark all read</span>
+                </button>
+              ) : null}
+              {ownerAlerts.length > 0 ? (
+                confirmDeleteAllAlerts ? (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-2.5 py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onDeleteAllAlerts();
+                        setConfirmDeleteAllAlerts(false);
+                      }}
+                      className="min-h-[30px] rounded-lg bg-[#FF4D5A] px-2.5 text-xs font-extrabold text-white"
+                    >
+                      Confirm Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAllAlerts(false)}
+                      className="min-h-[30px] rounded-lg px-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAllAlerts(true)}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear Alerts</span>
+                  </button>
+                )
+              ) : null}
+            </div>
+          </div>
+
+          {ownerAlerts.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+              <Bell className="mx-auto h-8 w-8 text-zinc-400" aria-hidden="true" />
+              <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
+                No owner request alerts
+              </p>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Incoming crew and genre review pings appear here separately from regular notifications.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:divide-zinc-800/80">
+              {ownerAlerts.map((alert) => {
+                const actorName = getDisplayName(alert.actorProfile, '@member');
+                const isGenreAlert =
+                  alert.type === 'genre_request' || alert.type === 'genre_suggestion';
+                const label =
+                  alert.type === 'crew_request'
+                    ? `${actorName} submitted crew "${alert.metadata?.crewName ?? 'Crew'}"`
+                    : alert.type === 'crew_edit'
+                      ? `${actorName} requested an edit for "${alert.metadata?.crewName ?? 'Crew'}"`
+                      : alert.type === 'genre_request'
+                        ? `${actorName} requested new genre "${alert.metadata?.genreName ?? 'Genre'}"`
+                        : `${actorName} suggested genre "${alert.metadata?.genreName ?? 'Genre'}"`;
+
+                return (
+                  <div
+                    key={alert.id}
+                    className={`flex items-start justify-between gap-3 px-4 py-3.5 ${
+                      !alert.is_read ? 'bg-[#FFB800]/[0.08]' : 'opacity-85'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!alert.is_read) void onMarkAlertRead(alert.id);
+                        setMainTab(isGenreAlert ? 'genres' : 'crews');
+                      }}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                    >
+                      <UserAvatar
+                        username={alert.actorProfile?.username}
+                        avatarUrl={alert.actorProfile?.avatar_url}
+                        size="sm"
+                        className="mt-0.5 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                              isGenreAlert
+                                ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
+                                : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                            }`}
+                          >
+                            {isGenreAlert ? 'Genre Review' : 'Crew Review'}
+                          </span>
+                          <ProviderBadge provider={alert.actorProfile?.provider} compact />
+                        </div>
+                        <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                          {label}
+                        </p>
+                        {alert.metadata?.preview ? (
+                          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {alert.metadata.preview}
+                          </p>
+                        ) : null}
+                        <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400">
+                          {formatRelativeTime(alert.created_at)}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!alert.is_read ? (
+                        <span
+                          aria-label="Unread"
+                          className="h-2 w-2 rounded-full bg-[#FFB800]"
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteAlert(alert.id)}
+                        aria-label="Delete alert"
+                        className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}

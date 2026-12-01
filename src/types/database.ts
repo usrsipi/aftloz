@@ -1,10 +1,25 @@
 export type MediaType = 'audio' | 'video';
 export type AuthProviderType = 'discord' | 'google';
 
+export const DEFAULT_GENRES = [
+  'Deck',
+  'Drownouts',
+  'Lagu Acara',
+  'Reggae',
+  'Rap',
+  'Futez',
+  'Chill',
+] as const;
+
+export const UNDETERMINED_GENRE = 'Undetermined' as const;
+
 export interface Profile {
   id: string;
   provider?: AuthProviderType | string;
   username: string | null;
+  display_name?: string | null;
+  handle_changed_at?: string | null;
+  discord_accent_color?: string | null;
   avatar_url: string | null;
   banner_url?: string | null;
   banner_position_y?: number | null;
@@ -22,7 +37,13 @@ export interface Profile {
 
 export type ProfileSummary = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'avatar_url' | 'is_owner'
+  | 'id'
+  | 'provider'
+  | 'username'
+  | 'display_name'
+  | 'avatar_url'
+  | 'is_owner'
+  | 'discord_accent_color'
 >;
 
 export type MemberProfile = Pick<
@@ -30,9 +51,11 @@ export type MemberProfile = Pick<
   | 'id'
   | 'provider'
   | 'username'
+  | 'display_name'
   | 'avatar_url'
   | 'banner_url'
   | 'banner_position_y'
+  | 'discord_accent_color'
   | 'bio'
   | 'is_owner'
   | 'created_at'
@@ -44,6 +67,7 @@ export interface Track {
   provider?: AuthProviderType | string;
   title: string;
   description: string | null;
+  genre?: string | null;
   audio_url: string;
   cloudinary_public_id: string;
   duration_seconds: number | null;
@@ -85,9 +109,17 @@ export interface ReactionCount {
 
 export interface TrackWithDetails extends Track {
   media_type: MediaType;
+  genre: string;
   profile: Pick<
     Profile,
-    'id' | 'provider' | 'username' | 'avatar_url' | 'bio' | 'is_owner'
+    | 'id'
+    | 'provider'
+    | 'username'
+    | 'display_name'
+    | 'avatar_url'
+    | 'bio'
+    | 'is_owner'
+    | 'discord_accent_color'
   > | null;
   reactions: ReactionCount[];
   comments: CommentWithProfile[];
@@ -167,6 +199,8 @@ export type NotificationType =
   | 'crew_rejected'
   | 'crew_status'
   | 'crew_edit'
+  | 'genre_request'
+  | 'genre_suggestion'
   | 'dm';
 
 export type CrewType = 'bass' | 'siren' | 'both';
@@ -188,6 +222,9 @@ export interface NotificationMetadata {
   crewLocation?: string;
   crewId?: string;
   crewEditField?: CrewEditField;
+  genreName?: string;
+  genreRequestId?: string;
+  genreSuggestionId?: string;
   status?: 'approved' | 'rejected';
 }
 
@@ -246,6 +283,40 @@ export interface CrewEditRequestRecord {
 export interface CrewNameStatus {
   hasPending: boolean;
   hasApproved: boolean;
+}
+
+export interface GenreRecord {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+export interface GenreRequestRecord {
+  id: string;
+  track_id: string | null;
+  requester_id: string;
+  requester_provider: AuthProviderType;
+  requested_genre: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewed_at?: string | null;
+  created_at: string;
+  requesterProfile?: ProfileSummary | null;
+  trackTitle?: string | null;
+}
+
+export interface GenreSuggestionRecord {
+  id: string;
+  track_id: string;
+  suggester_id: string;
+  suggester_provider: AuthProviderType;
+  suggested_genre: string;
+  is_new_genre: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewed_at?: string | null;
+  created_at: string;
+  suggesterProfile?: ProfileSummary | null;
+  trackTitle?: string | null;
+  trackMediaType?: MediaType | null;
 }
 
 export type DisplayNotificationItem =

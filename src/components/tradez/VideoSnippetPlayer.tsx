@@ -6,7 +6,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {useEffect, useRef, useState, type ChangeEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
@@ -19,18 +19,37 @@ interface VideoSnippetPlayerProps {
   title: string;
 }
 
+function buildPosterUrl(videoUrl: string): string | undefined {
+  if (!videoUrl) return undefined;
+  if (videoUrl.includes('res.cloudinary.com') && videoUrl.includes('/upload/')) {
+    const withTransform = videoUrl.replace(
+      '/upload/',
+      '/upload/so_0.1,f_jpg,q_auto/',
+    );
+    return withTransform.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg$2');
+  }
+  return undefined;
+}
+
 export function VideoSnippetPlayer({
   trackId,
   videoUrl,
   initialDurationSeconds,
   title,
 }: VideoSnippetPlayerProps) {
-  const {activeTrackId, registerAudio, requestPlay, notifyPaused, handleTrackEnded} =
-    useAudioPlayer();
+  const {
+    activeTrackId,
+    defaultVolume,
+    registerAudio,
+    requestPlay,
+    notifyPaused,
+    handleTrackEnded,
+  } = useAudioPlayer();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(defaultVolume);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState<number>(
     initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
@@ -38,11 +57,31 @@ export function VideoSnippetPlayer({
   const [videoError, setVideoError] = useState<string | null>(null);
 
   const safeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
+  const posterUrl = useMemo(() => buildPosterUrl(safeUrl), [safeUrl]);
+  const effectiveSrc = useMemo(() => {
+    if (!safeUrl) return '';
+    return safeUrl.includes('#') ? safeUrl : `${safeUrl}#t=0.1`;
+  }, [safeUrl]);
 
   useEffect(() => {
     registerAudio(trackId, videoRef.current);
     return () => registerAudio(trackId, null);
   }, [trackId, registerAudio]);
+
+  useEffect(() => {
+    setVolume(defaultVolume);
+  }, [defaultVolume]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = isMuted;
+    try {
+      el.volume = isMuted ? 0 : volume;
+    } catch {
+      // Ignore read-only mobile volume
+    }
+  }, [volume, isMuted]);
 
   useEffect(() => {
     if (activeTrackId !== trackId && isPlaying) {
@@ -67,7 +106,7 @@ export function VideoSnippetPlayer({
         apiLogger.error('VideoSnippetPlayer', 'Video playback failed', err, {trackId});
         setIsPlaying(false);
         notifyPaused(trackId);
-        setVideoError('Could not play this video snippet.');
+        setVideoError('Could not play this video demo.');
       }
     } else {
       el.pause();
@@ -79,8 +118,20 @@ export function VideoSnippetPlayer({
   const handleToggleMute = () => {
     const el = videoRef.current;
     if (!el) return;
-    el.muted = !el.muted;
-    setIsMuted(el.muted);
+    const nextMuted = !isMuted;
+    el.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!nextMuted && volume === 0) {
+      setVolume(0.75);
+    }
+  };
+
+  const handleVolumeChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const next = Number(e.target.value);
+    if (!Number.isFinite(next)) return;
+    const clamped = Math.min(1, Math.max(0, next));
+    setVolume(clamped);
+    setIsMuted(clamped === 0);
   };
 
   const handleFullscreen = () => {
@@ -121,7 +172,8 @@ export function VideoSnippetPlayer({
       <div className="relative aspect-video w-full bg-black">
         <video
           ref={videoRef}
-          src={safeUrl}
+          src={effectiveSrc}
+          poster={posterUrl}
           preload="metadata"
           playsInline
           onClick={handleTogglePlay}
@@ -165,20 +217,27 @@ export function VideoSnippetPlayer({
         ) : null}
       </div>
 
-      <div className="flex items-center gap-2 border-t border-zinc-800 bg-[#090a0f] px-3 py-2 text-zinc-200">
+      <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 bg-[#090a0f] px-3 py-2 text-zinc-200">
         <button
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-[#00F0FF]"
+          className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-[#00F0FF]"
         >
-          {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+          {isPlaying ? (
+            <Pause className="h-4 w-4 fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-4 w-4 fill-current" />
+          )}
         </button>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[100px] flex-1">
           <div className="relative flex h-6 items-center">
             <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-              <div className="h-full bg-[#00F0FF] transition-[width] duration-75" style={{width: `${progressPercent}%`}} />
+              <div
+                className="h-full bg-[#00F0FF] transition-[width] duration-75"
+                style={{width: `${progressPercent}%`}}
+              />
             </div>
             <input
               type="range"
@@ -198,20 +257,36 @@ export function VideoSnippetPlayer({
           {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
         </span>
 
-        <button
-          type="button"
-          onClick={handleToggleMute}
-          aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
-        >
-          {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-        </button>
+        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-800 bg-[#11141c] px-2 py-1">
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+            className="flex h-6 w-6 items-center justify-center text-zinc-300 hover:text-white"
+          >
+            {isMuted || volume === 0 ? (
+              <VolumeX className="h-4 w-4 text-[#FF4D5A]" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-[#00F0FF]" />
+            )}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={isMuted ? 0 : volume}
+            onChange={handleVolumeChange}
+            aria-label={`Volume for ${title}`}
+            className="h-1.5 w-14 cursor-pointer accent-[#00F0FF]"
+          />
+        </div>
 
         <button
           type="button"
           onClick={handleFullscreen}
           aria-label="Fullscreen video"
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+          className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
         >
           <Maximize2 className="h-4 w-4" />
         </button>

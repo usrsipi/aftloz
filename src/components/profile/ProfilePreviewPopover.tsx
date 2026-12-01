@@ -12,6 +12,7 @@ import {
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
+import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {authService} from '../../services/authService';
 import {
@@ -24,6 +25,7 @@ import type {
   MemberProfile,
   ProfileSummary,
 } from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 
 export function ProfilePreviewPopover() {
@@ -247,6 +249,13 @@ export function ProfilePreviewPopover() {
               style={{objectPosition: `center ${bannerPosY}%`}}
               className="h-full w-full object-cover"
             />
+          ) : resolvedProfile.discord_accent_color ? (
+            <div
+              className="h-full w-full"
+              style={{
+                background: `radial-gradient(circle at 80% 20%, ${resolvedProfile.discord_accent_color}66, transparent 60%), linear-gradient(135deg, ${resolvedProfile.discord_accent_color}38 0%, #090a0f 85%)`,
+              }}
+            />
           ) : (
             <div className="h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(0,240,255,0.32),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(255,184,0,0.24),transparent_50%),linear-gradient(135deg,#121928_0%,#090a0f_70%,#141A24_100%)]" />
           )}
@@ -290,10 +299,11 @@ export function ProfilePreviewPopover() {
           </div>
 
           <div className="mt-2.5">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <p className="truncate font-display text-base font-extrabold text-zinc-900 dark:text-white">
-                @{resolvedProfile.username ?? 'member'}
+                {getDisplayName(resolvedProfile)}
               </p>
+              <ProviderBadge provider={targetProvider} compact />
               {isVipOwner ? (
                 <Crown
                   className="h-4 w-4 shrink-0 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.8)]"
@@ -301,8 +311,15 @@ export function ProfilePreviewPopover() {
                 />
               ) : null}
             </div>
-            <p className="text-[11px] capitalize text-zinc-500 dark:text-zinc-400">
-              {isOnline ? 'Online now' : 'Offline'} · {targetProvider}
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {hasDistinctDisplayName(resolvedProfile) && getHandleTag(resolvedProfile) ? (
+                <span className="mr-1.5 font-mono font-semibold text-zinc-700 dark:text-zinc-300">
+                  {getHandleTag(resolvedProfile)} ·
+                </span>
+              ) : null}
+              <span className="capitalize">
+                {isOnline ? 'Online now' : 'Offline'} · {targetProvider}
+              </span>
             </p>
 
             {resolvedProfile.bio ? (

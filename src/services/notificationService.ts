@@ -20,10 +20,13 @@ function isMissingTableError(err: {code?: string; message?: string} | null): boo
 
 function isMissingColumnError(err: {code?: string; message?: string} | null): boolean {
   if (!err) return false;
+  const msg = err.message ?? '';
   return (
     err.code === '42703' ||
     err.code === 'PGRST204' ||
-    (err.message ?? '').includes('is_owner_actor')
+    msg.includes('is_owner_actor') ||
+    msg.includes('display_name') ||
+    msg.includes('discord_accent_color')
   );
 }
 
@@ -51,6 +54,20 @@ export function isOwnerNotification(n: NotificationRecord): boolean {
   return Boolean(n.is_owner_actor || n.actorProfile?.is_owner);
 }
 
+/**
+ * Separates incoming Owner management requests (crews, crew edits, genre requests,
+ * genre suggestions awaiting review) from standard user notifications.
+ * Resolved notifications (with metadata.status === 'approved' | 'rejected') remain
+ * standard user notifications for the requester.
+ */
+export function isOwnerRequestNotification(n: NotificationRecord): boolean {
+  if (n.type === 'crew_request') return true;
+  if (n.type === 'crew_edit' && !n.metadata?.status) return true;
+  if (n.type === 'genre_request' && !n.metadata?.status) return true;
+  if (n.type === 'genre_suggestion' && !n.metadata?.status) return true;
+  return false;
+}
+
 export const notificationService = {
   async createNotification(params: {
     recipientId: string;
@@ -68,7 +85,9 @@ export const notificationService = {
       params.recipientId === params.actorId &&
       params.recipientProvider === params.actorProvider &&
       params.type !== 'crew_request' &&
-      params.type !== 'crew_edit'
+      params.type !== 'crew_edit' &&
+      params.type !== 'genre_request' &&
+      params.type !== 'genre_suggestion'
     ) {
       return;
     }
@@ -122,7 +141,7 @@ export const notificationService = {
       .eq('recipient_id', userId)
       .eq('recipient_provider', provider)
       .order('created_at', {ascending: false})
-      .limit(60);
+      .limit(100);
 
     if (error) {
       if (isMissingTableError(error)) {
@@ -136,10 +155,18 @@ export const notificationService = {
     if (rows.length === 0) return [];
 
     const actorIds = Array.from(new Set(rows.map((r) => r.actor_id)));
-    const {data: profilesData} = await supabase
+    let {data: profilesData, error: profErr} = await supabase
       .from('profiles')
-      .select('id, provider, username, avatar_url, is_owner')
+      .select('id, provider, username, display_name, avatar_url, is_owner, discord_accent_color')
       .in('id', actorIds);
+
+    if (profErr && isMissingColumnError(profErr)) {
+      const fallback = await supabase
+        .from('profiles')
+        .select('id, provider, username, avatar_url, is_owner')
+        .in('id', actorIds);
+      profilesData = fallback.data as typeof profilesData;
+    }
 
     const profileMap = new Map<string, ProfileSummary>();
     for (const p of (profilesData as ProfileSummary[] | null) ?? []) {
@@ -152,6 +179,7 @@ export const notificationService = {
           id: row.actor_id,
           provider: row.actor_provider,
           username: null,
+          display_name: null,
           avatar_url: null,
         };
       return {
@@ -205,6 +233,31 @@ export const notificationService = {
 
     if (error && !isMissingTableError(error)) {
       throw new Error(error.message || 'Could not mark notifications as read.');
+    }
+  },
+
+  async deleteNotification(notificationId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('notifications')
+      .delete()
+      .eq('id', notificationId);
+
+    if (error && !isMissingTableError(error)) {
+      throw new Error(error.message || 'Could not delete notification.');
+    }
+  },
+
+  async deleteManyNotifications(notificationIds: string[]): Promise<void> {
+    if (notificationIds.length === 0) return;
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('notifications')
+      .delete()
+      .in('id', notificationIds);
+
+    if (error && !isMissingTableError(error)) {
+      throw new Error(error.message || 'Could not delete notifications.');
     }
   },
 

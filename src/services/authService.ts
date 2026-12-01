@@ -1,7 +1,11 @@
 import type {AuthChangeEvent, Session, User} from '@supabase/supabase-js';
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
-import {profileUpdateSchema, usernameSchema} from '../lib/validation';
+import {
+  displayNameSchema,
+  profileUpdateSchema,
+  usernameSchema,
+} from '../lib/validation';
 import type {AuthProviderType, Profile} from '../types/database';
 
 export type OAuthProvider = AuthProviderType;
@@ -16,9 +20,28 @@ export interface AuthIdentityInfo {
   providerUserId: string;
   identityKey: string;
   avatarUrl: string | null;
+  suggestedDisplayName: string | null;
+  suggestedHandle: string | null;
+}
+
+export interface DiscordSyncedAssets {
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  accentColor: string | null;
+  globalName: string | null;
+  username: string | null;
+}
+
+export interface HandleCooldownInfo {
+  isLocked: boolean;
+  remainingMs: number;
+  remainingLabel: string | null;
+  nextAvailableAt: Date | null;
 }
 
 const OAUTH_INTENT_KEY = 'aftloz_active_oauth_provider';
+const DISCORD_ASSETS_CACHE_KEY = 'aftloz_discord_assets_cache';
+const HANDLE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 let inFlightOAuthCallback: Promise<OAuthCallbackResult> | null = null;
 
@@ -54,6 +77,27 @@ function setStoredProvider(provider: OAuthProvider | null): void {
   }
 }
 
+function cacheDiscordAssets(userId: string, assets: DiscordSyncedAssets): void {
+  try {
+    window.sessionStorage.setItem(
+      `${DISCORD_ASSETS_CACHE_KEY}:${userId}`,
+      JSON.stringify(assets),
+    );
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+export function getCachedDiscordAssets(userId: string): DiscordSyncedAssets | null {
+  try {
+    const raw = window.sessionStorage.getItem(`${DISCORD_ASSETS_CACHE_KEY}:${userId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as DiscordSyncedAssets;
+  } catch {
+    return null;
+  }
+}
+
 function isMissingColumnOrConstraint(err: {code?: string; message?: string} | null): boolean {
   if (!err) return false;
   return (
@@ -64,11 +108,79 @@ function isMissingColumnOrConstraint(err: {code?: string; message?: string} | nu
   );
 }
 
+function isMissingOptionalV2Column(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  const msg = err.message ?? '';
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    msg.includes('display_name') ||
+    msg.includes('handle_changed_at') ||
+    msg.includes('discord_accent_color')
+  );
+}
+
+function sanitizeHandleCandidate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-zA-Z0-9_.-]/g, '')
+    .replace(/^\.+|\.+$/g, '')
+    .replace(/\.{2,}/g, '.')
+    .slice(0, 20);
+  if (cleaned.length < 3) return null;
+  const parsed = usernameSchema.safeParse(cleaned);
+  return parsed.success ? parsed.data : null;
+}
+
+export function getHandleCooldownInfo(
+  profile: Pick<Profile, 'username' | 'handle_changed_at'> | null | undefined,
+): HandleCooldownInfo {
+  if (!profile?.username || !profile.handle_changed_at) {
+    return {
+      isLocked: false,
+      remainingMs: 0,
+      remainingLabel: null,
+      nextAvailableAt: null,
+    };
+  }
+
+  const changedMs = new Date(profile.handle_changed_at).getTime();
+  if (!Number.isFinite(changedMs)) {
+    return {
+      isLocked: false,
+      remainingMs: 0,
+      remainingLabel: null,
+      nextAvailableAt: null,
+    };
+  }
+
+  const nextMs = changedMs + HANDLE_COOLDOWN_MS;
+  const remainingMs = nextMs - Date.now();
+  if (remainingMs <= 0) {
+    return {
+      isLocked: false,
+      remainingMs: 0,
+      remainingLabel: null,
+      nextAvailableAt: new Date(nextMs),
+    };
+  }
+
+  const totalHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  const remainingLabel = days > 0 ? `${days}d ${hours}h` : `${Math.max(1, hours)}h`;
+
+  return {
+    isLocked: true,
+    remainingMs,
+    remainingLabel,
+    nextAvailableAt: new Date(nextMs),
+  };
+}
+
 export const authService = {
-  /**
-   * Resolves the active OAuth provider + provider user ID so Discord and Google
-   * logins remain completely isolated even when sharing the same email in Supabase Auth.
-   */
   getAuthIdentity(user: User): AuthIdentityInfo {
     const stored = getStoredProvider();
     const metaProvider =
@@ -78,7 +190,6 @@ export const authService = {
 
     const identities = Array.isArray(user.identities) ? user.identities : [];
 
-    // Sort identities by most recent sign-in if available
     const sortedIdentities = [...identities].sort((a, b) => {
       const aTime = a.last_sign_in_at ? new Date(a.last_sign_in_at).getTime() : 0;
       const bTime = b.last_sign_in_at ? new Date(b.last_sign_in_at).getTime() : 0;
@@ -119,6 +230,21 @@ export const authService = {
           ? user.user_metadata.provider_id
           : user.id);
 
+    const rawDisplay =
+      (typeof identityData?.global_name === 'string' && identityData.global_name) ||
+      (typeof identityData?.full_name === 'string' && identityData.full_name) ||
+      (typeof identityData?.name === 'string' && identityData.name) ||
+      (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name) ||
+      (typeof user.user_metadata?.name === 'string' && user.user_metadata.name) ||
+      null;
+
+    const rawHandle =
+      (typeof identityData?.username === 'string' && identityData.username) ||
+      (typeof identityData?.preferred_username === 'string' && identityData.preferred_username) ||
+      (typeof user.user_metadata?.preferred_username === 'string' &&
+        user.user_metadata.preferred_username) ||
+      rawDisplay;
+
     setStoredProvider(preferredProvider);
 
     return {
@@ -126,6 +252,166 @@ export const authService = {
       providerUserId,
       identityKey: `${preferredProvider}:${providerUserId}`,
       avatarUrl: providerAvatar,
+      suggestedDisplayName: rawDisplay ? rawDisplay.trim().slice(0, 40) : null,
+      suggestedHandle: sanitizeHandleCandidate(rawHandle),
+    };
+  },
+
+  async fetchDiscordUserProfile(providerToken: string): Promise<DiscordSyncedAssets | null> {
+    try {
+      const response = await fetch('https://discord.com/api/users/@me', {
+        headers: {
+          Authorization: `Bearer ${providerToken}`,
+        },
+      });
+      if (!response.ok) {
+        apiLogger.warn('Auth', 'Discord @me lookup returned non-OK', {
+          status: response.status,
+        });
+        return null;
+      }
+
+      const data = (await response.json()) as {
+        id?: string;
+        username?: string;
+        global_name?: string | null;
+        avatar?: string | null;
+        banner?: string | null;
+        accent_color?: number | null;
+      };
+
+      if (!data?.id) return null;
+
+      const avatarUrl = data.avatar
+        ? `https://cdn.discordapp.com/avatars/${data.id}/${data.avatar}.${
+            data.avatar.startsWith('a_') ? 'gif' : 'png'
+          }?size=256`
+        : null;
+
+      const bannerUrl = data.banner
+        ? `https://cdn.discordapp.com/banners/${data.id}/${data.banner}.${
+            data.banner.startsWith('a_') ? 'gif' : 'png'
+          }?size=1024`
+        : null;
+
+      const accentColor =
+        typeof data.accent_color === 'number' && data.accent_color >= 0
+          ? `#${data.accent_color.toString(16).padStart(6, '0')}`
+          : null;
+
+      return {
+        avatarUrl,
+        bannerUrl,
+        accentColor,
+        globalName: data.global_name ?? null,
+        username: data.username ?? null,
+      };
+    } catch (err) {
+      apiLogger.warn('Auth', 'Could not reach Discord @me endpoint', {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  },
+
+  async syncProfileFromDiscord(
+    user: User,
+    session: Session | null,
+    options?: {force?: boolean; currentProfile?: Profile | null},
+  ): Promise<{
+    synced: boolean;
+    needsReauth: boolean;
+    assets: DiscordSyncedAssets | null;
+    profile: Profile | null;
+  }> {
+    const identity = this.getAuthIdentity(user);
+    if (identity.provider !== 'discord') {
+      return {
+        synced: false,
+        needsReauth: false,
+        assets: null,
+        profile: options?.currentProfile ?? null,
+      };
+    }
+
+    const token = session?.provider_token;
+    let assets: DiscordSyncedAssets | null = null;
+
+    if (token) {
+      assets = await this.fetchDiscordUserProfile(token);
+      if (assets) {
+        cacheDiscordAssets(user.id, assets);
+      }
+    } else if (!options?.force) {
+      assets = getCachedDiscordAssets(user.id);
+    }
+
+    if (!assets) {
+      return {
+        synced: false,
+        needsReauth: !token,
+        assets: null,
+        profile: options?.currentProfile ?? null,
+      };
+    }
+
+    const existing = options?.currentProfile ?? (await this.getProfile(user));
+    if (!existing) {
+      return {synced: true, needsReauth: false, assets, profile: null};
+    }
+
+    const patch: Record<string, unknown> = {};
+    if (assets.avatarUrl && (options?.force || !existing.avatar_url)) {
+      patch.avatar_url = assets.avatarUrl;
+    }
+    if (assets.bannerUrl && (options?.force || !existing.banner_url)) {
+      patch.banner_url = assets.bannerUrl;
+    }
+    if (assets.accentColor && (options?.force || !existing.discord_accent_color)) {
+      patch.discord_accent_color = assets.accentColor;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      return {synced: true, needsReauth: false, assets, profile: existing};
+    }
+
+    const supabase = getSupabaseClient();
+    let {data, error} = await supabase
+      .from('profiles')
+      .update(patch)
+      .eq('id', user.id)
+      .eq('provider', 'discord')
+      .select('*')
+      .maybeSingle();
+
+    if (error && isMissingOptionalV2Column(error)) {
+      const safePatch = {...patch};
+      delete safePatch.discord_accent_color;
+      if (Object.keys(safePatch).length > 0) {
+        const retry = await supabase
+          .from('profiles')
+          .update(safePatch)
+          .eq('id', user.id)
+          .eq('provider', 'discord')
+          .select('*')
+          .maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      }
+    }
+
+    if (error) {
+      apiLogger.warn('Profiles', 'Discord asset sync update failed', {
+        message: error.message,
+      });
+      return {synced: false, needsReauth: false, assets, profile: existing};
+    }
+
+    return {
+      synced: true,
+      needsReauth: false,
+      assets,
+      profile: (data as Profile | null) ?? existing,
     };
   },
 
@@ -139,6 +425,7 @@ export const authService = {
       provider,
       options: {
         redirectTo: window.location.origin,
+        scopes: provider === 'discord' ? 'identify email' : undefined,
         queryParams:
           provider === 'google'
             ? {prompt: 'select_account'}
@@ -412,10 +699,30 @@ export const authService = {
     user: User,
     rawUsername: string,
   ): Promise<Profile> {
-    const parsedUsername = usernameSchema.parse(rawUsername);
+    return this.saveOnboardingProfile(user, {username: rawUsername});
+  },
+
+  async saveOnboardingProfile(
+    user: User,
+    input: {
+      username: string;
+      displayName?: string | null;
+      bio?: string | null;
+      avatarUrl?: string | null;
+      bannerUrl?: string | null;
+      bannerPositionY?: number | null;
+      discordAccentColor?: string | null;
+    },
+  ): Promise<Profile> {
+    const parsedUsername = usernameSchema.parse(input.username);
     return this.upsertProfile(user, {
       username: parsedUsername,
-      bio: null,
+      displayName: input.displayName ?? '',
+      bio: input.bio ?? '',
+      avatarUrl: input.avatarUrl,
+      bannerUrl: input.bannerUrl,
+      bannerPositionY: input.bannerPositionY,
+      discordAccentColor: input.discordAccentColor,
       youtubeUrl: '',
       tiktokUrl: '',
       discordHandle: '',
@@ -424,22 +731,70 @@ export const authService = {
     });
   },
 
+  async updateAccountNames(
+    user: User,
+    currentProfile: Profile,
+    input: {
+      displayName: string | null;
+      username?: string;
+    },
+  ): Promise<Profile> {
+    const parsedDisplayName = displayNameSchema.parse(input.displayName ?? '');
+    const nextUsername = input.username
+      ? usernameSchema.parse(input.username)
+      : currentProfile.username ?? '';
+
+    const handleChanged =
+      Boolean(nextUsername) &&
+      (currentProfile.username ?? '').toLowerCase() !== nextUsername.toLowerCase();
+
+    if (handleChanged && currentProfile.username) {
+      const cooldown = getHandleCooldownInfo(currentProfile);
+      if (cooldown.isLocked) {
+        throw new Error(
+          `Your @handle can only be changed once every 7 days. Next change available in ${cooldown.remainingLabel}.`,
+        );
+      }
+    }
+
+    return this.upsertProfile(user, {
+      username: nextUsername,
+      displayName: parsedDisplayName ?? '',
+      bio: currentProfile.bio ?? '',
+      avatarUrl: currentProfile.avatar_url,
+      bannerUrl: currentProfile.banner_url,
+      bannerPositionY: currentProfile.banner_position_y,
+      discordAccentColor: currentProfile.discord_accent_color,
+      youtubeUrl: currentProfile.youtube_url ?? '',
+      tiktokUrl: currentProfile.tiktok_url ?? '',
+      discordHandle: currentProfile.discord_handle ?? '',
+      instagramUrl: currentProfile.instagram_url ?? '',
+      robloxUrl: currentProfile.roblox_url ?? '',
+      currentProfile,
+    });
+  },
+
   async upsertProfile(
     user: User,
     input: {
       username: string;
+      displayName?: string | null;
       bio?: string | null;
+      avatarUrl?: string | null;
       bannerUrl?: string | null;
       bannerPositionY?: number | null;
+      discordAccentColor?: string | null;
       youtubeUrl?: string | null;
       tiktokUrl?: string | null;
       discordHandle?: string | null;
       instagramUrl?: string | null;
       robloxUrl?: string | null;
+      currentProfile?: Profile | null;
     },
   ): Promise<Profile> {
     const validated = profileUpdateSchema.parse({
       username: input.username,
+      displayName: input.displayName ?? '',
       bio: input.bio ?? '',
       youtubeUrl: input.youtubeUrl ?? '',
       tiktokUrl: input.tiktokUrl ?? '',
@@ -455,6 +810,25 @@ export const authService = {
       provider: identity.provider,
     });
     const supabase = getSupabaseClient();
+
+    const existingProfile =
+      input.currentProfile !== undefined
+        ? input.currentProfile
+        : await this.getProfile(user);
+
+    const handleChanged =
+      Boolean(existingProfile?.username) &&
+      (existingProfile?.username ?? '').toLowerCase() !==
+        validated.username.toLowerCase();
+
+    if (handleChanged) {
+      const cooldown = getHandleCooldownInfo(existingProfile);
+      if (cooldown.isLocked) {
+        throw new Error(
+          `@handle changes have a 7-day cooldown. Next change available in ${cooldown.remainingLabel}. You can update your Display Name anytime.`,
+        );
+      }
+    }
 
     // Case-insensitive uniqueness check across ALL users and providers
     const {data: collisions, error: collisionErr} = await supabase
@@ -473,23 +847,36 @@ export const authService = {
       }
     }
 
+    const resolvedAvatar =
+      input.avatarUrl !== undefined
+        ? input.avatarUrl
+        : existingProfile?.avatar_url ?? identity.avatarUrl;
+
     const coreProviderPayload: Record<string, unknown> = {
       id: user.id,
       provider: identity.provider,
       username: validated.username,
       bio: validated.bio,
-      avatar_url: identity.avatarUrl,
+      avatar_url: resolvedAvatar,
       auth_provider: identity.provider,
       provider_user_id: identity.providerUserId,
     };
 
     const fullPayload: Record<string, unknown> = {
       ...coreProviderPayload,
+      display_name: validated.displayName,
     };
+
+    if (!existingProfile?.username || handleChanged) {
+      fullPayload.handle_changed_at = new Date().toISOString();
+    }
 
     if (input.bannerUrl !== undefined) {
       fullPayload.banner_url = input.bannerUrl;
       coreProviderPayload.banner_url = input.bannerUrl;
+    }
+    if (input.discordAccentColor !== undefined) {
+      fullPayload.discord_accent_color = input.discordAccentColor;
     }
     if (typeof input.bannerPositionY === 'number' && Number.isFinite(input.bannerPositionY)) {
       fullPayload.banner_position_y = Math.min(100, Math.max(0, Math.round(input.bannerPositionY)));
@@ -516,7 +903,6 @@ export const authService = {
       .select('*')
       .single();
 
-    // If newer columns (like banner_position_y/instagram_url/roblox_url) are not yet migrated, retry (id, provider) upsert without them
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       apiLogger.warn(
         'Profiles',
@@ -531,7 +917,6 @@ export const authService = {
       error = retryCore.error;
     }
 
-    // Only if composite PK (id, provider) does not exist yet in DB (42P10)
     if (error && error.code === '42P10') {
       apiLogger.warn(
         'Profiles',
@@ -541,7 +926,7 @@ export const authService = {
         id: user.id,
         username: validated.username,
         bio: validated.bio,
-        avatar_url: identity.avatarUrl,
+        avatar_url: resolvedAvatar,
       };
       if (input.bannerUrl !== undefined) {
         legacyPayload.banner_url = input.bannerUrl;
@@ -566,9 +951,13 @@ export const authService = {
         throw new Error(`@${validated.username} is already taken.`);
       }
 
+      if (error.code === 'P0001') {
+        throw new Error(error.message || 'Handle can only be changed once every 7 days.');
+      }
+
       if (error.code === '42703' || error.code === 'PGRST204') {
         throw new Error(
-          'Run supabase/schema_updates.sql in Supabase SQL Editor to enable all profile fields.',
+          'Run supabase/migrations/003_owner_genres_profiles_presence.sql in Supabase SQL Editor to enable all profile fields.',
         );
       }
 

@@ -63,7 +63,8 @@ function AFTLOZShell() {
   }, [route.kind, profile?.username]);
 
   const loadUserProfile = useCallback(
-    async (user: Session['user']) => {
+    async (activeSession: Session) => {
+      const user = activeSession.user;
       const identity = authService.getAuthIdentity(user);
       const cacheKey = `${user.id}:${identity.provider}`;
       if (inFlightProfileRef.current?.identityKey === cacheKey) {
@@ -73,7 +74,20 @@ function AFTLOZShell() {
       const promise = (async () => {
         setLoadingProfile(true);
         try {
-          const fetched = await authService.getProfile(user);
+          let fetched = await authService.getProfile(user);
+          if (identity.provider === 'discord' && activeSession.provider_token) {
+            const syncRes = await authService.syncProfileFromDiscord(
+              user,
+              activeSession,
+              {
+                force: false,
+                currentProfile: fetched,
+              },
+            );
+            if (syncRes.profile) {
+              fetched = syncRes.profile;
+            }
+          }
           setProfile(fetched);
         } catch (err) {
           showError('Profile load failed', err);
@@ -110,7 +124,7 @@ function AFTLOZShell() {
         setAuthError(null);
         setSession(nextSession);
         if (nextSession?.user) {
-          void loadUserProfile(nextSession.user);
+          void loadUserProfile(nextSession);
         }
       } else if (event === 'SIGNED_OUT') {
         inFlightProfileRef.current = null;
@@ -137,7 +151,7 @@ function AFTLOZShell() {
         setSession(activeSession);
         if (activeSession?.user) {
           setAuthError(null);
-          await loadUserProfile(activeSession.user);
+          await loadUserProfile(activeSession);
         }
       } catch (err) {
         if (mounted) {
@@ -188,6 +202,7 @@ function AFTLOZShell() {
     return (
       <OnboardingModal
         user={session.user}
+        session={session}
         onComplete={(saved) => setProfile(saved)}
         onSignOut={handleSignOut}
       />
@@ -202,6 +217,7 @@ function AFTLOZShell() {
     >
       <TradezPage
         user={session?.user ?? null}
+        session={session}
         profile={profile}
         route={route}
         authError={authError}

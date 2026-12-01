@@ -76,7 +76,7 @@ export function HomeView({
             className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap"
           >
             <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Explore Audio Trades</span>
+            <span>Explore Audio Demos</span>
             <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
 
@@ -86,7 +86,7 @@ export function HomeView({
             className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 whitespace-nowrap dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:hover:text-[#00F0FF]"
           >
             <Film className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
-            <span>Video Snippets</span>
+            <span>Video Demos</span>
           </button>
 
           <button
@@ -119,7 +119,7 @@ export function HomeView({
           >
             <div>
               <span className="block text-xs font-bold text-zinc-900 group-hover:text-cyan-700 dark:text-white dark:group-hover:text-[#00F0FF]">
-                Audio Trades
+                Audio Demos
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500 dark:text-zinc-400">
                 Waveforms &amp; drops
@@ -137,7 +137,7 @@ export function HomeView({
           >
             <div>
               <span className="block text-xs font-bold text-zinc-900 group-hover:text-cyan-700 dark:text-white dark:group-hover:text-[#00F0FF]">
-                Video Snippets
+                Video Demos
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500 dark:text-zinc-400">
                 Rig clips &amp; tests

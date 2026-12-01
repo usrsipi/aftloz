@@ -4,6 +4,7 @@ import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {commentSchema, reactionEmojiSchema} from '../lib/validation';
 import {
   ALLOWED_REACTION_EMOJIS,
+  UNDETERMINED_GENRE,
   type AuthProviderType,
   type CommentWithProfile,
   type CooldownStatus,
@@ -17,15 +18,52 @@ import {
 } from '../types/database';
 import {notificationService} from './notificationService';
 
-type ProfileSummary = Pick<Profile, 'id' | 'provider' | 'username' | 'avatar_url' | 'is_owner'>;
+type ProfileSummary = Pick<
+  Profile,
+  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'is_owner' | 'discord_accent_color'
+>;
 type UploaderProfile = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'avatar_url' | 'bio' | 'is_owner'
+  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'bio' | 'is_owner' | 'discord_accent_color'
 >;
 
 const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_.-]+)\]\s*/;
 
 const TRACK_SELECT_WITH_PROVIDER = `
+  *,
+  profiles (
+    id,
+    provider,
+    username,
+    display_name,
+    avatar_url,
+    bio,
+    is_owner,
+    discord_accent_color
+  ),
+  reactions (
+    id,
+    track_id,
+    user_id,
+    provider,
+    emoji,
+    created_at
+  ),
+  comments (
+    *,
+    profiles (
+      id,
+      provider,
+      username,
+      display_name,
+      avatar_url,
+      is_owner,
+      discord_accent_color
+    )
+  )
+`;
+
+const TRACK_SELECT_WITH_PROVIDER_NO_V2_PROFILE = `
   *,
   profiles (
     id,
@@ -111,6 +149,15 @@ const TRACK_SELECT_LEGACY = `
 function extractProfile<T>(rel: T | T[] | null | undefined): T | null {
   if (!rel) return null;
   return Array.isArray(rel) ? (rel[0] ?? null) : rel;
+}
+
+function isMissingV2ProfileColumn(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  const msg = err.message ?? '';
+  return (
+    (err.code === '42703' || err.code === 'PGRST204') &&
+    (msg.includes('display_name') || msg.includes('discord_accent_color'))
+  );
 }
 
 function isMissingOwnerColumn(err: {code?: string; message?: string} | null): boolean {
@@ -235,8 +282,10 @@ function mapCommentRow(
       id: postOwnerProfile.id,
       provider: postOwnerProfile.provider,
       username: postOwnerProfile.username,
+      display_name: postOwnerProfile.display_name,
       avatar_url: postOwnerProfile.avatar_url,
       is_owner: postOwnerProfile.is_owner,
+      discord_accent_color: postOwnerProfile.discord_accent_color,
     };
   }
 
@@ -281,12 +330,18 @@ function mapTrackRow(
     return c;
   });
 
+  const normalizedGenre =
+    typeof row.genre === 'string' && row.genre.trim().length > 0
+      ? row.genre.trim()
+      : UNDETERMINED_GENRE;
+
   return {
     id: row.id,
     user_id: row.user_id,
     provider: row.provider,
     title: row.title,
     description: row.description,
+    genre: normalizedGenre,
     audio_url: row.audio_url,
     cloudinary_public_id: row.cloudinary_public_id,
     duration_seconds:
@@ -325,6 +380,12 @@ export const tradezService = {
         .order('created_at', {ascending: false});
 
     let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER);
+
+    if (error && isMissingV2ProfileColumn(error)) {
+      const v1 = await runQuery(TRACK_SELECT_WITH_PROVIDER_NO_V2_PROFILE);
+      data = v1.data;
+      error = v1.error;
+    }
 
     if (error && isMissingOwnerColumn(error)) {
       const noOwner = await runQuery(TRACK_SELECT_WITH_PROVIDER_NO_OWNER);
@@ -396,6 +457,15 @@ export const tradezService = {
       const allFallback = await runQuery(TRACK_SELECT_WITH_PROVIDER, false);
       data = allFallback.data;
       error = allFallback.error;
+    }
+
+    if (error && isMissingV2ProfileColumn(error)) {
+      const v1 = await runQuery(
+        TRACK_SELECT_WITH_PROVIDER_NO_V2_PROFILE,
+        usedMediaFilter,
+      );
+      data = v1.data;
+      error = v1.error;
     }
 
     if (error && isMissingOwnerColumn(error)) {
@@ -480,6 +550,12 @@ export const tradezService = {
     };
 
     let {data, error} = await buildQuery(TRACK_SELECT_WITH_PROVIDER, true);
+
+    if (error && isMissingV2ProfileColumn(error)) {
+      const v1 = await buildQuery(TRACK_SELECT_WITH_PROVIDER_NO_V2_PROFILE, true);
+      data = v1.data;
+      error = v1.error;
+    }
 
     if (error && isMissingOwnerColumn(error)) {
       const noOwner = await buildQuery(TRACK_SELECT_WITH_PROVIDER_NO_OWNER, true);
@@ -585,6 +661,7 @@ export const tradezService = {
     provider: AuthProviderType;
     title: string;
     description: string | null;
+    genre?: string;
     audioUrl: string;
     cloudinaryPublicId: string;
     durationSeconds: number | null;
@@ -592,45 +669,76 @@ export const tradezService = {
     mediaType: MediaType;
   }): Promise<Track> {
     const supabase = getSupabaseClient();
+    const normalizedGenre =
+      params.genre && params.genre.trim().length > 0
+        ? params.genre.trim().slice(0, 40)
+        : UNDETERMINED_GENRE;
 
-    const basePayload = {
-      user_id: params.userId,
-      title: params.title,
-      description: params.description,
-      audio_url: params.audioUrl,
-      cloudinary_public_id: params.cloudinaryPublicId,
-      duration_seconds: params.durationSeconds,
-      file_size_bytes: params.fileSizeBytes,
-      is_hidden: false,
+    const buildPayload = (
+      dur: number | null,
+      opts: {withProvider: boolean; withMediaType: boolean; withGenre: boolean},
+    ): Record<string, unknown> => {
+      const payload: Record<string, unknown> = {
+        user_id: params.userId,
+        title: params.title,
+        description: params.description,
+        audio_url: params.audioUrl,
+        cloudinary_public_id: params.cloudinaryPublicId,
+        duration_seconds: dur,
+        file_size_bytes: params.fileSizeBytes,
+        is_hidden: false,
+      };
+      if (opts.withProvider) payload.provider = params.provider;
+      if (opts.withMediaType) payload.media_type = params.mediaType;
+      if (opts.withGenre) payload.genre = normalizedGenre;
+      return payload;
     };
 
+    let durValue = params.durationSeconds;
     let {data, error} = await supabase
       .from('tracks')
-      .insert({
-        ...basePayload,
-        provider: params.provider,
-        media_type: params.mediaType,
-      })
+      .insert(buildPayload(durValue, {withProvider: true, withMediaType: true, withGenre: true}))
       .select()
       .single();
 
-    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
-      const retry = await supabase
+    if (error && error.code === '22P02' && durValue !== null) {
+      durValue = Math.round(durValue);
+      const retryInt = await supabase
         .from('tracks')
-        .insert({...basePayload, media_type: params.mediaType})
+        .insert(buildPayload(durValue, {withProvider: true, withMediaType: true, withGenre: true}))
         .select()
         .single();
-      data = retry.data;
-      error = retry.error;
+      data = retryInt.data;
+      error = retryInt.error;
+    }
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const retryNoGenre = await supabase
+        .from('tracks')
+        .insert(buildPayload(durValue, {withProvider: true, withMediaType: true, withGenre: false}))
+        .select()
+        .single();
+      data = retryNoGenre.data;
+      error = retryNoGenre.error;
 
       if (error && (error.code === '42703' || error.code === 'PGRST204')) {
-        const legacy = await supabase
+        const retryMedia = await supabase
           .from('tracks')
-          .insert(basePayload)
+          .insert(buildPayload(durValue, {withProvider: false, withMediaType: true, withGenre: false}))
           .select()
           .single();
-        data = legacy.data;
-        error = legacy.error;
+        data = retryMedia.data;
+        error = retryMedia.error;
+
+        if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+          const legacy = await supabase
+            .from('tracks')
+            .insert(buildPayload(durValue, {withProvider: false, withMediaType: false, withGenre: false}))
+            .select()
+            .single();
+          data = legacy.data;
+          error = legacy.error;
+        }
       }
     }
 
@@ -642,23 +750,80 @@ export const tradezService = {
     return data as Track;
   },
 
+  async updateTrack(params: {
+    trackId: string;
+    userId: string;
+    provider?: AuthProviderType;
+    isOwner?: boolean;
+    title: string;
+    description: string | null;
+    genre: string;
+  }): Promise<Track> {
+    const supabase = getSupabaseClient();
+    const cleanTitle = params.title.trim().slice(0, 80);
+    if (!cleanTitle) {
+      throw new Error('Title is required.');
+    }
+    const cleanDesc =
+      params.description && params.description.trim().length > 0
+        ? params.description.trim().slice(0, 400)
+        : null;
+    const cleanGenre =
+      params.genre && params.genre.trim().length > 0
+        ? params.genre.trim().slice(0, 40)
+        : UNDETERMINED_GENRE;
+
+    const runUpdate = (includeGenre: boolean) => {
+      let query = supabase
+        .from('tracks')
+        .update(
+          includeGenre
+            ? {title: cleanTitle, description: cleanDesc, genre: cleanGenre}
+            : {title: cleanTitle, description: cleanDesc},
+        )
+        .eq('id', params.trackId);
+
+      if (!params.isOwner) {
+        query = query.eq('user_id', params.userId);
+        if (params.provider) {
+          query = query.eq('provider', params.provider);
+        }
+      }
+      return query.select().single();
+    };
+
+    let {data, error} = await runUpdate(true);
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const retry = await runUpdate(false);
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      throw new Error(error.message || 'Could not update post.');
+    }
+
+    return data as Track;
+  },
+
   async deleteTrack(
     trackId: string,
     userId: string,
     provider?: AuthProviderType,
+    isOwner?: boolean,
   ): Promise<void> {
     const supabase = getSupabaseClient();
-    let query = supabase
-      .from('tracks')
-      .delete()
-      .eq('id', trackId)
-      .eq('user_id', userId);
-    if (provider) {
-      query = query.eq('provider', provider);
+    let query = supabase.from('tracks').delete().eq('id', trackId);
+
+    if (!isOwner) {
+      query = query.eq('user_id', userId);
+      if (provider) {
+        query = query.eq('provider', provider);
+      }
     }
 
     let {error} = await query;
-    if (error && isMissingProviderColumn(error)) {
+    if (!isOwner && error && isMissingProviderColumn(error)) {
       const legacy = await supabase
         .from('tracks')
         .delete()
@@ -896,6 +1061,18 @@ export const tradezService = {
         id,
         provider,
         username,
+        display_name,
+        avatar_url,
+        is_owner,
+        discord_accent_color
+      )
+    `;
+    const selectNoV2 = `
+      *,
+      profiles (
+        id,
+        provider,
+        username,
         avatar_url,
         is_owner
       )
@@ -944,6 +1121,16 @@ export const tradezService = {
       .insert(fullInsert)
       .select(selectWithProvider)
       .single();
+
+    if (error && isMissingV2ProfileColumn(error)) {
+      const retryV1 = await supabase
+        .from('comments')
+        .insert(fullInsert)
+        .select(selectNoV2)
+        .single();
+      data = retryV1.data;
+      error = retryV1.error;
+    }
 
     if (error && isMissingOwnerColumn(error)) {
       const retryNoOwner = await supabase
@@ -1019,8 +1206,8 @@ export const tradezService = {
         isOwnerActor: trackContext.isOwnerActor,
         metadata: {
           preview,
-          trackTitle: trackContext.trackTitle,
-          mediaType: trackContext.mediaType,
+          trackTitle: trackContext?.trackTitle,
+          mediaType: trackContext?.mediaType,
         },
       });
     }
@@ -1074,6 +1261,11 @@ export const tradezService = {
         .maybeSingle();
 
     let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER);
+    if (error && isMissingV2ProfileColumn(error)) {
+      const v1 = await runQuery(TRACK_SELECT_WITH_PROVIDER_NO_V2_PROFILE);
+      data = v1.data;
+      error = v1.error;
+    }
     if (error && isMissingOwnerColumn(error)) {
       const noOwner = await runQuery(TRACK_SELECT_WITH_PROVIDER_NO_OWNER);
       data = noOwner.data;
@@ -1136,6 +1328,18 @@ export const tradezService = {
         id,
         provider,
         username,
+        display_name,
+        avatar_url,
+        is_owner,
+        discord_accent_color
+      )
+    `;
+    const selectNoV2 = `
+      *,
+      profiles (
+        id,
+        provider,
+        username,
         avatar_url,
         is_owner
       )
@@ -1155,6 +1359,16 @@ export const tradezService = {
       .select(selectWithProvider)
       .eq('id', commentId)
       .maybeSingle();
+
+    if (error && isMissingV2ProfileColumn(error)) {
+      const v1 = await supabase
+        .from('comments')
+        .select(selectNoV2)
+        .eq('id', commentId)
+        .maybeSingle();
+      data = v1.data;
+      error = v1.error;
+    }
 
     if (error && isMissingOwnerColumn(error)) {
       const retry = await supabase

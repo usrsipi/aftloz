@@ -1,7 +1,9 @@
 import {CornerDownRight, Crown, Trash2} from 'lucide-react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {formatRelativeTime} from '../../lib/formatters';
+import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import type {AuthProviderType, CommentWithProfile} from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 
 interface CommentItemProps {
@@ -31,7 +33,9 @@ export function CommentItem({
 }: CommentItemProps) {
   const popover = useProfilePopover();
   const commentUsername = comment.profile?.username;
-  const commentHandle = commentUsername ? `@${commentUsername}` : '@member';
+  const commentDisplayName = getDisplayName(comment.profile, '@member');
+  const commentHandle = getHandleTag(comment.profile);
+  const showHandleInline = hasDistinctDisplayName(comment.profile) && commentHandle;
   const isVipFounder = comment.profile?.is_owner === true;
 
   const isPostOwner =
@@ -68,7 +72,7 @@ export function CommentItem({
         <button
           type="button"
           onClick={(e) => handleOpenAuthor(e.currentTarget)}
-          aria-label={`Preview ${commentHandle}`}
+          aria-label={`Preview ${commentDisplayName}`}
           className="mt-0.5 shrink-0 rounded-full transition-opacity hover:opacity-85"
         >
           <UserAvatar
@@ -88,7 +92,7 @@ export function CommentItem({
       )}
 
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
           {commentUsername ? (
             <button
               type="button"
@@ -99,7 +103,12 @@ export function CommentItem({
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
-              <span>{commentHandle}</span>
+              <span>{commentDisplayName}</span>
+              {showHandleInline ? (
+                <span className="font-mono text-[10px] font-normal text-zinc-400">
+                  {commentHandle}
+                </span>
+              ) : null}
               {isVipFounder ? (
                 <Crown
                   className="h-3 w-3 text-[#FFB800] drop-shadow-[0_0_5px_rgba(255,184,0,0.8)]"
@@ -115,9 +124,11 @@ export function CommentItem({
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
-              {commentHandle}
+              {commentDisplayName}
             </span>
           )}
+
+          <ProviderBadge provider={comment.profile?.provider ?? comment.provider} compact />
 
           {isVipFounder ? (
             <span className="inline-flex items-center rounded-md border border-[#FFB800]/50 bg-[#FFB800]/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-[#FFB800]">

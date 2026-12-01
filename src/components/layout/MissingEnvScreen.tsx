@@ -3,7 +3,7 @@ import {useTheme} from '../../context/ThemeContext';
 import {missingSupabaseVars} from '../../lib/supabase';
 
 export function MissingEnvScreen() {
-  const {theme, toggleTheme} = useTheme();
+  const {isDarkSurface, toggleTheme} = useTheme();
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#090a0f] dark:text-zinc-100">
@@ -14,10 +14,10 @@ export function MissingEnvScreen() {
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={isDarkSurface ? 'Switch to light mode' : 'Switch to dark mode'}
           className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
-          {theme === 'dark' ? <Sun className="h-4 w-4 text-[#FFB800]" /> : <Moon className="h-4 w-4 text-cyan-600" />}
+          {isDarkSurface ? <Sun className="h-4 w-4 text-[#FFB800]" /> : <Moon className="h-4 w-4 text-cyan-600" />}
         </button>
       </header>
 

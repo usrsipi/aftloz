@@ -1,7 +1,8 @@
-import {LogOut, Save} from 'lucide-react';
+import {Clock, LogOut, RefreshCw, Save} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import {
   discordFieldSchema,
+  displayNameSchema,
   instagramFieldSchema,
   profileUpdateSchema,
   robloxFieldSchema,
@@ -9,10 +10,13 @@ import {
   usernameSchema,
   youtubeFieldSchema,
 } from '../../lib/validation';
+import {getHandleCooldownInfo} from '../../services/authService';
 import type {Profile} from '../../types/database';
+import {DiscordLogoIcon} from '../layout/ProviderBadge';
 
 export interface ProfileSavePayload {
   username: string;
+  displayName: string | null;
   bio: string | null;
   youtubeUrl: string | null;
   tiktokUrl: string | null;
@@ -24,15 +28,18 @@ export interface ProfileSavePayload {
 interface SocialLinksEditorProps {
   profile: Profile;
   saving: boolean;
+  syncingDiscord?: boolean;
   uploadProgress: number | null;
   formError: string | null;
   onClearFormError: () => void;
   onSave: (payload: ProfileSavePayload) => Promise<void>;
+  onSyncDiscord?: () => Promise<void>;
   onSignOut?: () => Promise<void>;
 }
 
 type ValidatedField =
   | 'username'
+  | 'displayName'
   | 'youtubeUrl'
   | 'tiktokUrl'
   | 'discordHandle'
@@ -42,12 +49,15 @@ type ValidatedField =
 export function SocialLinksEditor({
   profile,
   saving,
+  syncingDiscord = false,
   uploadProgress,
   formError,
   onClearFormError,
   onSave,
+  onSyncDiscord,
   onSignOut,
 }: SocialLinksEditorProps) {
+  const [displayName, setDisplayName] = useState(profile.display_name ?? '');
   const [username, setUsername] = useState(profile.username ?? '');
   const [bio, setBio] = useState(profile.bio ?? '');
   const [youtubeUrl, setYoutubeUrl] = useState(profile.youtube_url ?? '');
@@ -61,7 +71,10 @@ export function SocialLinksEditor({
     Partial<Record<ValidatedField, string>>
   >({});
 
+  const cooldownInfo = getHandleCooldownInfo(profile);
+
   useEffect(() => {
+    setDisplayName(profile.display_name ?? '');
     setUsername(profile.username ?? '');
     setBio(profile.bio ?? '');
     setYoutubeUrl(profile.youtube_url ?? '');
@@ -76,6 +89,9 @@ export function SocialLinksEditor({
     let error: string | undefined;
     if (field === 'username') {
       const res = usernameSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'displayName') {
+      const res = displayNameSchema.safeParse(value);
       if (!res.success) error = res.error.issues[0]?.message;
     } else if (field === 'youtubeUrl') {
       const res = youtubeFieldSchema.safeParse(value);
@@ -101,7 +117,8 @@ export function SocialLinksEditor({
     onClearFormError();
 
     const parsed = profileUpdateSchema.safeParse({
-      username,
+      username: cooldownInfo.isLocked ? (profile.username ?? username) : username,
+      displayName,
       bio,
       youtubeUrl,
       tiktokUrl,
@@ -116,6 +133,7 @@ export function SocialLinksEditor({
         const key = issue.path[0];
         if (
           (key === 'username' ||
+            key === 'displayName' ||
             key === 'youtubeUrl' ||
             key === 'tiktokUrl' ||
             key === 'discordHandle' ||
@@ -150,15 +168,55 @@ export function SocialLinksEditor({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="profile-username" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+          <label
+            htmlFor="profile-display-name"
+            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+          >
+            Display Name <span className="font-normal text-zinc-400">(0 cooldown)</span>
+          </label>
+          <input
+            id="profile-display-name"
+            type="text"
+            maxLength={40}
+            value={displayName}
+            onChange={(e) => {
+              setDisplayName(e.target.value);
+              if (fieldErrors.displayName) validateField('displayName', e.target.value);
+              onClearFormError();
+            }}
+            onBlur={() => validateField('displayName', displayName)}
+            placeholder="DJ Pasifika"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+          />
+          {fieldErrors.displayName ? (
+            <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.displayName}</p>
+          ) : (
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              Shown on your posts & profile without changing your /{profile.username} URL.
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="profile-username"
+            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+          >
             Handle
           </label>
-          <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+          <div
+            className={`mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border bg-zinc-50 dark:bg-[var(--aftloz-bg)] ${
+              cooldownInfo.isLocked
+                ? 'border-zinc-200 opacity-70 dark:border-zinc-800'
+                : 'border-zinc-200 focus-within:border-[#00F0FF] dark:border-zinc-800'
+            }`}
+          >
             <span className="pl-3.5 text-sm font-semibold text-zinc-400">@</span>
             <input
               id="profile-username"
               type="text"
               maxLength={20}
+              disabled={cooldownInfo.isLocked}
               value={username}
               onChange={(e) => {
                 setUsername(e.target.value);
@@ -166,35 +224,40 @@ export function SocialLinksEditor({
                 onClearFormError();
               }}
               onBlur={() => validateField('username', username)}
-              className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none dark:text-zinc-100"
+              className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none disabled:cursor-not-allowed dark:text-zinc-100"
             />
           </div>
           {fieldErrors.username ? (
             <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.username}</p>
+          ) : cooldownInfo.isLocked ? (
+            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-[#FFB800]">
+              <Clock className="h-3 w-3 shrink-0" />
+              <span>Next handle change available in {cooldownInfo.remainingLabel}</span>
+            </p>
           ) : (
             <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              3–20 chars: letters, numbers, _, ., -
+              3–20 chars · 7-day cooldown after changing.
             </p>
           )}
         </div>
+      </div>
 
-        <div>
-          <label htmlFor="profile-bio" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-            Bio
-          </label>
-          <textarea
-            id="profile-bio"
-            rows={2}
-            maxLength={280}
-            value={bio}
-            onChange={(e) => {
-              setBio(e.target.value);
-              onClearFormError();
-            }}
-            placeholder="Your sound, island, or crew..."
-            className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-          />
-        </div>
+      <div>
+        <label htmlFor="profile-bio" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+          Bio
+        </label>
+        <textarea
+          id="profile-bio"
+          rows={2}
+          maxLength={280}
+          value={bio}
+          onChange={(e) => {
+            setBio(e.target.value);
+            onClearFormError();
+          }}
+          placeholder="Your sound, island, or crew..."
+          className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -333,19 +396,35 @@ export function SocialLinksEditor({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-        {onSignOut ? (
-          <button
-            type="button"
-            onClick={handleSignOutClick}
-            disabled={signingOut}
-            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-4 text-xs font-semibold text-rose-600 hover:bg-[#FF4D5A]/20 disabled:opacity-50 dark:text-rose-300"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
-          </button>
-        ) : (
-          <span />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onSignOut ? (
+            <button
+              type="button"
+              onClick={handleSignOutClick}
+              disabled={signingOut}
+              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-4 text-xs font-semibold text-rose-600 hover:bg-[#FF4D5A]/20 disabled:opacity-50 dark:text-rose-300"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
+            </button>
+          ) : null}
+
+          {profile.provider === 'discord' && onSyncDiscord ? (
+            <button
+              type="button"
+              onClick={() => void onSyncDiscord()}
+              disabled={syncingDiscord}
+              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/45 bg-[#5865F2]/12 px-3.5 text-xs font-bold text-[#4752C4] hover:bg-[#5865F2]/20 disabled:opacity-50 dark:text-[#9AA4FF]"
+            >
+              {syncingDiscord ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <DiscordLogoIcon className="h-4 w-4" />
+              )}
+              <span>{syncingDiscord ? 'Syncing...' : 'Sync from Discord'}</span>
+            </button>
+          ) : null}
+        </div>
 
         <button
           type="submit"

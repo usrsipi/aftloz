@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 
-export type ThemeMode = 'dark' | 'light' | 'obsidian';
+export type ThemeMode = 'obsidian' | 'light';
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -24,21 +24,18 @@ export function ThemeProvider({children}: {children: ReactNode}) {
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark' || saved === 'obsidian') {
-        return saved;
-      }
+      if (saved === 'light') return 'light';
+      if (saved === 'obsidian' || saved === 'dark') return 'obsidian';
     } catch {
       // Ignore storage access failures
     }
-    return 'dark';
+    return 'obsidian';
   });
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'obsidian');
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else if (theme === 'obsidian') {
+    if (theme === 'obsidian') {
       root.classList.add('dark', 'obsidian');
     }
     try {
@@ -53,7 +50,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+    setThemeState((prev) => (prev === 'light' ? 'obsidian' : 'light'));
   }, []);
 
   const isDarkSurface = theme !== 'light';

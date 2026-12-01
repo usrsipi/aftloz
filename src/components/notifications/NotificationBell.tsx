@@ -11,15 +11,18 @@ import {
   ShieldCheck,
   ShieldX,
   Sparkles,
+  Tag,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {formatRelativeTime} from '../../lib/formatters';
+import {getDisplayName} from '../../lib/profileDisplay';
 import {
   groupNotifications,
   isOwnerNotification,
+  isOwnerRequestNotification,
 } from '../../services/notificationService';
 import type {
   AuthProviderType,
@@ -39,7 +42,7 @@ const FILTER_TABS: ReadonlyArray<{id: NotificationFilterTab; label: string}> = [
   {id: 'all', label: 'All'},
   {id: 'reactions', label: 'Reactions'},
   {id: 'comments', label: 'Comments'},
-  {id: 'crews', label: 'Crews'},
+  {id: 'crews', label: 'Crews & Genres'},
   {id: 'friends', label: 'Friends'},
 ];
 
@@ -58,6 +61,7 @@ interface NotificationBellProps {
     notification: NotificationRecord,
   ) => Promise<void>;
   onSelectNotification: (notification: NotificationRecord) => void;
+  onViewAll: () => void;
   onRequireSignIn: () => void;
 }
 
@@ -74,7 +78,9 @@ function matchesFilterTab(
       n.type === 'crew_approved' ||
       n.type === 'crew_rejected' ||
       n.type === 'crew_status' ||
-      n.type === 'crew_edit'
+      n.type === 'crew_edit' ||
+      n.type === 'genre_request' ||
+      n.type === 'genre_suggestion'
     );
   }
   if (tab === 'friends') {
@@ -93,9 +99,7 @@ function describeNotification(n: NotificationRecord): {
   badgeLabel?: string;
   badgeTone: 'cyan' | 'violet' | 'green' | 'red' | 'amber' | 'gold' | 'neutral';
 } {
-  const actor = n.actorProfile?.username
-    ? `@${n.actorProfile.username}`
-    : '@member';
+  const actor = getDisplayName(n.actorProfile, '@member');
   const title = n.metadata?.trackTitle
     ? `"${n.metadata.trackTitle}"`
     : 'your drop';
@@ -144,15 +148,6 @@ function describeNotification(n: NotificationRecord): {
         badgeLabel: 'Friends',
         badgeTone: 'green',
       };
-    case 'crew_request':
-      return {
-        headline: `${actor} submitted crew application "${n.metadata?.crewName ?? 'Crew'}"`,
-        subline: n.metadata?.crewLocation
-          ? `${n.metadata.crewLocation}${n.metadata?.preview ? ` — ${n.metadata.preview}` : ''}`
-          : n.metadata?.preview,
-        badgeLabel: 'Crew Application',
-        badgeTone: 'amber',
-      };
     case 'crew_approved':
       return {
         headline: `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`,
@@ -179,28 +174,36 @@ function describeNotification(n: NotificationRecord): {
       };
     }
     case 'crew_edit': {
-      const status = n.metadata?.status;
-      if (status === 'approved') {
-        return {
-          headline: `Crew edit approved for "${n.metadata?.crewName ?? 'Crew'}"`,
-          subline: n.metadata?.preview || 'Your requested update is now live.',
-          badgeLabel: 'Edit Approved',
-          badgeTone: 'green',
-        };
-      }
-      if (status === 'rejected') {
-        return {
-          headline: `Crew edit declined for "${n.metadata?.crewName ?? 'Crew'}"`,
-          subline: n.metadata?.preview,
-          badgeLabel: 'Edit Declined',
-          badgeTone: 'red',
-        };
-      }
+      const approved = n.metadata?.status === 'approved';
       return {
-        headline: `${actor} requested a crew edit for "${n.metadata?.crewName ?? 'Crew'}"`,
+        headline: approved
+          ? `Crew edit approved for "${n.metadata?.crewName ?? 'Crew'}"`
+          : `Crew edit declined for "${n.metadata?.crewName ?? 'Crew'}"`,
         subline: n.metadata?.preview,
-        badgeLabel: 'Edit Request',
-        badgeTone: 'amber',
+        badgeLabel: approved ? 'Edit Approved' : 'Edit Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    case 'genre_request': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Genre "${n.metadata?.genreName ?? 'Genre'}" approved!`
+          : `Genre request "${n.metadata?.genreName ?? 'Genre'}" declined`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Genre Approved' : 'Genre Declined',
+        badgeTone: approved ? 'green' : 'red',
+      };
+    }
+    case 'genre_suggestion': {
+      const approved = n.metadata?.status === 'approved';
+      return {
+        headline: approved
+          ? `Genre tag "${n.metadata?.genreName ?? 'Genre'}" applied!`
+          : `Genre suggestion "${n.metadata?.genreName ?? 'Genre'}" declined`,
+        subline: n.metadata?.preview,
+        badgeLabel: approved ? 'Tag Approved' : 'Tag Declined',
+        badgeTone: approved ? 'green' : 'red',
       };
     }
     default:
@@ -241,10 +244,7 @@ function describeReactionGroup(
   for (const item of group.items) {
     const key = `${item.actor_id}:${item.actor_provider}`;
     if (!uniqueActors.has(key)) {
-      uniqueActors.set(
-        key,
-        item.actorProfile?.username ? `@${item.actorProfile.username}` : '@member',
-      );
+      uniqueActors.set(key, getDisplayName(item.actorProfile, '@member'));
     }
     const emoji = item.metadata?.emoji;
     if (emoji && !uniqueEmojis.includes(emoji)) {
@@ -255,16 +255,16 @@ function describeReactionGroup(
   const emojiSummary = uniqueEmojis.slice(0, 4).join(' ');
   const titleText = `"${group.trackTitle}"`;
 
-  if (group.hasOwnerActor && group.ownerActorProfile?.username) {
-    const ownerHandle = `@${group.ownerActorProfile.username}`;
+  if (group.hasOwnerActor && group.ownerActorProfile) {
+    const ownerName = getDisplayName(group.ownerActorProfile, '@founder');
     if (uniqueActors.size === 1) {
       return {
-        headline: `Founder ${ownerHandle} noticed ${titleText}!`,
+        headline: `Founder ${ownerName} noticed ${titleText}!`,
         subline: `Reacted ${emojiSummary} · ${group.items.length} reactions`,
       };
     }
     return {
-      headline: `Founder ${ownerHandle} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
+      headline: `Founder ${ownerName} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
       subline: `On ${titleText} · Tap to expand`,
     };
   }
@@ -294,6 +294,7 @@ export function NotificationBell({
   onAcceptFriendRequest,
   onDeclineFriendRequest,
   onSelectNotification,
+  onViewAll,
   onRequireSignIn,
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
@@ -309,9 +310,14 @@ export function NotificationBell({
   );
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  const userNotifications = useMemo(
+    () => notifications.filter((n) => !isOwnerRequestNotification(n)),
+    [notifications],
+  );
+
   const filteredNotifications = useMemo(
-    () => notifications.filter((n) => matchesFilterTab(n, activeTab)),
-    [notifications, activeTab],
+    () => userNotifications.filter((n) => matchesFilterTab(n, activeTab)),
+    [userNotifications, activeTab],
   );
 
   const displayItems = useMemo(
@@ -329,11 +335,11 @@ export function NotificationBell({
     };
     for (const tab of ['reactions', 'comments', 'crews', 'friends'] as const) {
       counts[tab] = groupNotifications(
-        notifications.filter((n) => matchesFilterTab(n, tab)),
+        userNotifications.filter((n) => matchesFilterTab(n, tab)),
       ).filter((item) => item.hasUnread).length;
     }
     return counts;
-  }, [notifications, unreadCount]);
+  }, [userNotifications, unreadCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -757,6 +763,9 @@ export function NotificationBell({
                             <MessageSquare className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : n.type === 'reply' ? (
                             <CornerDownRight className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : n.type === 'genre_request' ||
+                            n.type === 'genre_suggestion' ? (
+                            <Tag className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : badgeTone === 'green' ? (
                             <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : badgeTone === 'red' ? (
@@ -837,6 +846,20 @@ export function NotificationBell({
                 );
               })
             )}
+          </div>
+
+          <div className="border-t border-zinc-200 px-3 py-2 dark:border-[#1f2432]">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onViewAll();
+              }}
+              className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-cyan-700 transition-colors hover:bg-cyan-500/10 dark:text-[#00F0FF]"
+            >
+              <span>View all notifications</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
       ) : null}

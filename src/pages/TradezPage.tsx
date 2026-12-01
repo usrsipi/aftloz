@@ -1,5 +1,5 @@
-import type {User} from '@supabase/supabase-js';
-import {Loader2, RefreshCw, Search} from 'lucide-react';
+import type {Session, User} from '@supabase/supabase-js';
+import {LayoutGrid, List, Loader2, RefreshCw, Search, Tag} from 'lucide-react';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
@@ -20,16 +20,21 @@ import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AppRoute} from '../lib/routing';
 import {authService} from '../services/authService';
+import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
 import {friendService} from '../services/friendService';
+import {genreService} from '../services/genreService';
 import {buildMemberKey, memberService} from '../services/memberService';
 import {
   countUnreadGroupedNotifications,
+  isOwnerRequestNotification,
   notificationService,
 } from '../services/notificationService';
 import {tradezService} from '../services/tradezService';
 import {
   ALLOWED_REACTION_EMOJIS,
+  DEFAULT_GENRES,
+  UNDETERMINED_GENRE,
   type AuthProviderType,
   type CommentWithProfile,
   type MediaType,
@@ -47,9 +52,27 @@ const CrewsView = lazy(() =>
 const CreditsView = lazy(() =>
   import('../components/layout/CreditsView').then((m) => ({default: m.CreditsView})),
 );
+const NotificationsView = lazy(() =>
+  import('../components/notifications/NotificationsView').then((m) => ({
+    default: m.NotificationsView,
+  })),
+);
+const OwnerHubView = lazy(() =>
+  import('../components/owner/OwnerHubView').then((m) => ({default: m.OwnerHubView})),
+);
 const DropMediaModal = lazy(() =>
   import('../components/tradez/DropMediaModal').then((m) => ({
     default: m.DropMediaModal,
+  })),
+);
+const EditTrackModal = lazy(() =>
+  import('../components/tradez/EditTrackModal').then((m) => ({
+    default: m.EditTrackModal,
+  })),
+);
+const SuggestGenreModal = lazy(() =>
+  import('../components/tradez/SuggestGenreModal').then((m) => ({
+    default: m.SuggestGenreModal,
   })),
 );
 
@@ -57,6 +80,7 @@ const FEED_PAGE_SIZE = 15;
 
 interface TradezPageProps {
   user: User | null;
+  session?: Session | null;
   profile: Profile | null;
   route: AppRoute;
   authError?: string | null;
@@ -77,6 +101,7 @@ function LazyTabFallback() {
 
 export function TradezPage({
   user,
+  session,
   profile,
   route,
   authError,
@@ -106,7 +131,13 @@ export function TradezPage({
     video: 0,
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [approvedGenres, setApprovedGenres] = useState<string[]>([...DEFAULT_GENRES]);
   const [dropModalOpen, setDropModalOpen] = useState(false);
+  const [editingTrack, setEditingTrack] = useState<TrackWithDetails | null>(null);
+  const [suggestingGenreTrack, setSuggestingGenreTrack] =
+    useState<TrackWithDetails | null>(null);
 
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -116,10 +147,11 @@ export function TradezPage({
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
 
-  // Community state: Members, Online Presence, Notifications, DMs, Highlight
+  // Community state: Members, Online Presence, Notifications, Owner Queue, DMs, Highlight
   const [members, setMembers] = useState<MemberProfile[]>([]);
   const [onlineKeys, setOnlineKeys] = useState<Set<string>>(() => new Set());
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [ownerRequestsPendingCount, setOwnerRequestsPendingCount] = useState(0);
   const [unreadDmsCount, setUnreadDmsCount] = useState(0);
   const [dmPartner, setDmPartner] = useState<ProfileSummary | null>(null);
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
@@ -140,10 +172,27 @@ export function TradezPage({
     [user, activeProvider],
   );
 
-  const unreadNotificationsCount = useMemo(
-    () => countUnreadGroupedNotifications(notifications),
+  const userNotifications = useMemo(
+    () => notifications.filter((n) => !isOwnerRequestNotification(n)),
     [notifications],
   );
+
+  const ownerRequestAlerts = useMemo(
+    () => notifications.filter((n) => isOwnerRequestNotification(n)),
+    [notifications],
+  );
+
+  const unreadNotificationsCount = useMemo(
+    () => countUnreadGroupedNotifications(userNotifications),
+    [userNotifications],
+  );
+
+  const unreadOwnerAlertsCount = useMemo(
+    () => ownerRequestAlerts.filter((n) => !n.is_read).length,
+    [ownerRequestAlerts],
+  );
+
+  const ownerPendingCount = ownerRequestsPendingCount + unreadOwnerAlertsCount;
 
   const openSignInModal = useCallback((reason?: string) => {
     setSignInReason(reason ?? null);
@@ -193,7 +242,13 @@ export function TradezPage({
 
   useEffect(() => {
     void loadMembers();
-  }, [loadMembers, profile?.username, profile?.avatar_url, profile?.is_owner]);
+  }, [
+    loadMembers,
+    profile?.username,
+    profile?.display_name,
+    profile?.avatar_url,
+    profile?.is_owner,
+  ]);
 
   useEffect(() => {
     const unsubPresence = memberService.subscribeToOnlinePresence(
@@ -202,6 +257,54 @@ export function TradezPage({
     );
     return unsubPresence;
   }, [myMemberKey]);
+
+  const loadApprovedGenres = useCallback(async () => {
+    try {
+      const list = await genreService.fetchApprovedGenres();
+      setApprovedGenres(list);
+    } catch {
+      // Keep default genre fallback
+    }
+  }, []);
+
+  const refreshOwnerPendingCounts = useCallback(async () => {
+    if (profile?.is_owner !== true) {
+      setOwnerRequestsPendingCount(0);
+      return;
+    }
+    try {
+      const [crews, edits, gReqs, gSugs] = await Promise.all([
+        crewService.fetchCrewRequests().catch(() => []),
+        crewService.fetchCrewEditRequests().catch(() => []),
+        genreService.fetchGenreRequests().catch(() => []),
+        genreService.fetchGenreSuggestions().catch(() => []),
+      ]);
+      const pendingTotal =
+        crews.filter((c) => c.status === 'pending').length +
+        edits.filter((e) => e.status === 'pending').length +
+        gReqs.filter((g) => g.status === 'pending').length +
+        gSugs.filter((s) => s.status === 'pending').length;
+      setOwnerRequestsPendingCount(pendingTotal);
+    } catch {
+      // Non-fatal
+    }
+  }, [profile?.is_owner]);
+
+  useEffect(() => {
+    void loadApprovedGenres();
+    void refreshOwnerPendingCounts();
+    const unsubGenres = genreService.subscribeToGenresRealtime(() => {
+      void loadApprovedGenres();
+      void refreshOwnerPendingCounts();
+    });
+    const unsubCrews = crewService.subscribeToCrewRequests(() => {
+      void refreshOwnerPendingCounts();
+    });
+    return () => {
+      unsubGenres();
+      unsubCrews();
+    };
+  }, [loadApprovedGenres, refreshOwnerPendingCounts]);
 
   const navigateToProfile = useCallback(
     (username: string) => {
@@ -263,8 +366,12 @@ export function TradezPage({
         onNavigate({kind: 'tradez', mediaTab: 'video'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
+      } else if (channel === 'notifications') {
+        onNavigate({kind: 'notifications'});
       } else if (channel === 'messages') {
         handleOpenDMInbox();
+      } else if (channel === 'owner') {
+        onNavigate({kind: 'owner'});
       } else if (channel === 'profile') {
         handleOpenOwnProfile();
       } else if (channel === 'settings') {
@@ -389,7 +496,11 @@ export function TradezPage({
           return;
         }
         setTracks((prev) =>
-          prev.map((t) => (t.id === partial.id ? {...t, ...partial} : t)),
+          prev.map((t) =>
+            t.id === partial.id
+              ? {...t, ...partial, genre: partial.genre ?? t.genre}
+              : t,
+          ),
         );
       },
       onTrackDelete: (trackId) => {
@@ -549,28 +660,97 @@ export function TradezPage({
 
   const handleMarkAllNotificationsRead = async () => {
     if (!user || !activeProvider) return;
+    const ids = userNotifications.filter((n) => !n.is_read).map((n) => n.id);
+    if (ids.length === 0) return;
     const prevList = notifications;
+    const idSet = new Set(ids);
     ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
-    setNotifications((prev) => prev.map((n) => ({...n, is_read: true})));
+    setNotifications((prev) =>
+      prev.map((n) => (idSet.has(n.id) ? {...n, is_read: true} : n)),
+    );
     try {
-      await notificationService.markAllAsRead(user.id, activeProvider);
+      await notificationService.markManyAsRead(ids);
     } catch (err) {
       setNotifications(prevList);
       showError('Could not mark notifications read', err);
     }
   };
 
-  const handleDeleteAllNotifications = async () => {
+  const handleMarkAllOwnerAlertsRead = async () => {
     if (!user || !activeProvider) return;
+    const ids = ownerRequestAlerts.filter((n) => !n.is_read).map((n) => n.id);
+    if (ids.length === 0) return;
+    const prevList = notifications;
+    const idSet = new Set(ids);
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
+    setNotifications((prev) =>
+      prev.map((n) => (idSet.has(n.id) ? {...n, is_read: true} : n)),
+    );
+    try {
+      await notificationService.markManyAsRead(ids);
+    } catch (err) {
+      setNotifications(prevList);
+      showError('Could not mark alerts read', err);
+    }
+  };
+
+  const handleDeleteNotification = async (id: string) => {
     const prevList = notifications;
     ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
-    setNotifications([]);
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
     try {
-      await notificationService.deleteAllNotifications(user.id, activeProvider);
+      await notificationService.deleteNotification(id);
+    } catch (err) {
+      setNotifications(prevList);
+      showError('Could not delete notification', err);
+    }
+  };
+
+  const handleDeleteManyNotifications = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const prevList = notifications;
+    const idSet = new Set(ids);
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
+    setNotifications((prev) => prev.filter((n) => !idSet.has(n.id)));
+    try {
+      await notificationService.deleteManyNotifications(ids);
+    } catch (err) {
+      setNotifications(prevList);
+      showError('Could not delete notifications', err);
+    }
+  };
+
+  const handleDeleteAllUserNotifications = async () => {
+    if (!user || !activeProvider) return;
+    const ids = userNotifications.map((n) => n.id);
+    if (ids.length === 0) return;
+    const prevList = notifications;
+    const idSet = new Set(ids);
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
+    setNotifications((prev) => prev.filter((n) => !idSet.has(n.id)));
+    try {
+      await notificationService.deleteManyNotifications(ids);
       showSuccess('Notifications cleared');
     } catch (err) {
       setNotifications(prevList);
       showError('Could not delete notifications', err);
+    }
+  };
+
+  const handleDeleteAllOwnerAlerts = async () => {
+    if (!user || !activeProvider) return;
+    const ids = ownerRequestAlerts.map((n) => n.id);
+    if (ids.length === 0) return;
+    const prevList = notifications;
+    const idSet = new Set(ids);
+    ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
+    setNotifications((prev) => prev.filter((n) => !idSet.has(n.id)));
+    try {
+      await notificationService.deleteManyNotifications(ids);
+      showSuccess('Owner alerts cleared');
+    } catch (err) {
+      setNotifications(prevList);
+      showError('Could not delete alerts', err);
     }
   };
 
@@ -606,8 +786,52 @@ export function TradezPage({
     }
   };
 
+  const jumpToTrack = useCallback(
+    (targetTrackId: string, mediaTypeHint?: MediaType) => {
+      const foundTrack = tracksRef.current.find((t) => t.id === targetTrackId);
+      const targetMedia: MediaType =
+        foundTrack?.media_type ?? mediaTypeHint ?? 'audio';
+
+      if (!foundTrack) {
+        void tradezService
+          .fetchTrackById(targetTrackId, user?.id ?? null, activeProvider)
+          .then((fetched) => {
+            if (!fetched) return;
+            setTracks((prev) =>
+              prev.some((t) => t.id === fetched.id) ? prev : [...prev, fetched],
+            );
+          })
+          .catch(() => undefined);
+      }
+
+      setActiveMediaTab(targetMedia);
+      setSelectedGenre('all');
+      onNavigate({kind: 'tradez', mediaTab: targetMedia});
+      setHighlightedTrackId(targetTrackId);
+
+      window.setTimeout(() => {
+        const el = document.getElementById(`track-${targetTrackId}`);
+        el?.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }, 240);
+
+      window.setTimeout(() => {
+        setHighlightedTrackId((curr) => (curr === targetTrackId ? null : curr));
+      }, 4200);
+    },
+    [user?.id, activeProvider, onNavigate],
+  );
+
   const handleSelectNotification = (n: NotificationRecord) => {
-    if (n.type === 'friend_request' || n.type === 'friend_accepted') {
+    if (isOwnerRequestNotification(n) && profile?.is_owner === true) {
+      onNavigate({kind: 'owner'});
+      return;
+    }
+
+    if (
+      n.type === 'friend_request' ||
+      n.type === 'friend_accepted' ||
+      n.type === 'friend_accept'
+    ) {
       if (n.actorProfile?.username) {
         navigateToProfile(n.actorProfile.username);
       } else {
@@ -628,39 +852,18 @@ export function TradezPage({
     }
 
     if (n.track_id) {
-      const targetTrackId = n.track_id;
-      const foundTrack = tracks.find((t) => t.id === targetTrackId);
-      const targetMedia: MediaType =
-        foundTrack?.media_type ??
-        (n.metadata?.mediaType === 'video' ? 'video' : 'audio');
-
-      if (!foundTrack) {
-        void tradezService
-          .fetchTrackById(targetTrackId, user?.id ?? null, activeProvider)
-          .then((fetched) => {
-            if (!fetched) return;
-            setTracks((prev) =>
-              prev.some((t) => t.id === fetched.id) ? prev : [...prev, fetched],
-            );
-          })
-          .catch(() => undefined);
-      }
-
-      setActiveMediaTab(targetMedia);
-      onNavigate({kind: 'tradez', mediaTab: targetMedia});
-      setHighlightedTrackId(targetTrackId);
       if (n.type === 'comment' || n.type === 'reply') {
-        setExpandCommentsTrackId(targetTrackId);
+        setExpandCommentsTrackId(n.track_id);
       }
+      jumpToTrack(
+        n.track_id,
+        n.metadata?.mediaType === 'video' ? 'video' : 'audio',
+      );
+      return;
+    }
 
-      window.setTimeout(() => {
-        const el = document.getElementById(`track-${targetTrackId}`);
-        el?.scrollIntoView({behavior: 'smooth', block: 'center'});
-      }, 240);
-
-      window.setTimeout(() => {
-        setHighlightedTrackId((curr) => (curr === targetTrackId ? null : curr));
-      }, 4200);
+    if (n.type === 'genre_request' || n.type === 'genre_suggestion') {
+      onNavigate({kind: 'tradez', mediaTab: activeMediaTab});
     }
   };
 
@@ -683,14 +886,18 @@ export function TradezPage({
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((t) => {
       if (t.media_type !== activeMediaTab) return false;
+      const trackGenre = t.genre?.trim() || UNDETERMINED_GENRE;
+      if (selectedGenre !== 'all' && trackGenre !== selectedGenre) return false;
       if (!q) return true;
       return (
         t.title.toLowerCase().includes(q) ||
         (t.description?.toLowerCase().includes(q) ?? false) ||
-        (t.profile?.username?.toLowerCase().includes(q) ?? false)
+        (t.profile?.username?.toLowerCase().includes(q) ?? false) ||
+        (t.profile?.display_name?.toLowerCase().includes(q) ?? false) ||
+        trackGenre.toLowerCase().includes(q)
       );
     });
-  }, [tracks, activeMediaTab, searchQuery]);
+  }, [tracks, activeMediaTab, selectedGenre, searchQuery]);
 
   const ownTracks = useMemo(
     () =>
@@ -828,7 +1035,12 @@ export function TradezPage({
     setTracks((prev) => prev.filter((t) => t.id !== trackId));
 
     try {
-      await tradezService.deleteTrack(trackId, user.id, activeProvider);
+      await tradezService.deleteTrack(
+        trackId,
+        user.id,
+        activeProvider,
+        profile?.is_owner === true,
+      );
       if (target) {
         setMediaCounts((prev) => ({
           ...prev,
@@ -841,6 +1053,28 @@ export function TradezPage({
       showError('Could not delete demo', err);
     }
   };
+
+  const handleOpenEditTrack = useCallback(
+    (track: TrackWithDetails) => {
+      if (!user || !activeProvider) {
+        openSignInModal('Sign in with Discord or Google to edit this post.');
+        return;
+      }
+      setEditingTrack(track);
+    },
+    [user, activeProvider, openSignInModal],
+  );
+
+  const handleOpenSuggestGenre = useCallback(
+    (track: TrackWithDetails) => {
+      if (!user || !activeProvider) {
+        openSignInModal('Sign in with Discord or Google to suggest a genre tag.');
+        return;
+      }
+      setSuggestingGenreTrack(track);
+    },
+    [user, activeProvider, openSignInModal],
+  );
 
   const onlineCount = useMemo(() => {
     let count = 0;
@@ -869,7 +1103,9 @@ export function TradezPage({
           activeMediaTab={activeMediaTab}
           audioCount={counts.audio}
           videoCount={counts.video}
+          unreadNotificationsCount={unreadNotificationsCount}
           unreadDmsCount={unreadDmsCount}
+          ownerPendingCount={ownerPendingCount}
           desktopPanelOpen={desktopPanelOpen}
           mobileDrawerOpen={mobileDrawerOpen}
           onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
@@ -886,7 +1122,7 @@ export function TradezPage({
             desktopPanelOpen={desktopPanelOpen}
             membersDesktopOpen={membersDesktopOpen}
             onlineCount={onlineCount}
-            notifications={notifications}
+            notifications={userNotifications}
             unreadNotificationsCount={unreadNotificationsCount}
             unreadDmsCount={unreadDmsCount}
             onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
@@ -902,7 +1138,7 @@ export function TradezPage({
             onMarkNotificationRead={handleMarkNotificationRead}
             onMarkManyNotificationsRead={handleMarkManyNotificationsRead}
             onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-            onDeleteAllNotifications={handleDeleteAllNotifications}
+            onDeleteAllNotifications={handleDeleteAllUserNotifications}
             onAcceptFriendNotification={handleAcceptFriendNotification}
             onDeclineFriendNotification={handleDeclineFriendNotification}
             onSelectNotification={handleSelectNotification}
@@ -925,11 +1161,14 @@ export function TradezPage({
                 <PublicProfileView
                   username={route.username}
                   currentUser={user}
+                  currentSession={session}
                   currentProfile={profile}
                   currentProvider={activeProvider}
                   onProfileUpdated={onProfileUpdated}
                   onSignOut={user ? onSignOut : undefined}
                   onOpenDMWithProfile={handleOpenDMWithProfile}
+                  onEditTrack={handleOpenEditTrack}
+                  onSuggestGenre={handleOpenSuggestGenre}
                   onNavigateToProfile={navigateToProfile}
                   onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'audio'})}
                   onRequireSignIn={openSignInModal}
@@ -942,6 +1181,45 @@ export function TradezPage({
                     profile={profile}
                     onNavigateToProfile={navigateToProfile}
                     onOpenSignIn={openSignInModal}
+                    onOpenOwnerHub={() => onNavigate({kind: 'owner'})}
+                  />
+                </Suspense>
+              ) : route.kind === 'notifications' ? (
+                <Suspense fallback={<LazyTabFallback />}>
+                  <NotificationsView
+                    isSignedIn={Boolean(user)}
+                    notifications={userNotifications}
+                    unreadCount={unreadNotificationsCount}
+                    onMarkRead={handleMarkNotificationRead}
+                    onMarkManyRead={handleMarkManyNotificationsRead}
+                    onMarkAllRead={handleMarkAllNotificationsRead}
+                    onDeleteNotification={handleDeleteNotification}
+                    onDeleteManyNotifications={handleDeleteManyNotifications}
+                    onDeleteAll={handleDeleteAllUserNotifications}
+                    onAcceptFriendRequest={handleAcceptFriendNotification}
+                    onDeclineFriendRequest={handleDeclineFriendNotification}
+                    onSelectNotification={handleSelectNotification}
+                    onOpenSignIn={openSignInModal}
+                  />
+                </Suspense>
+              ) : route.kind === 'owner' ? (
+                <Suspense fallback={<LazyTabFallback />}>
+                  <OwnerHubView
+                    userId={user?.id ?? null}
+                    provider={activeProvider}
+                    profile={profile}
+                    ownerAlerts={ownerRequestAlerts}
+                    onMarkAlertRead={handleMarkNotificationRead}
+                    onMarkAllAlertsRead={handleMarkAllOwnerAlertsRead}
+                    onDeleteAlert={handleDeleteNotification}
+                    onDeleteAllAlerts={handleDeleteAllOwnerAlerts}
+                    onNavigateToProfile={navigateToProfile}
+                    onJumpToTrack={jumpToTrack}
+                    onDataChanged={() => {
+                      void loadApprovedGenres();
+                      void refreshOwnerPendingCounts();
+                      void loadFeed(activeMediaTab, false);
+                    }}
                   />
                 </Suspense>
               ) : route.kind === 'messages' ? (
@@ -974,37 +1252,41 @@ export function TradezPage({
                   tracks={ownTracks}
                   loadingTracks={loadingFeed}
                   currentUser={user}
+                  currentSession={session}
                   currentProvider={activeProvider}
                   isOwnProfile
+                  isOwner={profile.is_owner === true}
                   onProfileUpdated={onProfileUpdated}
                   onSignOut={onSignOut}
                   onOpenDMWithProfile={handleOpenDMWithProfile}
                   onToggleReaction={toggleReaction}
                   onAddComment={handleAddComment}
                   onDeleteComment={handleDeleteComment}
+                  onEditTrack={handleOpenEditTrack}
                   onDeleteTrack={handleDeleteTrack}
+                  onSuggestGenre={handleOpenSuggestGenre}
                   onNavigateToProfile={navigateToProfile}
                   onRequireSignIn={openSignInModal}
                 />
               ) : (
                 <section
                   aria-label={
-                    activeMediaTab === 'video' ? 'Video Snippets feed' : 'Audio Trades feed'
+                    activeMediaTab === 'video' ? 'Video Demos feed' : 'Audio Demos feed'
                   }
                   className="min-w-0 space-y-5"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                        {activeMediaTab === 'video' ? 'Video Snippets' : 'Audio Trades'}
+                        {activeMediaTab === 'video' ? 'Video Demos' : 'Audio Demos'}
                       </h1>
                       <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                         All For The Love Of Zounds
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1 sm:w-60 sm:flex-initial">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 sm:w-56 sm:flex-initial">
                         <Search
                           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
                           aria-hidden="true"
@@ -1013,10 +1295,43 @@ export function TradezPage({
                           type="search"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search title or @handle..."
-                          aria-label="Search title or handle"
+                          placeholder="Search title, genre, @handle..."
+                          aria-label="Search title, genre, or handle"
                           className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                         />
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label="Feed view layout"
+                        className="inline-flex min-h-[44px] items-center rounded-xl border border-zinc-200 bg-white p-1 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('list')}
+                          aria-label="List view"
+                          aria-pressed={viewMode === 'list'}
+                          className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
+                            viewMode === 'list'
+                              ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <List className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('grid')}
+                          aria-label="Grid view"
+                          aria-pressed={viewMode === 'grid'}
+                          className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
+                            viewMode === 'grid'
+                              ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
 
                       <button
@@ -1031,6 +1346,51 @@ export function TradezPage({
                     </div>
                   </div>
 
+                  {/* Genre Filter Strip */}
+                  <div
+                    role="group"
+                    aria-label="Filter demos by genre"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                  >
+                    <Tag className="mr-1 h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGenre('all')}
+                      className={`min-h-[34px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                        selectedGenre === 'all'
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      All Genres
+                    </button>
+                    {approvedGenres.map((genre) => (
+                      <button
+                        key={genre}
+                        type="button"
+                        onClick={() => setSelectedGenre(genre)}
+                        className={`min-h-[34px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                          selectedGenre === genre
+                            ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                            : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-200'
+                        }`}
+                      >
+                        {genre}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGenre(UNDETERMINED_GENRE)}
+                      className={`min-h-[34px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                        selectedGenre === UNDETERMINED_GENRE
+                          ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {UNDETERMINED_GENRE}
+                    </button>
+                  </div>
+
                   {activeMediaTab === 'audio' ? (
                     <AudioTradezList
                       tracks={filteredTracks}
@@ -1039,6 +1399,8 @@ export function TradezPage({
                       searchQuery={searchQuery}
                       currentUserId={user?.id ?? null}
                       currentProvider={activeProvider}
+                      isOwner={profile?.is_owner === true}
+                      viewMode={viewMode}
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
                       hasMore={hasMoreByTab.audio}
@@ -1049,7 +1411,9 @@ export function TradezPage({
                       onToggleReaction={toggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
+                      onEditTrack={handleOpenEditTrack}
                       onDeleteTrack={handleDeleteTrack}
+                      onSuggestGenre={handleOpenSuggestGenre}
                       onNavigateToProfile={navigateToProfile}
                       onRequireSignIn={openSignInModal}
                     />
@@ -1061,6 +1425,8 @@ export function TradezPage({
                       searchQuery={searchQuery}
                       currentUserId={user?.id ?? null}
                       currentProvider={activeProvider}
+                      isOwner={profile?.is_owner === true}
+                      viewMode={viewMode}
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
                       hasMore={hasMoreByTab.video}
@@ -1071,7 +1437,9 @@ export function TradezPage({
                       onToggleReaction={toggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
+                      onEditTrack={handleOpenEditTrack}
                       onDeleteTrack={handleDeleteTrack}
+                      onSuggestGenre={handleOpenSuggestGenre}
                       onNavigateToProfile={navigateToProfile}
                       onRequireSignIn={openSignInModal}
                     />
@@ -1096,6 +1464,8 @@ export function TradezPage({
               isOpen={dropModalOpen}
               userId={user.id}
               provider={activeProvider}
+              isOwner={profile?.is_owner === true}
+              approvedGenres={approvedGenres}
               defaultMediaType={activeMediaTab}
               onClose={() => setDropModalOpen(false)}
               onTrackCreated={(createdTrack: Track) => {
@@ -1103,14 +1473,17 @@ export function TradezPage({
                 const optimisticTrack: TrackWithDetails = {
                   ...createdTrack,
                   media_type: mediaType,
+                  genre: createdTrack.genre?.trim() || UNDETERMINED_GENRE,
                   profile: profile
                     ? {
                         id: profile.id,
                         provider: activeProvider,
                         username: profile.username,
+                        display_name: profile.display_name,
                         avatar_url: profile.avatar_url,
                         bio: profile.bio,
                         is_owner: profile.is_owner,
+                        discord_accent_color: profile.discord_accent_color,
                       }
                     : null,
                   reactions: ALLOWED_REACTION_EMOJIS.map((emoji) => ({
@@ -1129,9 +1502,59 @@ export function TradezPage({
                   ...prev,
                   [mediaType]: prev[mediaType] + 1,
                 }));
+                if (profile?.is_owner === true) {
+                  void loadApprovedGenres();
+                } else {
+                  void refreshOwnerPendingCounts();
+                }
                 setActiveMediaTab(mediaType);
+                setSelectedGenre('all');
                 onNavigate({kind: 'tradez', mediaTab: mediaType});
               }}
+            />
+          </Suspense>
+        ) : null}
+
+        {user && activeProvider && editingTrack ? (
+          <Suspense fallback={null}>
+            <EditTrackModal
+              track={editingTrack}
+              userId={user.id}
+              provider={activeProvider}
+              isOwner={profile?.is_owner === true}
+              approvedGenres={approvedGenres}
+              onClose={() => setEditingTrack(null)}
+              onTrackUpdated={(updated) => {
+                setTracks((prev) =>
+                  prev.map((t) =>
+                    t.id === updated.id
+                      ? {
+                          ...t,
+                          title: updated.title,
+                          description: updated.description,
+                          genre: updated.genre,
+                        }
+                      : t,
+                  ),
+                );
+                if (profile?.is_owner === true) {
+                  void loadApprovedGenres();
+                } else {
+                  void refreshOwnerPendingCounts();
+                }
+              }}
+            />
+          </Suspense>
+        ) : null}
+
+        {user && activeProvider && suggestingGenreTrack ? (
+          <Suspense fallback={null}>
+            <SuggestGenreModal
+              track={suggestingGenreTrack}
+              userId={user.id}
+              provider={activeProvider}
+              approvedGenres={approvedGenres}
+              onClose={() => setSuggestingGenreTrack(null)}
             />
           </Suspense>
         ) : null}

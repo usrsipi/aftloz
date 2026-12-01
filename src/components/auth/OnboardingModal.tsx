@@ -1,132 +1,355 @@
-import type {User} from '@supabase/supabase-js';
-import {Radio} from 'lucide-react';
-import {useState, type FormEvent} from 'react';
+import type {Session, User} from '@supabase/supabase-js';
+import {Camera, Loader2, Sparkles} from 'lucide-react';
+import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
-import {usernameSchema} from '../../lib/validation';
-import {authService} from '../../services/authService';
+import {displayNameSchema, isSafeHttpUrl, usernameSchema} from '../../lib/validation';
+import {authService, getCachedDiscordAssets} from '../../services/authService';
+import {uploadService} from '../../services/uploadService';
 import type {Profile} from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
+import {UserAvatar} from '../layout/UserAvatar';
+import {BannerCropperModal} from '../profile/BannerCropperModal';
 
 interface OnboardingModalProps {
   user: User;
+  session: Session | null;
   onComplete: (profile: Profile) => void;
   onSignOut: () => Promise<void>;
 }
 
 export function OnboardingModal({
   user,
+  session,
   onComplete,
   onSignOut,
 }: OnboardingModalProps) {
-  const {showError, showSuccess} = useToast();
-  const [username, setUsername] = useState('');
+  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
+  const identity = authService.getAuthIdentity(user);
+  const bannerInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [username, setUsername] = useState(identity.suggestedHandle ?? '');
+  const [displayName, setDisplayName] = useState(identity.suggestedDisplayName ?? '');
+  const [bio, setBio] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(identity.avatarUrl);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
+  const [bannerPosY, setBannerPosY] = useState<number>(50);
+  const [accentColor, setAccentColor] = useState<string | null>(null);
+  const [syncingDiscord, setSyncingDiscord] = useState(
+    identity.provider === 'discord',
+  );
+
+  const [cropperFile, setCropperFile] = useState<File | null>(null);
+  const [bannerUploading, setBannerUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const identity = authService.getAuthIdentity(user);
-  const providerLabel = identity.provider === 'discord' ? 'Discord' : 'Google';
+  useEffect(() => {
+    if (identity.provider !== 'discord') {
+      setSyncingDiscord(false);
+      return;
+    }
+
+    let cancelled = false;
+    const loadDiscordPreview = async () => {
+      try {
+        const token = session?.provider_token;
+        const assets = token
+          ? await authService.fetchDiscordUserProfile(token)
+          : getCachedDiscordAssets(user.id);
+
+        if (cancelled || !assets) return;
+        if (assets.avatarUrl) setAvatarUrl(assets.avatarUrl);
+        if (assets.bannerUrl) setBannerUrl(assets.bannerUrl);
+        if (assets.accentColor) setAccentColor(assets.accentColor);
+        if (assets.globalName) {
+          setDisplayName((prev) => prev || assets.globalName || '');
+        }
+        if (assets.username) {
+          setUsername((prev) => {
+            if (prev.trim().length >= 3) return prev;
+            const candidate = assets.username
+              ?.trim()
+              .replace(/\s+/g, '_')
+              .replace(/[^a-zA-Z0-9_.-]/g, '')
+              .slice(0, 20);
+            return candidate && usernameSchema.safeParse(candidate).success
+              ? candidate
+              : prev;
+          });
+        }
+      } finally {
+        if (!cancelled) setSyncingDiscord(false);
+      }
+    };
+
+    void loadDiscordPreview();
+    return () => {
+      cancelled = true;
+    };
+  }, [identity.provider, session?.provider_token, user.id]);
+
+  const handleBannerSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validation = uploadService.validateImageFile(file);
+    if (!validation.valid) {
+      showError('Invalid banner', validation.error);
+      if (bannerInputRef.current) bannerInputRef.current.value = '';
+      return;
+    }
+    setCropperFile(file);
+  };
+
+  const handleApplyBannerCrop = async (croppedFile: File, positionY: number) => {
+    const toastId = 'onboarding-banner-upload';
+    setBannerUploading(true);
+    try {
+      upsertProgressToast(toastId, 'Uploading banner...', 'Preparing', 10);
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(
+        croppedFile,
+        signed,
+        (pct) => {
+          upsertProgressToast(toastId, 'Uploading banner...', 'Uploading image', pct);
+        },
+      );
+      dismissToast(toastId);
+      setBannerUrl(uploaded.secure_url);
+      setBannerPosY(positionY);
+      setCropperFile(null);
+      if (bannerInputRef.current) bannerInputRef.current.value = '';
+      showSuccess('Banner ready');
+    } catch (err) {
+      dismissToast(toastId);
+      showError('Banner upload failed', err);
+    } finally {
+      setBannerUploading(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    const parsed = usernameSchema.safeParse(username);
-    if (!parsed.success) {
-      setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid handle.');
+    const parsedHandle = usernameSchema.safeParse(username);
+    if (!parsedHandle.success) {
+      setErrorMsg(parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.');
+      return;
+    }
+
+    const parsedDisplay = displayNameSchema.safeParse(displayName);
+    if (!parsedDisplay.success) {
+      setErrorMsg(parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.');
       return;
     }
 
     setSaving(true);
     try {
-      const saved = await authService.saveOnboardingUsername(user, parsed.data);
-      showSuccess('Locked in', `@${saved.username}`);
+      const saved = await authService.saveOnboardingProfile(user, {
+        username: parsedHandle.data,
+        displayName: parsedDisplay.data,
+        bio: bio.trim() || null,
+        avatarUrl,
+        bannerUrl,
+        bannerPositionY: bannerPosY,
+        discordAccentColor: accentColor,
+      });
+      showSuccess('Welcome to AFTLOZ', `@${saved.username}`);
       onComplete(saved);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not save handle.';
+      const msg = err instanceof Error ? err.message : 'Could not save profile.';
       setErrorMsg(msg);
-      showError('Handle unavailable', msg);
+      showError('Onboarding failed', msg);
     } finally {
       setSaving(false);
     }
   };
 
+  const safeBanner = isSafeHttpUrl(bannerUrl) ? bannerUrl : null;
+  const previewTitle = displayName.trim() || (username.trim() ? `@${username.trim()}` : 'New Member');
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[#090a0f]">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl sm:p-8 dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 text-cyan-600 dark:text-[#00F0FF]">
-              <Radio className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="font-display text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                Pick your @handle
-              </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                AFTLOZ · {providerLabel} account
-              </p>
-            </div>
-          </div>
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
+        {/* Live Profile Preview Banner */}
+        <div className="relative aspect-[3/1] w-full overflow-hidden bg-zinc-900">
+          {safeBanner ? (
+            <img
+              src={safeBanner}
+              alt="Profile banner preview"
+              referrerPolicy="no-referrer"
+              style={{objectPosition: `center ${bannerPosY}%`}}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div
+              className="h-full w-full"
+              style={{
+                background: accentColor
+                  ? `radial-gradient(circle_at_80%_20%, ${accentColor}55, transparent 60%), linear-gradient(135deg, ${accentColor}33 0%, #090a0f 80%)`
+                  : 'radial-gradient(circle at 80% 20%, rgba(0,240,255,0.28), transparent 55%), radial-gradient(circle at 15% 85%, rgba(255,184,0,0.22), transparent 50%), linear-gradient(135deg, #121928 0%, #090a0f 70%)',
+              }}
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+
+          <input
+            ref={bannerInputRef}
+            id="onboarding-banner-input"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
+            disabled={saving || bannerUploading}
+            onChange={handleBannerSelect}
+            className="sr-only"
+          />
+          <label
+            htmlFor="onboarding-banner-input"
+            className="absolute right-3 top-3 flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/70 px-3 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/90"
+          >
+            {bannerUploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00F0FF]" />
+            ) : (
+              <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
+            )}
+            <span>{safeBanner ? 'Change Banner' : 'Custom Banner'}</span>
+          </label>
         </div>
 
-        <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-          Claim a unique handle for your {providerLabel} login so everyone knows who
-          dropped the sound.
-        </p>
+        <div className="p-6 pt-0 sm:p-7 sm:pt-0">
+          <div className="-mt-8 flex items-end justify-between gap-3">
+            <div className="flex items-end gap-3.5">
+              <UserAvatar
+                username={username || 'A'}
+                avatarUrl={avatarUrl}
+                size="lg"
+                className="h-16 w-16 ring-4 ring-white dark:ring-[#11141c]"
+              />
+              <div className="pb-0.5">
+                <div className="flex items-center gap-2">
+                  <p className="truncate font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+                    {previewTitle}
+                  </p>
+                  <ProviderBadge provider={identity.provider} />
+                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {syncingDiscord
+                    ? 'Syncing Discord avatar & banner...'
+                    : 'Set up your AFTLOZ identity'}
+                </p>
+              </div>
+            </div>
+          </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="onboarding-username"
-              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-            >
-              Handle
-            </label>
-            <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[#090a0f]">
-              <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div>
+              <label
+                htmlFor="onboarding-display-name"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+              >
+                Display Name <span className="font-normal text-zinc-400">(optional)</span>
+              </label>
               <input
-                id="onboarding-username"
+                id="onboarding-display-name"
                 type="text"
-                autoFocus
-                maxLength={20}
-                value={username}
+                maxLength={40}
+                value={displayName}
                 onChange={(e) => {
-                  setUsername(e.target.value);
+                  setDisplayName(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="pasifika_bass"
-                className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                placeholder="DJ Pasifika"
+                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              />
+              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                Shown on your posts & profile. Can be changed anytime with no cooldown.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="onboarding-username"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+              >
+                Unique @handle <span className="text-[#FF4D5A]">*</span>
+              </label>
+              <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[#090a0f]">
+                <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
+                <input
+                  id="onboarding-username"
+                  type="text"
+                  autoFocus
+                  maxLength={20}
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  placeholder="pasifika_bass"
+                  className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                3–20 chars (letters, numbers, _, ., -). Powers your /{username || 'handle'} URL (7-day cooldown after saving).
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="onboarding-bio"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+              >
+                Bio <span className="font-normal text-zinc-400">(optional)</span>
+              </label>
+              <textarea
+                id="onboarding-bio"
+                rows={2}
+                maxLength={280}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Your rig, island, or siren crew..."
+                className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
             </div>
-            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-              3–20 chars: letters, numbers, _, ., or - (creates your /handle link).
-            </p>
+
+            {errorMsg ? (
+              <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                {errorMsg}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={saving || bannerUploading}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>{saving ? 'Saving Profile...' : 'Save & Enter AFTLOZ'}</span>
+            </button>
+          </form>
+
+          <div className="mt-4 border-t border-zinc-200 pt-3 text-center dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="min-h-[40px] px-3 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+            >
+              Switch account
+            </button>
           </div>
-
-          {errorMsg ? (
-            <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
-              {errorMsg}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="min-h-[48px] w-full rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? 'Claiming...' : 'Enter Tradez'}
-          </button>
-        </form>
-
-        <div className="mt-5 border-t border-zinc-200 pt-4 text-center dark:border-zinc-800">
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="min-h-[44px] px-3 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-          >
-            Switch account
-          </button>
         </div>
       </div>
+
+      <BannerCropperModal
+        isOpen={Boolean(cropperFile)}
+        file={cropperFile}
+        initialPositionY={bannerPosY}
+        saving={bannerUploading}
+        onCancel={() => {
+          setCropperFile(null);
+          if (bannerInputRef.current) bannerInputRef.current.value = '';
+        }}
+        onApply={handleApplyBannerCrop}
+      />
     </div>
   );
 }

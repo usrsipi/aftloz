@@ -13,6 +13,8 @@ interface VideoSnippetsListProps {
   searchQuery: string;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isOwner?: boolean;
+  viewMode?: 'list' | 'grid';
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
   hasMore?: boolean;
@@ -32,7 +34,9 @@ interface VideoSnippetsListProps {
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
+  onSuggestGenre?: (track: TrackWithDetails) => void;
   onNavigateToProfile: (username: string) => void;
   onRequireSignIn: (reason: string) => void;
 }
@@ -44,6 +48,8 @@ export function VideoSnippetsList({
   searchQuery,
   currentUserId,
   currentProvider,
+  isOwner = false,
+  viewMode = 'list',
   highlightedTrackId,
   expandCommentsTrackId,
   hasMore = false,
@@ -54,13 +60,15 @@ export function VideoSnippetsList({
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onEditTrack,
   onDeleteTrack,
+  onSuggestGenre,
   onNavigateToProfile,
   onRequireSignIn,
 }: VideoSnippetsListProps) {
   if (loading) {
     return (
-      <div className="space-y-4" aria-label="Loading video snippets">
+      <div className="space-y-4" aria-label="Loading video demos">
         {[1, 2].map((item) => (
           <div
             key={item}
@@ -82,7 +90,7 @@ export function VideoSnippetsList({
     return (
       <div className="rounded-2xl border border-[#FF4D5A]/30 bg-white p-6 text-center dark:bg-[#11141c]">
         <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-          Could not load Video Snippets
+          Could not load Video Demos
         </p>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{error}</p>
         <button
@@ -103,12 +111,12 @@ export function VideoSnippetsList({
           <FileVideo className="h-6 w-6" />
         </div>
         <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
-          {searchQuery.trim() ? 'No matches' : 'No video snippets yet'}
+          {searchQuery.trim() ? 'No matches' : 'No video demos yet'}
         </h2>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           {searchQuery.trim()
-            ? 'Clear your search to see everything.'
-            : 'Be the first to drop a clip.'}
+            ? 'Clear your filters or search to see everything.'
+            : 'Be the first to drop a Video Demo.'}
         </p>
         {!searchQuery.trim() ? (
           <button
@@ -116,7 +124,7 @@ export function VideoSnippetsList({
             onClick={onOpenDrop}
             className="mt-5 min-h-[44px] rounded-xl bg-[#FFB800] px-5 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110"
           >
-            Drop a Video Snippet
+            Drop a Video Demo
           </button>
         ) : null}
       </div>
@@ -125,22 +133,34 @@ export function VideoSnippetsList({
 
   return (
     <div className="space-y-4">
-      {tracks.map((track) => (
-        <TrackCard
-          key={track.id}
-          track={track}
-          currentUserId={currentUserId}
-          currentProvider={currentProvider}
-          isHighlighted={highlightedTrackId === track.id}
-          autoExpandComments={expandCommentsTrackId === track.id}
-          onToggleReaction={onToggleReaction}
-          onAddComment={onAddComment}
-          onDeleteComment={onDeleteComment}
-          onDeleteTrack={onDeleteTrack}
-          onNavigateToProfile={onNavigateToProfile}
-          onRequireSignIn={onRequireSignIn}
-        />
-      ))}
+      <div
+        className={
+          viewMode === 'grid'
+            ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+            : 'space-y-4'
+        }
+      >
+        {tracks.map((track) => (
+          <TrackCard
+            key={track.id}
+            track={track}
+            currentUserId={currentUserId}
+            currentProvider={currentProvider}
+            isOwner={isOwner}
+            viewMode={viewMode}
+            isHighlighted={highlightedTrackId === track.id}
+            autoExpandComments={expandCommentsTrackId === track.id}
+            onToggleReaction={onToggleReaction}
+            onAddComment={onAddComment}
+            onDeleteComment={onDeleteComment}
+            onEditTrack={onEditTrack}
+            onDeleteTrack={onDeleteTrack}
+            onSuggestGenre={onSuggestGenre}
+            onNavigateToProfile={onNavigateToProfile}
+            onRequireSignIn={onRequireSignIn}
+          />
+        ))}
+      </div>
 
       {hasMore && onLoadMore ? (
         <div className="flex justify-center pt-2">
@@ -156,7 +176,7 @@ export function VideoSnippetsList({
                 <span>Loading more...</span>
               </>
             ) : (
-              <span>Load More Video Snippets</span>
+              <span>Load More Video Demos</span>
             )}
           </button>
         </div>

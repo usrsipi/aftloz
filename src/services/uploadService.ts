@@ -28,30 +28,72 @@ export const uploadService = {
     return validateAudioFile(file);
   },
 
+  async verifyFileReadable(file: File): Promise<void> {
+    try {
+      const slice = file.slice(0, Math.min(64, Math.max(1, file.size)));
+      await slice.arrayBuffer();
+    } catch {
+      throw new Error(
+        'Android could not read this file. Move it to local Downloads/Music storage or pick it again.',
+      );
+    }
+  },
+
+  async ensureFreshAuthToken(): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase.auth.getSession();
+    if (error || !data.session) {
+      throw new Error('Your session expired. Sign in again to upload.');
+    }
+
+    const expiresAtSec = data.session.expires_at ?? 0;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!data.session.access_token || (expiresAtSec > 0 && expiresAtSec - nowSec < 90)) {
+      const refreshed = await supabase.auth.refreshSession();
+      if (refreshed.error || !refreshed.data.session?.access_token) {
+        throw new Error('Could not refresh authentication token. Sign in again.');
+      }
+    }
+  },
+
   async extractDurationSeconds(
     file: File,
     kind: 'audio' | 'video' = 'audio',
   ): Promise<number | null> {
-    if (kind === 'audio') {
-      // Never block mobile audio uploads waiting on HTML5/WebAudio decoding
-      return null;
-    }
-
     const endTimer = apiLogger.startTimer('Upload', `extractDurationSeconds:${kind}`, {
       fileName: file.name,
       sizeBytes: file.size,
     });
 
+    const timeoutMs = kind === 'video' ? 2500 : 2000;
+
     return new Promise((resolve) => {
-      const objectUrl = URL.createObjectURL(file);
-      const media = document.createElement('video');
+      let objectUrl: string | null = null;
+      try {
+        objectUrl = URL.createObjectURL(file);
+      } catch {
+        endTimer();
+        resolve(null);
+        return;
+      }
+
+      const media = document.createElement(kind === 'video' ? 'video' : 'audio');
       media.preload = 'metadata';
 
       let settled = false;
       const cleanup = () => {
         media.removeEventListener('loadedmetadata', onLoaded);
         media.removeEventListener('error', onError);
-        URL.revokeObjectURL(objectUrl);
+        try {
+          media.removeAttribute('src');
+          media.load();
+        } catch {
+          // Ignore element reset errors
+        }
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
       };
 
       const finish = (duration: number | null) => {
@@ -74,7 +116,7 @@ export const uploadService = {
 
       const timeoutId = window.setTimeout(() => {
         finish(null);
-      }, 1000);
+      }, timeoutMs);
 
       media.addEventListener('loadedmetadata', onLoaded);
       media.addEventListener('error', onError);
@@ -92,7 +134,11 @@ export const uploadService = {
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       window.setTimeout(() => {
-        reject(new Error('Upload authorization timed out after 20 seconds. Check your connection and try again.'));
+        reject(
+          new Error(
+            'Upload authorization timed out after 20 seconds. Check your connection and try again.',
+          ),
+        );
       }, 20_000);
     });
 
@@ -101,7 +147,14 @@ export const uploadService = {
     if (error) {
       let detailedMessage = error.message || 'Unable to authorize upload with the server.';
       try {
-        const ctx = (error as {context?: {json?: () => Promise<{error?: string; message?: string}>; text?: () => Promise<string>}}).context;
+        const ctx = (
+          error as {
+            context?: {
+              json?: () => Promise<{error?: string; message?: string}>;
+              text?: () => Promise<string>;
+            };
+          }
+        ).context;
         if (ctx && typeof ctx.json === 'function') {
           const errJson = await ctx.json();
           if (errJson?.error) detailedMessage = errJson.error;

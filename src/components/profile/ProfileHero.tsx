@@ -19,9 +19,11 @@ import {
 import {motion, useReducedMotion} from 'motion/react';
 import {useState, type ChangeEvent, type RefObject} from 'react';
 import {useToast} from '../../context/ToastContext';
+import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {PairFriendshipState} from '../../services/friendService';
 import type {Profile} from '../../types/database';
+import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 
 interface ProfileHeroProps {
@@ -189,6 +191,13 @@ export function ProfileHero({
             style={{objectPosition: `center ${bannerPositionY}%`}}
             className="h-full w-full object-cover"
           />
+        ) : profile.discord_accent_color ? (
+          <div
+            className="relative h-full w-full"
+            style={{
+              background: `radial-gradient(circle at 80% 20%, ${profile.discord_accent_color}66, transparent 60%), linear-gradient(135deg, ${profile.discord_accent_color}38 0%, #090a0f 85%)`,
+            }}
+          />
         ) : (
           <div className="relative h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(0,240,255,0.28),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(255,184,0,0.22),transparent_50%),linear-gradient(135deg,#121928_0%,#090a0f_65%,#141A24_100%)]">
             <svg viewBox="0 0 600 160" fill="none" aria-hidden="true" className="h-full w-full opacity-30" preserveAspectRatio="xMidYMid slice">
@@ -265,8 +274,9 @@ export function ProfileHero({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                  @{profile.username ?? 'member'}
+                  {getDisplayName(profile)}
                 </h1>
+                <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
                 {profile.is_owner === true ? (
                   <span className="inline-flex items-center gap-1 rounded-lg border border-[#FFB800]/65 bg-gradient-to-r from-[#FFB800]/20 to-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_16px_-4px_rgba(255,184,0,0.65)] dark:text-[#FFB800]">
                     <Crown
@@ -277,11 +287,14 @@ export function ProfileHero({
                   </span>
                 ) : null}
               </div>
-              {profile.username ? (
-                <p className="mt-0.5 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                  /{profile.username}
-                </p>
-              ) : null}
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                {hasDistinctDisplayName(profile) && getHandleTag(profile) ? (
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                    {getHandleTag(profile)}
+                  </span>
+                ) : null}
+                {profile.username ? <span>/{profile.username}</span> : null}
+              </div>
             </div>
           </div>
 
@@ -513,7 +526,7 @@ export function ProfileHero({
             <div className="flex items-center gap-2 text-cyan-600 dark:text-[#00F0FF]">
               <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Total Tradez
+                Total Demos
               </span>
             </div>
             <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">

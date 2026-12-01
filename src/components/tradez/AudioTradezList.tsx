@@ -13,6 +13,8 @@ interface AudioTradezListProps {
   searchQuery: string;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isOwner?: boolean;
+  viewMode?: 'list' | 'grid';
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
   hasMore?: boolean;
@@ -32,7 +34,9 @@ interface AudioTradezListProps {
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
+  onSuggestGenre?: (track: TrackWithDetails) => void;
   onNavigateToProfile: (username: string) => void;
   onRequireSignIn: (reason: string) => void;
 }
@@ -44,6 +48,8 @@ export function AudioTradezList({
   searchQuery,
   currentUserId,
   currentProvider,
+  isOwner = false,
+  viewMode = 'list',
   highlightedTrackId,
   expandCommentsTrackId,
   hasMore = false,
@@ -54,7 +60,9 @@ export function AudioTradezList({
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onEditTrack,
   onDeleteTrack,
+  onSuggestGenre,
   onNavigateToProfile,
   onRequireSignIn,
 }: AudioTradezListProps) {
@@ -82,7 +90,7 @@ export function AudioTradezList({
     return (
       <div className="rounded-2xl border border-[#FF4D5A]/30 bg-white p-6 text-center dark:bg-[#11141c]">
         <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-          Could not load Tradez
+          Could not load Audio Demos
         </p>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{error}</p>
         <button
@@ -107,8 +115,8 @@ export function AudioTradezList({
         </h2>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           {searchQuery.trim()
-            ? 'Clear your search to see everything.'
-            : 'Be the first to drop one.'}
+            ? 'Clear your filters or search to see everything.'
+            : 'Be the first to drop an Audio Demo.'}
         </p>
         {!searchQuery.trim() ? (
           <button
@@ -125,22 +133,34 @@ export function AudioTradezList({
 
   return (
     <div className="space-y-4">
-      {tracks.map((track) => (
-        <TrackCard
-          key={track.id}
-          track={track}
-          currentUserId={currentUserId}
-          currentProvider={currentProvider}
-          isHighlighted={highlightedTrackId === track.id}
-          autoExpandComments={expandCommentsTrackId === track.id}
-          onToggleReaction={onToggleReaction}
-          onAddComment={onAddComment}
-          onDeleteComment={onDeleteComment}
-          onDeleteTrack={onDeleteTrack}
-          onNavigateToProfile={onNavigateToProfile}
-          onRequireSignIn={onRequireSignIn}
-        />
-      ))}
+      <div
+        className={
+          viewMode === 'grid'
+            ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+            : 'space-y-4'
+        }
+      >
+        {tracks.map((track) => (
+          <TrackCard
+            key={track.id}
+            track={track}
+            currentUserId={currentUserId}
+            currentProvider={currentProvider}
+            isOwner={isOwner}
+            viewMode={viewMode}
+            isHighlighted={highlightedTrackId === track.id}
+            autoExpandComments={expandCommentsTrackId === track.id}
+            onToggleReaction={onToggleReaction}
+            onAddComment={onAddComment}
+            onDeleteComment={onDeleteComment}
+            onEditTrack={onEditTrack}
+            onDeleteTrack={onDeleteTrack}
+            onSuggestGenre={onSuggestGenre}
+            onNavigateToProfile={onNavigateToProfile}
+            onRequireSignIn={onRequireSignIn}
+          />
+        ))}
+      </div>
 
       {hasMore && onLoadMore ? (
         <div className="flex justify-center pt-2">
@@ -156,7 +176,7 @@ export function AudioTradezList({
                 <span>Loading more...</span>
               </>
             ) : (
-              <span>Load More Audio Trades</span>
+              <span>Load More Audio Demos</span>
             )}
           </button>
         </div>
