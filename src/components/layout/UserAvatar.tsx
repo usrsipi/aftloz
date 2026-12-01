@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {isSafeHttpUrl} from '../lib/validation';
+import {isSafeHttpUrl} from '../../lib/validation';
 
 interface UserAvatarProps {
   username?: string | null;
@@ -43,7 +43,7 @@ export function UserAvatar({
   return (
     <div
       aria-label={`${handleLabel} avatar`}
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full border border-teal-500/35 bg-teal-500/15 font-display font-bold text-teal-700 dark:text-teal-300 ${className}`}
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full border border-[#00F0FF]/40 bg-[#00F0FF]/12 font-display font-bold text-cyan-700 dark:text-[#00F0FF] ${className}`}
     >
       {initial}
     </div>

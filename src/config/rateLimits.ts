@@ -1,12 +1,12 @@
 /**
  * Upload & Posting Cooldown Configuration
- * Adjust these numbers anytime to tune rate limits and protect free-tier caps.
+ * Triggers a 2-minute cooldown ONLY when a user posts 3 times within a 5-minute rolling window.
  */
 export const UPLOAD_COOLDOWN_CONFIG = {
-  /** Minimum minutes required between consecutive demo drops by the same user */
-  COOLDOWN_MINUTES: 5,
-  /** Maximum number of demo drops allowed within the rolling window */
-  MAX_POSTS_PER_WINDOW: 3,
-  /** Rolling window duration in minutes for the max-posts cap */
-  WINDOW_MINUTES: 60,
+  /** Number of uploads within ROLLING_WINDOW_MINUTES that triggers a cooldown */
+  MAX_POSTS_BEFORE_COOLDOWN: 3,
+  /** Rolling window duration in minutes */
+  ROLLING_WINDOW_MINUTES: 5,
+  /** Cooldown wait duration in minutes (120 seconds) once triggered */
+  COOLDOWN_MINUTES: 2,
 } as const;

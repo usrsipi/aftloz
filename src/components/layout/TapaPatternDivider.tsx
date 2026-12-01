@@ -10,7 +10,7 @@ export function TapaPatternDivider({className = ''}: {className?: string}) {
         height="10"
         viewBox="0 0 44 10"
         fill="none"
-        className="shrink-0 text-teal-600/70 dark:text-teal-400/60"
+        className="shrink-0 text-cyan-600/70 dark:text-[#00F0FF]/70"
       >
         <path
           d="M1 5L6 1L11 5L6 9L1 5Z"

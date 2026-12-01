@@ -1,6 +1,6 @@
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {useState} from 'react';
-import type {ReactionCount, ReactionEmoji} from '../types/database';
+import type {ReactionCount, ReactionEmoji} from '../../types/database';
 
 interface ReactionBarProps {
   reactions: ReactionCount[];
@@ -58,17 +58,16 @@ export function ReactionBar({reactions, onToggleReaction}: ReactionBarProps) {
             whileTap={prefersReducedMotion ? undefined : {scale: 0.92}}
             animate={
               !prefersReducedMotion && isBursting
-                ? {scale: [1, 1.14, 0.96, 1]}
+                ? {scale: [1, 1.15, 0.96, 1]}
                 : {scale: 1}
             }
-            transition={{duration: 0.26, ease: [0.16, 1, 0.3, 1]}}
+            transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
             className={`relative inline-flex min-h-[44px] min-w-[58px] items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
               item.reactedByMe
-                ? 'border-teal-500/65 bg-teal-500/15 text-teal-700 shadow-sm shadow-teal-500/15 dark:text-teal-300'
-                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#0D1015] dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70'
+                ? 'border-[#00F0FF]/70 bg-[#00F0FF]/14 text-cyan-700 shadow-[0_0_16px_-4px_rgba(0,240,255,0.45)] dark:text-[#00F0FF]'
+                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70'
             }`}
           >
-            {/* Floating emoji burst particles */}
             <AnimatePresence>
               {isBursting && !prefersReducedMotion ? (
                 <span
@@ -84,11 +83,11 @@ export function ReactionBar({reactions, onToggleReaction}: ReactionBarProps) {
                         opacity: 0,
                         x: offset.x,
                         y: offset.y,
-                        scale: 1.05,
+                        scale: 1.08,
                         rotate: offset.rotate,
                       }}
                       exit={{opacity: 0}}
-                      transition={{duration: 0.5, ease: 'easeOut'}}
+                      transition={{duration: 0.48, ease: 'easeOut'}}
                       onAnimationComplete={() => {
                         if (idx === BURST_OFFSETS.length - 1) {
                           setBurst((curr) =>
@@ -124,7 +123,7 @@ export function ReactionBar({reactions, onToggleReaction}: ReactionBarProps) {
                 initial={prefersReducedMotion ? false : {y: -5, opacity: 0}}
                 animate={{y: 0, opacity: 1}}
                 exit={prefersReducedMotion ? undefined : {y: 5, opacity: 0}}
-                transition={{duration: 0.15}}
+                transition={{duration: 0.14}}
                 className="font-mono text-xs font-bold tabular-nums opacity-90"
               >
                 {item.count}

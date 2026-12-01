@@ -1,10 +1,10 @@
 import type {User} from '@supabase/supabase-js';
 import {Radio} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
-import {useToast} from '../context/ToastContext';
-import {usernameSchema} from '../lib/validation';
-import {authService} from '../services/authService';
-import type {Profile} from '../types/database';
+import {useToast} from '../../context/ToastContext';
+import {usernameSchema} from '../../lib/validation';
+import {authService} from '../../services/authService';
+import type {Profile} from '../../types/database';
 
 interface OnboardingModalProps {
   user: User;
@@ -22,21 +22,23 @@ export function OnboardingModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const identity = authService.getAuthIdentity(user);
+  const providerLabel = identity.provider === 'discord' ? 'Discord' : 'Google';
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
     const parsed = usernameSchema.safeParse(username);
     if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message ?? 'Invalid handle.';
-      setErrorMsg(msg);
+      setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid handle.');
       return;
     }
 
     setSaving(true);
     try {
       const saved = await authService.saveOnboardingUsername(user, parsed.data);
-      showSuccess('Welcome to AFTLOZ', `You are now @${saved.username}`);
+      showSuccess('Locked in', `@${saved.username}`);
       onComplete(saved);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not save handle.';
@@ -48,24 +50,27 @@ export function OnboardingModal({
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[#0B0D10]">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl sm:p-8 dark:border-zinc-800 dark:bg-[#14181F]">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400">
-            <Radio className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-white">
-              Claim your AFTLOZ handle
-            </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              All For The Love Of Zounds
-            </p>
+    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[#090a0f]">
+      <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl sm:p-8 dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 text-cyan-600 dark:text-[#00F0FF]">
+              <Radio className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="font-display text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                Pick your @handle
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                AFTLOZ · {providerLabel} account
+              </p>
+            </div>
           </div>
         </div>
 
         <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
-          Pick your @handle so everyone knows who dropped the track.
+          Claim a unique handle for your {providerLabel} login so everyone knows who
+          dropped the sound.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -74,10 +79,10 @@ export function OnboardingModal({
               htmlFor="onboarding-username"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Username
+              Handle
             </label>
-            <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-teal-500 dark:border-zinc-800 dark:bg-[#0B0D10]">
-              <span className="pl-3.5 text-sm font-semibold text-zinc-400">@</span>
+            <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[#090a0f]">
+              <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
               <input
                 id="onboarding-username"
                 type="text"
@@ -88,17 +93,17 @@ export function OnboardingModal({
                   setUsername(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="pasifika_horns"
+                placeholder="pasifika_bass"
                 className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
             </div>
             <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-              3–20 characters. Letters, numbers, _, ., or - (creates your /handle link).
+              3–20 chars: letters, numbers, _, ., or - (creates your /handle link).
             </p>
           </div>
 
           {errorMsg ? (
-            <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+            <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
               {errorMsg}
             </p>
           ) : null}
@@ -106,9 +111,9 @@ export function OnboardingModal({
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[48px] w-full rounded-xl bg-teal-500 px-4 text-sm font-bold text-zinc-950 transition-colors hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-[48px] w-full rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? 'Claiming handle...' : 'Enter Tradez'}
+            {saving ? 'Claiming...' : 'Enter Tradez'}
           </button>
         </form>
 
@@ -118,7 +123,7 @@ export function OnboardingModal({
             onClick={onSignOut}
             className="min-h-[44px] px-3 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
-            Use a different account
+            Switch account
           </button>
         </div>
       </div>

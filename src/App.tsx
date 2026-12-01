@@ -1,7 +1,9 @@
 import type {Session} from '@supabase/supabase-js';
+import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {MissingEnvScreen} from './components/MissingEnvScreen';
-import {OnboardingModal} from './components/OnboardingModal';
+import {OnboardingModal} from './components/auth/OnboardingModal';
+import {BassLoaderScreen} from './components/layout/BassLoaderScreen';
+import {MissingEnvScreen} from './components/layout/MissingEnvScreen';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
 import {ThemeProvider} from './context/ThemeContext';
 import {ToastProvider, useToast} from './context/ToastContext';
@@ -13,6 +15,7 @@ import type {Profile} from './types/database';
 
 function AFTLOZShell() {
   const {showError} = useToast();
+  const prefersReducedMotion = useReducedMotion();
 
   const [route, setRoute] = useState<AppRoute>(() =>
     parsePathname(window.location.pathname),
@@ -24,7 +27,7 @@ function AFTLOZShell() {
   const [loadingProfile, setLoadingProfile] = useState(false);
 
   const inFlightProfileRef = useRef<{
-    userId: string;
+    identityKey: string;
     promise: Promise<void>;
   } | null>(null);
 
@@ -47,8 +50,9 @@ function AFTLOZShell() {
 
   const loadUserProfile = useCallback(
     async (user: Session['user']) => {
-      const userId = user.id;
-      if (inFlightProfileRef.current?.userId === userId) {
+      const identity = authService.getAuthIdentity(user);
+      const cacheKey = `${user.id}:${identity.provider}`;
+      if (inFlightProfileRef.current?.identityKey === cacheKey) {
         return inFlightProfileRef.current.promise;
       }
 
@@ -61,13 +65,13 @@ function AFTLOZShell() {
           showError('Profile load failed', err);
         } finally {
           setLoadingProfile(false);
-          if (inFlightProfileRef.current?.userId === userId) {
+          if (inFlightProfileRef.current?.identityKey === cacheKey) {
             inFlightProfileRef.current = null;
           }
         }
       })();
 
-      inFlightProfileRef.current = {userId, promise};
+      inFlightProfileRef.current = {identityKey: cacheKey, promise};
       return promise;
     },
     [showError],
@@ -145,6 +149,14 @@ function AFTLOZShell() {
 
   const handleSignOut = async () => {
     await authService.signOut();
+    inFlightProfileRef.current = null;
+    setSession(null);
+    setProfile(null);
+    navigate({kind: 'tradez'});
+  };
+
+  const handleAccountDeleted = () => {
+    inFlightProfileRef.current = null;
     setSession(null);
     setProfile(null);
     navigate({kind: 'tradez'});
@@ -155,16 +167,7 @@ function AFTLOZShell() {
   }
 
   if (initializing || (session?.user && loadingProfile)) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 dark:bg-[#0B0D10]">
-        <p className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-          AFTLOZ
-        </p>
-        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          Loading...
-        </p>
-      </div>
-    );
+    return <BassLoaderScreen />;
   }
 
   if (session?.user && (!profile || !profile.username)) {
@@ -178,16 +181,23 @@ function AFTLOZShell() {
   }
 
   return (
-    <TradezPage
-      user={session?.user ?? null}
-      profile={profile}
-      route={route}
-      authError={authError}
-      onDismissAuthError={() => setAuthError(null)}
-      onNavigate={navigate}
-      onProfileUpdated={(updated) => setProfile(updated)}
-      onSignOut={handleSignOut}
-    />
+    <motion.div
+      initial={prefersReducedMotion ? false : {opacity: 0}}
+      animate={{opacity: 1}}
+      transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
+    >
+      <TradezPage
+        user={session?.user ?? null}
+        profile={profile}
+        route={route}
+        authError={authError}
+        onDismissAuthError={() => setAuthError(null)}
+        onNavigate={navigate}
+        onProfileUpdated={(updated) => setProfile(updated)}
+        onAccountDeleted={handleAccountDeleted}
+        onSignOut={handleSignOut}
+      />
+    </motion.div>
   );
 }
 

@@ -106,30 +106,21 @@ export function normalizeYouTubeUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Support shorthand "@handle"
   if (trimmed.startsWith('@') && /^@[a-zA-Z0-9_.-]{2,40}$/.test(trimmed)) {
     return `https://youtube.com/${trimmed}`;
   }
 
-  let candidate = trimmed;
-  if (!/^https?:\/\//i.test(candidate)) {
-    candidate = `https://${candidate}`;
-  }
-
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return null;
-    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     const host = parsed.hostname.toLowerCase();
-    const isYouTubeHost =
+    const validHost =
       host === 'youtube.com' ||
       host === 'www.youtube.com' ||
       host === 'm.youtube.com' ||
       host === 'youtu.be';
-
-    if (!isYouTubeHost) return null;
-    if (!parsed.pathname || parsed.pathname === '/') return null;
+    if (!validHost || !parsed.pathname || parsed.pathname === '/') return null;
     return parsed.toString();
   } catch {
     return null;
@@ -140,30 +131,21 @@ export function normalizeTikTokUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Support shorthand "@handle"
   if (trimmed.startsWith('@') && /^@[a-zA-Z0-9_.]{2,32}$/.test(trimmed)) {
     return `https://tiktok.com/${trimmed}`;
   }
 
-  let candidate = trimmed;
-  if (!/^https?:\/\//i.test(candidate)) {
-    candidate = `https://${candidate}`;
-  }
-
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return null;
-    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     const host = parsed.hostname.toLowerCase();
-    const isTikTokHost =
+    const validHost =
       host === 'tiktok.com' ||
       host === 'www.tiktok.com' ||
       host === 'm.tiktok.com' ||
       host === 'vm.tiktok.com';
-
-    if (!isTikTokHost) return null;
-    if (!parsed.pathname || parsed.pathname === '/') return null;
+    if (!validHost || !parsed.pathname || parsed.pathname === '/') return null;
     return parsed.toString();
   } catch {
     return null;
@@ -174,14 +156,11 @@ export function normalizeDiscordInput(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // If it looks like a URL or path, allow ONLY discord.gg/... or discord.com/invite/...
   if (/^https?:\/\//i.test(trimmed) || trimmed.includes('/') || trimmed.includes('://')) {
     const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     try {
       const parsed = new URL(candidate);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        return null;
-      }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
       const host = parsed.hostname.toLowerCase();
       if (host === 'discord.gg' || host === 'www.discord.gg') {
         const code = parsed.pathname.replace(/^\/+|\/+$/g, '');
@@ -197,14 +176,68 @@ export function normalizeDiscordInput(raw: string): string | null {
     }
   }
 
-  // Reject domain names masquerading as handles (e.g. "youtube.com", "tiktok.com")
   const handleBody = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
   if (/\.(com|net|org|io|gg|tv|co|dev|app|xyz|me|info|edu|gov)$/i.test(handleBody)) {
     return null;
   }
 
-  // Otherwise treat as Discord username (username or @username, 2..32 chars)
   if (/^[a-zA-Z0-9_.-]{2,32}(#[0-9]{4})?$/.test(handleBody)) {
+    return handleBody;
+  }
+
+  return null;
+}
+
+export function normalizeInstagramUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('@') && /^@[a-zA-Z0-9_.]{1,30}$/.test(trimmed)) {
+    return `https://instagram.com/${trimmed.slice(1)}`;
+  }
+
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const host = parsed.hostname.toLowerCase();
+    const validHost =
+      host === 'instagram.com' ||
+      host === 'www.instagram.com' ||
+      host === 'm.instagram.com' ||
+      host === 'instagr.am';
+    if (!validHost || !parsed.pathname || parsed.pathname === '/') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeRobloxInput(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed) || trimmed.includes('/') || trimmed.includes('://')) {
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+      const host = parsed.hostname.toLowerCase();
+      if (host !== 'roblox.com' && host !== 'www.roblox.com') return null;
+      if (!/^\/users\/\d+\/profile\/?$/i.test(parsed.pathname)) return null;
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  const handleBody = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
+  if (/\.(com|net|org|io|gg|tv|co|dev|app|xyz|me|info|edu|gov)$/i.test(handleBody)) {
+    return null;
+  }
+
+  // Roblox usernames: 3-20 chars, alphanumeric + underscore, max 1 underscore not at start/end
+  if (/^[a-zA-Z0-9][a-zA-Z0-9_]{1,18}[a-zA-Z0-9]$/.test(handleBody)) {
     return handleBody;
   }
 
@@ -244,6 +277,28 @@ export const discordFieldSchema = z
   })
   .transform((val) => (val === '' ? null : normalizeDiscordInput(val)));
 
+export const instagramFieldSchema = z
+  .string()
+  .trim()
+  .max(160, 'Instagram link is too long.')
+  .optional()
+  .transform((val) => val ?? '')
+  .refine((val) => val === '' || normalizeInstagramUrl(val) !== null, {
+    message: 'Instagram only — paste an instagram.com link or @handle.',
+  })
+  .transform((val) => (val === '' ? null : normalizeInstagramUrl(val)));
+
+export const robloxFieldSchema = z
+  .string()
+  .trim()
+  .max(160, 'Roblox link or username is too long.')
+  .optional()
+  .transform((val) => val ?? '')
+  .refine((val) => val === '' || normalizeRobloxInput(val) !== null, {
+    message: 'Roblox only — paste roblox.com/users/.../profile or your username.',
+  })
+  .transform((val) => (val === '' ? null : normalizeRobloxInput(val)));
+
 export const profileUpdateSchema = z.object({
   username: usernameSchema,
   bio: z
@@ -255,6 +310,8 @@ export const profileUpdateSchema = z.object({
   youtubeUrl: youtubeFieldSchema,
   tiktokUrl: tiktokFieldSchema,
   discordHandle: discordFieldSchema,
+  instagramUrl: instagramFieldSchema,
+  robloxUrl: robloxFieldSchema,
 });
 
 export const trackFormSchema = z.object({

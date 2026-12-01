@@ -1,36 +1,37 @@
 import {AlertCircle, Pause, Play, Volume2} from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent} from 'react';
 import WaveSurfer from 'wavesurfer.js';
-import {useAudioPlayer} from '../context/AudioPlayerContext';
-import {useTheme} from '../context/ThemeContext';
-import {formatAudioTime} from '../lib/formatters';
-import {apiLogger} from '../lib/logger';
-import {isSafeHttpUrl} from '../lib/validation';
+import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useTheme} from '../../context/ThemeContext';
+import {formatAudioTime} from '../../lib/formatters';
+import {apiLogger} from '../../lib/logger';
+import {isSafeHttpUrl} from '../../lib/validation';
 
-interface AudioPlayerProps {
+interface WaveformPlayerProps {
   trackId: string;
   audioUrl: string;
   initialDurationSeconds: number | null;
   trackTitle: string;
 }
 
-export function AudioPlayer({
+export function WaveformPlayer({
   trackId,
   audioUrl,
   initialDurationSeconds,
   trackTitle,
-}: AudioPlayerProps) {
-  const {activeTrackId, registerAudio, requestPlay, notifyPaused} = useAudioPlayer();
-  const {theme} = useTheme();
+}: WaveformPlayerProps) {
+  const {activeTrackId, registerAudio, requestPlay, notifyPaused, handleTrackEnded} =
+    useAudioPlayer();
+  const {isDarkSurface} = useTheme();
 
-  const containerWrapperRef = useRef<HTMLDivElement | null>(null);
-  const waveformElRef = useRef<HTMLDivElement | null>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const waveformRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
 
-  const [isVisibleNearViewport, setIsVisibleNearViewport] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
   const [waveformReady, setWaveformReady] = useState(false);
-  const [waveformFallback, setWaveformFallback] = useState(false);
+  const [fallbackMode, setFallbackMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState<number>(
@@ -41,11 +42,8 @@ export function AudioPlayer({
   const safeUrl = isSafeHttpUrl(audioUrl) ? audioUrl : '';
 
   useEffect(() => {
-    const el = audioRef.current;
-    registerAudio(trackId, el);
-    return () => {
-      registerAudio(trackId, null);
-    };
+    registerAudio(trackId, audioRef.current);
+    return () => registerAudio(trackId, null);
   }, [trackId, registerAudio]);
 
   useEffect(() => {
@@ -54,42 +52,37 @@ export function AudioPlayer({
     }
   }, [activeTrackId, trackId, isPlaying]);
 
-  // Lazy-init WaveSurfer only when the card enters or nears the viewport
   useEffect(() => {
-    const target = containerWrapperRef.current;
-    if (!target || isVisibleNearViewport) return;
+    const el = wrapperRef.current;
+    if (!el || isVisible) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setIsVisibleNearViewport(true);
+          setIsVisible(true);
           observer.disconnect();
         }
       },
-      {rootMargin: '250px 0px'},
+      {rootMargin: '240px 0px'},
     );
 
-    observer.observe(target);
+    observer.observe(el);
     return () => observer.disconnect();
-  }, [isVisibleNearViewport]);
+  }, [isVisible]);
 
-  // Create WaveSurfer bound to the native <audio> element
   useEffect(() => {
-    if (!isVisibleNearViewport || !safeUrl || waveformFallback) return;
-    const container = waveformElRef.current;
+    if (!isVisible || !safeUrl || fallbackMode) return;
+    const container = waveformRef.current;
     const audioEl = audioRef.current;
     if (!container || !audioEl) return;
-
-    const waveColor = theme === 'dark' ? '#3B4252' : '#CBD5E1';
-    const progressColor = '#14B8A6';
 
     let destroyed = false;
     const ws = WaveSurfer.create({
       container,
       media: audioEl,
-      waveColor,
-      progressColor,
-      cursorColor: '#F59E0B',
+      waveColor: isDarkSurface ? '#2c3446' : '#CBD5E1',
+      progressColor: '#00F0FF',
+      cursorColor: '#FFB800',
       cursorWidth: 2,
       barWidth: 2,
       barGap: 2,
@@ -112,11 +105,11 @@ export function AudioPlayer({
 
     ws.on('error', (err) => {
       if (destroyed) return;
-      apiLogger.warn('AudioPlayer', 'Waveform decode fell back to standard seek bar', {
+      apiLogger.warn('WaveformPlayer', 'Fallback seek bar enabled', {
         trackId,
         reason: err instanceof Error ? err.message : String(err),
       });
-      setWaveformFallback(true);
+      setFallbackMode(true);
       setWaveformReady(false);
     });
 
@@ -126,17 +119,14 @@ export function AudioPlayer({
       ws.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVisibleNearViewport, safeUrl, trackId, waveformFallback]);
+  }, [isVisible, safeUrl, trackId, fallbackMode]);
 
-  // Sync waveform colors dynamically on light/dark theme toggle
   useEffect(() => {
-    const ws = wavesurferRef.current;
-    if (!ws) return;
-    ws.setOptions({
-      waveColor: theme === 'dark' ? '#3B4252' : '#CBD5E1',
-      progressColor: '#14B8A6',
+    wavesurferRef.current?.setOptions({
+      waveColor: isDarkSurface ? '#2c3446' : '#CBD5E1',
+      progressColor: '#00F0FF',
     });
-  }, [theme]);
+  }, [isDarkSurface]);
 
   const handleTogglePlay = async () => {
     const el = audioRef.current;
@@ -144,7 +134,6 @@ export function AudioPlayer({
       setAudioError('Invalid audio URL.');
       return;
     }
-
     setAudioError(null);
 
     if (el.paused) {
@@ -153,7 +142,7 @@ export function AudioPlayer({
         await el.play();
         setIsPlaying(true);
       } catch (err) {
-        apiLogger.error('AudioPlayer', 'Playback failed', err, {trackId});
+        apiLogger.error('WaveformPlayer', 'Playback failed', err, {trackId});
         setIsPlaying(false);
         notifyPaused(trackId);
         setAudioError('Could not stream this audio track.');
@@ -178,7 +167,7 @@ export function AudioPlayer({
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
+      <div className="flex items-center gap-2 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Audio source unavailable.</span>
       </div>
@@ -187,11 +176,11 @@ export function AudioPlayer({
 
   return (
     <div
-      ref={containerWrapperRef}
-      className={`rounded-xl border px-3 py-3 transition-colors duration-150 ${
+      ref={wrapperRef}
+      className={`rounded-xl border px-3 py-3 transition-all duration-150 ${
         isPlaying
-          ? 'border-teal-500/50 bg-teal-500/[0.06] dark:bg-teal-500/[0.08]'
-          : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-[#0E1116]'
+          ? 'border-[#00F0FF]/55 bg-[#00F0FF]/[0.06] shadow-[0_0_24px_-10px_rgba(0,240,255,0.45)]'
+          : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-[#090a0f]'
       }`}
     >
       <audio
@@ -201,13 +190,9 @@ export function AudioPlayer({
         crossOrigin="anonymous"
         onLoadedMetadata={(e) => {
           const raw = e.currentTarget.duration;
-          if (Number.isFinite(raw) && raw > 0) {
-            setDuration(raw);
-          }
+          if (Number.isFinite(raw) && raw > 0) setDuration(raw);
         }}
-        onTimeUpdate={(e) => {
-          setCurrentTime(e.currentTarget.currentTime);
-        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onPause={() => {
           setIsPlaying(false);
           notifyPaused(trackId);
@@ -219,7 +204,7 @@ export function AudioPlayer({
         onEnded={() => {
           setIsPlaying(false);
           setCurrentTime(0);
-          notifyPaused(trackId);
+          handleTrackEnded(trackId);
         }}
         onError={() => {
           setIsPlaying(false);
@@ -233,33 +218,26 @@ export function AudioPlayer({
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${trackTitle}` : `Play ${trackTitle}`}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00F0FF] ${
             isPlaying
-              ? 'bg-teal-500 text-zinc-950 shadow-sm shadow-teal-500/25 hover:bg-teal-400'
-              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700'
+              ? 'bg-[#00F0FF] text-[#05080d] shadow-md shadow-[#00F0FF]/35 hover:brightness-110'
+              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-[#19202e] dark:text-zinc-100 dark:hover:bg-[#232c3f]'
           }`}
         >
-          {isPlaying ? (
-            <Pause className="h-4 w-4 fill-current" />
-          ) : (
-            <Play className="ml-0.5 h-4 w-4 fill-current" />
-          )}
+          {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
         </button>
 
         <div className="min-w-0 flex-1">
-          {!waveformFallback ? (
+          {!fallbackMode ? (
             <div className="relative min-h-[44px] w-full">
               {!waveformReady ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center gap-1 opacity-50"
-                >
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center opacity-50">
                   <div className="h-1.5 w-full animate-pulse rounded-full bg-zinc-200 dark:bg-zinc-800" />
                 </div>
               ) : null}
               <div
-                ref={waveformElRef}
-                aria-label={`Interactive audio waveform for ${trackTitle}`}
+                ref={waveformRef}
+                aria-label={`Waveform for ${trackTitle}`}
                 style={{touchAction: 'pan-y'}}
                 className="w-full cursor-pointer"
               />
@@ -267,10 +245,7 @@ export function AudioPlayer({
           ) : (
             <div className="relative flex h-11 items-center">
               <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div
-                  className="h-full bg-teal-500 transition-[width] duration-75"
-                  style={{width: `${progressPercent}%`}}
-                />
+                <div className="h-full bg-[#00F0FF] transition-[width] duration-75" style={{width: `${progressPercent}%`}} />
               </div>
               <input
                 type="range"
@@ -286,7 +261,7 @@ export function AudioPlayer({
             </div>
           )}
 
-          <div className="mt-1 flex items-center justify-between text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+          <div className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
             <span>{formatAudioTime(currentTime)}</span>
             <span className="flex items-center gap-1">
               <Volume2 className="h-3 w-3 opacity-70" aria-hidden="true" />
@@ -297,7 +272,7 @@ export function AudioPlayer({
       </div>
 
       {audioError ? (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-[#FF4D5A]">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{audioError}</span>
         </p>

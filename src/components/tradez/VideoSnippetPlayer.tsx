@@ -7,25 +7,26 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent} from 'react';
-import {useAudioPlayer} from '../context/AudioPlayerContext';
-import {formatAudioTime} from '../lib/formatters';
-import {apiLogger} from '../lib/logger';
-import {isSafeHttpUrl} from '../lib/validation';
+import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {formatAudioTime} from '../../lib/formatters';
+import {apiLogger} from '../../lib/logger';
+import {isSafeHttpUrl} from '../../lib/validation';
 
-interface VideoPlayerProps {
+interface VideoSnippetPlayerProps {
   trackId: string;
   videoUrl: string;
   initialDurationSeconds: number | null;
   title: string;
 }
 
-export function VideoPlayer({
+export function VideoSnippetPlayer({
   trackId,
   videoUrl,
   initialDurationSeconds,
   title,
-}: VideoPlayerProps) {
-  const {activeTrackId, registerAudio, requestPlay, notifyPaused} = useAudioPlayer();
+}: VideoSnippetPlayerProps) {
+  const {activeTrackId, registerAudio, requestPlay, notifyPaused, handleTrackEnded} =
+    useAudioPlayer();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -39,11 +40,8 @@ export function VideoPlayer({
   const safeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
 
   useEffect(() => {
-    const el = videoRef.current;
-    registerAudio(trackId, el);
-    return () => {
-      registerAudio(trackId, null);
-    };
+    registerAudio(trackId, videoRef.current);
+    return () => registerAudio(trackId, null);
   }, [trackId, registerAudio]);
 
   useEffect(() => {
@@ -60,14 +58,13 @@ export function VideoPlayer({
     }
 
     setVideoError(null);
-
     if (el.paused) {
       requestPlay(trackId);
       try {
         await el.play();
         setIsPlaying(true);
       } catch (err) {
-        apiLogger.error('VideoPlayer', 'Video playback failed', err, {trackId});
+        apiLogger.error('VideoSnippetPlayer', 'Video playback failed', err, {trackId});
         setIsPlaying(false);
         notifyPaused(trackId);
         setVideoError('Could not play this video snippet.');
@@ -88,8 +85,7 @@ export function VideoPlayer({
 
   const handleFullscreen = () => {
     const el = videoRef.current;
-    if (!el) return;
-    if (el.requestFullscreen) {
+    if (el?.requestFullscreen) {
       void el.requestFullscreen();
     }
   };
@@ -107,7 +103,7 @@ export function VideoPlayer({
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
+      <div className="flex items-center gap-2 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Video source unavailable.</span>
       </div>
@@ -116,10 +112,10 @@ export function VideoPlayer({
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border transition-colors duration-150 ${
+      className={`overflow-hidden rounded-xl border transition-all duration-150 ${
         isPlaying
-          ? 'border-teal-500/50 bg-zinc-950'
-          : 'border-zinc-200 bg-zinc-950 dark:border-zinc-800'
+          ? 'border-[#00F0FF]/55 bg-black shadow-[0_0_24px_-10px_rgba(0,240,255,0.45)]'
+          : 'border-zinc-200 bg-black dark:border-zinc-800'
       }`}
     >
       <div className="relative aspect-video w-full bg-black">
@@ -131,13 +127,9 @@ export function VideoPlayer({
           onClick={handleTogglePlay}
           onLoadedMetadata={(e) => {
             const raw = e.currentTarget.duration;
-            if (Number.isFinite(raw) && raw > 0) {
-              setDuration(raw);
-            }
+            if (Number.isFinite(raw) && raw > 0) setDuration(raw);
           }}
-          onTimeUpdate={(e) => {
-            setCurrentTime(e.currentTarget.currentTime);
-          }}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onPause={() => {
             setIsPlaying(false);
             notifyPaused(trackId);
@@ -149,7 +141,7 @@ export function VideoPlayer({
           onEnded={() => {
             setIsPlaying(false);
             setCurrentTime(0);
-            notifyPaused(trackId);
+            handleTrackEnded(trackId);
           }}
           onError={() => {
             setIsPlaying(false);
@@ -166,35 +158,27 @@ export function VideoPlayer({
             aria-label={`Play ${title}`}
             className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/35"
           >
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-500/95 text-zinc-950 shadow-lg transition-transform hover:scale-105 active:scale-95">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#00F0FF] text-[#05080d] shadow-lg shadow-[#00F0FF]/35 transition-transform hover:scale-105 active:scale-95">
               <Play className="ml-0.5 h-6 w-6 fill-current" />
             </span>
           </button>
         ) : null}
       </div>
 
-      {/* Compact inline video transport bar */}
-      <div className="flex items-center gap-2 border-t border-zinc-800 bg-[#0E1116] px-3 py-2 text-zinc-200">
+      <div className="flex items-center gap-2 border-t border-zinc-800 bg-[#090a0f] px-3 py-2 text-zinc-200">
         <button
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-teal-400"
+          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-[#00F0FF]"
         >
-          {isPlaying ? (
-            <Pause className="h-4 w-4 fill-current" />
-          ) : (
-            <Play className="ml-0.5 h-4 w-4 fill-current" />
-          )}
+          {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
         </button>
 
         <div className="min-w-0 flex-1">
           <div className="relative flex h-6 items-center">
             <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className="h-full bg-teal-500 transition-[width] duration-75"
-                style={{width: `${progressPercent}%`}}
-              />
+              <div className="h-full bg-[#00F0FF] transition-[width] duration-75" style={{width: `${progressPercent}%`}} />
             </div>
             <input
               type="range"
@@ -220,11 +204,7 @@ export function VideoPlayer({
           aria-label={isMuted ? 'Unmute video' : 'Mute video'}
           className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
         >
-          {isMuted ? (
-            <VolumeX className="h-4 w-4" />
-          ) : (
-            <Volume2 className="h-4 w-4" />
-          )}
+          {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
         </button>
 
         <button
@@ -238,7 +218,7 @@ export function VideoPlayer({
       </div>
 
       {videoError ? (
-        <p className="flex items-center gap-1.5 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+        <p className="flex items-center gap-1.5 bg-[#FF4D5A]/15 px-3 py-2 text-xs text-rose-400">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{videoError}</span>
         </p>

@@ -1,16 +1,22 @@
 import type {User} from '@supabase/supabase-js';
 import {ArrowLeft, UserX} from 'lucide-react';
 import {useCallback, useEffect, useState} from 'react';
-import {useToast} from '../context/ToastContext';
-import {authService} from '../services/authService';
-import {tradezService} from '../services/tradezService';
-import type {Profile, ReactionEmoji, TrackWithDetails} from '../types/database';
+import {useToast} from '../../context/ToastContext';
+import {authService} from '../../services/authService';
+import {tradezService} from '../../services/tradezService';
+import type {
+  AuthProviderType,
+  Profile,
+  ReactionEmoji,
+  TrackWithDetails,
+} from '../../types/database';
 import {ProfileView} from './ProfileView';
 
 interface PublicProfileViewProps {
   username: string;
   currentUser: User | null;
   currentProfile: Profile | null;
+  currentProvider: AuthProviderType | null;
   onProfileUpdated?: (profile: Profile) => void;
   onSignOut?: () => Promise<void>;
   onNavigateToProfile: (username: string) => void;
@@ -22,6 +28,7 @@ export function PublicProfileView({
   username,
   currentUser,
   currentProfile,
+  currentProvider,
   onProfileUpdated,
   onSignOut,
   onNavigateToProfile,
@@ -42,18 +49,20 @@ export function PublicProfileView({
     setLoadError(null);
 
     try {
-      const fetchedProfile = await authService.getProfileByUsername(username);
-      if (!fetchedProfile) {
+      const fetched = await authService.getProfileByUsername(username);
+      if (!fetched) {
         setTargetProfile(null);
         setTracks([]);
         setNotFound(true);
         return;
       }
 
-      setTargetProfile(fetchedProfile);
+      setTargetProfile(fetched);
       const userTracks = await tradezService.fetchUserTracks(
-        fetchedProfile.id,
+        fetched.id,
         currentUser?.id ?? null,
+        fetched.provider ?? null,
+        currentProvider,
       );
       setTracks(userTracks);
     } catch (err) {
@@ -64,43 +73,36 @@ export function PublicProfileView({
     } finally {
       setLoading(false);
     }
-  }, [username, currentUser?.id, showError]);
+  }, [username, currentUser?.id, currentProvider, showError]);
 
   useEffect(() => {
     void loadPublicProfile();
   }, [loadPublicProfile]);
 
   const handleToggleReaction = async (trackId: string, emoji: ReactionEmoji) => {
-    if (!currentUser) {
-      if (onRequireSignIn) {
-        onRequireSignIn('Sign in with Discord or Google to react.');
-      } else {
-        showError('Sign in required', 'Sign in with Discord or Google to react.');
-      }
+    if (!currentUser || !currentProvider) {
+      onRequireSignIn?.('Sign in with Discord or Google to react.');
       return;
     }
 
     const previous = tracks;
     setTracks((prev) =>
-      prev.map((t) => {
-        if (t.id !== trackId) return t;
-        return {
-          ...t,
-          reactions: t.reactions.map((r) => {
-            if (r.emoji !== emoji) return r;
-            const nextReacted = !r.reactedByMe;
-            return {
-              ...r,
-              reactedByMe: nextReacted,
-              count: Math.max(0, r.count + (nextReacted ? 1 : -1)),
-            };
-          }),
-        };
-      }),
+      prev.map((t) =>
+        t.id !== trackId
+          ? t
+          : {
+              ...t,
+              reactions: t.reactions.map((r) => {
+                if (r.emoji !== emoji) return r;
+                const next = !r.reactedByMe;
+                return {...r, reactedByMe: next, count: Math.max(0, r.count + (next ? 1 : -1))};
+              }),
+            },
+      ),
     );
 
     try {
-      await tradezService.toggleReaction(trackId, currentUser.id, emoji);
+      await tradezService.toggleReaction(trackId, currentUser.id, currentProvider, emoji);
     } catch (err) {
       setTracks(previous);
       showError('Reaction failed', err);
@@ -112,12 +114,8 @@ export function PublicProfileView({
     body: string,
     replyTarget?: {parentId: string; username: string} | null,
   ) => {
-    if (!currentUser) {
-      if (onRequireSignIn) {
-        onRequireSignIn('Sign in with Discord or Google to comment.');
-      } else {
-        showError('Sign in required', 'Sign in with Discord or Google to comment.');
-      }
+    if (!currentUser || !currentProvider) {
+      onRequireSignIn?.('Sign in with Discord or Google to comment.');
       return;
     }
 
@@ -125,6 +123,7 @@ export function PublicProfileView({
       const created = await tradezService.addComment(
         trackId,
         currentUser.id,
+        currentProvider,
         body,
         replyTarget,
       );
@@ -139,6 +138,7 @@ export function PublicProfileView({
                     ...created,
                     profile: created.profile ?? {
                       id: currentUser.id,
+                      provider: currentProvider,
                       username: currentProfile?.username ?? null,
                       avatar_url: currentProfile?.avatar_url ?? null,
                     },
@@ -155,7 +155,7 @@ export function PublicProfileView({
   };
 
   const handleDeleteComment = async (trackId: string, commentId: string) => {
-    if (!currentUser) return;
+    if (!currentUser || !currentProvider) return;
     const previous = tracks;
     setTracks((prev) =>
       prev.map((t) =>
@@ -166,7 +166,7 @@ export function PublicProfileView({
     );
 
     try {
-      await tradezService.deleteComment(commentId, currentUser.id);
+      await tradezService.deleteComment(commentId, currentUser.id, currentProvider);
       showSuccess('Comment deleted');
     } catch (err) {
       setTracks(previous);
@@ -175,12 +175,12 @@ export function PublicProfileView({
   };
 
   const handleDeleteTrack = async (trackId: string) => {
-    if (!currentUser) return;
+    if (!currentUser || !currentProvider) return;
     const previous = tracks;
     setTracks((prev) => prev.filter((t) => t.id !== trackId));
 
     try {
-      await tradezService.deleteTrack(trackId, currentUser.id);
+      await tradezService.deleteTrack(trackId, currentUser.id, currentProvider);
       showSuccess('Demo removed');
     } catch (err) {
       setTracks(previous);
@@ -190,8 +190,8 @@ export function PublicProfileView({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl space-y-5">
-        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#14181F]">
+      <div className="mx-auto max-w-4xl">
+        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[#11141c]">
           <div className="h-44 bg-zinc-200 dark:bg-zinc-800" />
           <div className="space-y-3 p-6">
             <div className="h-6 w-48 rounded bg-zinc-200 dark:bg-zinc-800" />
@@ -204,18 +204,16 @@ export function PublicProfileView({
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-rose-500/30 bg-white p-8 text-center dark:bg-[#14181F]">
+      <div className="mx-auto max-w-xl rounded-2xl border border-[#FF4D5A]/30 bg-white p-8 text-center dark:bg-[#11141c]">
         <p className="font-display text-lg font-bold text-zinc-900 dark:text-white">
           Could not load @{username}
         </p>
-        <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-          {loadError}
-        </p>
+        <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">{loadError}</p>
         <div className="mt-5 flex justify-center gap-3">
           <button
             type="button"
             onClick={() => void loadPublicProfile()}
-            className="min-h-[44px] rounded-xl bg-teal-500 px-4 text-xs font-bold text-zinc-950 hover:bg-teal-400"
+            className="min-h-[44px] rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
           >
             Try Again
           </button>
@@ -233,7 +231,7 @@ export function PublicProfileView({
 
   if (notFound || !targetProfile) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-[#14181F]">
+      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[#11141c]">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
           <UserX className="h-6 w-6" aria-hidden="true" />
         </div>
@@ -241,22 +239,25 @@ export function PublicProfileView({
           @{username} not found
         </h1>
         <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-          This creator handle hasn&apos;t been claimed on AFTLOZ yet, or the URL
-          may have changed.
+          This handle hasn&apos;t been claimed on AFTLOZ yet.
         </p>
         <button
           type="button"
           onClick={onBackHome}
-          className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-500 px-5 text-xs font-bold text-zinc-950 transition-colors hover:bg-teal-400"
+          className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>{currentUser ? 'Back to Tradez' : 'Go to AFTLOZ Home'}</span>
+          <span>Back to Tradez</span>
         </button>
       </div>
     );
   }
 
-  const isOwnProfile = Boolean(currentUser && currentUser.id === targetProfile.id);
+  const isOwnProfile = Boolean(
+    currentUser &&
+      currentUser.id === targetProfile.id &&
+      (!targetProfile.provider || !currentProvider || targetProfile.provider === currentProvider),
+  );
 
   return (
     <div className="space-y-4">
@@ -264,10 +265,10 @@ export function PublicProfileView({
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-zinc-600 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>{currentUser ? 'Back to Tradez Feed' : 'Back to AFTLOZ'}</span>
+          <span>Back to Tradez</span>
         </button>
       </div>
 
@@ -275,6 +276,7 @@ export function PublicProfileView({
         profile={targetProfile}
         tracks={tracks}
         currentUser={currentUser}
+        currentProvider={currentProvider}
         isOwnProfile={isOwnProfile}
         onProfileUpdated={(updated) => {
           setTargetProfile(updated);

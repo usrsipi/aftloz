@@ -8,10 +8,11 @@ import {
   type ReactNode,
 } from 'react';
 
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'dark' | 'light' | 'obsidian';
 
 interface ThemeContextValue {
   theme: ThemeMode;
+  isDarkSurface: boolean;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
 }
@@ -23,7 +24,9 @@ export function ThemeProvider({children}: {children: ReactNode}) {
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark') return saved;
+      if (saved === 'light' || saved === 'dark' || saved === 'obsidian') {
+        return saved;
+      }
     } catch {
       // Ignore storage access failures
     }
@@ -32,10 +35,11 @@ export function ThemeProvider({children}: {children: ReactNode}) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.remove('dark', 'obsidian');
     if (theme === 'dark') {
       root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    } else if (theme === 'obsidian') {
+      root.classList.add('dark', 'obsidian');
     }
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -49,12 +53,14 @@ export function ThemeProvider({children}: {children: ReactNode}) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
 
+  const isDarkSurface = theme !== 'light';
+
   const value = useMemo(
-    () => ({theme, toggleTheme, setTheme}),
-    [theme, toggleTheme, setTheme],
+    () => ({theme, isDarkSurface, toggleTheme, setTheme}),
+    [theme, isDarkSurface, toggleTheme, setTheme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

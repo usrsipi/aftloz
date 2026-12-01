@@ -1,0 +1,361 @@
+import {LogOut, Save} from 'lucide-react';
+import {useEffect, useState, type FormEvent} from 'react';
+import {
+  discordFieldSchema,
+  instagramFieldSchema,
+  profileUpdateSchema,
+  robloxFieldSchema,
+  tiktokFieldSchema,
+  usernameSchema,
+  youtubeFieldSchema,
+} from '../../lib/validation';
+import type {Profile} from '../../types/database';
+
+export interface ProfileSavePayload {
+  username: string;
+  bio: string | null;
+  youtubeUrl: string | null;
+  tiktokUrl: string | null;
+  discordHandle: string | null;
+  instagramUrl: string | null;
+  robloxUrl: string | null;
+}
+
+interface SocialLinksEditorProps {
+  profile: Profile;
+  saving: boolean;
+  uploadProgress: number | null;
+  formError: string | null;
+  onClearFormError: () => void;
+  onSave: (payload: ProfileSavePayload) => Promise<void>;
+  onSignOut?: () => Promise<void>;
+}
+
+type ValidatedField =
+  | 'username'
+  | 'youtubeUrl'
+  | 'tiktokUrl'
+  | 'discordHandle'
+  | 'instagramUrl'
+  | 'robloxUrl';
+
+export function SocialLinksEditor({
+  profile,
+  saving,
+  uploadProgress,
+  formError,
+  onClearFormError,
+  onSave,
+  onSignOut,
+}: SocialLinksEditorProps) {
+  const [username, setUsername] = useState(profile.username ?? '');
+  const [bio, setBio] = useState(profile.bio ?? '');
+  const [youtubeUrl, setYoutubeUrl] = useState(profile.youtube_url ?? '');
+  const [tiktokUrl, setTiktokUrl] = useState(profile.tiktok_url ?? '');
+  const [discordHandle, setDiscordHandle] = useState(profile.discord_handle ?? '');
+  const [instagramUrl, setInstagramUrl] = useState(profile.instagram_url ?? '');
+  const [robloxUrl, setRobloxUrl] = useState(profile.roblox_url ?? '');
+  const [signingOut, setSigningOut] = useState(false);
+
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<ValidatedField, string>>
+  >({});
+
+  useEffect(() => {
+    setUsername(profile.username ?? '');
+    setBio(profile.bio ?? '');
+    setYoutubeUrl(profile.youtube_url ?? '');
+    setTiktokUrl(profile.tiktok_url ?? '');
+    setDiscordHandle(profile.discord_handle ?? '');
+    setInstagramUrl(profile.instagram_url ?? '');
+    setRobloxUrl(profile.roblox_url ?? '');
+    setFieldErrors({});
+  }, [profile]);
+
+  const validateField = (field: ValidatedField, value: string) => {
+    let error: string | undefined;
+    if (field === 'username') {
+      const res = usernameSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'youtubeUrl') {
+      const res = youtubeFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'tiktokUrl') {
+      const res = tiktokFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'discordHandle') {
+      const res = discordFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'instagramUrl') {
+      const res = instagramFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    } else if (field === 'robloxUrl') {
+      const res = robloxFieldSchema.safeParse(value);
+      if (!res.success) error = res.error.issues[0]?.message;
+    }
+    setFieldErrors((prev) => ({...prev, [field]: error}));
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    onClearFormError();
+
+    const parsed = profileUpdateSchema.safeParse({
+      username,
+      bio,
+      youtubeUrl,
+      tiktokUrl,
+      discordHandle,
+      instagramUrl,
+      robloxUrl,
+    });
+
+    if (!parsed.success) {
+      const nextErrors: Partial<Record<ValidatedField, string>> = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (
+          (key === 'username' ||
+            key === 'youtubeUrl' ||
+            key === 'tiktokUrl' ||
+            key === 'discordHandle' ||
+            key === 'instagramUrl' ||
+            key === 'robloxUrl') &&
+          !nextErrors[key]
+        ) {
+          nextErrors[key] = issue.message;
+        }
+      }
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    await onSave(parsed.data);
+  };
+
+  const handleSignOutClick = async () => {
+    if (!onSignOut) return;
+    setSigningOut(true);
+    try {
+      await onSignOut();
+    } catch {
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="mx-5 mb-5 space-y-4 border-t border-zinc-200 pt-5 sm:mx-6 sm:mb-6 dark:border-zinc-800"
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="profile-username" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Handle
+          </label>
+          <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+            <span className="pl-3.5 text-sm font-semibold text-zinc-400">@</span>
+            <input
+              id="profile-username"
+              type="text"
+              maxLength={20}
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (fieldErrors.username) validateField('username', e.target.value);
+                onClearFormError();
+              }}
+              onBlur={() => validateField('username', username)}
+              className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none dark:text-zinc-100"
+            />
+          </div>
+          {fieldErrors.username ? (
+            <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.username}</p>
+          ) : (
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              3–20 chars: letters, numbers, _, ., -
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="profile-bio" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Bio
+          </label>
+          <textarea
+            id="profile-bio"
+            rows={2}
+            maxLength={280}
+            value={bio}
+            onChange={(e) => {
+              setBio(e.target.value);
+              onClearFormError();
+            }}
+            placeholder="Your sound, island, or crew..."
+            className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+          />
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label htmlFor="profile-youtube" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            YouTube (optional)
+          </label>
+          <input
+            id="profile-youtube"
+            type="text"
+            maxLength={160}
+            value={youtubeUrl}
+            onChange={(e) => {
+              setYoutubeUrl(e.target.value);
+              if (fieldErrors.youtubeUrl) validateField('youtubeUrl', e.target.value);
+              onClearFormError();
+            }}
+            onBlur={() => validateField('youtubeUrl', youtubeUrl)}
+            placeholder="youtube.com/@name or @name"
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+              fieldErrors.youtubeUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+            }`}
+          />
+          {fieldErrors.youtubeUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.youtubeUrl}</p> : null}
+        </div>
+
+        <div>
+          <label htmlFor="profile-tiktok" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            TikTok (optional)
+          </label>
+          <input
+            id="profile-tiktok"
+            type="text"
+            maxLength={160}
+            value={tiktokUrl}
+            onChange={(e) => {
+              setTiktokUrl(e.target.value);
+              if (fieldErrors.tiktokUrl) validateField('tiktokUrl', e.target.value);
+              onClearFormError();
+            }}
+            onBlur={() => validateField('tiktokUrl', tiktokUrl)}
+            placeholder="tiktok.com/@name or @name"
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+              fieldErrors.tiktokUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+            }`}
+          />
+          {fieldErrors.tiktokUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.tiktokUrl}</p> : null}
+        </div>
+
+        <div>
+          <label htmlFor="profile-instagram" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Instagram (optional)
+          </label>
+          <input
+            id="profile-instagram"
+            type="text"
+            maxLength={160}
+            value={instagramUrl}
+            onChange={(e) => {
+              setInstagramUrl(e.target.value);
+              if (fieldErrors.instagramUrl) validateField('instagramUrl', e.target.value);
+              onClearFormError();
+            }}
+            onBlur={() => validateField('instagramUrl', instagramUrl)}
+            placeholder="instagram.com/name or @name"
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+              fieldErrors.instagramUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+            }`}
+          />
+          {fieldErrors.instagramUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.instagramUrl}</p> : null}
+        </div>
+
+        <div>
+          <label htmlFor="profile-discord" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Discord (optional)
+          </label>
+          <input
+            id="profile-discord"
+            type="text"
+            maxLength={120}
+            value={discordHandle}
+            onChange={(e) => {
+              setDiscordHandle(e.target.value);
+              if (fieldErrors.discordHandle) validateField('discordHandle', e.target.value);
+              onClearFormError();
+            }}
+            onBlur={() => validateField('discordHandle', discordHandle)}
+            placeholder="username or discord.gg/..."
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+              fieldErrors.discordHandle ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+            }`}
+          />
+          {fieldErrors.discordHandle ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.discordHandle}</p> : null}
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-2">
+          <label htmlFor="profile-roblox" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Roblox (optional)
+          </label>
+          <input
+            id="profile-roblox"
+            type="text"
+            maxLength={160}
+            value={robloxUrl}
+            onChange={(e) => {
+              setRobloxUrl(e.target.value);
+              if (fieldErrors.robloxUrl) validateField('robloxUrl', e.target.value);
+              onClearFormError();
+            }}
+            onBlur={() => validateField('robloxUrl', robloxUrl)}
+            placeholder="roblox.com/users/123456/profile or username"
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+              fieldErrors.robloxUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+            }`}
+          />
+          {fieldErrors.robloxUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.robloxUrl}</p> : null}
+        </div>
+      </div>
+
+      {uploadProgress !== null ? (
+        <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/5 p-3">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
+            <span>Uploading banner...</span>
+            <span className="font-mono tabular-nums">{uploadProgress}%</span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div className="h-full bg-[#00F0FF] transition-[width] duration-150" style={{width: `${uploadProgress}%`}} />
+          </div>
+        </div>
+      ) : null}
+
+      {formError ? (
+        <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+          {formError}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        {onSignOut ? (
+          <button
+            type="button"
+            onClick={handleSignOutClick}
+            disabled={signingOut}
+            className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-4 text-xs font-semibold text-rose-600 hover:bg-[#FF4D5A]/20 disabled:opacity-50 dark:text-rose-300"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
+          </button>
+        ) : (
+          <span />
+        )}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Save className="h-4 w-4" />
+          <span>{saving ? 'Saving...' : 'Save'}</span>
+        </button>
+      </div>
+    </form>
+  );
+}

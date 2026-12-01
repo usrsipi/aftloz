@@ -4,6 +4,7 @@ export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'}
   | {kind: 'profile'}
+  | {kind: 'settings'}
   | {kind: 'credits'}
   | {kind: 'public-profile'; username: string};
 
@@ -24,6 +25,7 @@ export function parsePathname(pathname: string): AppRoute {
   const lower = trimmed.toLowerCase();
   if (lower === 'tradez') return {kind: 'tradez'};
   if (lower === 'profile') return {kind: 'profile'};
+  if (lower === 'settings') return {kind: 'settings'};
   if (lower === 'credits') return {kind: 'credits'};
 
   if (
@@ -47,6 +49,8 @@ export function buildPathForRoute(route: AppRoute): string {
       return '/tradez';
     case 'profile':
       return '/profile';
+    case 'settings':
+      return '/settings';
     case 'credits':
       return '/credits';
     case 'public-profile':
