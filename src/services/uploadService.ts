@@ -1,6 +1,7 @@
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {
+  MAX_MEDIA_SIZE_BYTES,
   cloudinaryResponseSchema,
   signedUploadPayloadSchema,
   validateAudioFile,
@@ -116,6 +117,10 @@ export const uploadService = {
     signed: SignedUploadPayload,
     onProgress?: (percent: number) => void,
   ): Promise<CloudinaryUploadResult> {
+    if (file.size <= 0 || file.size > MAX_MEDIA_SIZE_BYTES) {
+      throw new Error('File must be between 1 byte and 35 MB.');
+    }
+
     const endTimer = apiLogger.startTimer('Upload', 'cloudinaryDirectUpload', {
       fileName: file.name,
       fileType: file.type,
