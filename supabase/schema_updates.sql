@@ -8,6 +8,9 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS auth_provider text,
   ADD COLUMN IF NOT EXISTS provider_user_id text;
 
+ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS username_format;
+ALTER TABLE public.profiles ADD CONSTRAINT username_format CHECK (username ~ '^[a-zA-Z0-9_.-]{3,20}$');
+
 -- Enforce case-insensitive unique usernames
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_username_lower_idx
   ON public.profiles (lower(username))
