@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useEffect, useState, type FormEvent} from 'react';
-import {useTheme, type ThemeMode} from '../../context/ThemeContext';
+import {AFTLOZ_THEMES, useTheme} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
 import {displayNameSchema, usernameSchema} from '../../lib/validation';
 import {authService, getHandleCooldownInfo} from '../../services/authService';
@@ -30,29 +30,6 @@ interface SettingsViewProps {
   onAccountDeleted: () => void;
   onOpenSignIn: (reason?: string) => void;
 }
-
-const THEME_OPTIONS: Array<{
-  id: ThemeMode;
-  label: string;
-  subtitle: string;
-  swatchClass: string;
-  icon: typeof Moon;
-}> = [
-  {
-    id: 'obsidian',
-    label: 'Obsidian Dark',
-    subtitle: 'Deep charcoal with neon accents',
-    swatchClass: 'bg-[#030407] border-[#00F0FF]/45',
-    icon: Moon,
-  },
-  {
-    id: 'light',
-    label: 'Light',
-    subtitle: 'Clean daylight look',
-    swatchClass: 'bg-zinc-100 border-zinc-300',
-    icon: Sun,
-  },
-];
 
 export function SettingsView({
   user,
@@ -95,7 +72,9 @@ export function SettingsView({
 
     const parsedDisplay = displayNameSchema.safeParse(displayName);
     if (!parsedDisplay.success) {
-      setAccountError(parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.');
+      setAccountError(
+        parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.',
+      );
       return;
     }
 
@@ -106,13 +85,15 @@ export function SettingsView({
     if (handleChanged) {
       if (cooldownInfo.isLocked) {
         setAccountError(
-          `@handle can only be changed once every 7 days. Next handle change available in ${cooldownInfo.remainingLabel}.`,
+          `@handle can only be changed once every 7 days. Next change available in ${cooldownInfo.remainingLabel}.`,
         );
         return;
       }
       const parsedHandle = usernameSchema.safeParse(trimmedHandle);
       if (!parsedHandle.success) {
-        setAccountError(parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.');
+        setAccountError(
+          parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.',
+        );
         return;
       }
     }
@@ -129,7 +110,8 @@ export function SettingsView({
         updated.display_name ? updated.display_name : `@${updated.username}`,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not update account.';
+      const msg =
+        err instanceof Error ? err.message : 'Could not update account.';
       setAccountError(msg);
       showError('Update failed', msg);
     } finally {
@@ -191,17 +173,17 @@ export function SettingsView({
           Settings
         </h1>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Theme, display name, @handle, and account controls.
+          Theme Studio, display name, @handle, and account controls.
         </p>
       </div>
 
-      {/* Appearance */}
+      {/* Theme Studio (5 Themes) */}
       <section
         aria-labelledby="settings-appearance-heading"
         className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00F0FF]/12 text-cyan-600 dark:text-[#00F0FF]">
+          <div className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl border">
             <Palette className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
@@ -209,57 +191,87 @@ export function SettingsView({
               id="settings-appearance-heading"
               className="font-display text-base font-bold text-zinc-900 dark:text-white"
             >
-              Appearance
+              Theme Studio
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Pick dark or light mode.
+              5 sound-system palettes — switches instantly across surfaces & players.
             </p>
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {THEME_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {AFTLOZ_THEMES.map((opt) => {
             const active = theme === opt.id;
+            const ModeIcon = opt.isDark ? Moon : Sun;
             return (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setTheme(opt.id)}
+                onClick={() => {
+                  setTheme(opt.id);
+                  showSuccess('Theme updated', opt.label);
+                }}
                 aria-pressed={active}
-                className={`flex min-h-[76px] flex-col justify-between rounded-xl border p-3.5 text-left transition-all ${
+                style={
                   active
-                    ? 'border-[#00F0FF] bg-[#00F0FF]/10 shadow-[0_0_20px_-10px_rgba(0,240,255,0.55)]'
-                    : 'border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:hover:border-zinc-700'
+                    ? {
+                        borderColor: opt.accentHex,
+                        boxShadow: `0 0 24px -12px ${opt.accentHex}`,
+                      }
+                    : undefined
+                }
+                className={`group flex min-h-[104px] flex-col justify-between rounded-2xl border p-3.5 text-left transition-all ${
+                  active
+                    ? 'bg-zinc-50 dark:bg-[#0d111a]'
+                    : 'border-zinc-200 bg-zinc-50/70 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:hover:border-zinc-700'
                 }`}
               >
+                {/* Live Mini Preview Bar */}
                 <div className="flex w-full items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div
+                    className="flex items-center gap-1.5 rounded-lg border border-black/10 px-2 py-1 dark:border-white/10"
+                    style={{backgroundColor: opt.bgHex}}
+                  >
                     <span
-                      className={`h-4 w-4 rounded-full border ${opt.swatchClass}`}
+                      className="h-3.5 w-3.5 rounded-full border border-white/20"
+                      style={{backgroundColor: opt.surfaceHex}}
                       aria-hidden="true"
                     />
-                    <Icon
-                      className={`h-4 w-4 ${
-                        active
-                          ? 'text-cyan-700 dark:text-[#00F0FF]'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
+                    <span
+                      className="h-3.5 w-3.5 rounded-full"
+                      style={{backgroundColor: opt.accentHex}}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="h-3.5 w-3.5 rounded-full"
+                      style={{backgroundColor: opt.secondaryHex}}
                       aria-hidden="true"
                     />
                   </div>
+
                   {active ? (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#00F0FF] text-[#05080d]">
+                    <span
+                      className="flex h-5 w-5 items-center justify-center rounded-full"
+                      style={{
+                        backgroundColor: opt.accentHex,
+                        color: opt.accentContrastHex,
+                      }}
+                    >
                       <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
                     </span>
-                  ) : null}
+                  ) : (
+                    <ModeIcon
+                      className="h-4 w-4 text-zinc-400 dark:text-zinc-500"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
 
-                <div className="mt-2.5">
+                <div className="mt-3">
                   <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
                     {opt.label}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
                     {opt.subtitle}
                   </p>
                 </div>
@@ -395,7 +407,7 @@ export function SettingsView({
               <button
                 type="submit"
                 disabled={savingAccount}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:opacity-50"
+                className="aftloz-accent-bg inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 <span>{savingAccount ? 'Saving...' : 'Save Changes'}</span>
@@ -412,7 +424,7 @@ export function SettingsView({
               onClick={() =>
                 onOpenSignIn('Sign in with Discord or Google to manage your account.')
               }
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+              className="aftloz-accent-bg inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>Sign In</span>
@@ -506,9 +518,11 @@ export function SettingsView({
             <button
               type="button"
               onClick={() =>
-                onOpenSignIn('Sign in with Discord or Google to manage account settings.')
+                onOpenSignIn(
+                  'Sign in with Discord or Google to manage account settings.',
+                )
               }
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+              className="aftloz-accent-bg inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>Sign In</span>

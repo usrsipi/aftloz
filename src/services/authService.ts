@@ -239,7 +239,38 @@ async function attachCrewToProfile(profile: Profile | null): Promise<Profile | n
   }
 }
 
+const PERMANENT_OWNER_EMAIL = 'usrsipi@gmail.com';
+
+function isPermanentOwnerEmail(email: string | null | undefined): boolean {
+  return (email ?? '').trim().toLowerCase() === PERMANENT_OWNER_EMAIL;
+}
+
 export const authService = {
+  async syncOwnerRole(user: User | null | undefined): Promise<boolean> {
+    if (!user) return false;
+    try {
+      const supabase = getSupabaseClient();
+      const {data, error} = await supabase.rpc('sync_owner_role');
+      if (error) {
+        if (
+          error.code === '42883' ||
+          error.code === 'PGRST202' ||
+          (error.message ?? '').includes('sync_owner_role')
+        ) {
+          return isPermanentOwnerEmail(user.email);
+        }
+        apiLogger.warn('Auth', 'sync_owner_role RPC warning', {
+          code: error.code,
+          message: error.message,
+        });
+        return isPermanentOwnerEmail(user.email);
+      }
+      return Boolean(data) || isPermanentOwnerEmail(user.email);
+    } catch {
+      return isPermanentOwnerEmail(user.email);
+    }
+  },
+
   getAuthIdentity(user: User): AuthIdentityInfo {
     const stored = getStoredProvider();
     const metaProvider =
@@ -703,7 +734,14 @@ export const authService = {
       throw new Error(error.message || 'Could not load your profile.');
     }
 
-    const profile = data as Profile | null;
+    let profile = data as Profile | null;
+
+    if (profile) {
+      const ownerSynced = await this.syncOwnerRole(user);
+      if (ownerSynced && (!profile.is_owner || !profile.is_vip)) {
+        profile = {...profile, is_owner: true, is_vip: true};
+      }
+    }
 
     if (profile && !profile.avatar_url && identity.avatarUrl) {
       const updateQuery = profile.provider
@@ -719,7 +757,11 @@ export const authService = {
 
       const {data: synced} = await updateQuery.select('*').maybeSingle();
       if (synced) {
-        const hydrated = await attachCrewToProfile(synced as Profile);
+        let syncedProfile = synced as Profile;
+        if (isPermanentOwnerEmail(user.email)) {
+          syncedProfile = {...syncedProfile, is_owner: true, is_vip: true};
+        }
+        const hydrated = await attachCrewToProfile(syncedProfile);
         endTimer();
         return hydrated;
       }
@@ -1049,7 +1091,13 @@ export const authService = {
       throw new Error(error.message || 'Could not save profile.');
     }
 
-    const hydrated = await attachCrewToProfile(data as Profile);
+    let savedProfile = data as Profile;
+    const ownerSynced = await this.syncOwnerRole(user);
+    if (ownerSynced && (!savedProfile.is_owner || !savedProfile.is_vip)) {
+      savedProfile = {...savedProfile, is_owner: true, is_vip: true};
+    }
+
+    const hydrated = await attachCrewToProfile(savedProfile);
     endTimer();
     return hydrated as Profile;
   },

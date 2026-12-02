@@ -75,6 +75,7 @@ function AFTLOZShell() {
       const promise = (async () => {
         setLoadingProfile(true);
         try {
+          await authService.syncOwnerRole(user);
           let fetched = await authService.getProfile(user);
           if (identity.provider === 'discord' && activeSession.provider_token) {
             const syncRes = await authService.syncProfileFromDiscord(

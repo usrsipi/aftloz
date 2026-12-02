@@ -11,11 +11,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
+import type {AchievementStats} from '../../lib/achievements';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {isSafeHttpUrl} from '../../lib/validation';
+import {achievementService} from '../../services/achievementService';
 import {authService} from '../../services/authService';
 import {
   friendService,
@@ -37,12 +40,16 @@ export function ProfilePreviewPopover() {
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const [fetchedProfile, setFetchedProfile] = useState<MemberProfile | null>(null);
+  const [achievementStats, setAchievementStats] = useState<AchievementStats | null>(null);
   const [friendship, setFriendship] = useState<PairFriendshipState>({
     status: 'none',
     friendshipId: null,
   });
   const [loadingFriendship, setLoadingFriendship] = useState(false);
   const [friendBusy, setFriendBusy] = useState(false);
+  const [positionStyle, setPositionStyle] = useState<{top: number; left: number} | null>(
+    null,
+  );
 
   const target = ctx?.target ?? null;
 
@@ -72,10 +79,12 @@ export function ProfilePreviewPopover() {
 
   useEffect(() => {
     setFetchedProfile(null);
+    setAchievementStats(null);
     setFriendship({status: 'none', friendshipId: null});
     if (!target || !baseProfile) return;
 
     let cancelled = false;
+    const resolvedBaseProvider = (baseProfile.provider ?? 'google') as AuthProviderType;
 
     if (!directoryMatch && baseProfile.username) {
       void authService
@@ -86,12 +95,25 @@ export function ProfilePreviewPopover() {
         .catch(() => undefined);
     }
 
+    void achievementService
+      .fetchProfileAchievementStats(baseProfile.id, resolvedBaseProvider, {
+        successful_trades_count:
+          directoryMatch?.successful_trades_count ??
+          baseProfile.successful_trades_count ??
+          0,
+        has_crew: Boolean(directoryMatch?.crew_id || directoryMatch?.crew || baseProfile.crew),
+      })
+      .then((stats) => {
+        if (!cancelled) setAchievementStats(stats);
+      })
+      .catch(() => undefined);
+
     if (
       ctx?.currentUserId &&
       ctx.currentProvider &&
       !(
         ctx.currentUserId === baseProfile.id &&
-        ctx.currentProvider === ((baseProfile.provider ?? 'google') as AuthProviderType)
+        ctx.currentProvider === resolvedBaseProvider
       )
     ) {
       setLoadingFriendship(true);
@@ -100,7 +122,7 @@ export function ProfilePreviewPopover() {
           ctx.currentUserId,
           ctx.currentProvider,
           baseProfile.id,
-          (baseProfile.provider ?? 'google') as AuthProviderType,
+          resolvedBaseProvider,
         )
         .then((res) => {
           if (!cancelled) setFriendship(res);
@@ -136,36 +158,67 @@ export function ProfilePreviewPopover() {
     };
   }, [target, ctx]);
 
-  const positionStyle = useMemo(() => {
+  const computePosition = useCallback(() => {
     if (typeof window === 'undefined' || window.innerWidth < 640) {
-      return null;
+      setPositionStyle(null);
+      return;
     }
     const rect = target?.anchorRect;
-    if (!rect) return null;
+    const cardEl = cardRef.current;
+    if (!rect || !cardEl) {
+      setPositionStyle(null);
+      return;
+    }
 
-    const cardWidth = 320;
-    const cardApproxHeight = 310;
     const margin = 12;
+    const measured = cardEl.getBoundingClientRect();
+    const cardWidth = measured.width > 0 ? measured.width : 320;
+    const cardHeight = measured.height > 0 ? measured.height : 360;
 
     let left = rect.left;
     if (rect.left > window.innerWidth - cardWidth - margin) {
       left = Math.max(margin, rect.left - cardWidth - 10);
-    } else if (left + cardWidth > window.innerWidth - margin) {
-      left = Math.max(margin, window.innerWidth - cardWidth - margin);
     }
+    left = Math.max(margin, Math.min(left, window.innerWidth - cardWidth - margin));
 
     let top = rect.bottom + 8;
-    if (top + cardApproxHeight > window.innerHeight - margin) {
-      top = Math.max(margin, Math.min(rect.top, window.innerHeight - cardApproxHeight - margin));
+    if (top + cardHeight > window.innerHeight - margin) {
+      const flippedTop = rect.top - cardHeight - 8;
+      top = flippedTop >= margin ? flippedTop : window.innerHeight - cardHeight - margin;
     }
+    top = Math.max(margin, Math.min(top, window.innerHeight - cardHeight - margin));
 
-    return {
-      top: `${Math.round(top)}px`,
-      left: `${Math.round(left)}px`,
-    };
+    setPositionStyle({
+      top: Math.round(top),
+      left: Math.round(left),
+    });
   }, [target?.anchorRect]);
 
-  if (!ctx || !target || !resolvedProfile) return null;
+  useLayoutEffect(() => {
+    if (!target || !resolvedProfile) {
+      setPositionStyle(null);
+      return;
+    }
+    computePosition();
+    const handleReposition = () => computePosition();
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [
+    target,
+    resolvedProfile,
+    achievementStats,
+    friendship.status,
+    loadingFriendship,
+    computePosition,
+  ]);
+
+  if (!ctx || !target || !resolvedProfile || typeof document === 'undefined') {
+    return null;
+  }
 
   const safeBanner = isSafeHttpUrl(resolvedProfile.banner_url)
     ? resolvedProfile.banner_url!
@@ -229,21 +282,25 @@ export function ProfilePreviewPopover() {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sm:block sm:bg-transparent sm:p-0">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] sm:block sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
       <div
         ref={cardRef}
         role="dialog"
         aria-label={`Profile preview for @${resolvedProfile.username ?? 'member'}`}
-        style={positionStyle ?? undefined}
-        className={`w-full max-w-[320px] overflow-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[#11141c] ${
+        style={
+          positionStyle
+            ? {top: `${positionStyle.top}px`, left: `${positionStyle.left}px`}
+            : undefined
+        }
+        className={`max-h-[calc(100vh-24px)] w-full max-w-[320px] overflow-y-auto overflow-x-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[var(--aftloz-surface)] ${
           isVipOwner
             ? 'border-[#FFB800]/75 shadow-[0_0_32px_-8px_rgba(255,184,0,0.5)]'
             : 'border-zinc-200 dark:border-[#242a3a]'
         }`}
       >
         {/* Mini 3:1 Banner */}
-        <div className="relative aspect-[3/1] w-full overflow-hidden bg-zinc-900">
+        <div className="relative aspect-[3/1] w-full shrink-0 overflow-hidden bg-zinc-900">
           {safeBanner ? (
             <img
               src={safeBanner}
@@ -281,13 +338,13 @@ export function ProfilePreviewPopover() {
                 username={resolvedProfile.username}
                 avatarUrl={resolvedProfile.avatar_url}
                 size="lg"
-                className={`h-14 w-14 ring-4 ring-white dark:ring-[#11141c] ${
+                className={`h-14 w-14 ring-4 ring-white dark:ring-[var(--aftloz-surface)] ${
                   isVipOwner ? 'border-2 border-[#FFB800]' : ''
                 }`}
               />
               <span
                 title={isOnline ? 'Online' : 'Offline'}
-                className={`absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[#11141c] ${
+                className={`absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[var(--aftloz-surface)] ${
                   isOnline ? 'bg-emerald-500' : 'bg-zinc-500'
                 }`}
               />
@@ -314,7 +371,7 @@ export function ProfilePreviewPopover() {
                 />
               ) : null}
               {resolvedProfile.crew ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/35 bg-[#00F0FF]/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-[var(--aftloz-accent)]">
                   <Users className="h-2.5 w-2.5" aria-hidden="true" />
                   <span>{resolvedProfile.crew.crew_name}</span>
                 </span>
@@ -342,6 +399,7 @@ export function ProfilePreviewPopover() {
             )}
 
             <TradeAchievements
+              stats={achievementStats}
               completedCount={resolvedProfile.successful_trades_count}
               compact
             />
@@ -367,7 +425,7 @@ export function ProfilePreviewPopover() {
                         is_owner: resolvedProfile.is_owner,
                       });
                     }}
-                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                    className="aftloz-accent-bg flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold hover:brightness-110"
                   >
                     <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Send DM</span>
@@ -396,7 +454,7 @@ export function ProfilePreviewPopover() {
                     type="button"
                     disabled={friendBusy}
                     onClick={() => void handleAddFriend()}
-                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#00F0FF]/50 bg-[#00F0FF]/12 px-3 text-xs font-bold text-cyan-700 hover:bg-[#00F0FF]/20 disabled:opacity-50 dark:text-[#00F0FF]"
+                    className="aftloz-accent-soft flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold text-cyan-800 hover:brightness-110 disabled:opacity-50 dark:text-[var(--aftloz-accent)]"
                   >
                     {friendBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -427,7 +485,7 @@ export function ProfilePreviewPopover() {
                   ctx.closePopover();
                   if (uname) ctx.onNavigateToProfile(uname);
                 }}
-                className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:hover:bg-zinc-800"
+                className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-zinc-800"
               >
                 <span>View Full Profile</span>
                 <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
@@ -451,6 +509,7 @@ export function ProfilePreviewPopover() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

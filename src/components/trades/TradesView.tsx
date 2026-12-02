@@ -270,7 +270,7 @@ export function TradesView({
                 1v1 Trade Duels
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Up to 5 offer attempts, live duel chat, and mutual Lock-In to unlock
+                Up to 10 offer attempts, live duel chat, and mutual Lock-In to unlock
                 downloads.
               </p>
             </div>
@@ -372,7 +372,7 @@ export function TradesView({
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   {subTab === 'duels'
                     ? 'No active 1v1 Trade Duels'
-                    : 'No finished duels in the last 24 hours'}
+                    : 'No finished duels yet'}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                   Hit the Trade button on any Audio or Video Demo to challenge a creator.
@@ -417,7 +417,7 @@ export function TradesView({
                               ? 'Deal Sealed'
                               : room.status === 'cancelled'
                                 ? 'Cancelled'
-                                : `Active · ${room.attempts_used}/5 Offers`}
+                                : `Active · ${room.attempts_used}/10 Offers`}
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">

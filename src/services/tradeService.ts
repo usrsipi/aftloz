@@ -219,6 +219,49 @@ function buildFallbackProfile(id: string, provider: AuthProviderType): ProfileSu
 }
 
 export const tradeService = {
+  async fetchTradeRoomTtlMinutes(): Promise<number> {
+    try {
+      const supabase = getSupabaseClient();
+      const {data, error} = await supabase
+        .from('site_settings')
+        .select('trade_room_ttl_minutes')
+        .eq('id', 'global')
+        .maybeSingle();
+      if (error || !data) return 15;
+      const val = Number((data as {trade_room_ttl_minutes?: number}).trade_room_ttl_minutes);
+      return [5, 15, 60, 1440].includes(val) ? val : 15;
+    } catch {
+      return 15;
+    }
+  },
+
+  async updateTradeRoomTtlMinutes(minutes: 5 | 15 | 60 | 1440): Promise<number> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('site_settings')
+      .upsert(
+        {
+          id: 'global',
+          trade_room_ttl_minutes: minutes,
+          updated_at: new Date().toISOString(),
+        },
+        {onConflict: 'id'},
+      )
+      .select('trade_room_ttl_minutes')
+      .single();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        throw new Error(
+          'Run supabase/migrations/006_audio_crop_owner_sync_achievements_themes.sql in Supabase SQL Editor first.',
+        );
+      }
+      throw new Error(error.message || 'Could not update Trade Duel expiry timer.');
+    }
+
+    return Number((data as {trade_room_ttl_minutes?: number}).trade_room_ttl_minutes ?? minutes);
+  },
+
   async purgeExpiredTradeRooms(): Promise<number> {
     try {
       const supabase = getSupabaseClient();

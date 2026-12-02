@@ -140,14 +140,14 @@ export function DiscordSidebar({
             onClick={() => handleChannelClick('home')}
             className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
               activeChannel === 'home'
-                ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
                 : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
             }`}
           >
             <Home
               className={`h-4 w-4 shrink-0 ${
                 activeChannel === 'home'
-                  ? 'text-[#00F0FF]'
+                  ? 'aftloz-accent-text'
                   : 'text-zinc-400 dark:text-zinc-500'
               }`}
               aria-hidden="true"
@@ -167,7 +167,7 @@ export function DiscordSidebar({
               onClick={() => handleChannelClick('audio')}
               className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
                 activeChannel === 'audio'
-                  ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                  ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
                   : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
               }`}
             >
@@ -175,7 +175,7 @@ export function DiscordSidebar({
                 <FileAudio
                   className={`h-4 w-4 shrink-0 ${
                     activeChannel === 'audio'
-                      ? 'text-[#00F0FF]'
+                      ? 'aftloz-accent-text'
                       : 'text-zinc-400 dark:text-zinc-500'
                   }`}
                   aria-hidden="true"
@@ -192,7 +192,7 @@ export function DiscordSidebar({
               onClick={() => handleChannelClick('video')}
               className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
                 activeChannel === 'video'
-                  ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                  ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
                   : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
               }`}
             >
@@ -200,7 +200,7 @@ export function DiscordSidebar({
                 <Film
                   className={`h-4 w-4 shrink-0 ${
                     activeChannel === 'video'
-                      ? 'text-[#00F0FF]'
+                      ? 'aftloz-accent-text'
                       : 'text-zinc-400 dark:text-zinc-500'
                   }`}
                   aria-hidden="true"
@@ -217,7 +217,7 @@ export function DiscordSidebar({
               onClick={() => handleChannelClick('trades')}
               className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
                 activeChannel === 'trades'
-                  ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                  ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
                   : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
               }`}
             >
@@ -225,7 +225,7 @@ export function DiscordSidebar({
                 <ArrowLeftRight
                   className={`h-4 w-4 shrink-0 ${
                     activeChannel === 'trades'
-                      ? 'text-[#00F0FF]'
+                      ? 'aftloz-accent-text'
                       : 'text-zinc-400 dark:text-zinc-500'
                   }`}
                   aria-hidden="true"
@@ -233,7 +233,7 @@ export function DiscordSidebar({
                 <span className="truncate">Trades</span>
               </span>
               {incomingTradesCount > 0 ? (
-                <span className="rounded-full bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+                <span className="aftloz-accent-bg rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums">
                   {incomingTradesCount > 99 ? '99+' : incomingTradesCount}
                 </span>
               ) : null}
@@ -269,7 +269,7 @@ export function DiscordSidebar({
             onClick={() => handleChannelClick('notifications')}
             className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
               activeChannel === 'notifications'
-                ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
                 : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
             }`}
           >
@@ -277,7 +277,7 @@ export function DiscordSidebar({
               <Bell
                 className={`h-4 w-4 shrink-0 ${
                   activeChannel === 'notifications'
-                    ? 'text-[#00F0FF]'
+                    ? 'aftloz-accent-text'
                     : 'text-zinc-400 dark:text-zinc-500'
                 }`}
                 aria-hidden="true"
@@ -296,7 +296,7 @@ export function DiscordSidebar({
             onClick={() => handleChannelClick('messages')}
             className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
               activeChannel === 'messages'
-                ? 'bg-[#00F0FF]/12 text-cyan-700 dark:text-white'
+                ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
                 : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
             }`}
           >
@@ -304,7 +304,7 @@ export function DiscordSidebar({
               <MessageCircle
                 className={`h-4 w-4 shrink-0 ${
                   activeChannel === 'messages'
-                    ? 'text-[#00F0FF]'
+                    ? 'aftloz-accent-text'
                     : 'text-zinc-400 dark:text-zinc-500'
                 }`}
                 aria-hidden="true"
@@ -312,7 +312,7 @@ export function DiscordSidebar({
               <span className="truncate">Messages</span>
             </span>
             {unreadDmsCount > 0 ? (
-              <span className="rounded-full bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+              <span className="aftloz-accent-bg rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums">
                 {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
               </span>
             ) : null}
@@ -379,9 +379,9 @@ export function DiscordSidebar({
             onCloseMobileDrawer();
             onOpenSiteFeedback();
           }}
-          className="flex min-h-[36px] w-full items-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-3 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[#00F0FF]/45 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#090a0f]/70 dark:text-zinc-400 dark:hover:border-[#00F0FF]/45 dark:hover:text-zinc-100"
+          className="flex min-h-[36px] w-full items-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-3 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-zinc-900 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]/80 dark:text-zinc-400 dark:hover:border-[var(--aftloz-accent-border)] dark:hover:text-zinc-100"
         >
-          <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" aria-hidden="true" />
+          <MessageSquarePlus className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Suggest / Request Site Change</span>
         </button>
       </div>
@@ -426,7 +426,7 @@ export function DiscordSidebar({
                 aria-label="Open settings"
                 className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl transition-colors ${
                   activeChannel === 'settings'
-                    ? 'bg-[#00F0FF]/15 text-[#00F0FF]'
+                    ? 'aftloz-accent-soft border'
                     : 'text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white'
                 }`}
               >
@@ -450,7 +450,7 @@ export function DiscordSidebar({
                 onCloseMobileDrawer();
                 onOpenSignIn();
               }}
-              className="flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 hover:brightness-110"
+              className="aftloz-accent-bg flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-xs font-extrabold shadow-md hover:brightness-110"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>Sign In</span>
@@ -462,7 +462,7 @@ export function DiscordSidebar({
               aria-label="Open settings"
               className={`flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border transition-colors ${
                 activeChannel === 'settings'
-                  ? 'border-[#00F0FF]/50 bg-[#00F0FF]/15 text-[#00F0FF]'
+                  ? 'aftloz-accent-soft'
                   : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >

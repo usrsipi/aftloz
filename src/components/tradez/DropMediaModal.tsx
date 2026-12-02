@@ -34,6 +34,7 @@ import {
   type Track,
 } from '../../types/database';
 import {SiteLimitsBanner} from '../layout/SiteLimitsBanner';
+import {AudioTrimStudio} from './AudioTrimStudio';
 
 interface DropMediaModalProps {
   isOpen: boolean;
@@ -106,6 +107,8 @@ export function DropMediaModal({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const [detectedDuration, setDetectedDuration] = useState<number | null>(null);
+  const [cropSourceFile, setCropSourceFile] = useState<File | null>(null);
+  const [cropSourceDuration, setCropSourceDuration] = useState<number | null>(null);
   const [bgUploadState, setBgUploadState] = useState<BackgroundUploadState>('idle');
   const [uploadedAsset, setUploadedAsset] = useState<CloudinaryUploadResult | null>(null);
 
@@ -158,6 +161,8 @@ export function DropMediaModal({
     bgUploadPromiseRef.current = null;
     setSelectedFile(null);
     setDetectedDuration(null);
+    setCropSourceFile(null);
+    setCropSourceDuration(null);
     setUploadedAsset(null);
     setBgUploadState('idle');
     setUploadProgress(0);
@@ -308,7 +313,7 @@ export function DropMediaModal({
         return;
       }
 
-      // Non-blocking 2s-timeout duration check enforcing 1:00 max on BOTH Audio & Video
+      // Non-blocking 2s-timeout duration check: Video rejects > 1:00, Audio > 1:00 opens Crop Studio
       let dur: number | null = null;
       try {
         dur = await uploadService.extractDurationSeconds(file, mediaType);
@@ -317,10 +322,14 @@ export function DropMediaModal({
             ? MAX_VIDEO_DURATION_SECONDS
             : MAX_AUDIO_DURATION_SECONDS;
         if (dur !== null && dur > maxSecs + 0.5) {
+          if (mediaType === 'audio') {
+            clearSelectedFile();
+            setCropSourceFile(file);
+            setCropSourceDuration(dur);
+            return;
+          }
           clearSelectedFile();
-          const capMsg = `${
-            mediaType === 'video' ? 'Video' : 'Audio'
-          } is ${formatAudioTime(dur)}. Max allowed length is 1:00.`;
+          const capMsg = `Video is ${formatAudioTime(dur)}. Max allowed length is 1:00.`;
           setFormError(capMsg);
           setFailedStep('checking');
           showError('Duration limit exceeded', capMsg);
@@ -666,6 +675,45 @@ export function DropMediaModal({
           ))}
         </div>
 
+        {cropSourceFile ? (
+          <AudioTrimStudio
+            file={cropSourceFile}
+            fallbackDuration={cropSourceDuration}
+            onCancel={() => {
+              setCropSourceFile(null);
+              setCropSourceDuration(null);
+              if (fileInputRef.current) fileInputRef.current.value = '';
+            }}
+            onConfirmTrim={(trimmedFile, trimmedDuration, origName) => {
+              const nextEpoch = uploadEpochRef.current + 1;
+              uploadEpochRef.current = nextEpoch;
+              setCropSourceFile(null);
+              setCropSourceDuration(null);
+              setSelectedFile(trimmedFile);
+              setDetectedDuration(trimmedDuration);
+              setUploadedAsset(null);
+              setFormError(null);
+              setFailedStep(null);
+
+              const autoTitle = buildAutoTitleFromFilename(origName);
+              if (autoTitle) {
+                setTitle((prev) => {
+                  const trimmed = prev.trim();
+                  if (!trimmed || trimmed === lastAutoTitleRef.current) {
+                    lastAutoTitleRef.current = autoTitle;
+                    return autoTitle;
+                  }
+                  return prev;
+                });
+              }
+
+              setBgUploadState('uploading');
+              const promise = startUploadPipeline(trimmedFile, nextEpoch);
+              bgUploadPromiseRef.current = promise;
+              void promise.catch(() => undefined);
+            }}
+          />
+        ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* STEP 1: FILE PICKER FIRST */}
           <div>
@@ -1033,6 +1081,7 @@ export function DropMediaModal({
             </button>
           </div>
         </form>
+        )}
       </div>
 
       {/* Floating Progress Overlay only when actively publishing and awaiting upload/save */}

@@ -2,7 +2,9 @@ import type {Session, User} from '@supabase/supabase-js';
 import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
+import type {AchievementStats} from '../../lib/achievements';
 import {isSafeHttpUrl} from '../../lib/validation';
+import {achievementService} from '../../services/achievementService';
 import {authService} from '../../services/authService';
 import {
   friendService,
@@ -97,6 +99,7 @@ export function ProfileView({
     friendshipId: null,
   });
   const [friendBusy, setFriendBusy] = useState(false);
+  const [achievementStats, setAchievementStats] = useState<AchievementStats | null>(null);
 
   const targetProvider = (profile.provider ?? 'google') as AuthProviderType;
 
@@ -160,6 +163,66 @@ export function ProfileView({
       reactionTotal,
     };
   }, [tracks]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const hasSocialLinks = Boolean(
+      isSafeHttpUrl(profile.youtube_url) ||
+        isSafeHttpUrl(profile.tiktok_url) ||
+        isSafeHttpUrl(profile.instagram_url) ||
+        profile.discord_handle?.trim() ||
+        profile.roblox_url?.trim(),
+    );
+    const hasCrew = Boolean(profile.crew_id || profile.crew);
+
+    void achievementService
+      .fetchProfileAchievementStats(profile.id, targetProvider, {
+        successful_trades_count: profile.successful_trades_count ?? 0,
+        demos_count: stats.totalPosts,
+        reactions_received_count: stats.reactionTotal,
+        has_crew: hasCrew,
+        has_social_links: hasSocialLinks,
+      })
+      .then((loaded) => {
+        if (cancelled) return;
+        setAchievementStats(loaded);
+        if (isOwnProfile && currentUser && currentProvider) {
+          achievementService.syncUnlockToasts(
+            currentUser.id,
+            currentProvider,
+            loaded,
+            (ach) => {
+              showSuccess(
+                'Achievement Unlocked!',
+                `${ach.emoji} ${ach.title} — ${ach.description}`,
+              );
+            },
+          );
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    profile.id,
+    targetProvider,
+    profile.successful_trades_count,
+    profile.crew_id,
+    profile.crew,
+    profile.youtube_url,
+    profile.tiktok_url,
+    profile.instagram_url,
+    profile.discord_handle,
+    profile.roblox_url,
+    stats.totalPosts,
+    stats.reactionTotal,
+    isOwnProfile,
+    currentUser,
+    currentProvider,
+    showSuccess,
+  ]);
 
   const handleBannerSelect = (e: ChangeEvent<HTMLInputElement>) => {
     setFormError(null);
@@ -433,6 +496,7 @@ export function ProfileView({
           displayedBannerUrl={displayedBannerUrl}
           bannerInputRef={bannerInputRef}
           stats={stats}
+          achievementStats={achievementStats}
           friendshipState={friendshipState}
           friendBusy={friendBusy}
           onSendFriendRequest={handleSendFriendRequest}

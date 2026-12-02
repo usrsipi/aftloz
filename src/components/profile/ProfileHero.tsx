@@ -21,6 +21,7 @@ import {
 import {motion, useReducedMotion} from 'motion/react';
 import {useState, type ChangeEvent, type RefObject} from 'react';
 import {useToast} from '../../context/ToastContext';
+import type {AchievementStats} from '../../lib/achievements';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {PairFriendshipState} from '../../services/friendService';
@@ -44,6 +45,7 @@ interface ProfileHeroProps {
     videoCount: number;
     reactionTotal: number;
   };
+  achievementStats?: AchievementStats | null;
   friendshipState?: PairFriendshipState;
   friendBusy?: boolean;
   onSendFriendRequest?: () => Promise<void>;
@@ -116,6 +118,7 @@ export function ProfileHero({
   displayedBannerUrl,
   bannerInputRef,
   stats,
+  achievementStats,
   friendshipState,
   friendBusy = false,
   onSendFriendRequest,
@@ -591,7 +594,11 @@ export function ProfileHero({
           </div>
         </div>
 
-        <TradeAchievements completedCount={profile.successful_trades_count} />
+        <TradeAchievements
+          stats={achievementStats}
+          completedCount={profile.successful_trades_count}
+          displayName={getDisplayName(profile)}
+        />
       </div>
     </>
   );

@@ -38,8 +38,10 @@ import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
+import type {AchievementStats} from '../lib/achievements';
 import type {AppRoute} from '../lib/routing';
-import {genreNameSchema} from '../lib/validation';
+import {genreNameSchema, isSafeHttpUrl} from '../lib/validation';
+import {achievementService} from '../services/achievementService';
 import {authService} from '../services/authService';
 import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
@@ -269,6 +271,81 @@ export function TradezPage({
     onRequireSignIn: openSignInModal,
     onError: showError,
   });
+
+  const achievementTimerRef = useRef<number | null>(null);
+
+  const checkOwnAchievementUnlocks = useCallback(
+    async (overrides?: Partial<AchievementStats>) => {
+      if (!user || !profile || !activeProvider) return;
+      try {
+        const hasSocialLinks = Boolean(
+          isSafeHttpUrl(profile.youtube_url) ||
+            isSafeHttpUrl(profile.tiktok_url) ||
+            isSafeHttpUrl(profile.instagram_url) ||
+            profile.discord_handle?.trim() ||
+            profile.roblox_url?.trim(),
+        );
+        const stats = await achievementService.fetchProfileAchievementStats(
+          user.id,
+          activeProvider,
+          {
+            successful_trades_count: profile.successful_trades_count ?? 0,
+            has_crew: Boolean(profile.crew_id || profile.crew),
+            has_social_links: hasSocialLinks,
+            ...overrides,
+          },
+        );
+        achievementService.syncUnlockToasts(user.id, activeProvider, stats, (ach) => {
+          showSuccess(
+            'Achievement Unlocked!',
+            `${ach.emoji} ${ach.title} — ${ach.description}`,
+          );
+        });
+      } catch {
+        // Non-fatal
+      }
+    },
+    [user, profile, activeProvider, showSuccess],
+  );
+
+  useEffect(() => {
+    if (!user || !profile || !activeProvider) return;
+    void checkOwnAchievementUnlocks();
+  }, [
+    user,
+    activeProvider,
+    profile?.id,
+    profile?.successful_trades_count,
+    profile?.crew_id,
+    profile?.youtube_url,
+    profile?.tiktok_url,
+    profile?.instagram_url,
+    profile?.discord_handle,
+    profile?.roblox_url,
+    checkOwnAchievementUnlocks,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (achievementTimerRef.current !== null) {
+        window.clearTimeout(achievementTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleToggleReaction = useCallback(
+    (trackId: string, emoji: (typeof ALLOWED_REACTION_EMOJIS)[number]) => {
+      toggleReaction(trackId, emoji);
+      if (!user || !profile || !activeProvider) return;
+      if (achievementTimerRef.current !== null) {
+        window.clearTimeout(achievementTimerRef.current);
+      }
+      achievementTimerRef.current = window.setTimeout(() => {
+        void checkOwnAchievementUnlocks();
+      }, 950);
+    },
+    [toggleReaction, user, profile, activeProvider, checkOwnAchievementUnlocks],
+  );
 
   useEffect(() => {
     if (authError && !user) {
@@ -1481,7 +1558,7 @@ export function TradezPage({
                   onProfileUpdated={onProfileUpdated}
                   onSignOut={onSignOut}
                   onOpenDMWithProfile={handleOpenDMWithProfile}
-                  onToggleReaction={toggleReaction}
+                  onToggleReaction={handleToggleReaction}
                   onAddComment={handleAddComment}
                   onDeleteComment={handleDeleteComment}
                   onEditTrack={handleOpenEditTrack}
@@ -1732,7 +1809,7 @@ export function TradezPage({
                       onLoadMore={() => void handleLoadMore()}
                       onRetry={() => void loadFeed('audio', false)}
                       onOpenDrop={handleOpenDrop}
-                      onToggleReaction={toggleReaction}
+                      onToggleReaction={handleToggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
                       onEditTrack={handleOpenEditTrack}
@@ -1759,7 +1836,7 @@ export function TradezPage({
                       onLoadMore={() => void handleLoadMore()}
                       onRetry={() => void loadFeed('video', false)}
                       onOpenDrop={handleOpenDrop}
-                      onToggleReaction={toggleReaction}
+                      onToggleReaction={handleToggleReaction}
                       onAddComment={handleAddComment}
                       onDeleteComment={handleDeleteComment}
                       onEditTrack={handleOpenEditTrack}
@@ -1836,6 +1913,9 @@ export function TradezPage({
                 setActiveMediaTab(mediaType);
                 setSelectedGenre('all');
                 onNavigate({kind: 'tradez', mediaTab: mediaType});
+                window.setTimeout(() => {
+                  void checkOwnAchievementUnlocks({demos_count: ownTracks.length + 1});
+                }, 450);
               }}
             />
           </Suspense>

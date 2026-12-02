@@ -630,7 +630,7 @@ export function TrackCard({
                 }}
                 className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/50 bg-[#FFB800]/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-[#FFB800]/22 dark:text-[#FFB800]"
               >
-                Suggest Genre
+                Tag / Request Genre
               </button>
             ) : null}
           </div>

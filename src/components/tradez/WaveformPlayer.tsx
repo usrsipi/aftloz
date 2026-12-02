@@ -36,7 +36,7 @@ export function WaveformPlayer({
     notifyPaused,
     handleTrackEnded,
   } = useAudioPlayer();
-  const {isDarkSurface} = useTheme();
+  const {isDarkSurface, activeThemeMeta} = useTheme();
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const waveformRef = useRef<HTMLDivElement | null>(null);
@@ -169,8 +169,8 @@ export function WaveformPlayer({
       container,
       media: audioEl,
       waveColor: isDarkSurface ? '#334155' : '#CBD5E1',
-      progressColor: '#00F0FF',
-      cursorColor: '#FFB800',
+      progressColor: activeThemeMeta.accentHex,
+      cursorColor: activeThemeMeta.secondaryHex,
       cursorWidth: 2,
       barWidth: 2,
       barGap: 2,
@@ -212,9 +212,10 @@ export function WaveformPlayer({
   useEffect(() => {
     wavesurferRef.current?.setOptions({
       waveColor: isDarkSurface ? '#334155' : '#CBD5E1',
-      progressColor: '#00F0FF',
+      progressColor: activeThemeMeta.accentHex,
+      cursorColor: activeThemeMeta.secondaryHex,
     });
-  }, [isDarkSurface]);
+  }, [isDarkSurface, activeThemeMeta.accentHex, activeThemeMeta.secondaryHex]);
 
   const handleTogglePlay = async () => {
     const el = audioRef.current;
@@ -352,9 +353,17 @@ export function WaveformPlayer({
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${trackTitle}` : `Play ${trackTitle}`}
-          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00F0FF] ${
+          style={
             isPlaying
-              ? 'bg-[#00F0FF] text-[#05080d] shadow-md shadow-[#00F0FF]/35 hover:brightness-110'
+              ? {
+                  backgroundColor: activeThemeMeta.accentHex,
+                  color: activeThemeMeta.accentContrastHex,
+                }
+              : undefined
+          }
+          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            isPlaying
+              ? 'shadow-md hover:brightness-110'
               : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-[#19202e] dark:text-zinc-100 dark:hover:bg-[#232c3f]'
           }`}
         >
@@ -387,8 +396,11 @@ export function WaveformPlayer({
             <div className="relative flex h-11 items-center">
               <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                 <div
-                  className="h-full bg-[#00F0FF] transition-[width] duration-75"
-                  style={{width: `${progressPercent}%`}}
+                  className="h-full transition-[width] duration-75"
+                  style={{
+                    width: `${progressPercent}%`,
+                    backgroundColor: activeThemeMeta.accentHex,
+                  }}
                 />
               </div>
               <input
