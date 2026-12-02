@@ -1,6 +1,7 @@
 import {apiLogger} from '../lib/logger';
 import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import type {MemberProfile} from '../types/database';
+import {crewService} from './crewService';
 
 export function buildMemberKey(id: string, provider?: string | null): string {
   return `${id}:${provider ?? 'google'}`;
@@ -13,10 +14,22 @@ export const memberService = {
     let {data, error} = await supabase
       .from('profiles')
       .select(
-        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, created_at',
+        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, crew_id, banned_until, is_banned_permanently, ban_reason, created_at',
       )
       .not('username', 'is', null)
       .order('created_at', {ascending: false});
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const v1 = await supabase
+        .from('profiles')
+        .select(
+          'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, created_at',
+        )
+        .not('username', 'is', null)
+        .order('created_at', {ascending: false});
+      data = v1.data as typeof data;
+      error = v1.error;
+    }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       const fallback = await supabase
@@ -45,9 +58,22 @@ export const memberService = {
       return [];
     }
 
-    return ((data as MemberProfile[] | null) ?? []).filter((m) =>
+    const filtered = ((data as MemberProfile[] | null) ?? []).filter((m) =>
       Boolean(m.username && m.username.trim().length > 0),
     );
+
+    const hasCrewIds = filtered.some((m) => Boolean(m.crew_id));
+    if (!hasCrewIds) return filtered;
+
+    try {
+      const crewMap = await crewService.fetchApprovedCrewsSummaryMap();
+      return filtered.map((m) => ({
+        ...m,
+        crew: m.crew_id ? crewMap.get(m.crew_id) ?? null : null,
+      }));
+    } catch {
+      return filtered;
+    }
   },
 
   subscribeToOnlinePresence(

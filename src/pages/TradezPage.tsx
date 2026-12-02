@@ -1,6 +1,26 @@
 import type {Session, User} from '@supabase/supabase-js';
-import {LayoutGrid, List, Loader2, RefreshCw, Search, Tag} from 'lucide-react';
-import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Check,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Rows3,
+  Search,
+  Tag,
+} from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {HomeView} from '../components/home/HomeView';
@@ -19,6 +39,7 @@ import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AppRoute} from '../lib/routing';
+import {genreNameSchema} from '../lib/validation';
 import {authService} from '../services/authService';
 import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
@@ -30,6 +51,8 @@ import {
   isOwnerRequestNotification,
   notificationService,
 } from '../services/notificationService';
+import {siteFeedbackService} from '../services/siteFeedbackService';
+import {tradeService} from '../services/tradeService';
 import {tradezService} from '../services/tradezService';
 import {
   ALLOWED_REACTION_EMOJIS,
@@ -37,6 +60,7 @@ import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
   type CommentWithProfile,
+  type FeedViewMode,
   type MediaType,
   type MemberProfile,
   type NotificationRecord,
@@ -48,6 +72,9 @@ import {
 
 const CrewsView = lazy(() =>
   import('../components/crew/CrewsView').then((m) => ({default: m.CrewsView})),
+);
+const TradesView = lazy(() =>
+  import('../components/trades/TradesView').then((m) => ({default: m.TradesView})),
 );
 const CreditsView = lazy(() =>
   import('../components/layout/CreditsView').then((m) => ({default: m.CreditsView})),
@@ -73,6 +100,21 @@ const EditTrackModal = lazy(() =>
 const SuggestGenreModal = lazy(() =>
   import('../components/tradez/SuggestGenreModal').then((m) => ({
     default: m.SuggestGenreModal,
+  })),
+);
+const TradeOfferModal = lazy(() =>
+  import('../components/trades/TradeOfferModal').then((m) => ({
+    default: m.TradeOfferModal,
+  })),
+);
+const ModerationModal = lazy(() =>
+  import('../components/profile/ModerationModal').then((m) => ({
+    default: m.ModerationModal,
+  })),
+);
+const SiteFeedbackModal = lazy(() =>
+  import('../components/feedback/SiteFeedbackModal').then((m) => ({
+    default: m.SiteFeedbackModal,
   })),
 );
 
@@ -132,12 +174,22 @@ export function TradezPage({
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [genresOpen, setGenresOpen] = useState(false);
+  const [newGenreInput, setNewGenreInput] = useState('');
+  const [submittingGenreRequest, setSubmittingGenreRequest] = useState(false);
+  const [viewMode, setViewMode] = useState<FeedViewMode>('list');
   const [approvedGenres, setApprovedGenres] = useState<string[]>([...DEFAULT_GENRES]);
   const [dropModalOpen, setDropModalOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<TrackWithDetails | null>(null);
   const [suggestingGenreTrack, setSuggestingGenreTrack] =
     useState<TrackWithDetails | null>(null);
+  const [tradeTargetTrack, setTradeTargetTrack] = useState<TrackWithDetails | null>(
+    null,
+  );
+  const [moderationTarget, setModerationTarget] = useState<
+    Profile | MemberProfile | (ProfileSummary & Partial<MemberProfile>) | null
+  >(null);
+  const [siteFeedbackOpen, setSiteFeedbackOpen] = useState(false);
 
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -147,12 +199,13 @@ export function TradezPage({
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
 
-  // Community state: Members, Online Presence, Notifications, Owner Queue, DMs, Highlight
+  // Community state: Members, Online Presence, Notifications, Trades, Owner Queue, DMs, Highlight
   const [members, setMembers] = useState<MemberProfile[]>([]);
   const [onlineKeys, setOnlineKeys] = useState<Set<string>>(() => new Set());
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [ownerRequestsPendingCount, setOwnerRequestsPendingCount] = useState(0);
   const [unreadDmsCount, setUnreadDmsCount] = useState(0);
+  const [incomingTradesCount, setIncomingTradesCount] = useState(0);
   const [dmPartner, setDmPartner] = useState<ProfileSummary | null>(null);
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
   const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
@@ -161,6 +214,7 @@ export function TradezPage({
   tracksRef.current = tracks;
   const loadedTabsRef = useRef<Set<MediaType>>(new Set());
   const ignoreNotifRealtimeUntilRef = useRef(0);
+  const genreDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const activeProvider: AuthProviderType | null = useMemo(
     () => (user ? authService.getAuthIdentity(user).provider : null),
@@ -273,17 +327,19 @@ export function TradezPage({
       return;
     }
     try {
-      const [crews, edits, gReqs, gSugs] = await Promise.all([
+      const [crews, edits, gReqs, gSugs, sReqs] = await Promise.all([
         crewService.fetchCrewRequests().catch(() => []),
         crewService.fetchCrewEditRequests().catch(() => []),
         genreService.fetchGenreRequests().catch(() => []),
         genreService.fetchGenreSuggestions().catch(() => []),
+        siteFeedbackService.fetchSiteRequests().catch(() => []),
       ]);
       const pendingTotal =
         crews.filter((c) => c.status === 'pending').length +
         edits.filter((e) => e.status === 'pending').length +
         gReqs.filter((g) => g.status === 'pending').length +
-        gSugs.filter((s) => s.status === 'pending').length;
+        gSugs.filter((s) => s.status === 'pending').length +
+        sReqs.filter((s) => s.status === 'pending').length;
       setOwnerRequestsPendingCount(pendingTotal);
     } catch {
       // Non-fatal
@@ -300,11 +356,36 @@ export function TradezPage({
     const unsubCrews = crewService.subscribeToCrewRequests(() => {
       void refreshOwnerPendingCounts();
     });
+    const unsubSite = siteFeedbackService.subscribeToSiteRequestsRealtime(() => {
+      void refreshOwnerPendingCounts();
+    });
     return () => {
       unsubGenres();
       unsubCrews();
+      unsubSite();
     };
   }, [loadApprovedGenres, refreshOwnerPendingCounts]);
+
+  useEffect(() => {
+    if (!genresOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        genreDropdownRef.current &&
+        !genreDropdownRef.current.contains(e.target as Node)
+      ) {
+        setGenresOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGenresOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [genresOpen]);
 
   const navigateToProfile = useCallback(
     (username: string) => {
@@ -364,6 +445,8 @@ export function TradezPage({
       } else if (channel === 'video') {
         setActiveMediaTab('video');
         onNavigate({kind: 'tradez', mediaTab: 'video'});
+      } else if (channel === 'trades') {
+        onNavigate({kind: 'trades'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
       } else if (channel === 'notifications') {
@@ -601,15 +684,36 @@ export function TradezPage({
     }
   }, [user, activeProvider]);
 
+  const refreshIncomingTrades = useCallback(async () => {
+    if (!user || !activeProvider) {
+      setIncomingTradesCount(0);
+      return;
+    }
+    try {
+      const offers = await tradeService.fetchTradesForUser(user.id, activeProvider);
+      const pendingIncoming = offers.filter(
+        (o) =>
+          o.status === 'pending' &&
+          o.recipient_id === user.id &&
+          o.recipient_provider === activeProvider,
+      ).length;
+      setIncomingTradesCount(pendingIncoming);
+    } catch {
+      // Non-fatal
+    }
+  }, [user, activeProvider]);
+
   useEffect(() => {
     if (!user || !activeProvider) {
       setNotifications([]);
       setUnreadDmsCount(0);
+      setIncomingTradesCount(0);
       return;
     }
 
     void refreshNotifications();
     void refreshUnreadDms();
+    void refreshIncomingTrades();
 
     const unsubNotif = notificationService.subscribeToNotifications(
       user.id,
@@ -626,19 +730,33 @@ export function TradezPage({
       onDelete: () => void refreshUnreadDms(),
     });
 
+    const unsubTrades = tradeService.subscribeToTradesRealtime(
+      user.id,
+      activeProvider,
+      () => void refreshIncomingTrades(),
+    );
+
     const pollInterval = window.setInterval(() => {
       if (Date.now() >= ignoreNotifRealtimeUntilRef.current) {
         void refreshNotifications();
       }
       void refreshUnreadDms();
+      void refreshIncomingTrades();
     }, 25000);
 
     return () => {
       unsubNotif();
       unsubDm();
+      unsubTrades();
       window.clearInterval(pollInterval);
     };
-  }, [user, activeProvider, refreshNotifications, refreshUnreadDms]);
+  }, [
+    user,
+    activeProvider,
+    refreshNotifications,
+    refreshUnreadDms,
+    refreshIncomingTrades,
+  ]);
 
   const handleMarkNotificationRead = async (id: string) => {
     ignoreNotifRealtimeUntilRef.current = Date.now() + 2500;
@@ -837,6 +955,15 @@ export function TradezPage({
       } else {
         handleOpenOwnProfile();
       }
+      return;
+    }
+
+    if (
+      n.type === 'trade_offer' ||
+      n.type === 'trade_accepted' ||
+      n.type === 'trade_declined'
+    ) {
+      onNavigate({kind: 'trades'});
       return;
     }
 
@@ -1076,6 +1203,50 @@ export function TradezPage({
     [user, activeProvider, openSignInModal],
   );
 
+  const handleOfferTrade = useCallback(
+    (track: TrackWithDetails) => {
+      if (!user || !activeProvider) {
+        openSignInModal('Sign in to send a trade offer.');
+        return;
+      }
+      setTradeTargetTrack(track);
+    },
+    [user, activeProvider, openSignInModal],
+  );
+
+  const handleInlineGenreRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    if (submittingGenreRequest) return;
+    if (!user || !activeProvider) {
+      openSignInModal('Sign in to request a new genre.');
+      return;
+    }
+    const parsed = genreNameSchema.safeParse(newGenreInput);
+    if (!parsed.success) {
+      showError(
+        'Check genre name',
+        parsed.error.issues[0]?.message ?? 'Enter 2-40 characters.',
+      );
+      return;
+    }
+
+    setSubmittingGenreRequest(true);
+    try {
+      await genreService.submitGenreRequest({
+        userId: user.id,
+        provider: activeProvider,
+        requestedGenre: parsed.data,
+      });
+      setNewGenreInput('');
+      showSuccess('Genre requested', `"${parsed.data}" sent for review.`);
+      void refreshOwnerPendingCounts();
+    } catch (err) {
+      showError('Could not request genre', err);
+    } finally {
+      setSubmittingGenreRequest(false);
+    }
+  };
+
   const onlineCount = useMemo(() => {
     let count = 0;
     for (const m of members) {
@@ -1090,8 +1261,10 @@ export function TradezPage({
       onlineKeys={onlineKeys}
       currentUserId={user?.id ?? null}
       currentProvider={activeProvider}
+      isCurrentUserOwner={profile?.is_owner === true}
       onNavigateToProfile={navigateToProfile}
       onOpenDMWithProfile={handleOpenDMWithProfile}
+      onModerateUser={(target) => setModerationTarget(target)}
       onRequireSignIn={openSignInModal}
     >
       <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
@@ -1105,12 +1278,20 @@ export function TradezPage({
           videoCount={counts.video}
           unreadNotificationsCount={unreadNotificationsCount}
           unreadDmsCount={unreadDmsCount}
+          incomingTradesCount={incomingTradesCount}
           ownerPendingCount={ownerPendingCount}
           desktopPanelOpen={desktopPanelOpen}
           mobileDrawerOpen={mobileDrawerOpen}
           onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
           onSelectChannel={handleSelectChannel}
           onOpenSignIn={openSignInModal}
+          onOpenSiteFeedback={() => {
+            if (!user) {
+              openSignInModal('Sign in to send a site suggestion.');
+              return;
+            }
+            setSiteFeedbackOpen(true);
+          }}
           onSignOut={onSignOut}
         />
 
@@ -1169,10 +1350,22 @@ export function TradezPage({
                   onOpenDMWithProfile={handleOpenDMWithProfile}
                   onEditTrack={handleOpenEditTrack}
                   onSuggestGenre={handleOpenSuggestGenre}
+                  onOfferTrade={handleOfferTrade}
+                  onModerateUser={(target) => setModerationTarget(target)}
                   onNavigateToProfile={navigateToProfile}
                   onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'audio'})}
                   onRequireSignIn={openSignInModal}
                 />
+              ) : route.kind === 'trades' ? (
+                <Suspense fallback={<LazyTabFallback />}>
+                  <TradesView
+                    userId={user?.id ?? null}
+                    provider={activeProvider}
+                    isOwnerActor={profile?.is_owner === true}
+                    onNavigateToProfile={navigateToProfile}
+                    onOpenSignIn={openSignInModal}
+                  />
+                </Suspense>
               ) : route.kind === 'crews' ? (
                 <Suspense fallback={<LazyTabFallback />}>
                   <CrewsView
@@ -1180,6 +1373,14 @@ export function TradezPage({
                     provider={activeProvider}
                     profile={profile}
                     onNavigateToProfile={navigateToProfile}
+                    onCrewMembershipChanged={(crew) => {
+                      if (!profile) return;
+                      onProfileUpdated({
+                        ...profile,
+                        crew_id: crew?.id ?? null,
+                        crew,
+                      });
+                    }}
                     onOpenSignIn={openSignInModal}
                     onOpenOwnerHub={() => onNavigate({kind: 'owner'})}
                   />
@@ -1241,8 +1442,10 @@ export function TradezPage({
               ) : route.kind === 'settings' ? (
                 <SettingsView
                   user={user}
+                  session={session}
                   profile={profile}
                   provider={activeProvider}
+                  onProfileUpdated={onProfileUpdated}
                   onAccountDeleted={onAccountDeleted}
                   onOpenSignIn={openSignInModal}
                 />
@@ -1265,6 +1468,8 @@ export function TradezPage({
                   onEditTrack={handleOpenEditTrack}
                   onDeleteTrack={handleDeleteTrack}
                   onSuggestGenre={handleOpenSuggestGenre}
+                  onOfferTrade={handleOfferTrade}
+                  onModerateUser={(target) => setModerationTarget(target)}
                   onNavigateToProfile={navigateToProfile}
                   onRequireSignIn={openSignInModal}
                 />
@@ -1311,6 +1516,7 @@ export function TradezPage({
                           onClick={() => setViewMode('list')}
                           aria-label="List view"
                           aria-pressed={viewMode === 'list'}
+                          title="List view"
                           className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
                             viewMode === 'list'
                               ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
@@ -1324,6 +1530,7 @@ export function TradezPage({
                           onClick={() => setViewMode('grid')}
                           aria-label="Grid view"
                           aria-pressed={viewMode === 'grid'}
+                          title="Grid view"
                           className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
                             viewMode === 'grid'
                               ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
@@ -1331,6 +1538,20 @@ export function TradezPage({
                           }`}
                         >
                           <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('compact')}
+                          aria-label="Compact view"
+                          aria-pressed={viewMode === 'compact'}
+                          title="Compact view"
+                          className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
+                            viewMode === 'compact'
+                              ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <Rows3 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
 
@@ -1346,49 +1567,133 @@ export function TradezPage({
                     </div>
                   </div>
 
-                  {/* Genre Filter Strip */}
-                  <div
-                    role="group"
-                    aria-label="Filter demos by genre"
-                    className="flex items-center gap-1.5 overflow-x-auto pb-1"
-                  >
-                    <Tag className="mr-1 h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+                  {/* Collapsible Genres Dropdown + Inline Request a Genre */}
+                  <div ref={genreDropdownRef} className="relative flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setSelectedGenre('all')}
-                      className={`min-h-[34px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
-                        selectedGenre === 'all'
-                          ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-200'
+                      onClick={() => setGenresOpen((prev) => !prev)}
+                      aria-expanded={genresOpen}
+                      className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+                        selectedGenre !== 'all' || genresOpen
+                          ? 'border-[#00F0FF]/60 bg-[#00F0FF]/12 text-cyan-800 dark:text-[#00F0FF]'
+                          : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
                       }`}
                     >
-                      All Genres
-                    </button>
-                    {approvedGenres.map((genre) => (
-                      <button
-                        key={genre}
-                        type="button"
-                        onClick={() => setSelectedGenre(genre)}
-                        className={`min-h-[34px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
-                          selectedGenre === genre
-                            ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                            : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-200'
+                      <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Genres:{' '}
+                        {selectedGenre === 'all' ? 'All' : selectedGenre}
+                      </span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${
+                          genresOpen ? 'rotate-180' : ''
                         }`}
-                      >
-                        {genre}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGenre(UNDETERMINED_GENRE)}
-                      className={`min-h-[34px] shrink-0 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
-                        selectedGenre === UNDETERMINED_GENRE
-                          ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
-                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      {UNDETERMINED_GENRE}
+                        aria-hidden="true"
+                      />
                     </button>
+
+                    {selectedGenre !== 'all' ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGenre('all')}
+                        className="min-h-[32px] rounded-lg px-2 text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                      >
+                        Clear filter
+                      </button>
+                    ) : null}
+
+                    {genresOpen ? (
+                      <div className="absolute left-0 top-full z-30 mt-2 w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedGenre('all');
+                              setGenresOpen(false);
+                            }}
+                            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                              selectedGenre === 'all'
+                                ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                            }`}
+                          >
+                            {selectedGenre === 'all' ? <Check className="h-3 w-3" /> : null}
+                            <span>All Genres</span>
+                          </button>
+
+                          {approvedGenres.map((genre) => {
+                            const active = selectedGenre === genre;
+                            return (
+                              <button
+                                key={genre}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedGenre(genre);
+                                  setGenresOpen(false);
+                                }}
+                                className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                                  active
+                                    ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                                    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                                }`}
+                              >
+                                {active ? <Check className="h-3 w-3" /> : null}
+                                <span>{genre}</span>
+                              </button>
+                            );
+                          })}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedGenre(UNDETERMINED_GENRE);
+                              setGenresOpen(false);
+                            }}
+                            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                              selectedGenre === UNDETERMINED_GENRE
+                                ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                            }`}
+                          >
+                            {selectedGenre === UNDETERMINED_GENRE ? (
+                              <Check className="h-3 w-3" />
+                            ) : null}
+                            <span>{UNDETERMINED_GENRE}</span>
+                          </button>
+                        </div>
+
+                        <form
+                          onSubmit={handleInlineGenreRequest}
+                          className="mt-3.5 border-t border-zinc-200 pt-3 dark:border-zinc-800"
+                        >
+                          <label
+                            htmlFor="inline-genre-request"
+                            className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300"
+                          >
+                            Request a Genre
+                          </label>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <input
+                              id="inline-genre-request"
+                              type="text"
+                              maxLength={40}
+                              value={newGenreInput}
+                              onChange={(e) => setNewGenreInput(e.target.value)}
+                              placeholder="e.g. Samoan Bass"
+                              className="min-h-[38px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
+                            />
+                            <button
+                              type="submit"
+                              disabled={submittingGenreRequest}
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{submittingGenreRequest ? 'Sending...' : 'Request'}</span>
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    ) : null}
                   </div>
 
                   {activeMediaTab === 'audio' ? (
@@ -1414,6 +1719,7 @@ export function TradezPage({
                       onEditTrack={handleOpenEditTrack}
                       onDeleteTrack={handleDeleteTrack}
                       onSuggestGenre={handleOpenSuggestGenre}
+                      onOfferTrade={handleOfferTrade}
                       onNavigateToProfile={navigateToProfile}
                       onRequireSignIn={openSignInModal}
                     />
@@ -1440,6 +1746,7 @@ export function TradezPage({
                       onEditTrack={handleOpenEditTrack}
                       onDeleteTrack={handleDeleteTrack}
                       onSuggestGenre={handleOpenSuggestGenre}
+                      onOfferTrade={handleOfferTrade}
                       onNavigateToProfile={navigateToProfile}
                       onRequireSignIn={openSignInModal}
                     />
@@ -1555,6 +1862,62 @@ export function TradezPage({
               provider={activeProvider}
               approvedGenres={approvedGenres}
               onClose={() => setSuggestingGenreTrack(null)}
+            />
+          </Suspense>
+        ) : null}
+
+        {user && activeProvider && tradeTargetTrack ? (
+          <Suspense fallback={null}>
+            <TradeOfferModal
+              isOpen={Boolean(tradeTargetTrack)}
+              targetTrack={tradeTargetTrack}
+              userId={user.id}
+              provider={activeProvider}
+              isOwnerActor={profile?.is_owner === true}
+              onClose={() => setTradeTargetTrack(null)}
+              onTradeSent={() => {
+                void refreshIncomingTrades();
+              }}
+            />
+          </Suspense>
+        ) : null}
+
+        {profile?.is_owner === true && moderationTarget ? (
+          <Suspense fallback={null}>
+            <ModerationModal
+              isOpen={Boolean(moderationTarget)}
+              target={moderationTarget}
+              onClose={() => setModerationTarget(null)}
+              onModerated={(result) => {
+                void loadMembers();
+                if (result.action === 'delete') {
+                  setTracks((prev) =>
+                    prev.filter(
+                      (t) =>
+                        !(
+                          t.user_id === result.targetUserId &&
+                          (t.provider ?? 'google') === result.targetProvider
+                        ),
+                    ),
+                  );
+                  if (route.kind === 'public-profile') {
+                    onNavigate({kind: 'home'});
+                  }
+                }
+              }}
+            />
+          </Suspense>
+        ) : null}
+
+        {siteFeedbackOpen ? (
+          <Suspense fallback={null}>
+            <SiteFeedbackModal
+              isOpen={siteFeedbackOpen}
+              userId={user?.id ?? null}
+              provider={activeProvider}
+              isOwnerActor={profile?.is_owner === true}
+              onClose={() => setSiteFeedbackOpen(false)}
+              onRequireSignIn={openSignInModal}
             />
           </Suspense>
         ) : null}

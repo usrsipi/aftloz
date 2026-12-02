@@ -64,7 +64,7 @@ export function HomeView({
           </h1>
 
           <p className="mt-3 max-w-md text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-400">
-            Trade siren and bass demos, watch rig snippets, and connect with verified Pasifika sound crews.
+            Drop siren and bass demos, trade tracks, watch rig clips, and rep your crew.
           </p>
         </div>
 
@@ -95,7 +95,7 @@ export function HomeView({
             className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 transition-colors hover:border-[#FFB800]/55 hover:text-amber-700 whitespace-nowrap dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:hover:text-[#FFB800]"
           >
             <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-            <span>Crews</span>
+            <span>Community Crew</span>
           </button>
 
           {!isSignedIn ? (
@@ -155,10 +155,10 @@ export function HomeView({
           >
             <div>
               <span className="block text-xs font-bold text-zinc-900 group-hover:text-amber-700 dark:text-white dark:group-hover:text-[#FFB800]">
-                Crews
+                Community Crew
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500 dark:text-zinc-400">
-                Verified roster
+                Join or request
               </span>
             </div>
             <ArrowRight

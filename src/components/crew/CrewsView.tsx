@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Check,
   Crown,
   Image as ImageIcon,
   LayoutGrid,
@@ -8,9 +9,13 @@ import {
   LogIn,
   MapPin,
   Pencil,
+  Rows3,
   ShieldCheck,
   ShieldPlus,
   Trash2,
+  UserMinus,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   useCallback,
@@ -30,7 +35,9 @@ import type {
   AuthProviderType,
   CrewNameStatus,
   CrewRequestRecord,
+  CrewSummary,
   CrewType,
+  FeedViewMode,
   Profile,
 } from '../../types/database';
 import {CrewEditRequestModal} from './CrewEditRequestModal';
@@ -41,6 +48,7 @@ interface CrewsViewProps {
   provider: AuthProviderType | null;
   profile: Profile | null;
   onNavigateToProfile?: (username: string) => void;
+  onCrewMembershipChanged?: (crew: CrewSummary | null) => void;
   onOpenSignIn: (reason?: string) => void;
   onOpenOwnerHub?: () => void;
 }
@@ -73,6 +81,7 @@ export function CrewsView({
   userId,
   provider,
   profile,
+  onCrewMembershipChanged,
   onOpenSignIn,
   onOpenOwnerHub,
 }: CrewsViewProps) {
@@ -80,8 +89,10 @@ export function CrewsView({
   const isOwner = profile?.is_owner === true;
 
   const [subTab, setSubTab] = useState<CrewsSubTab>('roster');
-  const [crewViewMode, setCrewViewMode] = useState<'grid' | 'list'>('grid');
+  const [crewViewMode, setCrewViewMode] = useState<FeedViewMode>('grid');
   const [requests, setRequests] = useState<CrewRequestRecord[]>([]);
+  const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
+  const [membershipBusyId, setMembershipBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -119,12 +130,16 @@ export function CrewsView({
       setLoadError(null);
     }
     try {
-      const crewList = await crewService.fetchCrewRequests();
+      const [crewList, counts] = await Promise.all([
+        crewService.fetchCrewRequests(),
+        crewService.fetchCrewMemberCounts().catch(() => ({})),
+      ]);
       setRequests(crewList);
+      setMemberCounts(counts);
     } catch (err) {
       if (!silent) {
         setLoadError(
-          err instanceof Error ? err.message : 'Could not load crew directory.',
+          err instanceof Error ? err.message : 'Could not load Community Crew.',
         );
       }
     } finally {
@@ -360,15 +375,66 @@ export function CrewsView({
     }
   };
 
+  const handleToggleMembership = async (crew: CrewRequestRecord) => {
+    if (!userId || !provider) {
+      onOpenSignIn('Sign in to join a Community Crew.');
+      return;
+    }
+    if (membershipBusyId) return;
+
+    const isMember = profile?.crew_id === crew.id;
+    setMembershipBusyId(crew.id);
+
+    try {
+      if (isMember) {
+        await crewService.leaveCrew({userId, provider});
+        setMemberCounts((prev) => ({
+          ...prev,
+          [crew.id]: Math.max(0, (prev[crew.id] ?? 1) - 1),
+        }));
+        onCrewMembershipChanged?.(null);
+        showSuccess('Left crew', `You left ${crew.crew_name}.`);
+      } else {
+        const previousCrewId = profile?.crew_id ?? null;
+        const summary = await crewService.joinCrew({
+          userId,
+          provider,
+          crewId: crew.id,
+        });
+        setMemberCounts((prev) => {
+          const next = {...prev};
+          if (previousCrewId && next[previousCrewId]) {
+            next[previousCrewId] = Math.max(0, next[previousCrewId] - 1);
+          }
+          next[crew.id] = (next[crew.id] ?? 0) + 1;
+          return next;
+        });
+        onCrewMembershipChanged?.(
+          summary ?? {
+            id: crew.id,
+            crew_name: crew.crew_name,
+            logo_url: crew.logo_url ?? null,
+            crew_type: crew.crew_type ?? 'both',
+          },
+        );
+        showSuccess('Joined crew', `Welcome to ${crew.crew_name}!`);
+      }
+    } catch (err) {
+      showError('Could not update crew', err);
+    } finally {
+      setMembershipBusyId(null);
+    }
+  };
+
   return (
-    <section aria-label="Crews" className="mx-auto max-w-4xl space-y-5">
+    <section aria-label="Community Crew" className="mx-auto max-w-4xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-            Crews
+            Community Crew
           </h1>
           <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Verified Pasifika sound crews and crew applications
+            Find your sound crew, rep your squad, or register a new one.
           </p>
         </div>
 
@@ -379,7 +445,7 @@ export function CrewsView({
             className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#FFB800]/55 bg-[#FFB800]/12 px-3.5 text-xs font-extrabold text-amber-800 hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
           >
             <Crown className="h-4 w-4" aria-hidden="true" />
-            <span>Manage Requests in Owner Hub</span>
+            <span>Manage Requests</span>
             {pendingCount > 0 ? (
               <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
                 {pendingCount}
@@ -392,7 +458,7 @@ export function CrewsView({
       {/* Main Sub-Tabs */}
       <div
         role="tablist"
-        aria-label="Crews sections"
+        aria-label="Community Crew sections"
         className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
       >
         <button
@@ -407,7 +473,7 @@ export function CrewsView({
           }`}
         >
           <ShieldCheck className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
-          <span>Community Crews</span>
+          <span>Crew Roster</span>
           <span className="font-mono text-[11px] tabular-nums opacity-70">
             ({approvedCrews.length})
           </span>
@@ -429,17 +495,16 @@ export function CrewsView({
         </button>
       </div>
 
-      {/* Tab 1: Approved Community Crews (no owner display, optional location, List/Grid toggle) */}
+      {/* Tab 1: Approved Community Crew Roster */}
       {subTab === 'roster' ? (
         <div className="space-y-4">
           {myPendingRequests.length > 0 ? (
             <div className="rounded-2xl border border-[#FFB800]/45 bg-[#FFB800]/10 p-4">
               <p className="text-xs font-bold text-amber-800 dark:text-[#FFB800]">
-                Pending Application: &quot;{myPendingRequests[0].crew_name}&quot;
+                Pending Review: &quot;{myPendingRequests[0].crew_name}&quot;
                 {myPendingRequests[0].crew_location?.trim()
                   ? ` (${myPendingRequests[0].crew_location.trim()})`
-                  : ''}{' '}
-                — awaiting review
+                  : ''}
               </p>
             </div>
           ) : null}
@@ -477,6 +542,19 @@ export function CrewsView({
                   <List className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>List</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setCrewViewMode('compact')}
+                  aria-pressed={crewViewMode === 'compact'}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                    crewViewMode === 'compact'
+                      ? 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Compact</span>
+                </button>
               </div>
             </div>
           ) : null}
@@ -503,10 +581,10 @@ export function CrewsView({
             <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
               <ShieldCheck className="mx-auto h-9 w-9 text-[#00F0FF]" aria-hidden="true" />
               <h2 className="mt-3 font-display text-lg font-extrabold text-zinc-900 dark:text-white">
-                No verified crews listed yet
+                No crews listed yet
               </h2>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Submit a Crew Logo to get your crew listed in the roster.
+                Be the first to submit a Crew Logo for the roster.
               </p>
               <button
                 type="button"
@@ -522,7 +600,9 @@ export function CrewsView({
               className={
                 crewViewMode === 'grid'
                   ? 'grid gap-4 sm:grid-cols-2'
-                  : 'flex flex-col gap-3.5'
+                  : crewViewMode === 'compact'
+                    ? 'space-y-2'
+                    : 'flex flex-col gap-3.5'
               }
             >
               {approvedCrews.map((crew) => {
@@ -530,11 +610,103 @@ export function CrewsView({
                 const locationText = crew.crew_location?.trim() ?? '';
                 const confirmingDelete = confirmDeleteCrewId === crew.id;
                 const deletingThis = deletingCrewId === crew.id;
+                const isJoined = profile?.crew_id === crew.id;
+                const memberCount = memberCounts[crew.id] ?? 0;
+                const isBusyJoin = membershipBusyId === crew.id;
+
+                if (crewViewMode === 'compact') {
+                  return (
+                    <article
+                      key={crew.id}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white px-3.5 py-2.5 dark:bg-[var(--aftloz-surface)] ${
+                        isJoined
+                          ? 'border-[#00F0FF]/55 ring-1 ring-[#00F0FF]/20'
+                          : 'border-zinc-200 dark:border-[#1f2432]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        {logoSrc ? (
+                          <img
+                            src={logoSrc}
+                            alt={`${crew.crew_name} logo`}
+                            className="h-10 w-10 shrink-0 rounded-lg border border-zinc-200 object-cover dark:border-zinc-700"
+                          />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#FFB800]/40 bg-[#FFB800]/10 text-[#FFB800]">
+                            <ShieldCheck className="h-5 w-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                              {crew.crew_name}
+                            </h2>
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
+                                crew.crew_type,
+                              )}`}
+                            >
+                              {formatCrewTypeLabel(crew.crew_type)}
+                            </span>
+                            {locationText ? (
+                              <span className="hidden items-center gap-1 text-[11px] text-zinc-500 sm:inline-flex dark:text-zinc-400">
+                                <MapPin className="h-3 w-3 text-[#00F0FF]" />
+                                {locationText}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
+                          <Users className="h-3 w-3 text-[#00F0FF]" />
+                          {memberCount}
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={isBusyJoin}
+                          onClick={() => void handleToggleMembership(crew)}
+                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
+                            isJoined
+                              ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:text-emerald-300'
+                              : 'bg-[#00F0FF] text-[#05080d] hover:brightness-110'
+                          }`}
+                        >
+                          {isBusyJoin ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : isJoined ? (
+                            <Check className="h-3 w-3" />
+                          ) : (
+                            <UserPlus className="h-3 w-3" />
+                          )}
+                          <span>{isJoined ? 'Joined' : 'Join'}</span>
+                        </button>
+
+                        {isOwner ? (
+                          <button
+                            type="button"
+                            onClick={() => setDirectEditingCrew(crew)}
+                            aria-label={`Edit ${crew.crew_name}`}
+                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#FFB800]/50 bg-[#FFB800]/10 text-amber-800 hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                }
 
                 return (
                   <article
                     key={crew.id}
-                    className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                    className={`flex flex-col justify-between rounded-2xl border bg-white p-5 dark:bg-[var(--aftloz-surface)] ${
+                      isJoined
+                        ? 'border-[#00F0FF]/55 ring-1 ring-[#00F0FF]/20'
+                        : 'border-zinc-200 dark:border-[#1f2432]'
+                    }`}
                   >
                     <div>
                       <div className="flex items-start gap-3.5">
@@ -579,9 +751,34 @@ export function CrewsView({
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                      <span className="rounded-md border border-emerald-500/40 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                        Verified
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
+                          <Users className="h-3 w-3 text-[#00F0FF]" aria-hidden="true" />
+                          <span>
+                            {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                          </span>
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={isBusyJoin}
+                          onClick={() => void handleToggleMembership(crew)}
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
+                            isJoined
+                              ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:text-emerald-300'
+                              : 'bg-[#00F0FF] text-[#05080d] hover:brightness-110'
+                          }`}
+                        >
+                          {isBusyJoin ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : isJoined ? (
+                            <UserMinus className="h-3 w-3" />
+                          ) : (
+                            <UserPlus className="h-3 w-3" />
+                          )}
+                          <span>{isJoined ? 'Joined · Leave' : 'Join Crew'}</span>
+                        </button>
+                      </div>
 
                       {isOwner ? (
                         confirmingDelete ? (
@@ -616,7 +813,7 @@ export function CrewsView({
                               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FFB800]/50 bg-[#FFB800]/10 px-2.5 text-[11px] font-bold text-amber-800 transition-colors hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
                             >
                               <Pencil className="h-3 w-3" aria-hidden="true" />
-                              <span>Edit Crew</span>
+                              <span>Edit</span>
                             </button>
                             <button
                               type="button"
@@ -624,7 +821,7 @@ export function CrewsView({
                               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 px-2.5 text-[11px] font-bold text-[#FF4D5A] transition-colors hover:bg-[#FF4D5A]/20"
                             >
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
-                              <span>Delete Crew</span>
+                              <span>Delete</span>
                             </button>
                           </div>
                         )

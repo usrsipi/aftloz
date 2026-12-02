@@ -80,7 +80,7 @@ export function SignInModal({
         initial={prefersReducedMotion ? false : {opacity: 0, y: 18, scale: 0.97}}
         animate={{opacity: 1, y: 0, scale: 1}}
         transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
-        className="w-full rounded-t-3xl border border-zinc-200 bg-white p-6 shadow-2xl sm:max-w-md sm:rounded-2xl dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.22)]"
+        className="w-full rounded-t-3xl border border-zinc-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl sm:max-w-md sm:rounded-2xl dark:border-[#262d3f] dark:bg-[#11141c]/95 dark:shadow-[0_24px_64px_-16px_rgba(0,240,255,0.22)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
@@ -95,10 +95,10 @@ export function SignInModal({
                 id="signin-modal-title"
                 className="font-display text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white"
               >
-                {reason ? 'Sign In Required' : 'Sign In'}
+                {reason ? 'Sign in required' : 'Sign in to AFTLOZ'}
               </h2>
               <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                AFTLOZ · All For The Love Of Zounds
+                All For The Love Of Zounds
               </p>
             </div>
           </div>
@@ -115,7 +115,7 @@ export function SignInModal({
         </div>
 
         <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-300">
-          {reason || 'Pick an account to drop demos, react, and comment.'}
+          {reason || 'Use Discord or Google to drop demos, react, trade audio, and DM.'}
         </p>
 
         {authError ? (
@@ -146,13 +146,11 @@ export function SignInModal({
             whileTap={prefersReducedMotion ? undefined : {scale: 0.98}}
             onClick={() => handleOAuth('discord')}
             disabled={loadingProvider !== null}
-            className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl bg-[#5865F2] px-5 text-sm font-bold text-white shadow-lg shadow-[#5865F2]/20 transition-colors hover:bg-[#4752C4] disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl bg-[#5865F2] px-5 text-sm font-bold text-white shadow-lg shadow-[#5865F2]/25 transition-colors hover:bg-[#4752C4] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <DiscordMark />
             <span>
-              {loadingProvider === 'discord'
-                ? 'Opening Discord...'
-                : 'Continue with Discord'}
+              {loadingProvider === 'discord' ? 'Opening Discord...' : 'Discord'}
             </span>
           </motion.button>
 
@@ -165,15 +163,13 @@ export function SignInModal({
           >
             <GoogleMark />
             <span>
-              {loadingProvider === 'google'
-                ? 'Opening Google...'
-                : 'Continue with Google'}
+              {loadingProvider === 'google' ? 'Opening Google...' : 'Google'}
             </span>
           </motion.button>
         </div>
 
         <p className="mt-4 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
-          Discord and Google logins stay separate profiles.
+          Discord &amp; Google keep separate profiles.
         </p>
       </motion.div>
     </div>

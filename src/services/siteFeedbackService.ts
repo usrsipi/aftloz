@@ -1,0 +1,183 @@
+import {apiLogger} from '../lib/logger';
+import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
+import {siteRequestSchema} from '../lib/validation';
+import type {
+  AuthProviderType,
+  ProfileSummary,
+  SiteRequestCategory,
+  SiteRequestRecord,
+  SiteRequestStatus,
+} from '../types/database';
+import {notificationService} from './notificationService';
+
+function isMissingTableError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42P01' ||
+    err.code === 'PGRST205' ||
+    (err.message ?? '').toLowerCase().includes('does not exist')
+  );
+}
+
+function profileKey(id: string, provider: string): string {
+  return `${id}:${provider}`;
+}
+
+export const siteFeedbackService = {
+  async submitSiteRequest(params: {
+    userId: string;
+    provider: AuthProviderType;
+    category: SiteRequestCategory;
+    description: string;
+    isOwnerActor?: boolean;
+  }): Promise<SiteRequestRecord> {
+    const validated = siteRequestSchema.parse({
+      category: params.category,
+      description: params.description,
+    });
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('site_requests')
+      .insert({
+        user_id: params.userId,
+        provider: params.provider,
+        category: validated.category,
+        description: validated.description,
+        status: 'pending',
+      })
+      .select()
+      .single();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        throw new Error(
+          'Run supabase/migrations/004_trades_bans_crews_feedback.sql in Supabase SQL Editor to enable Site Requests.',
+        );
+      }
+      throw new Error(error.message || 'Could not submit site request.');
+    }
+
+    const record = data as SiteRequestRecord;
+
+    try {
+      const {data: owners} = await supabase
+        .from('profiles')
+        .select('id, provider')
+        .eq('is_owner', true);
+
+      for (const owner of owners ?? []) {
+        await notificationService.createNotification({
+          recipientId: owner.id,
+          recipientProvider: (owner.provider ?? 'google') as AuthProviderType,
+          actorId: params.userId,
+          actorProvider: params.provider,
+          type: 'site_request',
+          isOwnerActor: params.isOwnerActor,
+          metadata: {
+            siteRequestId: record.id,
+            siteRequestCategory: validated.category,
+            preview: validated.description.slice(0, 140),
+          },
+        });
+      }
+    } catch (notifyErr) {
+      apiLogger.warn('SiteFeedback', 'Optional owner notification skipped', {
+        reason: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+      });
+    }
+
+    return record;
+  },
+
+  async fetchSiteRequests(): Promise<SiteRequestRecord[]> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('site_requests')
+      .select('*')
+      .order('created_at', {ascending: false});
+
+    if (error) {
+      if (isMissingTableError(error)) return [];
+      throw new Error(error.message || 'Could not load site requests.');
+    }
+
+    const rows = (data as SiteRequestRecord[] | null) ?? [];
+    if (rows.length === 0) return [];
+
+    const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
+    const {data: profilesData} = await supabase
+      .from('profiles')
+      .select('id, provider, username, display_name, avatar_url, is_owner')
+      .in('id', userIds);
+
+    const profileMap = new Map<string, ProfileSummary>();
+    for (const p of (profilesData as ProfileSummary[] | null) ?? []) {
+      profileMap.set(profileKey(p.id, p.provider ?? 'google'), p);
+    }
+
+    return rows.map((row) => ({
+      ...row,
+      requesterProfile: profileMap.get(profileKey(row.user_id, row.provider)) ?? {
+        id: row.user_id,
+        provider: row.provider,
+        username: null,
+        display_name: null,
+        avatar_url: null,
+      },
+    }));
+  },
+
+  async updateSiteRequestStatus(
+    requestId: string,
+    status: SiteRequestStatus,
+  ): Promise<SiteRequestRecord> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('site_requests')
+      .update({status})
+      .eq('id', requestId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not update request status.');
+    }
+    return data as SiteRequestRecord;
+  },
+
+  async deleteSiteRequests(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const supabase = getSupabaseClient();
+    const {error} = await supabase.from('site_requests').delete().in('id', ids);
+    if (error && !isMissingTableError(error)) {
+      throw new Error(error.message || 'Could not delete site requests.');
+    }
+  },
+
+  subscribeToSiteRequestsRealtime(onEvent: () => void): () => void {
+    if (!canConnectRealtime()) return () => {};
+
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel('site-requests-live')
+        .on(
+          'postgres_changes',
+          {event: '*', schema: 'public', table: 'site_requests'},
+          () => onEvent(),
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      return () => {};
+    }
+  },
+};

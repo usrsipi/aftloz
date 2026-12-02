@@ -2,11 +2,19 @@ import type {AuthChangeEvent, Session, User} from '@supabase/supabase-js';
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {
+  banUserSchema,
   displayNameSchema,
   profileUpdateSchema,
   usernameSchema,
 } from '../lib/validation';
-import type {AuthProviderType, Profile} from '../types/database';
+import type {
+  AuthProviderType,
+  BanDurationOption,
+  CrewSummary,
+  MemberProfile,
+  Profile,
+} from '../types/database';
+import {crewService} from './crewService';
 
 export type OAuthProvider = AuthProviderType;
 
@@ -178,6 +186,57 @@ export function getHandleCooldownInfo(
     remainingLabel,
     nextAvailableAt: new Date(nextMs),
   };
+}
+
+export function isProfileSuspended(
+  profile: Pick<
+    Profile | MemberProfile,
+    'is_owner' | 'is_banned_permanently' | 'banned_until' | 'ban_reason'
+  > | null
+  | undefined,
+): {
+  suspended: boolean;
+  permanent: boolean;
+  until: string | null;
+  reason: string | null;
+} {
+  if (!profile || profile.is_owner) {
+    return {suspended: false, permanent: false, until: null, reason: null};
+  }
+  if (profile.is_banned_permanently) {
+    return {
+      suspended: true,
+      permanent: true,
+      until: null,
+      reason: profile.ban_reason ?? null,
+    };
+  }
+  if (profile.banned_until) {
+    const untilMs = new Date(profile.banned_until).getTime();
+    if (Number.isFinite(untilMs) && untilMs > Date.now()) {
+      return {
+        suspended: true,
+        permanent: false,
+        until: profile.banned_until,
+        reason: profile.ban_reason ?? null,
+      };
+    }
+  }
+  return {suspended: false, permanent: false, until: null, reason: null};
+}
+
+async function attachCrewToProfile(profile: Profile | null): Promise<Profile | null> {
+  if (!profile) return null;
+  if (!profile.crew_id) return {...profile, crew: null};
+  try {
+    const crewMap = await crewService.fetchApprovedCrewsSummaryMap();
+    return {
+      ...profile,
+      crew: crewMap.get(profile.crew_id) ?? null,
+    };
+  } catch {
+    return profile;
+  }
 }
 
 export const authService = {
@@ -660,13 +719,15 @@ export const authService = {
 
       const {data: synced} = await updateQuery.select('*').maybeSingle();
       if (synced) {
+        const hydrated = await attachCrewToProfile(synced as Profile);
         endTimer();
-        return synced as Profile;
+        return hydrated;
       }
     }
 
+    const hydrated = await attachCrewToProfile(profile);
     endTimer();
-    return profile;
+    return hydrated;
   },
 
   async getProfileByUsername(rawUsername: string): Promise<Profile | null> {
@@ -691,8 +752,9 @@ export const authService = {
       throw new Error(error.message || 'Could not load public profile.');
     }
 
+    const hydrated = await attachCrewToProfile(data as Profile | null);
     endTimer();
-    return data as Profile | null;
+    return hydrated;
   },
 
   async saveOnboardingUsername(
@@ -712,10 +774,11 @@ export const authService = {
       bannerUrl?: string | null;
       bannerPositionY?: number | null;
       discordAccentColor?: string | null;
+      crewId?: string | null;
     },
   ): Promise<Profile> {
     const parsedUsername = usernameSchema.parse(input.username);
-    return this.upsertProfile(user, {
+    const saved = await this.upsertProfile(user, {
       username: parsedUsername,
       displayName: input.displayName ?? '',
       bio: input.bio ?? '',
@@ -729,6 +792,28 @@ export const authService = {
       instagramUrl: '',
       robloxUrl: '',
     });
+
+    if (input.crewId) {
+      const identity = this.getAuthIdentity(user);
+      try {
+        const crew: CrewSummary | null = await crewService.joinCrew({
+          userId: user.id,
+          provider: identity.provider,
+          crewId: input.crewId,
+        });
+        return {
+          ...saved,
+          crew_id: input.crewId,
+          crew,
+        };
+      } catch (err) {
+        apiLogger.warn('Profiles', 'Optional onboarding crew join skipped', {
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    return saved;
   },
 
   async updateAccountNames(
@@ -964,8 +1049,147 @@ export const authService = {
       throw new Error(error.message || 'Could not save profile.');
     }
 
+    const hydrated = await attachCrewToProfile(data as Profile);
     endTimer();
-    return data as Profile;
+    return hydrated as Profile;
+  },
+
+  async banUser(params: {
+    targetUserId: string;
+    targetProvider: AuthProviderType;
+    duration: BanDurationOption;
+    reason: string;
+  }): Promise<void> {
+    const validated = banUserSchema.parse({
+      duration: params.duration,
+      reason: params.reason,
+    });
+
+    let bannedUntil: string | null = null;
+    let isPermanent = false;
+
+    const nowMs = Date.now();
+    switch (validated.duration) {
+      case '1h':
+        bannedUntil = new Date(nowMs + 60 * 60 * 1000).toISOString();
+        break;
+      case '24h':
+        bannedUntil = new Date(nowMs + 24 * 60 * 60 * 1000).toISOString();
+        break;
+      case '7d':
+        bannedUntil = new Date(nowMs + 7 * 24 * 60 * 60 * 1000).toISOString();
+        break;
+      case '30d':
+        bannedUntil = new Date(nowMs + 30 * 24 * 60 * 60 * 1000).toISOString();
+        break;
+      case 'permanent':
+        isPermanent = true;
+        break;
+    }
+
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('profiles')
+      .update({
+        banned_until: bannedUntil,
+        is_banned_permanently: isPermanent,
+        ban_reason: validated.reason,
+      })
+      .eq('id', params.targetUserId)
+      .eq('provider', params.targetProvider);
+
+    if (error) {
+      if (error.code === '42703' || error.code === 'PGRST204') {
+        throw new Error(
+          'Run supabase/migrations/004_trades_bans_crews_feedback.sql in Supabase SQL Editor to enable Moderation bans.',
+        );
+      }
+      throw new Error(error.message || 'Could not update user ban status.');
+    }
+  },
+
+  async unbanUser(params: {
+    targetUserId: string;
+    targetProvider: AuthProviderType;
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('profiles')
+      .update({
+        banned_until: null,
+        is_banned_permanently: false,
+        ban_reason: null,
+      })
+      .eq('id', params.targetUserId)
+      .eq('provider', params.targetProvider);
+
+    if (error) {
+      throw new Error(error.message || 'Could not unban user.');
+    }
+  },
+
+  async deleteUserAccountByOwner(params: {
+    targetUserId: string;
+    targetProvider: AuthProviderType;
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+
+    // Clean up dependent records first (best effort; FK cascades handle the rest)
+    const cleanupPairs: Array<() => Promise<unknown>> = [
+      async () =>
+        supabase
+          .from('reactions')
+          .delete()
+          .eq('user_id', params.targetUserId)
+          .eq('provider', params.targetProvider),
+      async () =>
+        supabase
+          .from('comments')
+          .delete()
+          .eq('user_id', params.targetUserId)
+          .eq('provider', params.targetProvider),
+      async () =>
+        supabase
+          .from('tracks')
+          .delete()
+          .eq('user_id', params.targetUserId)
+          .eq('provider', params.targetProvider),
+      async () =>
+        supabase
+          .from('crew_memberships')
+          .delete()
+          .eq('user_id', params.targetUserId)
+          .eq('provider', params.targetProvider),
+      async () =>
+        supabase
+          .from('trade_offers')
+          .delete()
+          .or(
+            `and(sender_id.eq.${params.targetUserId},sender_provider.eq.${params.targetProvider}),and(recipient_id.eq.${params.targetUserId},recipient_provider.eq.${params.targetProvider})`,
+          ),
+    ];
+
+    for (const run of cleanupPairs) {
+      try {
+        await run();
+      } catch {
+        // Continue toward profile deletion
+      }
+    }
+
+    const {error} = await supabase
+      .from('profiles')
+      .delete()
+      .eq('id', params.targetUserId)
+      .eq('provider', params.targetProvider)
+      .eq('is_owner', false);
+
+    if (error) {
+      throw new Error(
+        error.message ||
+          'Could not delete user. Ensure supabase/migrations/004_trades_bans_crews_feedback.sql is applied.',
+      );
+    }
   },
 
   async deleteAccount(user: User): Promise<void> {

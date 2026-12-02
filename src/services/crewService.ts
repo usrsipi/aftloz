@@ -7,6 +7,7 @@ import type {
   CrewEditRequestRecord,
   CrewNameStatus,
   CrewRequestRecord,
+  CrewSummary,
   CrewType,
   ProfileSummary,
 } from '../types/database';
@@ -57,6 +58,140 @@ export function formatCrewEditFieldLabel(field: CrewEditField): string {
 }
 
 export const crewService = {
+  async fetchApprovedCrewsSummaryMap(): Promise<Map<string, CrewSummary>> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('crew_requests')
+      .select('id, crew_name, logo_url, crew_type')
+      .eq('status', 'approved');
+
+    const map = new Map<string, CrewSummary>();
+    if (error || !data) return map;
+
+    for (const row of data as Array<{
+      id: string;
+      crew_name: string;
+      logo_url?: string | null;
+      crew_type?: CrewType;
+    }>) {
+      map.set(row.id, {
+        id: row.id,
+        crew_name: row.crew_name,
+        logo_url: row.logo_url ?? null,
+        crew_type: row.crew_type ?? 'both',
+      });
+    }
+    return map;
+  },
+
+  async fetchApprovedCrewsList(): Promise<CrewSummary[]> {
+    const map = await this.fetchApprovedCrewsSummaryMap();
+    return Array.from(map.values()).sort((a, b) =>
+      a.crew_name.localeCompare(b.crew_name),
+    );
+  },
+
+  async fetchCrewMemberCounts(): Promise<Record<string, number>> {
+    const supabase = getSupabaseClient();
+    const counts: Record<string, number> = {};
+
+    const {data, error} = await supabase
+      .from('crew_memberships')
+      .select('crew_id');
+
+    if (!error && Array.isArray(data)) {
+      for (const row of data as Array<{crew_id: string}>) {
+        counts[row.crew_id] = (counts[row.crew_id] ?? 0) + 1;
+      }
+      return counts;
+    }
+
+    // Fallback to profiles.crew_id if crew_memberships hasn't been migrated yet
+    const {data: profileRows, error: profErr} = await supabase
+      .from('profiles')
+      .select('crew_id')
+      .not('crew_id', 'is', null);
+
+    if (!profErr && Array.isArray(profileRows)) {
+      for (const row of profileRows as Array<{crew_id: string | null}>) {
+        if (row.crew_id) {
+          counts[row.crew_id] = (counts[row.crew_id] ?? 0) + 1;
+        }
+      }
+    }
+
+    return counts;
+  },
+
+  async joinCrew(params: {
+    userId: string;
+    provider: AuthProviderType;
+    crewId: string;
+  }): Promise<CrewSummary | null> {
+    const supabase = getSupabaseClient();
+
+    const {error: memErr} = await supabase
+      .from('crew_memberships')
+      .upsert(
+        {
+          user_id: params.userId,
+          provider: params.provider,
+          crew_id: params.crewId,
+        },
+        {onConflict: 'user_id,provider'},
+      );
+
+    if (memErr && !isMissingTableError(memErr)) {
+      throw new Error(memErr.message || 'Could not join crew.');
+    }
+
+    const {error: profErr} = await supabase
+      .from('profiles')
+      .update({crew_id: params.crewId})
+      .eq('id', params.userId)
+      .eq('provider', params.provider);
+
+    if (profErr && !isMissingColumnError(profErr)) {
+      throw new Error(profErr.message || 'Could not save crew to your profile.');
+    }
+
+    if (memErr && isMissingTableError(memErr) && profErr && isMissingColumnError(profErr)) {
+      throw new Error(
+        'Run supabase/migrations/004_trades_bans_crews_feedback.sql to enable joining crews.',
+      );
+    }
+
+    const map = await this.fetchApprovedCrewsSummaryMap();
+    return map.get(params.crewId) ?? null;
+  },
+
+  async leaveCrew(params: {
+    userId: string;
+    provider: AuthProviderType;
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+
+    const {error: memErr} = await supabase
+      .from('crew_memberships')
+      .delete()
+      .eq('user_id', params.userId)
+      .eq('provider', params.provider);
+
+    if (memErr && !isMissingTableError(memErr)) {
+      throw new Error(memErr.message || 'Could not leave crew.');
+    }
+
+    const {error: profErr} = await supabase
+      .from('profiles')
+      .update({crew_id: null})
+      .eq('id', params.userId)
+      .eq('provider', params.provider);
+
+    if (profErr && !isMissingColumnError(profErr)) {
+      throw new Error(profErr.message || 'Could not clear crew from your profile.');
+    }
+  },
+
   async checkCrewNameStatus(crewName: string): Promise<CrewNameStatus> {
     const trimmed = crewName.trim();
     if (trimmed.length < 2) {
@@ -120,7 +255,7 @@ export const crewService = {
     const requesterIds = Array.from(new Set(rows.map((r) => r.requester_id)));
     const {data: profilesData} = await supabase
       .from('profiles')
-      .select('id, provider, username, avatar_url, is_owner')
+      .select('id, provider, username, display_name, avatar_url, is_owner')
       .in('id', requesterIds);
 
     const profileMap = new Map<string, ProfileSummary>();
@@ -214,7 +349,6 @@ export const crewService = {
       throw new Error(error.message || 'Could not submit crew request.');
     }
 
-    // Notify owners via Notifications (no auto-DM)
     try {
       const {data: ownerProfiles} = await supabase
         .from('profiles')
@@ -374,7 +508,7 @@ export const crewService = {
     const requesterIds = Array.from(new Set(rows.map((r) => r.requester_id)));
     const {data: profilesData} = await supabase
       .from('profiles')
-      .select('id, provider, username, avatar_url, is_owner')
+      .select('id, provider, username, display_name, avatar_url, is_owner')
       .in('id', requesterIds);
 
     const profileMap = new Map<string, ProfileSummary>();
@@ -595,6 +729,17 @@ export const crewService = {
             event: '*',
             schema: 'public',
             table: 'crew_edit_requests',
+          },
+          () => {
+            onEvent();
+          },
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'crew_memberships',
           },
           () => {
             onEvent();

@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   ArrowRight,
   Bell,
   Check,
@@ -9,6 +10,7 @@ import {
   Crown,
   LogIn,
   MessageSquare,
+  MessageSquarePlus,
   ShieldCheck,
   ShieldX,
   Sparkles,
@@ -35,14 +37,16 @@ import {UserAvatar} from '../layout/UserAvatar';
 type NotificationsPageTab =
   | 'all'
   | 'reactions_comments'
+  | 'trades'
   | 'friends'
   | 'crews_genres';
 
 const PAGE_TABS: ReadonlyArray<{id: NotificationsPageTab; label: string}> = [
   {id: 'all', label: 'All'},
   {id: 'reactions_comments', label: 'Reactions & Comments'},
+  {id: 'trades', label: 'Trades'},
   {id: 'friends', label: 'Friends'},
-  {id: 'crews_genres', label: 'Crews & Genres'},
+  {id: 'crews_genres', label: 'Crew & Genres'},
 ];
 
 interface NotificationsViewProps {
@@ -68,6 +72,13 @@ function matchesPageTab(
   if (tab === 'all') return true;
   if (tab === 'reactions_comments') {
     return n.type === 'reaction' || n.type === 'comment' || n.type === 'reply';
+  }
+  if (tab === 'trades') {
+    return (
+      n.type === 'trade_offer' ||
+      n.type === 'trade_accepted' ||
+      n.type === 'trade_declined'
+    );
   }
   if (tab === 'friends') {
     return (
@@ -143,14 +154,14 @@ function describeNotification(n: NotificationRecord): {
     case 'crew_approved':
       return {
         headline: `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`,
-        subline: 'Listed in the verified Community Crews directory.',
+        subline: 'Listed in Community Crew.',
         badgeLabel: 'Crew Approved',
         badgeTone: 'green',
       };
     case 'crew_rejected':
       return {
         headline: `Crew application "${n.metadata?.crewName ?? 'Crew'}" was declined`,
-        subline: 'You can submit an updated application anytime in Crews.',
+        subline: 'You can submit an updated application anytime in Community Crew.',
         badgeLabel: 'Crew Declined',
         badgeTone: 'red',
       };
@@ -198,6 +209,36 @@ function describeNotification(n: NotificationRecord): {
         badgeTone: approved ? 'green' : 'red',
       };
     }
+    case 'trade_offer':
+      return {
+        headline: `${actorName} offered "${n.metadata?.offeredTitle ?? 'a track'}" for ${title}`,
+        subline: n.metadata?.preview,
+        badgeLabel: 'Trade Offer',
+        badgeTone: 'cyan',
+      };
+    case 'trade_accepted':
+      return {
+        headline: `${actorName} accepted your trade for ${title}!`,
+        subline: 'Download unlocked in Trades.',
+        badgeLabel: 'Trade Accepted',
+        badgeTone: 'green',
+      };
+    case 'trade_declined':
+      return {
+        headline: `${actorName} declined your trade offer for ${title}`,
+        subline: n.metadata?.offeredTitle
+          ? `Offered: "${n.metadata.offeredTitle}"`
+          : undefined,
+        badgeLabel: 'Trade Declined',
+        badgeTone: 'red',
+      };
+    case 'site_request':
+      return {
+        headline: `${actorName} sent a site suggestion`,
+        subline: n.metadata?.preview,
+        badgeLabel: 'Site Request',
+        badgeTone: 'amber',
+      };
     default:
       return {
         headline: `${actorName} interacted with your post`,
@@ -314,10 +355,16 @@ export function NotificationsView({
     const counts: Record<NotificationsPageTab, number> = {
       all: unreadCount,
       reactions_comments: 0,
+      trades: 0,
       friends: 0,
       crews_genres: 0,
     };
-    for (const tab of ['reactions_comments', 'friends', 'crews_genres'] as const) {
+    for (const tab of [
+      'reactions_comments',
+      'trades',
+      'friends',
+      'crews_genres',
+    ] as const) {
       counts[tab] = groupNotifications(
         userNotifications.filter((n) => matchesPageTab(n, tab)),
       ).filter((item) => item.hasUnread).length;
@@ -703,6 +750,10 @@ export function NotificationsView({
                         >
                           {isFounderVip ? (
                             <Crown className="h-2.5 w-2.5" />
+                          ) : n.type === 'trade_offer' ? (
+                            <ArrowLeftRight className="h-2.5 w-2.5" />
+                          ) : n.type === 'site_request' ? (
+                            <MessageSquarePlus className="h-2.5 w-2.5" />
                           ) : n.type === 'comment' ? (
                             <MessageSquare className="h-2.5 w-2.5" />
                           ) : n.type === 'reply' ? (

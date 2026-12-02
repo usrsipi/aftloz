@@ -7,6 +7,7 @@ import {
   Crown,
   Loader2,
   MapPin,
+  MessageSquarePlus,
   Pencil,
   ShieldCheck,
   Square,
@@ -21,6 +22,7 @@ import {getDisplayName} from '../../lib/profileDisplay';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
+import {siteFeedbackService} from '../../services/siteFeedbackService';
 import type {
   AuthProviderType,
   CrewEditRequestRecord,
@@ -31,13 +33,16 @@ import type {
   MediaType,
   NotificationRecord,
   Profile,
+  SiteRequestRecord,
+  SiteRequestStatus,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 
-type OwnerMainTab = 'crews' | 'genres' | 'alerts';
+type OwnerMainTab = 'crews' | 'genres' | 'site_requests' | 'alerts';
 type CrewFilterTab = 'pending' | 'approved' | 'rejected';
 type GenreFilterTab = 'pending' | 'reviewed';
+type SiteRequestFilterTab = 'pending' | 'reviewed' | 'resolved';
 
 interface OwnerHubViewProps {
   userId: string | null;
@@ -88,11 +93,13 @@ export function OwnerHubView({
   const [mainTab, setMainTab] = useState<OwnerMainTab>('crews');
   const [crewTab, setCrewTab] = useState<CrewFilterTab>('pending');
   const [genreTab, setGenreTab] = useState<GenreFilterTab>('pending');
+  const [siteTab, setSiteTab] = useState<SiteRequestFilterTab>('pending');
 
   const [crewRequests, setCrewRequests] = useState<CrewRequestRecord[]>([]);
   const [crewEdits, setCrewEdits] = useState<CrewEditRequestRecord[]>([]);
   const [genreRequests, setGenreRequests] = useState<GenreRequestRecord[]>([]);
   const [genreSuggestions, setGenreSuggestions] = useState<GenreSuggestionRecord[]>([]);
+  const [siteRequests, setSiteRequests] = useState<SiteRequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -111,16 +118,18 @@ export function OwnerHubView({
       }
       if (!silent) setLoading(true);
       try {
-        const [crews, edits, gReqs, gSugs] = await Promise.all([
+        const [crews, edits, gReqs, gSugs, sReqs] = await Promise.all([
           crewService.fetchCrewRequests(),
           crewService.fetchCrewEditRequests().catch(() => []),
           genreService.fetchGenreRequests().catch(() => []),
           genreService.fetchGenreSuggestions().catch(() => []),
+          siteFeedbackService.fetchSiteRequests().catch(() => []),
         ]);
         setCrewRequests(crews);
         setCrewEdits(edits);
         setGenreRequests(gReqs);
         setGenreSuggestions(gSugs);
+        setSiteRequests(sReqs);
       } catch (err) {
         if (!silent) {
           showError('Could not load Owner Hub data', err);
@@ -140,9 +149,13 @@ export function OwnerHubView({
     const unsubGenres = genreService.subscribeToGenresRealtime(() => {
       void loadAllOwnerData(true);
     });
+    const unsubSite = siteFeedbackService.subscribeToSiteRequestsRealtime(() => {
+      void loadAllOwnerData(true);
+    });
     return () => {
       unsubCrews();
       unsubGenres();
+      unsubSite();
     };
   }, [loadAllOwnerData]);
 
@@ -218,6 +231,14 @@ export function OwnerHubView({
 
   const crewPendingTotal = pendingCrews.length + pendingCrewEdits.length;
   const genrePendingTotal = pendingGenreRequests.length + pendingGenreSuggestions.length;
+  const sitePendingTotal = useMemo(
+    () => siteRequests.filter((s) => s.status === 'pending').length,
+    [siteRequests],
+  );
+  const filteredSiteRequests = useMemo(
+    () => siteRequests.filter((s) => s.status === siteTab),
+    [siteRequests, siteTab],
+  );
   const unreadAlertsCount = ownerAlerts.filter((a) => !a.is_read).length;
 
   if (!isOwner) {
@@ -463,6 +484,43 @@ export function OwnerHubView({
     }
   };
 
+  const handleUpdateSiteRequestStatus = async (
+    req: SiteRequestRecord,
+    nextStatus: SiteRequestStatus,
+  ) => {
+    if (busyId) return;
+    setBusyId(req.id);
+    const prev = siteRequests;
+    setSiteRequests((curr) =>
+      curr.map((item) =>
+        item.id === req.id ? {...item, status: nextStatus} : item,
+      ),
+    );
+    try {
+      await siteFeedbackService.updateSiteRequestStatus(req.id, nextStatus);
+      onDataChanged?.();
+      showSuccess('Status updated', `Marked ${nextStatus}.`);
+    } catch (err) {
+      setSiteRequests(prev);
+      showError('Update failed', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteSiteRequest = async (id: string) => {
+    const prev = siteRequests;
+    setSiteRequests((curr) => curr.filter((s) => s.id !== id));
+    try {
+      await siteFeedbackService.deleteSiteRequests([id]);
+      onDataChanged?.();
+      showSuccess('Site request removed');
+    } catch (err) {
+      setSiteRequests(prev);
+      showError('Delete failed', err);
+    }
+  };
+
   return (
     <section aria-label="Owner Hub" className="mx-auto max-w-4xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -479,11 +537,11 @@ export function OwnerHubView({
         </div>
       </div>
 
-      {/* Top 3 Owner Hub Sub-Tabs */}
+      {/* Top 4 Owner Hub Sub-Tabs */}
       <div
         role="tablist"
         aria-label="Owner management sections"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
@@ -497,7 +555,7 @@ export function OwnerHubView({
           }`}
         >
           <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-          <span className="truncate">Crew Requests</span>
+          <span className="truncate">Crew</span>
           {crewPendingTotal > 0 ? (
             <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
               {crewPendingTotal}
@@ -517,10 +575,33 @@ export function OwnerHubView({
           }`}
         >
           <Tag className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
-          <span className="truncate">Genre Requests</span>
+          <span className="truncate">Genres</span>
           {genrePendingTotal > 0 ? (
             <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
               {genrePendingTotal}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mainTab === 'site_requests'}
+          onClick={() => setMainTab('site_requests')}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+            mainTab === 'site_requests'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/55 dark:bg-[#090a0f] dark:text-emerald-300'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          <MessageSquarePlus
+            className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-300"
+            aria-hidden="true"
+          />
+          <span className="truncate">Site Requests</span>
+          {sitePendingTotal > 0 ? (
+            <span className="rounded-md bg-emerald-500 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
+              {sitePendingTotal}
             </span>
           ) : null}
         </button>
@@ -537,7 +618,7 @@ export function OwnerHubView({
           }`}
         >
           <Bell className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-          <span className="truncate">Request Alerts</span>
+          <span className="truncate">Alerts</span>
           {unreadAlertsCount > 0 ? (
             <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
               {unreadAlertsCount}
@@ -1488,12 +1569,147 @@ export function OwnerHubView({
         </div>
       ) : null}
 
-      {/* Sub-tab 3: Request Alerts (isolated from standard Notifications) */}
+      {/* Sub-tab 3: Site Requests */}
+      {mainTab === 'site_requests' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+            {(['pending', 'reviewed', 'resolved'] as const).map((statusKey) => {
+              const count = siteRequests.filter((s) => s.status === statusKey).length;
+              const active = siteTab === statusKey;
+              return (
+                <button
+                  key={statusKey}
+                  type="button"
+                  onClick={() => setSiteTab(statusKey)}
+                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold capitalize transition-colors ${
+                    active
+                      ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <span>{statusKey}</span>
+                  <span className="font-mono text-[11px] tabular-nums">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {loading ? (
+            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
+          ) : filteredSiteRequests.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+              <MessageSquarePlus
+                className="mx-auto h-8 w-8 text-emerald-500"
+                aria-hidden="true"
+              />
+              <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
+                No {siteTab} site requests
+              </p>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                User suggestions and bug reports show up here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredSiteRequests.map((req) => {
+                const requester = req.requesterProfile;
+                const busy = busyId === req.id;
+                return (
+                  <article
+                    key={req.id}
+                    className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
+                            {req.category}
+                          </span>
+                          {requester ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requester.username &&
+                                onNavigateToProfile(requester.username)
+                              }
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800 hover:underline dark:text-zinc-200"
+                            >
+                              <UserAvatar
+                                username={requester.username}
+                                avatarUrl={requester.avatar_url}
+                                size="xs"
+                              />
+                              <span>
+                                {getDisplayName(
+                                  requester,
+                                  `@${requester.username ?? 'member'}`,
+                                )}
+                              </span>
+                            </button>
+                          ) : null}
+                          <ProviderBadge provider={requester?.provider} compact />
+                          <span className="text-xs text-zinc-400">
+                            · {formatRelativeTime(req.created_at)}
+                          </span>
+                        </div>
+
+                        <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                          {req.description}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {req.status !== 'reviewed' ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleUpdateSiteRequestStatus(req, 'reviewed')
+                            }
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-3 text-xs font-bold text-cyan-700 hover:bg-[#00F0FF]/20 disabled:opacity-50 dark:text-[#00F0FF]"
+                          >
+                            <span>Mark Reviewed</span>
+                          </button>
+                        ) : null}
+
+                        {req.status !== 'resolved' ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleUpdateSiteRequestStatus(req, 'resolved')
+                            }
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Resolve</span>
+                          </button>
+                        ) : null}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteSiteRequest(req.id)}
+                          aria-label="Delete site request"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Sub-tab 4: Request Alerts */}
       {mainTab === 'alerts' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Incoming crew applications, crew edit requests, and genre review alerts
+              Crew applications, crew edits, genre reviews, and site requests
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {unreadAlertsCount > 0 ? (
@@ -1548,7 +1764,7 @@ export function OwnerHubView({
                 No owner request alerts
               </p>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Incoming crew and genre review pings appear here separately from regular notifications.
+                Incoming review pings show up here.
               </p>
             </div>
           ) : (
@@ -1557,6 +1773,7 @@ export function OwnerHubView({
                 const actorName = getDisplayName(alert.actorProfile, '@member');
                 const isGenreAlert =
                   alert.type === 'genre_request' || alert.type === 'genre_suggestion';
+                const isSiteAlert = alert.type === 'site_request';
                 const label =
                   alert.type === 'crew_request'
                     ? `${actorName} submitted crew "${alert.metadata?.crewName ?? 'Crew'}"`
@@ -1564,7 +1781,9 @@ export function OwnerHubView({
                       ? `${actorName} requested an edit for "${alert.metadata?.crewName ?? 'Crew'}"`
                       : alert.type === 'genre_request'
                         ? `${actorName} requested new genre "${alert.metadata?.genreName ?? 'Genre'}"`
-                        : `${actorName} suggested genre "${alert.metadata?.genreName ?? 'Genre'}"`;
+                        : alert.type === 'site_request'
+                          ? `${actorName} sent a site suggestion`
+                          : `${actorName} suggested genre "${alert.metadata?.genreName ?? 'Genre'}"`;
 
                 return (
                   <div
@@ -1577,7 +1796,13 @@ export function OwnerHubView({
                       type="button"
                       onClick={() => {
                         if (!alert.is_read) void onMarkAlertRead(alert.id);
-                        setMainTab(isGenreAlert ? 'genres' : 'crews');
+                        setMainTab(
+                          isSiteAlert
+                            ? 'site_requests'
+                            : isGenreAlert
+                              ? 'genres'
+                              : 'crews',
+                        );
                       }}
                       className="flex min-w-0 flex-1 items-start gap-3 text-left"
                     >
@@ -1591,12 +1816,18 @@ export function OwnerHubView({
                         <div className="mb-1 flex flex-wrap items-center gap-1.5">
                           <span
                             className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
-                              isGenreAlert
-                                ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
-                                : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                              isSiteAlert
+                                ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                : isGenreAlert
+                                  ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
+                                  : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
                             }`}
                           >
-                            {isGenreAlert ? 'Genre Review' : 'Crew Review'}
+                            {isSiteAlert
+                              ? 'Site Request'
+                              : isGenreAlert
+                                ? 'Genre Review'
+                                : 'Crew Review'}
                           </span>
                           <ProviderBadge provider={alert.actorProfile?.provider} compact />
                         </div>

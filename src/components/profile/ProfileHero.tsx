@@ -11,9 +11,11 @@ import {
   Loader2,
   MessageCircle,
   Radio,
+  ShieldAlert,
   Trash2,
   UserCheck,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
@@ -29,6 +31,7 @@ import {UserAvatar} from '../layout/UserAvatar';
 interface ProfileHeroProps {
   profile: Profile;
   isOwnProfile: boolean;
+  isViewerOwner?: boolean;
   isEditing: boolean;
   saving: boolean;
   bannerSaving?: boolean;
@@ -46,6 +49,7 @@ interface ProfileHeroProps {
   onAcceptFriendRequest?: () => Promise<void>;
   onRemoveOrDeclineFriend?: () => Promise<void>;
   onOpenDM?: () => void;
+  onModerateUser?: () => void;
   onBannerSelect: (e: ChangeEvent<HTMLInputElement>) => void;
   onRemoveBanner: () => Promise<void>;
   onBannerLoadError: () => void;
@@ -104,6 +108,7 @@ async function copyText(text: string): Promise<boolean> {
 export function ProfileHero({
   profile,
   isOwnProfile,
+  isViewerOwner = false,
   isEditing,
   saving,
   bannerSaving = false,
@@ -116,6 +121,7 @@ export function ProfileHero({
   onAcceptFriendRequest,
   onRemoveOrDeclineFriend,
   onOpenDM,
+  onModerateUser,
   onBannerSelect,
   onRemoveBanner,
   onBannerLoadError,
@@ -210,7 +216,7 @@ export function ProfileHero({
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white via-transparent to-black/15 dark:from-[var(--aftloz-surface)] dark:via-black/15 dark:to-black/10" />
 
         {/* Always visible banner edit controls for own profile */}
         {isOwnProfile ? (
@@ -283,7 +289,21 @@ export function ProfileHero({
                       className="h-3.5 w-3.5 fill-[#FFB800]/35 text-[#FFB800]"
                       aria-hidden="true"
                     />
-                    <span>FOUNDER / VIP</span>
+                    <span>FOUNDER</span>
+                  </span>
+                ) : null}
+                {profile.crew ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/35 bg-[#00F0FF]/10 px-2.5 py-0.5 text-[11px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                    {profile.crew.logo_url && isSafeHttpUrl(profile.crew.logo_url) ? (
+                      <img
+                        src={profile.crew.logo_url}
+                        alt={profile.crew.crew_name}
+                        className="h-3.5 w-3.5 rounded-sm object-cover"
+                      />
+                    ) : (
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>{profile.crew.crew_name}</span>
                   </span>
                 ) : null}
               </div>
@@ -411,7 +431,18 @@ export function ProfileHero({
                     className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 whitespace-nowrap shrink-0"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    <span>Send DM</span>
+                    <span>Message</span>
+                  </button>
+                ) : null}
+
+                {isViewerOwner && !profile.is_owner && onModerateUser ? (
+                  <button
+                    type="button"
+                    onClick={onModerateUser}
+                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-3.5 text-xs font-extrabold text-rose-600 transition-colors hover:bg-[#FF4D5A]/20 dark:text-[#FF4D5A] whitespace-nowrap shrink-0"
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    <span>Moderate</span>
                   </button>
                 ) : null}
               </>

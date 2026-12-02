@@ -16,15 +16,16 @@ import {
   type Track,
   type TrackWithDetails,
 } from '../types/database';
+import {crewService} from './crewService';
 import {notificationService} from './notificationService';
 
 type ProfileSummary = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'is_owner' | 'discord_accent_color'
+  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'is_owner' | 'discord_accent_color' | 'crew_id' | 'crew'
 >;
 type UploaderProfile = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'bio' | 'is_owner' | 'discord_accent_color'
+  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'bio' | 'is_owner' | 'discord_accent_color' | 'crew_id' | 'crew'
 >;
 
 const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_.-]+)\]\s*/;
@@ -39,7 +40,8 @@ const TRACK_SELECT_WITH_PROVIDER = `
     avatar_url,
     bio,
     is_owner,
-    discord_accent_color
+    discord_accent_color,
+    crew_id
   ),
   reactions (
     id,
@@ -58,7 +60,8 @@ const TRACK_SELECT_WITH_PROVIDER = `
       display_name,
       avatar_url,
       is_owner,
-      discord_accent_color
+      discord_accent_color,
+      crew_id
     )
   )
 `;
@@ -156,7 +159,9 @@ function isMissingV2ProfileColumn(err: {code?: string; message?: string} | null)
   const msg = err.message ?? '';
   return (
     (err.code === '42703' || err.code === 'PGRST204') &&
-    (msg.includes('display_name') || msg.includes('discord_accent_color'))
+    (msg.includes('display_name') ||
+      msg.includes('discord_accent_color') ||
+      msg.includes('crew_id'))
   );
 }
 
@@ -361,6 +366,41 @@ function mapTrackRow(
   };
 }
 
+async function hydrateTracksWithCrews(
+  tracks: TrackWithDetails[],
+): Promise<TrackWithDetails[]> {
+  const needsHydration = tracks.some(
+    (t) =>
+      Boolean(t.profile?.crew_id) ||
+      t.comments.some((c) => Boolean(c.profile?.crew_id)),
+  );
+  if (!needsHydration) return tracks;
+
+  try {
+    const crewMap = await crewService.fetchApprovedCrewsSummaryMap();
+    return tracks.map((t) => ({
+      ...t,
+      profile: t.profile
+        ? {
+            ...t.profile,
+            crew: t.profile.crew_id ? crewMap.get(t.profile.crew_id) ?? null : null,
+          }
+        : null,
+      comments: t.comments.map((c) => ({
+        ...c,
+        profile: c.profile
+          ? {
+              ...c.profile,
+              crew: c.profile.crew_id ? crewMap.get(c.profile.crew_id) ?? null : null,
+            }
+          : null,
+      })),
+    }));
+  } catch {
+    return tracks;
+  }
+}
+
 export const tradezService = {
   async fetchTracksFeed(
     currentUserId: string | null,
@@ -417,8 +457,8 @@ export const tradezService = {
     }
 
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
-    const mapped = rawRows.map((row) =>
-      mapTrackRow(row, currentUserId, currentProvider),
+    const mapped = await hydrateTracksWithCrews(
+      rawRows.map((row) => mapTrackRow(row, currentUserId, currentProvider)),
     );
 
     endTimer();
@@ -495,8 +535,10 @@ export const tradezService = {
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
     const hasMore = rawRows.length > limit;
     const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
-    const mapped = pageRows.map((row) =>
-      mapTrackRow(row, params.currentUserId, params.currentProvider),
+    const mapped = await hydrateTracksWithCrews(
+      pageRows.map((row) =>
+        mapTrackRow(row, params.currentUserId, params.currentProvider),
+      ),
     );
 
     return {
@@ -574,8 +616,8 @@ export const tradezService = {
     }
 
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
-    return rawRows.map((row) =>
-      mapTrackRow(row, viewerUserId, viewerProvider),
+    return hydrateTracksWithCrews(
+      rawRows.map((row) => mapTrackRow(row, viewerUserId, viewerProvider)),
     );
   },
 
@@ -1278,11 +1320,13 @@ export const tradezService = {
     }
 
     if (error || !data) return null;
-    return mapTrackRow(
+    const mapped = mapTrackRow(
       data as unknown as RawTrackRow,
       currentUserId,
       currentProvider,
     );
+    const [hydrated] = await hydrateTracksWithCrews([mapped]);
+    return hydrated;
   },
 
   async fetchTrackReactions(

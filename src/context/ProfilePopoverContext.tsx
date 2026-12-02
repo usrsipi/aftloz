@@ -33,6 +33,7 @@ interface ProfilePopoverContextValue {
   onlineKeys: Set<string>;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isCurrentUserOwner: boolean;
   openPopover: (
     profile: ProfileSummary | MemberProfile,
     el?: HTMLElement | null,
@@ -40,6 +41,7 @@ interface ProfilePopoverContextValue {
   closePopover: () => void;
   onNavigateToProfile: (username: string) => void;
   onOpenDMWithProfile: (target: ProfileSummary) => void;
+  onModerateUser?: (target: ProfileSummary | MemberProfile) => void;
   onRequireSignIn: (reason?: string) => void;
 }
 
@@ -53,8 +55,10 @@ interface ProfilePopoverProviderProps {
   onlineKeys: Set<string>;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isCurrentUserOwner?: boolean;
   onNavigateToProfile: (username: string) => void;
   onOpenDMWithProfile: (target: ProfileSummary) => void;
+  onModerateUser?: (target: ProfileSummary | MemberProfile) => void;
   onRequireSignIn: (reason?: string) => void;
 }
 
@@ -64,8 +68,10 @@ export function ProfilePopoverProvider({
   onlineKeys,
   currentUserId,
   currentProvider,
+  isCurrentUserOwner = false,
   onNavigateToProfile,
   onOpenDMWithProfile,
+  onModerateUser,
   onRequireSignIn,
 }: ProfilePopoverProviderProps) {
   const [target, setTarget] = useState<PopoverTarget | null>(null);
@@ -109,10 +115,12 @@ export function ProfilePopoverProvider({
       onlineKeys,
       currentUserId,
       currentProvider,
+      isCurrentUserOwner,
       openPopover,
       closePopover,
       onNavigateToProfile,
       onOpenDMWithProfile,
+      onModerateUser,
       onRequireSignIn,
     }),
     [
@@ -121,10 +129,12 @@ export function ProfilePopoverProvider({
       onlineKeys,
       currentUserId,
       currentProvider,
+      isCurrentUserOwner,
       openPopover,
       closePopover,
       onNavigateToProfile,
       onOpenDMWithProfile,
+      onModerateUser,
       onRequireSignIn,
     ],
   );

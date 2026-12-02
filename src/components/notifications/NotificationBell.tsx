@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   ArrowRight,
   Bell,
   Check,
@@ -8,6 +9,7 @@ import {
   CornerDownRight,
   Crown,
   MessageSquare,
+  MessageSquarePlus,
   ShieldCheck,
   ShieldX,
   Sparkles,
@@ -35,6 +37,7 @@ export type NotificationFilterTab =
   | 'all'
   | 'reactions'
   | 'comments'
+  | 'trades'
   | 'crews'
   | 'friends';
 
@@ -42,7 +45,8 @@ const FILTER_TABS: ReadonlyArray<{id: NotificationFilterTab; label: string}> = [
   {id: 'all', label: 'All'},
   {id: 'reactions', label: 'Reactions'},
   {id: 'comments', label: 'Comments'},
-  {id: 'crews', label: 'Crews & Genres'},
+  {id: 'trades', label: 'Trades'},
+  {id: 'crews', label: 'Crew & Genres'},
   {id: 'friends', label: 'Friends'},
 ];
 
@@ -72,6 +76,13 @@ function matchesFilterTab(
   if (tab === 'all') return true;
   if (tab === 'reactions') return n.type === 'reaction';
   if (tab === 'comments') return n.type === 'comment' || n.type === 'reply';
+  if (tab === 'trades') {
+    return (
+      n.type === 'trade_offer' ||
+      n.type === 'trade_accepted' ||
+      n.type === 'trade_declined'
+    );
+  }
   if (tab === 'crews') {
     return (
       n.type === 'crew_request' ||
@@ -151,14 +162,14 @@ function describeNotification(n: NotificationRecord): {
     case 'crew_approved':
       return {
         headline: `Your crew "${n.metadata?.crewName ?? 'Crew'}" was approved!`,
-        subline: 'Listed in the verified Community Crews directory.',
+        subline: 'Listed in Community Crew.',
         badgeLabel: 'Crew Approved',
         badgeTone: 'green',
       };
     case 'crew_rejected':
       return {
         headline: `Crew application "${n.metadata?.crewName ?? 'Crew'}" was declined`,
-        subline: 'You can submit an updated application anytime in Crews.',
+        subline: 'You can submit an updated application anytime in Community Crew.',
         badgeLabel: 'Crew Declined',
         badgeTone: 'red',
       };
@@ -206,6 +217,36 @@ function describeNotification(n: NotificationRecord): {
         badgeTone: approved ? 'green' : 'red',
       };
     }
+    case 'trade_offer':
+      return {
+        headline: `${actor} offered "${n.metadata?.offeredTitle ?? 'a track'}" for ${title}`,
+        subline: n.metadata?.preview,
+        badgeLabel: 'Trade Offer',
+        badgeTone: 'cyan',
+      };
+    case 'trade_accepted':
+      return {
+        headline: `${actor} accepted your trade for ${title}!`,
+        subline: 'Download unlocked in Trades.',
+        badgeLabel: 'Trade Accepted',
+        badgeTone: 'green',
+      };
+    case 'trade_declined':
+      return {
+        headline: `${actor} declined your trade offer for ${title}`,
+        subline: n.metadata?.offeredTitle
+          ? `Offered: "${n.metadata.offeredTitle}"`
+          : undefined,
+        badgeLabel: 'Trade Declined',
+        badgeTone: 'red',
+      };
+    case 'site_request':
+      return {
+        headline: `${actor} sent a site suggestion`,
+        subline: n.metadata?.preview,
+        badgeLabel: 'Site Request',
+        badgeTone: 'amber',
+      };
     default:
       return {
         headline: `${actor} interacted with your post`,
@@ -330,10 +371,17 @@ export function NotificationBell({
       all: unreadCount,
       reactions: 0,
       comments: 0,
+      trades: 0,
       crews: 0,
       friends: 0,
     };
-    for (const tab of ['reactions', 'comments', 'crews', 'friends'] as const) {
+    for (const tab of [
+      'reactions',
+      'comments',
+      'trades',
+      'crews',
+      'friends',
+    ] as const) {
       counts[tab] = groupNotifications(
         userNotifications.filter((n) => matchesFilterTab(n, tab)),
       ).filter((item) => item.hasUnread).length;
@@ -759,6 +807,10 @@ export function NotificationBell({
                         >
                           {isFounderVip ? (
                             <Crown className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : n.type === 'trade_offer' ? (
+                            <ArrowLeftRight className="h-2.5 w-2.5" aria-hidden="true" />
+                          ) : n.type === 'site_request' ? (
+                            <MessageSquarePlus className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : n.type === 'comment' ? (
                             <MessageSquare className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : n.type === 'reply' ? (

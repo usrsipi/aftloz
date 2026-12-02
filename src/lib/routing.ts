@@ -4,6 +4,7 @@ import {isReservedUsername} from './validation';
 export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'; mediaTab?: MediaType}
+  | {kind: 'trades'}
   | {kind: 'crews'}
   | {kind: 'notifications'}
   | {kind: 'messages'}
@@ -28,13 +29,14 @@ export function parsePathname(pathname: string): AppRoute {
   }
 
   const lower = trimmed.toLowerCase();
-  if (lower === 'tradez' || lower === 'audio') {
+  if (lower === 'tradez' || lower === 'audio' || lower === 'audio-demos') {
     return {kind: 'tradez', mediaTab: 'audio'};
   }
-  if (lower === 'videos' || lower === 'video') {
+  if (lower === 'videos' || lower === 'video' || lower === 'video-demos') {
     return {kind: 'tradez', mediaTab: 'video'};
   }
-  if (lower === 'crews') return {kind: 'crews'};
+  if (lower === 'trades' || lower === 'trade') return {kind: 'trades'};
+  if (lower === 'crews' || lower === 'community-crew') return {kind: 'crews'};
   if (lower === 'notifications') return {kind: 'notifications'};
   if (lower === 'messages') return {kind: 'messages'};
   if (lower === 'owner' || lower === 'owner-hub') return {kind: 'owner'};
@@ -64,6 +66,8 @@ export function buildPathForRoute(route: AppRoute): string {
       return '/';
     case 'tradez':
       return route.mediaTab === 'video' ? '/videos' : '/tradez';
+    case 'trades':
+      return '/trades';
     case 'crews':
       return '/crews';
     case 'notifications':

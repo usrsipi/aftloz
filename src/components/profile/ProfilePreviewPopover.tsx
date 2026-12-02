@@ -5,8 +5,10 @@ import {
   ExternalLink,
   Loader2,
   MessageCircle,
+  ShieldAlert,
   UserCheck,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -293,7 +295,7 @@ export function ProfilePreviewPopover() {
             {isVipOwner ? (
               <span className="mb-1 inline-flex items-center gap-1 rounded-lg border border-[#FFB800]/60 bg-gradient-to-r from-[#FFB800]/20 to-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_14px_-4px_rgba(255,184,0,0.6)] dark:text-[#FFB800]">
                 <Crown className="h-3 w-3 fill-[#FFB800]/40 text-[#FFB800]" aria-hidden="true" />
-                <span>FOUNDER / VIP</span>
+                <span>FOUNDER</span>
               </span>
             ) : null}
           </div>
@@ -309,6 +311,12 @@ export function ProfilePreviewPopover() {
                   className="h-4 w-4 shrink-0 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.8)]"
                   aria-label="Founder"
                 />
+              ) : null}
+              {resolvedProfile.crew ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/35 bg-[#00F0FF]/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                  <Users className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span>{resolvedProfile.crew.crew_name}</span>
+                </span>
               ) : null}
             </div>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -417,6 +425,21 @@ export function ProfilePreviewPopover() {
               >
                 <span>View Full Profile</span>
                 <ExternalLink className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
+              </button>
+            ) : null}
+
+            {ctx.isCurrentUserOwner && !isOwnCard && !isVipOwner && ctx.onModerateUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetProfile = resolvedProfile;
+                  ctx.closePopover();
+                  ctx.onModerateUser?.(targetProfile);
+                }}
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 px-3 text-xs font-extrabold text-rose-600 transition-colors hover:bg-[#FF4D5A]/20 dark:text-[#FF4D5A]"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Moderate User</span>
               </button>
             ) : null}
           </div>

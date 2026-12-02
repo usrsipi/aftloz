@@ -65,6 +65,7 @@ export function isOwnerRequestNotification(n: NotificationRecord): boolean {
   if (n.type === 'crew_edit' && !n.metadata?.status) return true;
   if (n.type === 'genre_request' && !n.metadata?.status) return true;
   if (n.type === 'genre_suggestion' && !n.metadata?.status) return true;
+  if (n.type === 'site_request' && !n.metadata?.status) return true;
   return false;
 }
 
@@ -87,7 +88,8 @@ export const notificationService = {
       params.type !== 'crew_request' &&
       params.type !== 'crew_edit' &&
       params.type !== 'genre_request' &&
-      params.type !== 'genre_suggestion'
+      params.type !== 'genre_suggestion' &&
+      params.type !== 'site_request'
     ) {
       return;
     }

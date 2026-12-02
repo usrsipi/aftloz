@@ -1,5 +1,6 @@
 export type MediaType = 'audio' | 'video';
 export type AuthProviderType = 'discord' | 'google';
+export type FeedViewMode = 'list' | 'grid' | 'compact';
 
 export const DEFAULT_GENRES = [
   'Deck',
@@ -13,6 +14,13 @@ export const DEFAULT_GENRES = [
 
 export const UNDETERMINED_GENRE = 'Undetermined' as const;
 
+export interface CrewSummary {
+  id: string;
+  crew_name: string;
+  logo_url?: string | null;
+  crew_type?: CrewType;
+}
+
 export interface Profile {
   id: string;
   provider?: AuthProviderType | string;
@@ -24,6 +32,11 @@ export interface Profile {
   banner_url?: string | null;
   banner_position_y?: number | null;
   is_owner?: boolean;
+  crew_id?: string | null;
+  crew?: CrewSummary | null;
+  banned_until?: string | null;
+  is_banned_permanently?: boolean;
+  ban_reason?: string | null;
   bio: string | null;
   youtube_url?: string | null;
   tiktok_url?: string | null;
@@ -44,6 +57,8 @@ export type ProfileSummary = Pick<
   | 'avatar_url'
   | 'is_owner'
   | 'discord_accent_color'
+  | 'crew_id'
+  | 'crew'
 >;
 
 export type MemberProfile = Pick<
@@ -58,6 +73,11 @@ export type MemberProfile = Pick<
   | 'discord_accent_color'
   | 'bio'
   | 'is_owner'
+  | 'crew_id'
+  | 'crew'
+  | 'banned_until'
+  | 'is_banned_permanently'
+  | 'ban_reason'
   | 'created_at'
 >;
 
@@ -120,6 +140,8 @@ export interface TrackWithDetails extends Track {
     | 'bio'
     | 'is_owner'
     | 'discord_accent_color'
+    | 'crew_id'
+    | 'crew'
   > | null;
   reactions: ReactionCount[];
   comments: CommentWithProfile[];
@@ -201,6 +223,10 @@ export type NotificationType =
   | 'crew_edit'
   | 'genre_request'
   | 'genre_suggestion'
+  | 'trade_offer'
+  | 'trade_accepted'
+  | 'trade_declined'
+  | 'site_request'
   | 'dm';
 
 export type CrewType = 'bass' | 'siren' | 'both';
@@ -212,6 +238,9 @@ export type CrewEditField =
   | 'crew_location'
   | 'description'
   | 'other';
+
+export type SiteRequestCategory = 'edit' | 'change' | 'remove' | 'idea';
+export type SiteRequestStatus = 'pending' | 'reviewed' | 'resolved';
 
 export interface NotificationMetadata {
   emoji?: string;
@@ -225,6 +254,10 @@ export interface NotificationMetadata {
   genreName?: string;
   genreRequestId?: string;
   genreSuggestionId?: string;
+  tradeOfferId?: string;
+  offeredTitle?: string;
+  siteRequestId?: string;
+  siteRequestCategory?: SiteRequestCategory;
   status?: 'approved' | 'rejected';
 }
 
@@ -261,6 +294,14 @@ export interface CrewRequestRecord {
   reviewed_at?: string | null;
   created_at: string;
   requesterProfile?: ProfileSummary | null;
+}
+
+export interface CrewMembershipRecord {
+  id: string;
+  crew_id: string;
+  user_id: string;
+  provider: AuthProviderType;
+  created_at: string;
 }
 
 export interface CrewEditRequestRecord {
@@ -318,6 +359,50 @@ export interface GenreSuggestionRecord {
   trackTitle?: string | null;
   trackMediaType?: MediaType | null;
 }
+
+export type TradeOfferStatus = 'pending' | 'accepted' | 'declined';
+
+export interface TradeOfferRecord {
+  id: string;
+  sender_id: string;
+  sender_provider: AuthProviderType;
+  recipient_id: string;
+  recipient_provider: AuthProviderType;
+  target_track_id: string;
+  offered_track_id: string | null;
+  offered_audio_url: string;
+  offered_title: string;
+  message: string | null;
+  status: TradeOfferStatus;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface TradeOfferWithDetails extends TradeOfferRecord {
+  senderProfile: ProfileSummary | null;
+  recipientProfile: ProfileSummary | null;
+  targetTrack: {
+    id: string;
+    title: string;
+    audio_url: string;
+    media_type: MediaType;
+    genre: string;
+    duration_seconds: number | null;
+  } | null;
+}
+
+export interface SiteRequestRecord {
+  id: string;
+  user_id: string;
+  provider: AuthProviderType;
+  category: SiteRequestCategory;
+  description: string;
+  status: SiteRequestStatus;
+  created_at: string;
+  requesterProfile?: ProfileSummary | null;
+}
+
+export type BanDurationOption = '1h' | '24h' | '7d' | '30d' | 'permanent';
 
 export type DisplayNotificationItem =
   | {

@@ -25,6 +25,8 @@ interface PublicProfileViewProps {
   onOpenDMWithProfile?: (target: ProfileSummary) => void;
   onEditTrack?: (track: TrackWithDetails) => void;
   onSuggestGenre?: (track: TrackWithDetails) => void;
+  onOfferTrade?: (track: TrackWithDetails) => void;
+  onModerateUser?: (target: Profile) => void;
   onNavigateToProfile: (username: string) => void;
   onBackHome: () => void;
   onRequireSignIn?: (reason: string) => void;
@@ -41,6 +43,8 @@ export function PublicProfileView({
   onOpenDMWithProfile,
   onEditTrack,
   onSuggestGenre,
+  onOfferTrade,
+  onModerateUser,
   onNavigateToProfile,
   onBackHome,
   onRequireSignIn,
@@ -392,7 +396,7 @@ export function PublicProfileView({
           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to Tradez</span>
+          <span>Back to Demos</span>
         </button>
       </div>
 
@@ -416,6 +420,8 @@ export function PublicProfileView({
         onEditTrack={onEditTrack}
         onDeleteTrack={handleDeleteTrack}
         onSuggestGenre={onSuggestGenre}
+        onOfferTrade={onOfferTrade}
+        onModerateUser={onModerateUser}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}
       />

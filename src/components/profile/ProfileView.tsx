@@ -49,6 +49,8 @@ interface ProfileViewProps {
   onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
+  onOfferTrade?: (track: TrackWithDetails) => void;
+  onModerateUser?: (target: Profile) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -71,6 +73,8 @@ export function ProfileView({
   onEditTrack,
   onDeleteTrack,
   onSuggestGenre,
+  onOfferTrade,
+  onModerateUser,
   onNavigateToProfile,
   onRequireSignIn,
 }: ProfileViewProps) {
@@ -422,6 +426,7 @@ export function ProfileView({
         <ProfileHero
           profile={profile}
           isOwnProfile={isOwnProfile}
+          isViewerOwner={isOwner}
           isEditing={isEditing}
           saving={saving}
           bannerSaving={bannerSaving}
@@ -434,6 +439,9 @@ export function ProfileView({
           onAcceptFriendRequest={handleAcceptFriendRequest}
           onRemoveOrDeclineFriend={handleRemoveOrDeclineFriend}
           onOpenDM={handleOpenDM}
+          onModerateUser={
+            onModerateUser ? () => onModerateUser(profile) : undefined
+          }
           onBannerSelect={handleBannerSelect}
           onRemoveBanner={handleRemoveBanner}
           onBannerLoadError={() => setBannerImgFailed(true)}
@@ -499,6 +507,7 @@ export function ProfileView({
         onEditTrack={onEditTrack}
         onDeleteTrack={onDeleteTrack}
         onSuggestGenre={onSuggestGenre}
+        onOfferTrade={onOfferTrade}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}
       />

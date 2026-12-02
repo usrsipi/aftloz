@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Check,
   Clock,
   FileAudio,
@@ -20,9 +21,10 @@ import type {
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {TradesView} from '../trades/TradesView';
 import {TrackCard} from '../tradez/TrackCard';
 
-type ProfileTab = MediaType | 'friends';
+type ProfileTab = MediaType | 'trades' | 'friends';
 
 interface ProfileMediaTabsProps {
   username: string | null;
@@ -58,6 +60,7 @@ interface ProfileMediaTabsProps {
   onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
+  onOfferTrade?: (track: TrackWithDetails) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -83,6 +86,7 @@ export function ProfileMediaTabs({
   onEditTrack,
   onDeleteTrack,
   onSuggestGenre,
+  onOfferTrade,
   onNavigateToProfile,
   onRequireSignIn,
 }: ProfileMediaTabsProps) {
@@ -94,7 +98,7 @@ export function ProfileMediaTabs({
 
   const displayedTracks = useMemo(
     () =>
-      showcaseTab === 'friends'
+      showcaseTab === 'friends' || showcaseTab === 'trades'
         ? []
         : tracks.filter((t) => t.media_type === showcaseTab),
     [tracks, showcaseTab],
@@ -156,7 +160,7 @@ export function ProfileMediaTabs({
         role="tablist"
         aria-label="Profile media categories"
         className={`grid gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[#11141c] ${
-          isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'
+          isOwnProfile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'
         }`}
       >
         <button
@@ -192,32 +196,58 @@ export function ProfileMediaTabs({
         </button>
 
         {isOwnProfile ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={showcaseTab === 'friends'}
-            onClick={() => setShowcaseTab('friends')}
-            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap sm:gap-2 sm:px-3 sm:text-sm ${
-              showcaseTab === 'friends'
-                ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[#090a0f] dark:text-white'
-                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-            }`}
-          >
-            <Users className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-            <span>Friends</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-70">
-              ({acceptedFriends.length})
-            </span>
-            {incomingRequests.length > 0 ? (
-              <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
-                {incomingRequests.length}
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={showcaseTab === 'trades'}
+              onClick={() => setShowcaseTab('trades')}
+              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap sm:gap-2 sm:px-3 sm:text-sm ${
+                showcaseTab === 'trades'
+                  ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <ArrowLeftRight className="h-4 w-4 shrink-0 text-cyan-600 dark:text-[#00F0FF]" aria-hidden="true" />
+              <span>Trades</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={showcaseTab === 'friends'}
+              onClick={() => setShowcaseTab('friends')}
+              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap sm:gap-2 sm:px-3 sm:text-sm ${
+                showcaseTab === 'friends'
+                  ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[#090a0f] dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <Users className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Friends</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-70">
+                ({acceptedFriends.length})
               </span>
-            ) : null}
-          </button>
+              {incomingRequests.length > 0 ? (
+                <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                  {incomingRequests.length}
+                </span>
+              ) : null}
+            </button>
+          </>
         ) : null}
       </div>
 
-      {showcaseTab === 'friends' && isOwnProfile ? (
+      {showcaseTab === 'trades' && isOwnProfile ? (
+        <TradesView
+          embedded
+          userId={currentUserId}
+          provider={currentProvider}
+          isOwnerActor={isOwner}
+          onNavigateToProfile={(u) => onNavigateToProfile?.(u)}
+          onOpenSignIn={(r) => onRequireSignIn?.(r)}
+        />
+      ) : showcaseTab === 'friends' && isOwnProfile ? (
         <div className="space-y-4">
           {loadingFriendships ? (
             <div className="animate-pulse rounded-2xl border border-zinc-200 bg-white p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
@@ -454,6 +484,7 @@ export function ProfileMediaTabs({
               onEditTrack={onEditTrack}
               onDeleteTrack={onDeleteTrack}
               onSuggestGenre={onSuggestGenre}
+              onOfferTrade={onOfferTrade}
               onNavigateToProfile={onNavigateToProfile}
               onRequireSignIn={onRequireSignIn}
             />

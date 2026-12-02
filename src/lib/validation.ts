@@ -59,6 +59,8 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
 
 export const RESERVED_USERNAMES = new Set([
   'tradez',
+  'trades',
+  'trade',
   'credits',
   'profile',
   'profiles',
@@ -95,12 +97,15 @@ export const RESERVED_USERNAMES = new Set([
   'upload',
   'drop',
   'audio',
+  'audio-demos',
   'video',
   'videos',
+  'video-demos',
   'demo',
   'demos',
   'crews',
   'crew',
+  'community-crew',
   'messages',
   'message',
   'dm',
@@ -441,6 +446,38 @@ export const crewEditRequestSchema = z.object({
 });
 
 export const reactionEmojiSchema = z.enum(ALLOWED_REACTION_EMOJIS);
+
+export const tradeOfferSchema = z.object({
+  offeredTitle: z
+    .string()
+    .trim()
+    .min(1, 'Track title is required.')
+    .max(120, 'Track title cannot exceed 120 characters.'),
+  message: z
+    .string()
+    .trim()
+    .max(400, 'Trade note cannot exceed 400 characters.')
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : null)),
+});
+
+export const siteRequestSchema = z.object({
+  category: z.enum(['edit', 'change', 'remove', 'idea']),
+  description: z
+    .string()
+    .trim()
+    .min(5, 'Describe your request (at least 5 characters).')
+    .max(800, 'Request cannot exceed 800 characters.'),
+});
+
+export const banUserSchema = z.object({
+  duration: z.enum(['1h', '24h', '7d', '30d', 'permanent']),
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Enter a short reason (at least 3 characters).')
+    .max(400, 'Reason cannot exceed 400 characters.'),
+});
 
 export const signedUploadPayloadSchema = z.object({
   signature: z.string().min(1),

@@ -1,11 +1,20 @@
 import type {Session, User} from '@supabase/supabase-js';
-import {Camera, Loader2, Sparkles} from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Check,
+  Loader2,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {displayNameSchema, isSafeHttpUrl, usernameSchema} from '../../lib/validation';
 import {authService, getCachedDiscordAssets} from '../../services/authService';
+import {crewService} from '../../services/crewService';
 import {uploadService} from '../../services/uploadService';
-import type {Profile} from '../../types/database';
+import type {CrewSummary, Profile} from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {BannerCropperModal} from '../profile/BannerCropperModal';
@@ -27,6 +36,7 @@ export function OnboardingModal({
   const identity = authService.getAuthIdentity(user);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [step, setStep] = useState<1 | 2>(1);
   const [username, setUsername] = useState(identity.suggestedHandle ?? '');
   const [displayName, setDisplayName] = useState(identity.suggestedDisplayName ?? '');
   const [bio, setBio] = useState('');
@@ -34,14 +44,34 @@ export function OnboardingModal({
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [bannerPosY, setBannerPosY] = useState<number>(50);
   const [accentColor, setAccentColor] = useState<string | null>(null);
-  const [syncingDiscord, setSyncingDiscord] = useState(
-    identity.provider === 'discord',
-  );
+  const [syncingDiscord, setSyncingDiscord] = useState(identity.provider === 'discord');
+
+  const [crews, setCrews] = useState<CrewSummary[]>([]);
+  const [loadingCrews, setLoadingCrews] = useState(true);
+  const [selectedCrewId, setSelectedCrewId] = useState<string | null>(null);
 
   const [cropperFile, setCropperFile] = useState<File | null>(null);
   const [bannerUploading, setBannerUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    crewService
+      .fetchApprovedCrewsList()
+      .then((list) => {
+        if (active) setCrews(list);
+      })
+      .catch(() => {
+        if (active) setCrews([]);
+      })
+      .finally(() => {
+        if (active) setLoadingCrews(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (identity.provider !== 'discord') {
@@ -127,6 +157,21 @@ export function OnboardingModal({
     }
   };
 
+  const handleNextStep = () => {
+    setErrorMsg(null);
+    const parsedHandle = usernameSchema.safeParse(username);
+    if (!parsedHandle.success) {
+      setErrorMsg(parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.');
+      return;
+    }
+    const parsedDisplay = displayNameSchema.safeParse(displayName);
+    if (!parsedDisplay.success) {
+      setErrorMsg(parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.');
+      return;
+    }
+    setStep(2);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -134,12 +179,14 @@ export function OnboardingModal({
     const parsedHandle = usernameSchema.safeParse(username);
     if (!parsedHandle.success) {
       setErrorMsg(parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.');
+      setStep(1);
       return;
     }
 
     const parsedDisplay = displayNameSchema.safeParse(displayName);
     if (!parsedDisplay.success) {
       setErrorMsg(parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.');
+      setStep(1);
       return;
     }
 
@@ -153,6 +200,7 @@ export function OnboardingModal({
         bannerUrl,
         bannerPositionY: bannerPosY,
         discordAccentColor: accentColor,
+        crewId: selectedCrewId,
       });
       showSuccess('Welcome to AFTLOZ', `@${saved.username}`);
       onComplete(saved);
@@ -166,11 +214,13 @@ export function OnboardingModal({
   };
 
   const safeBanner = isSafeHttpUrl(bannerUrl) ? bannerUrl : null;
-  const previewTitle = displayName.trim() || (username.trim() ? `@${username.trim()}` : 'New Member');
+  const previewTitle =
+    displayName.trim() || (username.trim() ? `@${username.trim()}` : 'New Member');
+  const selectedCrew = crews.find((c) => c.id === selectedCrewId) ?? null;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[#090a0f]">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
         {/* Live Profile Preview Banner */}
         <div className="relative aspect-[3/1] w-full overflow-hidden bg-zinc-900">
           {safeBanner ? (
@@ -186,12 +236,16 @@ export function OnboardingModal({
               className="h-full w-full"
               style={{
                 background: accentColor
-                  ? `radial-gradient(circle_at_80%_20%, ${accentColor}55, transparent 60%), linear-gradient(135deg, ${accentColor}33 0%, #090a0f 80%)`
+                  ? `radial-gradient(circle at 80% 20%, ${accentColor}55, transparent 60%), linear-gradient(135deg, ${accentColor}33 0%, #090a0f 80%)`
                   : 'radial-gradient(circle at 80% 20%, rgba(0,240,255,0.28), transparent 55%), radial-gradient(circle at 15% 85%, rgba(255,184,0,0.22), transparent 50%), linear-gradient(135deg, #121928 0%, #090a0f 70%)',
               }}
             />
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+
+          <div className="absolute left-3 top-3 rounded-lg border border-white/15 bg-black/65 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
+            Step {step} of 2
+          </div>
 
           <input
             ref={bannerInputRef}
@@ -211,120 +265,230 @@ export function OnboardingModal({
             ) : (
               <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
             )}
-            <span>{safeBanner ? 'Change Banner' : 'Custom Banner'}</span>
+            <span>{safeBanner ? 'Change Banner' : 'Banner'}</span>
           </label>
         </div>
 
         <div className="p-6 pt-0 sm:p-7 sm:pt-0">
           <div className="-mt-8 flex items-end justify-between gap-3">
-            <div className="flex items-end gap-3.5">
+            <div className="flex min-w-0 items-end gap-3.5">
               <UserAvatar
                 username={username || 'A'}
                 avatarUrl={avatarUrl}
                 size="lg"
-                className="h-16 w-16 ring-4 ring-white dark:ring-[#11141c]"
+                className="h-16 w-16 shrink-0 ring-4 ring-white dark:ring-[#11141c]"
               />
-              <div className="pb-0.5">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 pb-0.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate font-display text-lg font-extrabold text-zinc-900 dark:text-white">
                     {previewTitle}
                   </p>
                   <ProviderBadge provider={identity.provider} />
+                  {selectedCrew ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/40 bg-[#00F0FF]/12 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                      <Users className="h-3 w-3" />
+                      {selectedCrew.crew_name}
+                    </span>
+                  ) : null}
                 </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {syncingDiscord
-                    ? 'Syncing Discord avatar & banner...'
-                    : 'Set up your AFTLOZ identity'}
+                    ? 'Syncing Discord profile...'
+                    : username.trim()
+                      ? `@${username.trim()}`
+                      : 'Set up your AFTLOZ profile'}
                 </p>
               </div>
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="onboarding-display-name"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-              >
-                Display Name <span className="font-normal text-zinc-400">(optional)</span>
-              </label>
-              <input
-                id="onboarding-display-name"
-                type="text"
-                maxLength={40}
-                value={displayName}
-                onChange={(e) => {
-                  setDisplayName(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                placeholder="DJ Pasifika"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              />
-              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                Shown on your posts & profile. Can be changed anytime with no cooldown.
-              </p>
-            </div>
+            {step === 1 ? (
+              <>
+                <div>
+                  <label
+                    htmlFor="onboarding-username"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Unique @handle <span className="text-[#FF4D5A]">*</span>
+                  </label>
+                  <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[#090a0f]">
+                    <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
+                    <input
+                      id="onboarding-username"
+                      type="text"
+                      autoFocus
+                      maxLength={20}
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (errorMsg) setErrorMsg(null);
+                      }}
+                      placeholder="pasifika_bass"
+                      className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    3–20 chars · Your profile URL will be /{username || 'handle'}
+                  </p>
+                </div>
 
-            <div>
-              <label
-                htmlFor="onboarding-username"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-              >
-                Unique @handle <span className="text-[#FF4D5A]">*</span>
-              </label>
-              <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[#090a0f]">
-                <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
-                <input
-                  id="onboarding-username"
-                  type="text"
-                  autoFocus
-                  maxLength={20}
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    if (errorMsg) setErrorMsg(null);
-                  }}
-                  placeholder="pasifika_bass"
-                  className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                />
-              </div>
-              <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                3–20 chars (letters, numbers, _, ., -). Powers your /{username || 'handle'} URL (7-day cooldown after saving).
-              </p>
-            </div>
+                <div>
+                  <label
+                    htmlFor="onboarding-display-name"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Display Name <span className="font-normal text-zinc-400">(optional)</span>
+                  </label>
+                  <input
+                    id="onboarding-display-name"
+                    type="text"
+                    maxLength={40}
+                    value={displayName}
+                    onChange={(e) => {
+                      setDisplayName(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder="DJ Pasifika"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  />
+                </div>
 
-            <div>
-              <label
-                htmlFor="onboarding-bio"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-              >
-                Bio <span className="font-normal text-zinc-400">(optional)</span>
-              </label>
-              <textarea
-                id="onboarding-bio"
-                rows={2}
-                maxLength={280}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="Your rig, island, or siren crew..."
-                className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              />
-            </div>
+                <div>
+                  <label
+                    htmlFor="onboarding-bio"
+                    className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Bio <span className="font-normal text-zinc-400">(optional)</span>
+                  </label>
+                  <textarea
+                    id="onboarding-bio"
+                    rows={2}
+                    maxLength={280}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="Your setup, island, or sound..."
+                    className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  />
+                </div>
 
-            {errorMsg ? (
-              <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
-                {errorMsg}
-              </p>
-            ) : null}
+                {errorMsg ? (
+                  <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                    {errorMsg}
+                  </p>
+                ) : null}
 
-            <button
-              type="submit"
-              disabled={saving || bannerUploading}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>{saving ? 'Saving Profile...' : 'Save & Enter AFTLOZ'}</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  disabled={saving || bannerUploading}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                >
+                  <span>Next: Crew &amp; Finish</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Pick a Community Crew <span className="font-normal text-zinc-400">(optional)</span>
+                    </p>
+                    {selectedCrewId ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCrewId(null)}
+                        className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {loadingCrews ? (
+                    <div className="mt-2 flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-[#090a0f]">
+                      <Loader2 className="h-4 w-4 animate-spin text-[#00F0FF]" />
+                      <span>Loading approved crews...</span>
+                    </div>
+                  ) : crews.length === 0 ? (
+                    <div className="mt-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-400">
+                      No approved crews yet — you can join or submit one later in Community Crew.
+                    </div>
+                  ) : (
+                    <div className="mt-2 grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                      {crews.map((crew) => {
+                        const active = selectedCrewId === crew.id;
+                        return (
+                          <button
+                            key={crew.id}
+                            type="button"
+                            onClick={() => setSelectedCrewId(active ? null : crew.id)}
+                            className={`flex min-h-[48px] items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-all ${
+                              active
+                                ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-zinc-900 dark:text-white'
+                                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:border-zinc-700'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              {crew.logo_url && isSafeHttpUrl(crew.logo_url) ? (
+                                <img
+                                  src={crew.logo_url}
+                                  alt={crew.crew_name}
+                                  className="h-8 w-8 shrink-0 rounded-lg object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                                  <Users className="h-4 w-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-bold">{crew.crew_name}</p>
+                                <p className="text-[10px] capitalize text-zinc-400">
+                                  {crew.crew_type === 'both'
+                                    ? 'Bass & Siren'
+                                    : `${crew.crew_type} Crew`}
+                                </p>
+                              </div>
+                            </div>
+                            {active ? (
+                              <Check className="h-4 w-4 shrink-0 text-[#00F0FF]" />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {errorMsg ? (
+                  <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                    {errorMsg}
+                  </p>
+                ) : null}
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    disabled={saving}
+                    className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200 px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    <span>Back</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={saving || bannerUploading}
+                    className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    <span>{saving ? 'Saving Profile...' : 'Finish & Enter AFTLOZ'}</span>
+                  </button>
+                </div>
+              </>
+            )}
           </form>
 
           <div className="mt-4 border-t border-zinc-200 pt-3 text-center dark:border-zinc-800">

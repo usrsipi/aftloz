@@ -2,6 +2,7 @@ import {Crown, Users, X} from 'lucide-react';
 import {useMemo} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
+import {isProfileSuspended} from '../../services/authService';
 import {buildMemberKey} from '../../services/memberService';
 import type {MemberProfile} from '../../types/database';
 import {ProviderBadge} from './ProviderBadge';
@@ -46,6 +47,7 @@ export function MemberListSidebar({
 
   const renderMemberRow = (m: MemberProfile, isOnline: boolean, closeOnSelect: boolean) => {
     const isVip = m.is_owner === true;
+    const suspended = popover?.isCurrentUserOwner && isProfileSuspended(m).suspended;
     return (
       <button
         key={buildMemberKey(m.id, m.provider)}
@@ -92,13 +94,22 @@ export function MemberListSidebar({
                 aria-label="Founder"
               />
             ) : null}
+            {suspended ? (
+              <span className="rounded bg-[#FF4D5A]/20 px-1 py-0.5 text-[9px] font-extrabold text-[#FF4D5A]">
+                BAN
+              </span>
+            ) : null}
             <ProviderBadge provider={m.provider} compact className="ml-auto" />
           </div>
           {isVip ? (
             <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-amber-600/90 dark:text-[#FFB800]/80">
               {hasDistinctDisplayName(m) && getHandleTag(m)
                 ? `${getHandleTag(m)} · Founder`
-                : 'Founder / VIP'}
+                : 'Founder'}
+            </span>
+          ) : m.crew?.crew_name ? (
+            <span className="block truncate text-[10px] font-medium text-cyan-700 dark:text-[#00F0FF]/85">
+              {m.crew.crew_name}
             </span>
           ) : hasDistinctDisplayName(m) && getHandleTag(m) ? (
             <span className="block truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">

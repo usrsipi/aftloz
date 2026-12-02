@@ -41,14 +41,14 @@ const THEME_OPTIONS: Array<{
   {
     id: 'obsidian',
     label: 'Obsidian Dark',
-    subtitle: 'Deep sound-system obsidian & neon accents',
+    subtitle: 'Deep charcoal with neon accents',
     swatchClass: 'bg-[#030407] border-[#00F0FF]/45',
     icon: Moon,
   },
   {
     id: 'light',
     label: 'Light',
-    subtitle: 'Crisp studio daylight surface',
+    subtitle: 'Clean daylight look',
     swatchClass: 'bg-zinc-100 border-zinc-300',
     icon: Sun,
   },
@@ -191,7 +191,7 @@ export function SettingsView({
           Settings
         </h1>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Theme appearance, display name & @handle identity, and account controls.
+          Theme, display name, @handle, and account controls.
         </p>
       </div>
 
@@ -212,7 +212,7 @@ export function SettingsView({
               Appearance
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Switch between Obsidian Dark and Light surfaces.
+              Pick dark or light mode.
             </p>
           </div>
         </div>

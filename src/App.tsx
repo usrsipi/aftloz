@@ -2,6 +2,7 @@ import type {Session} from '@supabase/supabase-js';
 import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {OnboardingModal} from './components/auth/OnboardingModal';
+import {SuspendedScreen} from './components/auth/SuspendedScreen';
 import {BassLoaderScreen} from './components/layout/BassLoaderScreen';
 import {MissingEnvScreen} from './components/layout/MissingEnvScreen';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
@@ -10,7 +11,7 @@ import {ToastProvider, useToast} from './context/ToastContext';
 import {buildPathForRoute, parsePathname, type AppRoute} from './lib/routing';
 import {isSupabaseConfigured} from './lib/supabase';
 import {TradezPage} from './pages/TradezPage';
-import {authService} from './services/authService';
+import {authService, isProfileSuspended} from './services/authService';
 import type {Profile} from './types/database';
 
 function AFTLOZShell() {
@@ -207,6 +208,21 @@ function AFTLOZShell() {
         onSignOut={handleSignOut}
       />
     );
+  }
+
+  if (session?.user && profile) {
+    const suspension = isProfileSuspended(profile);
+    if (suspension.suspended) {
+      return (
+        <SuspendedScreen
+          profile={profile}
+          permanent={suspension.permanent}
+          until={suspension.until}
+          reason={suspension.reason}
+          onSignOut={handleSignOut}
+        />
+      );
+    }
   }
 
   return (

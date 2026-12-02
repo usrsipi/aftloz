@@ -80,21 +80,23 @@ export function Navbar({
         ? `@${route.username}`
         : route.kind === 'profile'
           ? 'Profile'
-          : route.kind === 'crews'
-            ? 'Crews'
-            : route.kind === 'notifications'
-              ? 'Notifications'
-              : route.kind === 'messages'
-                ? 'Direct Messages'
-                : route.kind === 'owner'
-                  ? 'Owner Hub'
-                  : route.kind === 'settings'
-                    ? 'Settings'
-                    : route.kind === 'credits'
-                      ? 'Credits'
-                      : activeMediaTab === 'video'
-                        ? 'Video Demos'
-                        : 'Audio Demos';
+          : route.kind === 'trades'
+            ? 'Trades'
+            : route.kind === 'crews'
+              ? 'Community Crew'
+              : route.kind === 'notifications'
+                ? 'Notifications'
+                : route.kind === 'messages'
+                  ? 'Direct Messages'
+                  : route.kind === 'owner'
+                    ? 'Owner Hub'
+                    : route.kind === 'settings'
+                      ? 'Settings'
+                      : route.kind === 'credits'
+                        ? 'Credits'
+                        : activeMediaTab === 'video'
+                          ? 'Video Demos'
+                          : 'Audio Demos';
 
   const activeMobileTab =
     route.kind === 'home'
@@ -291,7 +293,7 @@ export function Navbar({
             }`}
           >
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            <span>Crews</span>
+            <span>Crew</span>
           </button>
 
           <button

@@ -1,6 +1,7 @@
 import {Loader2, Radio} from 'lucide-react';
 import type {
   AuthProviderType,
+  FeedViewMode,
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
@@ -14,7 +15,7 @@ interface AudioTradezListProps {
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
   isOwner?: boolean;
-  viewMode?: 'list' | 'grid';
+  viewMode?: FeedViewMode;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
   hasMore?: boolean;
@@ -37,6 +38,7 @@ interface AudioTradezListProps {
   onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
+  onOfferTrade?: (track: TrackWithDetails) => void;
   onNavigateToProfile: (username: string) => void;
   onRequireSignIn: (reason: string) => void;
 }
@@ -63,6 +65,7 @@ export function AudioTradezList({
   onEditTrack,
   onDeleteTrack,
   onSuggestGenre,
+  onOfferTrade,
   onNavigateToProfile,
   onRequireSignIn,
 }: AudioTradezListProps) {
@@ -137,7 +140,9 @@ export function AudioTradezList({
         className={
           viewMode === 'grid'
             ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
-            : 'space-y-4'
+            : viewMode === 'compact'
+              ? 'space-y-2'
+              : 'space-y-4'
         }
       >
         {tracks.map((track) => (
@@ -156,6 +161,7 @@ export function AudioTradezList({
             onEditTrack={onEditTrack}
             onDeleteTrack={onDeleteTrack}
             onSuggestGenre={onSuggestGenre}
+            onOfferTrade={onOfferTrade}
             onNavigateToProfile={onNavigateToProfile}
             onRequireSignIn={onRequireSignIn}
           />
