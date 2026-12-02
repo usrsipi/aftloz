@@ -157,22 +157,19 @@ export const siteFeedbackService = {
     status: SiteRequestStatus,
   ): Promise<SiteRequestRecord> {
     const supabase = getSupabaseClient();
-    const {data, error} = await supabase
-      .from('site_requests')
-      .update({status})
-      .eq('id', requestId)
-      .select()
-      .maybeSingle();
+    const {data, error} = await supabase.rpc('owner_update_site_request_status', {
+      target_id: requestId,
+      new_status: status,
+    });
 
     if (error) {
       throw new Error(error.message || 'Could not update request status.');
     }
-    if (!data) {
-      throw new Error(
-        'Could not update request status. Run migration 007 in Supabase SQL Editor if this persists.',
-      );
+    const rows = (data as SiteRequestRecord[] | null) ?? [];
+    if (rows.length === 0) {
+      throw new Error('Could not update request status. Ensure you are logged in as owner.');
     }
-    return data as SiteRequestRecord;
+    return rows[0];
   },
 
   async deleteSiteRequests(ids: string[]): Promise<void> {

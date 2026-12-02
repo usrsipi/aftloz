@@ -24,7 +24,6 @@ import {
 import {SignInModal} from '../components/auth/SignInModal';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {HomeView} from '../components/home/HomeView';
-import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {Navbar} from '../components/layout/Navbar';
@@ -193,10 +192,7 @@ export function TradezPage({
   >(null);
   const [siteFeedbackOpen, setSiteFeedbackOpen] = useState(false);
 
-  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [membersDesktopOpen, setMembersDesktopOpen] = useState(true);
-  const [membersMobileOpen, setMembersMobileOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
 
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
@@ -513,36 +509,7 @@ export function TradezPage({
     [user, onNavigate, openSignInModal],
   );
 
-  const handleSelectChannel = useCallback(
-    (channel: SidebarChannel) => {
-      if (channel === 'home') {
-        onNavigate({kind: 'home'});
-      } else if (channel === 'audio') {
-        setActiveMediaTab('audio');
-        onNavigate({kind: 'tradez', mediaTab: 'audio'});
-      } else if (channel === 'video') {
-        setActiveMediaTab('video');
-        onNavigate({kind: 'tradez', mediaTab: 'video'});
-      } else if (channel === 'trades') {
-        onNavigate({kind: 'trades'});
-      } else if (channel === 'crews') {
-        onNavigate({kind: 'crews'});
-      } else if (channel === 'notifications') {
-        onNavigate({kind: 'notifications'});
-      } else if (channel === 'messages') {
-        handleOpenDMInbox();
-      } else if (channel === 'owner') {
-        onNavigate({kind: 'owner'});
-      } else if (channel === 'profile') {
-        handleOpenOwnProfile();
-      } else if (channel === 'settings') {
-        onNavigate({kind: 'settings'});
-      } else if (channel === 'credits') {
-        onNavigate({kind: 'credits'});
-      }
-    },
-    [handleOpenDMInbox, handleOpenOwnProfile, onNavigate],
-  );
+
 
   const handleSelectMediaTab = useCallback(
     (tab: MediaType) => {
@@ -1349,23 +1316,26 @@ export function TradezPage({
       onModerateUser={(target) => setModerationTarget(target)}
       onRequireSignIn={openSignInModal}
     >
-      <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
-        <DiscordSidebar
+      <div className="min-h-screen bg-zinc-50 text-zinc-900 pb-24 md:pb-12 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
+        <Navbar
           user={user}
           profile={profile}
           provider={activeProvider}
           route={route}
           activeMediaTab={activeMediaTab}
-          audioCount={counts.audio}
-          videoCount={counts.video}
+          onlineCount={onlineCount}
+          notifications={userNotifications}
           unreadNotificationsCount={unreadNotificationsCount}
           unreadDmsCount={unreadDmsCount}
           incomingTradesCount={incomingTradesCount}
           ownerPendingCount={ownerPendingCount}
-          desktopPanelOpen={desktopPanelOpen}
-          mobileDrawerOpen={mobileDrawerOpen}
-          onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
-          onSelectChannel={handleSelectChannel}
+          membersOpen={membersOpen}
+          onToggleMembers={() => setMembersOpen((prev) => !prev)}
+          onSelectMediaTab={handleSelectMediaTab}
+          onNavigate={onNavigate}
+          onOpenDrop={handleOpenDrop}
+          onOpenProfile={handleOpenOwnProfile}
+          onOpenDMs={handleOpenDMInbox}
           onOpenSignIn={openSignInModal}
           onOpenSiteFeedback={() => {
             if (!user) {
@@ -1375,43 +1345,20 @@ export function TradezPage({
             setSiteFeedbackOpen(true);
           }}
           onSignOut={onSignOut}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkManyNotificationsRead={handleMarkManyNotificationsRead}
+          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+          onDeleteAllNotifications={handleDeleteAllUserNotifications}
+          onAcceptFriendNotification={handleAcceptFriendNotification}
+          onDeclineFriendNotification={handleDeclineFriendNotification}
+          onSelectNotification={handleSelectNotification}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-12">
-          <Navbar
-            isSignedIn={Boolean(user)}
-            route={route}
-            activeMediaTab={activeMediaTab}
-            desktopPanelOpen={desktopPanelOpen}
-            membersDesktopOpen={membersDesktopOpen}
-            onlineCount={onlineCount}
-            notifications={userNotifications}
-            unreadNotificationsCount={unreadNotificationsCount}
-            unreadDmsCount={unreadDmsCount}
-            onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
-            onToggleMembersDesktop={() => setMembersDesktopOpen((prev) => !prev)}
-            onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
-            onOpenMembersMobile={() => setMembersMobileOpen(true)}
-            onSelectMediaTab={handleSelectMediaTab}
-            onNavigate={onNavigate}
-            onOpenDrop={handleOpenDrop}
-            onOpenProfile={handleOpenOwnProfile}
-            onOpenDMs={handleOpenDMInbox}
-            onOpenSignIn={openSignInModal}
-            onMarkNotificationRead={handleMarkNotificationRead}
-            onMarkManyNotificationsRead={handleMarkManyNotificationsRead}
-            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
-            onDeleteAllNotifications={handleDeleteAllUserNotifications}
-            onAcceptFriendNotification={handleAcceptFriendNotification}
-            onDeclineFriendNotification={handleDeclineFriendNotification}
-            onSelectNotification={handleSelectNotification}
-          />
-
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 sm:px-6">
-            <ErrorBoundary
-              resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
-              onResetRoute={() => onNavigate({kind: 'home'})}
-            >
+        <main className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-6">
+          <ErrorBoundary
+            resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
+            onResetRoute={() => onNavigate({kind: 'home'})}
+          >
               {route.kind === 'home' ? (
                 <HomeView
                   isSignedIn={Boolean(user)}
@@ -1851,15 +1798,14 @@ export function TradezPage({
               )}
             </ErrorBoundary>
           </main>
-        </div>
 
-        <MemberListSidebar
-          members={members}
-          onlineKeys={onlineKeys}
-          desktopOpen={membersDesktopOpen}
-          mobileOpen={membersMobileOpen}
-          onCloseMobile={() => setMembersMobileOpen(false)}
-        />
+          <MemberListSidebar
+            members={members}
+            onlineKeys={onlineKeys}
+            desktopOpen={membersOpen}
+            mobileOpen={membersOpen}
+            onCloseMobile={() => setMembersOpen(false)}
+          />
 
         {user && activeProvider && dropModalOpen ? (
           <Suspense fallback={null}>
