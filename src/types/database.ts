@@ -407,6 +407,7 @@ export interface TradeOfferWithDetails extends TradeOfferRecord {
 }
 
 export type TradeRoomStatus = 'active' | 'completed' | 'cancelled';
+export type TradeRoomStage = 'sampling' | 'vault' | 'revealed' | 'cancelled';
 export type TradeRoomOfferStatus = 'pending' | 'accepted' | 'rejected';
 
 export interface TradeRoomRecord {
@@ -418,12 +419,19 @@ export interface TradeRoomRecord {
   owner_id: string;
   owner_provider: AuthProviderType;
   status: TradeRoomStatus;
+  stage?: TradeRoomStage;
   attempts_used: number;
   accepted_offer_id: string | null;
   requester_lock_in: boolean;
   owner_lock_in: boolean;
   requester_cancel: boolean;
   owner_cancel: boolean;
+  owner_full_track_url?: string | null;
+  owner_full_title?: string | null;
+  owner_full_media_type?: MediaType | null;
+  requester_full_track_url?: string | null;
+  requester_full_title?: string | null;
+  requester_full_media_type?: MediaType | null;
   completed_at: string | null;
   expires_at: string | null;
   created_at: string;
@@ -455,6 +463,9 @@ export interface TradeRoomMessageRecord {
 }
 
 export interface TradeRoomWithDetails extends TradeRoomRecord {
+  stage: TradeRoomStage;
+  owner_vault_ready: boolean;
+  requester_vault_ready: boolean;
   requesterProfile: ProfileSummary | null;
   ownerProfile: ProfileSummary | null;
   targetTrack: {

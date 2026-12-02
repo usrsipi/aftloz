@@ -153,7 +153,11 @@ export function TradesView({
     setActiveRoomId(roomId);
     if (!rooms.some((r) => r.id === roomId)) {
       try {
-        const fetched = await tradeService.fetchTradeRoomById(roomId);
+        const fetched = await tradeService.fetchTradeRoomById(
+          roomId,
+          userId ?? undefined,
+          provider ?? undefined,
+        );
         if (fetched) {
           setRooms((prev) => [fetched, ...prev.filter((r) => r.id !== fetched.id)]);
         }
@@ -211,21 +215,20 @@ export function TradesView({
 
   if (!userId || !provider) {
     return (
-      <section className="mx-auto max-w-2xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 text-[#00F0FF]">
+      <section className="mx-auto max-w-2xl rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+        <div className="aftloz-accent-soft mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border">
           <Swords className="h-6 w-6" aria-hidden="true" />
         </div>
         <h2 className="mt-4 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
           Sign in to enter 1v1 Trade Duels
         </h2>
         <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-          Swap audio or video demos in a live 1v1 Trade Arena. Downloads unlock only
-          when both sides Lock In.
+          Sample demos first, then swap full-length tracks privately inside the sealed Vault.
         </p>
         <button
           type="button"
           onClick={() => onOpenSignIn('Sign in to send and manage 1v1 Trade Duels.')}
-          className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] hover:brightness-110"
+          className="aftloz-accent-bg mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold hover:brightness-110"
         >
           <LogIn className="h-4 w-4" />
           <span>Sign In</span>
@@ -257,12 +260,12 @@ export function TradesView({
   return (
     <section
       aria-label="Trades"
-      className={embedded ? 'space-y-4' : 'mx-auto max-w-4xl space-y-5'}
+      className={embedded ? 'space-y-4' : 'mx-auto max-w-5xl space-y-5'}
     >
       {!embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#00F0FF]/40 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]">
+            <div className="aftloz-accent-soft flex h-11 w-11 items-center justify-center rounded-xl border">
               <Swords className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
@@ -270,8 +273,7 @@ export function TradesView({
                 1v1 Trade Duels
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Up to 10 offer attempts, live duel chat, and mutual Lock-In to unlock
-                downloads.
+                Sample 1:00 demos, approve together, then reveal full tracks simultaneously.
               </p>
             </div>
           </div>
@@ -281,7 +283,7 @@ export function TradesView({
       <div
         role="tablist"
         aria-label="Trade categories"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-[#1f2432] dark:bg-[#11141c]"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
@@ -290,14 +292,14 @@ export function TradesView({
           onClick={() => setSubTab('duels')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
             subTab === 'duels'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <Swords className="h-4 w-4 shrink-0 text-[#00F0FF]" />
+          <Swords className="aftloz-accent-text h-4 w-4 shrink-0" />
           <span>Active Duels</span>
           {activeDuels.length > 0 ? (
-            <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
+            <span className="aftloz-accent-bg rounded-md px-1.5 py-0.5 font-mono text-[10px] font-extrabold">
               {activeDuels.length}
             </span>
           ) : null}
@@ -310,14 +312,14 @@ export function TradesView({
           onClick={() => setSubTab('incoming')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
             subTab === 'incoming'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-amber-500/40 dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <Inbox className="h-4 w-4 shrink-0 text-[#FFB800]" />
+          <Inbox className="h-4 w-4 shrink-0 text-amber-400" />
           <span>Incoming</span>
           {incomingOffers.length > 0 ? (
-            <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
+            <span className="rounded-md bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#0a090b]">
               {incomingOffers.length}
             </span>
           ) : null}
@@ -330,7 +332,7 @@ export function TradesView({
           onClick={() => setSubTab('sent')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
             subTab === 'sent'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-zinc-500/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-white/[0.14] dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
@@ -345,7 +347,7 @@ export function TradesView({
           onClick={() => setSubTab('finished')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
             subTab === 'finished'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
@@ -359,7 +361,7 @@ export function TradesView({
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="h-32 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+              className="h-32 animate-pulse rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
             />
           ))}
         </div>
@@ -368,7 +370,7 @@ export function TradesView({
           const roomList = subTab === 'duels' ? activeDuels : finishedDuels;
           if (roomList.length === 0) {
             return (
-              <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   {subTab === 'duels'
                     ? 'No active 1v1 Trade Duels'
@@ -387,15 +389,27 @@ export function TradesView({
                 const amRequester =
                   room.requester_id === userId && room.requester_provider === provider;
                 const partner = amRequester ? room.ownerProfile : room.requesterProfile;
+                const stage =
+                  room.stage ??
+                  (room.status === 'completed'
+                    ? 'revealed'
+                    : room.status === 'cancelled'
+                      ? 'cancelled'
+                      : room.requester_lock_in &&
+                          room.owner_lock_in &&
+                          Boolean(room.accepted_offer_id)
+                        ? 'vault'
+                        : 'sampling');
                 return (
                   <article
                     key={room.id}
-                    className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-center sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200/80 bg-white p-4 sm:flex-row sm:items-center sm:p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <UserAvatar
                         username={partner?.username}
                         avatarUrl={partner?.avatar_url}
+                        isOwner={partner?.is_owner === true}
                         size="md"
                       />
                       <div className="min-w-0">
@@ -405,19 +419,23 @@ export function TradesView({
                           </span>
                           <ProviderBadge provider={partner?.provider} compact />
                           <span
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                              room.status === 'completed'
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                : room.status === 'cancelled'
-                                  ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                                  : 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                            className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                              stage === 'revealed' || room.status === 'completed'
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : stage === 'cancelled' || room.status === 'cancelled'
+                                  ? 'border-[#FF4D5A]/40 bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                                  : stage === 'vault'
+                                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                    : 'aftloz-accent-soft'
                             }`}
                           >
-                            {room.status === 'completed'
-                              ? 'Deal Sealed'
-                              : room.status === 'cancelled'
+                            {stage === 'revealed' || room.status === 'completed'
+                              ? 'Full Tracks Unlocked'
+                              : stage === 'cancelled' || room.status === 'cancelled'
                                 ? 'Cancelled'
-                                : `Active · ${room.attempts_used}/10 Offers`}
+                                : stage === 'vault'
+                                  ? 'Stage 2 · Full-Track Vault'
+                                  : `Stage 1 · ${room.attempts_used}/10 Offers`}
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">
@@ -428,7 +446,7 @@ export function TradesView({
                         </p>
                         <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
                           {room.expires_at
-                            ? `Expires ${formatRelativeTime(room.expires_at)}`
+                            ? `Closes ${formatRelativeTime(room.expires_at)}`
                             : `Opened ${formatRelativeTime(room.created_at)}`}
                         </p>
                       </div>
@@ -437,12 +455,14 @@ export function TradesView({
                     <button
                       type="button"
                       onClick={() => void handleOpenRoomById(room.id)}
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                      className="aftloz-accent-bg inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
                     >
                       <Swords className="h-4 w-4" />
                       <span>
                         {room.status === 'active'
-                          ? 'Enter Duel Arena'
+                          ? stage === 'vault'
+                            ? 'Open Full-Track Vault'
+                            : 'Enter Duel Arena'
                           : 'View & Download'}
                       </span>
                     </button>
@@ -456,7 +476,7 @@ export function TradesView({
           const displayed = subTab === 'incoming' ? incomingOffers : sentOffers;
           if (displayed.length === 0) {
             return (
-              <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   {subTab === 'incoming'
                     ? 'No incoming duel requests'
@@ -484,7 +504,7 @@ export function TradesView({
                 return (
                   <article
                     key={offer.id}
-                    className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                    className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <button
@@ -539,19 +559,19 @@ export function TradesView({
                     </div>
 
                     <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           {hasAttachedMedia ? 'Initial Offer' : 'Duel Request'}
                         </p>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           {hasAttachedMedia ? (
                             offer.offered_media_type === 'video' ? (
-                              <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                              <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                             ) : (
-                              <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                              <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                             )
                           ) : (
-                            <Swords className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                            <Swords className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
                           <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
                             {offer.offered_title}
@@ -586,25 +606,25 @@ export function TradesView({
                         )}
                       </div>
 
-                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           Requested Demo
                         </p>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           {offer.targetTrack?.media_type === 'video' ? (
-                            <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                            <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                           ) : (
-                            <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                            <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
                           <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
                             {offer.targetTrack?.title ?? 'Demo'}
                           </p>
                         </div>
                         <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                          <Clock className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                           <span>
                             {offer.status === 'pending'
-                              ? 'Downloads unlock after mutual Lock-In inside the Arena.'
+                              ? 'Full tracks exchange inside the Stage 2 Vault.'
                               : 'Request declined.'}
                           </span>
                         </div>
@@ -612,7 +632,7 @@ export function TradesView({
                     </div>
 
                     {offer.message ? (
-                      <p className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300">
+                      <p className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 text-xs text-zinc-700 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300">
                         {offer.message}
                       </p>
                     ) : null}

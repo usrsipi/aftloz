@@ -111,14 +111,14 @@ export function Navbar({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur-md dark:border-[#1f2432] dark:bg-[var(--aftloz-bg)]/90">
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/85">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={onOpenMobileDrawer}
               aria-label="Open navigation menu"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 md:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 md:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -128,7 +128,7 @@ export function Navbar({
               onClick={onToggleDesktopPanel}
               aria-label={desktopPanelOpen ? 'Collapse navigation' : 'Expand navigation'}
               title={desktopPanelOpen ? 'Collapse navigation' : 'Expand navigation'}
-              className="hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white"
+              className="hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white"
             >
               <PanelLeft className="h-4 w-4" />
             </button>
@@ -178,13 +178,13 @@ export function Navbar({
               aria-label={`Direct Messages${unreadDmsCount > 0 ? ` (${unreadDmsCount} unread)` : ''}`}
               className={`relative flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border transition-colors ${
                 route.kind === 'messages'
-                  ? 'border-[#00F0FF]/55 bg-[#00F0FF]/12 text-[#00F0FF]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800'
+                  ? 'aftloz-accent-soft'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]'
               }`}
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {unreadDmsCount > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#00F0FF] px-1 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d] shadow">
+                <span className="aftloz-accent-bg absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums shadow">
                   {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
                 </span>
               ) : null}
@@ -197,8 +197,8 @@ export function Navbar({
               title={membersDesktopOpen ? 'Hide members list' : 'Show members list'}
               className={`hidden min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors lg:flex ${
                 membersDesktopOpen
-                  ? 'border-[#00F0FF]/45 bg-[#00F0FF]/10 text-cyan-700 dark:text-[#00F0FF]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800'
+                  ? 'aftloz-accent-soft'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]'
               }`}
             >
               <Users className="h-4 w-4" aria-hidden="true" />
@@ -209,7 +209,7 @@ export function Navbar({
               type="button"
               onClick={onOpenMembersMobile}
               aria-label="Open members list"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 lg:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 lg:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
             >
               <Users className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -218,7 +218,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={onOpenDrop}
-                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap sm:px-4 sm:text-sm"
+                className="aftloz-accent-bg flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold shadow-md transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap sm:px-4 sm:text-sm"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Drop a Demo</span>
@@ -228,7 +228,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onOpenSignIn()}
-                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap sm:px-4 sm:text-sm"
+                className="aftloz-accent-bg flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-md transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap sm:px-4 sm:text-sm"
               >
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 <span>Sign In</span>
@@ -241,7 +241,7 @@ export function Navbar({
       {/* Mobile 5-Tab Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-rail)]/95"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 backdrop-blur-xl md:hidden dark:border-white/[0.07] dark:bg-[var(--aftloz-rail)]/95"
       >
         <div className="grid h-16 grid-cols-5 items-center">
           <button
@@ -249,7 +249,7 @@ export function Navbar({
             onClick={() => onNavigate({kind: 'home'})}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
               activeMobileTab === 'home'
-                ? 'text-cyan-600 dark:text-[#00F0FF]'
+                ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
@@ -262,7 +262,7 @@ export function Navbar({
             onClick={() => onSelectMediaTab('audio')}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
               activeMobileTab === 'audio'
-                ? 'text-cyan-600 dark:text-[#00F0FF]'
+                ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
@@ -275,7 +275,7 @@ export function Navbar({
             onClick={() => onSelectMediaTab('video')}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
               activeMobileTab === 'video'
-                ? 'text-cyan-600 dark:text-[#00F0FF]'
+                ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
@@ -288,7 +288,7 @@ export function Navbar({
             onClick={() => onNavigate({kind: 'crews'})}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
               activeMobileTab === 'crews'
-                ? 'text-amber-600 dark:text-[#FFB800]'
+                ? 'text-amber-600 dark:text-amber-400'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
@@ -301,7 +301,7 @@ export function Navbar({
             onClick={onOpenProfile}
             className={`flex h-full min-h-[44px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
               activeMobileTab === 'profile'
-                ? 'text-cyan-600 dark:text-[#00F0FF]'
+                ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >

@@ -30,7 +30,7 @@ export function AftlozLogo({
         {/* Dynamic energy swoosh */}
         <path
           d="M6 39.5C18.5 31.8 35.5 29.2 58.5 32.8C44.8 34.4 28.5 37.8 11.2 46.4C8.9 47.5 6.8 44.3 6 39.5Z"
-          fill="#00F0FF"
+          fill="var(--aftloz-accent)"
         />
       </svg>
       {showWordmark ? (

@@ -24,13 +24,13 @@ export function HomeView({
       {/* Subtle sound-system ambient glow behind centered logo */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(0,240,255,0.16)_0%,rgba(255,184,0,0.06)_45%,transparent_72%)] blur-2xl sm:h-[460px] sm:w-[460px]"
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,var(--aftloz-accent-soft)_0%,rgba(239,68,68,0.06)_48%,transparent_72%)] blur-2xl sm:h-[480px] sm:w-[480px]"
       />
 
       <div className="relative z-10 flex w-full max-w-2xl flex-col items-center text-center">
         {/* Centered AFTLOZ Swoosh Logo Showcase */}
         <div className="relative flex flex-col items-center">
-          <div className="flex h-28 w-28 items-center justify-center rounded-3xl border border-zinc-200/80 bg-white/80 text-zinc-900 shadow-xl shadow-cyan-500/5 backdrop-blur-md sm:h-32 sm:w-32 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]/85 dark:text-white dark:shadow-[0_0_50px_rgba(0,240,255,0.12)]">
+          <div className="flex h-28 w-28 items-center justify-center rounded-3xl border border-zinc-200/80 bg-white/85 text-zinc-900 shadow-xl backdrop-blur-md sm:h-32 sm:w-32 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]/90 dark:text-white dark:shadow-[0_0_55px_-12px_var(--aftloz-glow)]">
             <svg
               viewBox="0 0 64 64"
               fill="none"
@@ -43,20 +43,20 @@ export function HomeView({
               />
               <path
                 d="M6 39.5C18.5 31.8 35.5 29.2 58.5 32.8C44.8 34.4 28.5 37.8 11.2 46.4C8.9 47.5 6.8 44.3 6 39.5Z"
-                fill="#00F0FF"
+                fill="var(--aftloz-accent)"
               />
             </svg>
           </div>
 
-          <span className="mt-5 font-display text-xs font-extrabold uppercase tracking-[0.28em] text-cyan-700 dark:text-[#00F0FF]">
+          <span className="aftloz-accent-text mt-5 font-display text-xs font-extrabold uppercase tracking-[0.28em]">
             AFTLOZ
           </span>
 
           <h1
             className="mt-2 font-display font-extrabold tracking-tight text-zinc-900 dark:text-white"
             style={{
-              fontSize: 'clamp(2rem, 4.5vw, 3.25rem)',
-              lineHeight: 1.08,
+              fontSize: 'clamp(2rem, 4.5vw, 3.35rem)',
+              lineHeight: 1.06,
               textWrap: 'balance',
             }}
           >
@@ -64,7 +64,7 @@ export function HomeView({
           </h1>
 
           <p className="mt-3 max-w-md text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-400">
-            Drop siren and bass demos, trade tracks, watch rig clips, and rep your crew.
+            Drop siren &amp; bass demos, trade full tracks 1v1, watch rig clips, and rep your crew.
           </p>
         </div>
 
@@ -73,7 +73,7 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate({kind: 'tradez', mediaTab: 'audio'})}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap"
+            className="aftloz-accent-bg inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold shadow-lg transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap"
           >
             <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Explore Audio Demos</span>
@@ -83,18 +83,18 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 whitespace-nowrap dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:hover:text-[#00F0FF]"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-4 text-sm font-bold text-zinc-800 transition-colors hover:border-[var(--aftloz-accent-border)] whitespace-nowrap dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
           >
-            <Film className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
+            <Film className="aftloz-accent-text h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Video Demos</span>
           </button>
 
           <button
             type="button"
             onClick={() => onNavigate({kind: 'crews'})}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 transition-colors hover:border-[#FFB800]/55 hover:text-amber-700 whitespace-nowrap dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:hover:text-[#FFB800]"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-4 text-sm font-bold text-zinc-800 transition-colors hover:border-amber-500/50 whitespace-nowrap dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
           >
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
             <span>Community Crew</span>
           </button>
 
@@ -102,7 +102,7 @@ export function HomeView({
             <button
               type="button"
               onClick={() => onOpenSignIn()}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-100 whitespace-nowrap dark:border-zinc-700 dark:bg-transparent dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-4 text-sm font-bold text-zinc-700 transition-colors hover:bg-zinc-100 whitespace-nowrap dark:border-white/[0.1] dark:bg-transparent dark:text-zinc-200 dark:hover:bg-white/[0.05]"
             >
               <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Sign In</span>
@@ -115,10 +115,10 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate({kind: 'tradez', mediaTab: 'audio'})}
-            className="group flex items-center justify-between rounded-xl border border-zinc-200/90 bg-white/75 px-4 py-3 text-left transition-colors hover:border-[#00F0FF]/45 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]/70"
+            className="group flex items-center justify-between rounded-xl border border-zinc-200/80 bg-white/75 px-4 py-3 text-left transition-colors hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/75"
           >
             <div>
-              <span className="block text-xs font-bold text-zinc-900 group-hover:text-cyan-700 dark:text-white dark:group-hover:text-[#00F0FF]">
+              <span className="block text-xs font-bold text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white">
                 Audio Demos
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -133,10 +133,10 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
-            className="group flex items-center justify-between rounded-xl border border-zinc-200/90 bg-white/75 px-4 py-3 text-left transition-colors hover:border-[#00F0FF]/45 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]/70"
+            className="group flex items-center justify-between rounded-xl border border-zinc-200/80 bg-white/75 px-4 py-3 text-left transition-colors hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/75"
           >
             <div>
-              <span className="block text-xs font-bold text-zinc-900 group-hover:text-cyan-700 dark:text-white dark:group-hover:text-[#00F0FF]">
+              <span className="block text-xs font-bold text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white">
                 Video Demos
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -151,10 +151,10 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate({kind: 'crews'})}
-            className="group flex items-center justify-between rounded-xl border border-zinc-200/90 bg-white/75 px-4 py-3 text-left transition-colors hover:border-[#FFB800]/50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]/70"
+            className="group flex items-center justify-between rounded-xl border border-zinc-200/80 bg-white/75 px-4 py-3 text-left transition-colors hover:border-amber-500/45 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/75"
           >
             <div>
-              <span className="block text-xs font-bold text-zinc-900 group-hover:text-amber-700 dark:text-white dark:group-hover:text-[#FFB800]">
+              <span className="block text-xs font-bold text-zinc-900 group-hover:text-amber-500 dark:text-white">
                 Community Crew
               </span>
               <span className="mt-0.5 block text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -162,7 +162,7 @@ export function HomeView({
               </span>
             </div>
             <ArrowRight
-              className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-[#FFB800]"
+              className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-amber-500"
               aria-hidden="true"
             />
           </button>

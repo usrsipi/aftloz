@@ -128,8 +128,8 @@ function CompactAudioPlayButton({
         aria-label={isActive ? 'Pause demo' : 'Play demo'}
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
           isActive
-            ? 'bg-[#00F0FF] text-[#05080d] shadow-md shadow-[#00F0FF]/25'
-            : 'border border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-[#00F0FF]/60 hover:text-cyan-700 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:hover:text-[#00F0FF]'
+            ? 'aftloz-accent-bg shadow-md'
+            : 'border border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100'
         }`}
       >
         {isActive ? (
@@ -234,10 +234,10 @@ export function TrackCard({
         id={`track-${track.id}`}
         className={`rounded-xl border bg-white px-3.5 py-2.5 transition-all dark:bg-[var(--aftloz-surface)] ${
           isHighlighted
-            ? 'border-[#FFB800] ring-2 ring-[#FFB800]/30'
+            ? 'border-amber-400 ring-2 ring-amber-400/30'
             : isPlayingHere
-              ? 'border-[#00F0FF]/55 shadow-[0_0_20px_-10px_rgba(0,240,255,0.45)]'
-              : 'border-zinc-200 hover:border-zinc-300 dark:border-[#1f2432] dark:hover:border-zinc-700'
+              ? 'border-[var(--aftloz-accent)] shadow-[0_0_20px_-10px_var(--aftloz-glow)]'
+              : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.14]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -251,8 +251,8 @@ export function TrackCard({
                 aria-label={compactVideoOpen ? 'Hide video player' : 'Watch video demo'}
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
                   compactVideoOpen
-                    ? 'bg-[#FFB800] text-[#05080d]'
-                    : 'border border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-[#FFB800]/60 hover:text-amber-600 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:hover:text-[#FFB800]'
+                    ? 'aftloz-accent-bg'
+                    : 'border border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100'
                 }`}
               >
                 {compactVideoOpen ? (
@@ -271,8 +271,8 @@ export function TrackCard({
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
                     isUndeterminedGenre
-                      ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                      : 'border-[#00F0FF]/35 bg-[#00F0FF]/10 text-cyan-800 dark:text-[#00F0FF]'
+                      ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300'
+                      : 'aftloz-accent-soft'
                   }`}
                 >
                   {genreLabel}
@@ -291,18 +291,19 @@ export function TrackCard({
                     onClick={(e) => handleOpenAuthor(e.currentTarget)}
                     className={`inline-flex items-center gap-1 font-semibold hover:underline ${
                       isVipFounder
-                        ? 'text-amber-700 dark:text-[#FFB800]'
+                        ? 'text-amber-700 dark:text-amber-300'
                         : 'text-zinc-700 dark:text-zinc-300'
                     }`}
                   >
                     <UserAvatar
                       username={handleUsername}
                       avatarUrl={track.profile?.avatar_url}
+                      isOwner={isVipFounder}
                       size="xs"
                     />
                     <span className="truncate">{displayName}</span>
                     {isVipFounder ? (
-                      <Crown className="h-3 w-3 text-[#FFB800]" aria-label="Founder" />
+                      <Crown className="h-3 w-3 text-amber-400" aria-label="Founder" />
                     ) : null}
                   </button>
                 ) : (
@@ -310,7 +311,7 @@ export function TrackCard({
                 )}
 
                 {crewSummary ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-[#00F0FF]/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                  <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold">
                     {crewSummary.crew_name}
                   </span>
                 ) : null}
@@ -334,8 +335,8 @@ export function TrackCard({
               aria-label="Fire reaction"
               className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-colors ${
                 fireReaction?.reactedByMe
-                  ? 'border-[#FFB800]/60 bg-[#FFB800]/15 text-amber-700 dark:text-[#FFB800]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
               }`}
             >
               <Flame className="h-3.5 w-3.5" aria-hidden="true" />
@@ -349,8 +350,8 @@ export function TrackCard({
               aria-label={`Comments (${track.comments.length})`}
               className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-colors ${
                 commentsExpanded
-                  ? 'border-[#FFB800]/55 bg-[#FFB800]/12 text-amber-700 dark:text-[#FFB800]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                  ? 'border-amber-500/55 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
               }`}
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -363,7 +364,7 @@ export function TrackCard({
               <button
                 type="button"
                 onClick={handleTradeClick}
-                className="flex min-h-[34px] items-center gap-1 rounded-lg border border-[#00F0FF]/45 bg-[#00F0FF]/10 px-2.5 text-[11px] font-extrabold text-cyan-700 transition-colors hover:bg-[#00F0FF]/20 dark:text-[#00F0FF]"
+                className="aftloz-accent-soft flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors hover:brightness-110"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Trade</span>
@@ -396,7 +397,7 @@ export function TrackCard({
                       type="button"
                       onClick={() => onEditTrack(track)}
                       aria-label="Edit post"
-                      className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[#00F0FF]/12 hover:text-[#00F0FF]"
+                      className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[var(--aftloz-accent-soft)] hover:text-[var(--aftloz-accent)]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -453,12 +454,12 @@ export function TrackCard({
         viewMode === 'grid' ? 'flex flex-col justify-between p-4' : 'p-4 sm:p-5'
       } ${
         isHighlighted
-          ? 'border-[#FFB800] ring-2 ring-[#FFB800]/35 shadow-[0_0_32px_-10px_rgba(255,184,0,0.45)]'
+          ? 'border-amber-400 ring-2 ring-amber-400/35 shadow-[0_0_32px_-10px_rgba(245,158,11,0.45)]'
           : isPlayingHere
-            ? 'border-[#00F0FF]/55 shadow-[0_0_28px_-12px_rgba(0,240,255,0.45)]'
+            ? 'border-[var(--aftloz-accent)] shadow-[0_0_28px_-12px_var(--aftloz-glow)]'
             : isVipFounder
-              ? 'border-[#FFB800]/45 shadow-[0_0_26px_-14px_rgba(255,184,0,0.4)]'
-              : 'border-zinc-200 dark:border-[#1f2432]'
+              ? 'border-amber-500/40 shadow-[0_0_26px_-14px_rgba(245,158,11,0.35)]'
+              : 'border-zinc-200/80 dark:border-white/[0.07]'
       }`}
     >
       <div>
@@ -474,14 +475,15 @@ export function TrackCard({
                 <UserAvatar
                   username={handleUsername}
                   avatarUrl={track.profile?.avatar_url}
+                  isOwner={isVipFounder}
                   size={viewMode === 'grid' ? 'sm' : 'md'}
-                  className={isVipFounder ? 'border-[#FFB800] ring-1 ring-[#FFB800]/45' : ''}
                 />
               </button>
             ) : (
               <UserAvatar
                 username={handleUsername}
                 avatarUrl={track.profile?.avatar_url}
+                isOwner={isVipFounder}
                 size={viewMode === 'grid' ? 'sm' : 'md'}
               />
             )}
@@ -494,8 +496,8 @@ export function TrackCard({
                     onClick={(e) => handleOpenAuthor(e.currentTarget)}
                     className={`inline-flex items-center gap-1 font-semibold hover:underline ${
                       isVipFounder
-                        ? 'text-amber-700 dark:text-[#FFB800]'
-                        : 'text-zinc-900 hover:text-cyan-600 dark:text-zinc-100 dark:hover:text-[#00F0FF]'
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-zinc-900 hover:text-[var(--aftloz-accent)] dark:text-zinc-100'
                     }`}
                   >
                     <span>{displayName}</span>
@@ -506,7 +508,7 @@ export function TrackCard({
                     ) : null}
                     {isVipFounder ? (
                       <Crown
-                        className="h-3.5 w-3.5 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.85)]"
+                        className="h-3.5 w-3.5 text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.85)]"
                         aria-label="Founder"
                       />
                     ) : null}
@@ -520,13 +522,13 @@ export function TrackCard({
                 <ProviderBadge provider={track.profile?.provider ?? track.provider} compact />
 
                 {isVipFounder ? (
-                  <span className="inline-flex items-center rounded-md border border-[#FFB800]/50 bg-[#FFB800]/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 dark:text-[#FFB800]">
+                  <span className="inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 dark:text-amber-300">
                     FOUNDER
                   </span>
                 ) : null}
 
                 {crewSummary ? (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/35 bg-[#00F0FF]/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                  <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
                     <Users className="h-2.5 w-2.5" aria-hidden="true" />
                     <span>{crewSummary.crew_name}</span>
                   </span>
@@ -577,7 +579,7 @@ export function TrackCard({
                       onClick={() => onEditTrack(track)}
                       aria-label="Edit post"
                       title={isOwner && !isOwnPost ? 'Owner Edit' : 'Edit post'}
-                      className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-[#00F0FF]/12 hover:text-cyan-700 dark:hover:text-[#00F0FF]"
+                      className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-[var(--aftloz-accent-soft)] hover:text-[var(--aftloz-accent)]"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -610,8 +612,8 @@ export function TrackCard({
             <span
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
                 isUndeterminedGenre
-                  ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                  : 'border-[#00F0FF]/40 bg-[#00F0FF]/10 text-cyan-800 dark:text-[#00F0FF]'
+                  ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300'
+                  : 'aftloz-accent-soft'
               }`}
             >
               <Tag className="h-2.5 w-2.5" aria-hidden="true" />
@@ -628,7 +630,7 @@ export function TrackCard({
                   }
                   onSuggestGenre(track);
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/50 bg-[#FFB800]/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-[#FFB800]/22 dark:text-[#FFB800]"
+                className="inline-flex items-center gap-1 rounded-md border border-amber-500/50 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-amber-500/22 dark:text-amber-300"
               >
                 Tag / Request Genre
               </button>
@@ -687,7 +689,7 @@ export function TrackCard({
               <button
                 type="button"
                 onClick={handleTradeClick}
-                className="aftloz-touch flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#00F0FF]/45 bg-[#00F0FF]/10 px-3.5 text-xs font-extrabold text-cyan-700 transition-colors hover:bg-[#00F0FF]/20 dark:text-[#00F0FF] whitespace-nowrap shrink-0"
+                className="aftloz-touch aftloz-accent-soft flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-extrabold transition-colors hover:brightness-110"
               >
                 <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                 <span>Trade</span>
@@ -698,10 +700,10 @@ export function TrackCard({
               type="button"
               onClick={() => setCommentsExpanded((prev) => !prev)}
               aria-expanded={commentsExpanded}
-              className={`aftloz-touch flex min-h-[42px] items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`aftloz-touch flex min-h-[42px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                 commentsExpanded
-                  ? 'border-[#FFB800]/55 bg-[#FFB800]/12 text-amber-700 dark:text-[#FFB800]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800/70'
+                  ? 'border-amber-500/55 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300 dark:hover:bg-white/[0.05]'
               }`}
             >
               <MessageSquare className="h-4 w-4" aria-hidden="true" />

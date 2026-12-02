@@ -52,11 +52,14 @@ import {
   type AuthProviderType,
   type MediaType,
   type TrackWithDetails,
+  type TradeRoomStage,
   type TradeRoomWithDetails,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {SuggestGenreModal} from '../tradez/SuggestGenreModal';
+import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
+import {WaveformPlayer} from '../tradez/WaveformPlayer';
 
 interface TradeDuelArenaProps {
   room: TradeRoomWithDetails;
@@ -79,12 +82,12 @@ const QUICK_CHAT_CHIPS = [
 ] as const;
 
 const CONFETTI_BURSTS = [
-  {tx: '-46px', ty: '-34px', rot: '-120deg', color: '#00F0FF', delay: '0s'},
-  {tx: '44px', ty: '-38px', rot: '140deg', color: '#FFB800', delay: '0.18s'},
+  {tx: '-46px', ty: '-34px', rot: '-120deg', color: '#F59E0B', delay: '0s'},
+  {tx: '44px', ty: '-38px', rot: '140deg', color: '#FBBF24', delay: '0.18s'},
   {tx: '-24px', ty: '-48px', rot: '-85deg', color: '#34D399', delay: '0.32s'},
-  {tx: '22px', ty: '-52px', rot: '95deg', color: '#C084FC', delay: '0.45s'},
-  {tx: '-62px', ty: '-16px', rot: '-160deg', color: '#FFB800', delay: '0.25s'},
-  {tx: '64px', ty: '-18px', rot: '165deg', color: '#00F0FF', delay: '0.52s'},
+  {tx: '22px', ty: '-52px', rot: '95deg', color: '#EF4444', delay: '0.45s'},
+  {tx: '-62px', ty: '-16px', rot: '-160deg', color: '#FBBF24', delay: '0.25s'},
+  {tx: '64px', ty: '-18px', rot: '165deg', color: '#34D399', delay: '0.52s'},
 ] as const;
 
 function formatCountdown(expiresAtIso: string | null, nowMs: number): string | null {
@@ -115,6 +118,18 @@ function detectMediaType(file: File): MediaType | null {
   return null;
 }
 
+function getEffectiveStage(room: TradeRoomWithDetails): TradeRoomStage {
+  if (room.status === 'cancelled' || room.stage === 'cancelled') return 'cancelled';
+  if (room.status === 'completed' || room.stage === 'revealed') return 'revealed';
+  if (
+    room.stage === 'vault' ||
+    (room.requester_lock_in && room.owner_lock_in && Boolean(room.accepted_offer_id))
+  ) {
+    return 'vault';
+  }
+  return 'sampling';
+}
+
 export function TradeDuelArena({
   room: initialRoom,
   userId,
@@ -136,6 +151,7 @@ export function TradeDuelArena({
     initialRoom.messages.length,
   );
 
+  // Stage 1: Demo Sampling state
   const [offerSource, setOfferSource] = useState<'upload' | 'library'>('upload');
   const [myDemos, setMyDemos] = useState<TrackWithDetails[]>([]);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
@@ -146,6 +162,13 @@ export function TradeDuelArena({
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [submittingOffer, setSubmittingOffer] = useState(false);
+
+  // Stage 2: Sealed Full-Track Vault state (NO 1:00 duration limit)
+  const [vaultFile, setVaultFile] = useState<File | null>(null);
+  const [vaultMediaType, setVaultMediaType] = useState<MediaType>('audio');
+  const [vaultTitle, setVaultTitle] = useState('');
+  const [vaultProgress, setVaultProgress] = useState<number | null>(null);
+  const [submittingVault, setSubmittingVault] = useState(false);
 
   const [reviewingOfferId, setReviewingOfferId] = useState<string | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
@@ -162,8 +185,11 @@ export function TradeDuelArena({
     useState<TrackWithDetails | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const vaultFileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const notifiedCompletedRef = useRef(initialRoom.status === 'completed');
+  const notifiedCompletedRef = useRef(
+    initialRoom.status === 'completed' || initialRoom.stage === 'revealed',
+  );
 
   useEffect(() => {
     setRoom(initialRoom);
@@ -180,18 +206,21 @@ export function TradeDuelArena({
 
   const refreshRoom = useCallback(async () => {
     try {
-      const fresh = await tradeService.fetchTradeRoomById(room.id);
+      const fresh = await tradeService.fetchTradeRoomById(room.id, userId, provider);
       if (!fresh) return;
       setRoom(fresh);
       onRoomUpdated(fresh);
-      if (fresh.status === 'completed' && !notifiedCompletedRef.current) {
+      if (
+        (fresh.status === 'completed' || fresh.stage === 'revealed') &&
+        !notifiedCompletedRef.current
+      ) {
         notifiedCompletedRef.current = true;
         onTradeCompleted?.();
       }
     } catch {
       // Non-fatal
     }
-  }, [room.id, onRoomUpdated, onTradeCompleted]);
+  }, [room.id, userId, provider, onRoomUpdated, onTradeCompleted]);
 
   useEffect(() => {
     return tradeService.subscribeToSingleRoomRealtime(room.id, () => {
@@ -247,14 +276,42 @@ export function TradeDuelArena({
     [room.offers, room.accepted_offer_id],
   );
 
+  const stage = getEffectiveStage(room);
+  const isCancelled = stage === 'cancelled';
+  const isRevealed = stage === 'revealed';
+  const isVault = stage === 'vault';
+  const isSampling = stage === 'sampling';
+
   const countdown = formatCountdown(room.expires_at, nowMs);
   const myLockedIn = isRequester ? room.requester_lock_in : room.owner_lock_in;
   const partnerLockedIn = isRequester ? room.owner_lock_in : room.requester_lock_in;
   const myCancelVote = isRequester ? room.requester_cancel : room.owner_cancel;
   const partnerCancelVote = isRequester ? room.owner_cancel : room.requester_cancel;
+
+  const myVaultReady = isPostOwner
+    ? Boolean(room.owner_vault_ready ?? room.owner_full_track_url)
+    : Boolean(room.requester_vault_ready ?? room.requester_full_track_url);
+  const partnerVaultReady = isPostOwner
+    ? Boolean(room.requester_vault_ready ?? room.requester_full_track_url)
+    : Boolean(room.owner_vault_ready ?? room.owner_full_track_url);
+  const partnerProfile = isPostOwner ? room.requesterProfile : room.ownerProfile;
+
   const unreadMobileChat = Math.max(0, room.messages.length - seenMessageCount);
   const isTargetUndetermined =
     (room.targetTrack?.genre ?? UNDETERMINED_GENRE) === UNDETERMINED_GENRE;
+
+  const ownerFullUrl = room.owner_full_track_url || room.targetTrack?.audio_url || '';
+  const ownerFullTitle =
+    room.owner_full_title || room.targetTrack?.title || 'Owner Full Track';
+  const ownerFullMediaType: MediaType =
+    room.owner_full_media_type ?? room.targetTrack?.media_type ?? 'audio';
+
+  const requesterFullUrl =
+    room.requester_full_track_url || acceptedOffer?.media_url || '';
+  const requesterFullTitle =
+    room.requester_full_title || acceptedOffer?.title || 'Challenger Full Track';
+  const requesterFullMediaType: MediaType =
+    room.requester_full_media_type ?? acceptedOffer?.media_type ?? 'audio';
 
   const handleOpenSuggestTargetGenre = () => {
     if (!room.targetTrack) return;
@@ -313,11 +370,42 @@ export function TradeDuelArena({
     }
   };
 
+  const handleVaultFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const detected = detectMediaType(file);
+    if (!detected) {
+      showError(
+        'Unsupported format',
+        'Pick an audio (.mp3, .m4a, .wav, .aac, .ogg) or video (.mp4, .mov, .webm) file.',
+      );
+      if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
+      return;
+    }
+
+    // Stage 2 Vault validates media format & <= 35 MB ONLY (no 1:00 duration cap)
+    const validation =
+      detected === 'video'
+        ? uploadService.validateVideoFile(file)
+        : uploadService.validateAudioFile(file);
+    if (!validation.valid) {
+      showError('Invalid file', validation.error);
+      if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
+      return;
+    }
+
+    setVaultMediaType(detected);
+    setVaultFile(file);
+    if (!vaultTitle.trim()) {
+      setVaultTitle(buildAutoTitleFromFilename(file.name));
+    }
+  };
+
   const handleSubmitOffer = async (e: FormEvent) => {
     e.preventDefault();
     if (
       submittingOffer ||
-      room.status !== 'active' ||
+      !isSampling ||
       room.attempts_used >= MAX_DUEL_OFFERS
     ) {
       return;
@@ -356,11 +444,11 @@ export function TradeDuelArena({
             ? MAX_VIDEO_DURATION_SECONDS
             : MAX_AUDIO_DURATION_SECONDS;
         if (localDur !== null && localDur > maxDur + 0.5) {
-          throw new Error('Duel offer demos must be 1:00 or shorter.');
+          throw new Error('Stage 1 demo snippets must be 1:00 or shorter.');
         }
 
         setUploadProgress(5);
-        upsertProgressToast(toastId, 'Uploading duel offer...', 'Signing upload', 5);
+        upsertProgressToast(toastId, 'Uploading demo offer...', 'Signing upload', 5);
         const signed = await uploadService.fetchSignedUploadPayload();
         const uploaded = await uploadService.uploadMediaToCloudinary(
           uploadFile,
@@ -369,7 +457,7 @@ export function TradeDuelArena({
             setUploadProgress(pct);
             upsertProgressToast(
               toastId,
-              'Uploading duel offer...',
+              'Uploading demo offer...',
               `${pct}% uploaded`,
               pct,
             );
@@ -379,7 +467,7 @@ export function TradeDuelArena({
           typeof uploaded.duration === 'number' &&
           uploaded.duration > maxDur + 0.5
         ) {
-          throw new Error('Duel offer demo exceeds the 1:00 maximum duration.');
+          throw new Error('Stage 1 demo snippet exceeds the 1:00 maximum duration.');
         }
 
         mediaUrl = uploaded.secure_url;
@@ -388,7 +476,7 @@ export function TradeDuelArena({
         title =
           uploadTitle.trim() ||
           buildAutoTitleFromFilename(uploadFile.name) ||
-          'Duel Offer';
+          'Demo Offer';
         durationSeconds =
           typeof uploaded.duration === 'number'
             ? Math.round(uploaded.duration * 10) / 10
@@ -417,7 +505,7 @@ export function TradeDuelArena({
       setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       showSuccess(
-        'Offer submitted!',
+        'Demo offer submitted!',
         `Attempt ${room.attempts_used + 1} / ${MAX_DUEL_OFFERS} sent.`,
       );
       await refreshRoom();
@@ -427,6 +515,80 @@ export function TradeDuelArena({
     } finally {
       setSubmittingOffer(false);
       setUploadProgress(null);
+    }
+  };
+
+  const handleSubmitVaultFullTrack = async (e: FormEvent) => {
+    e.preventDefault();
+    if (submittingVault || !isVault) return;
+    if (!vaultFile) {
+      showError('Select your full track', 'Choose an audio or video file (up to 35 MB).');
+      return;
+    }
+
+    const toastId = 'duel-vault-upload';
+    setSubmittingVault(true);
+    try {
+      await uploadService.verifyFileReadable(vaultFile);
+      setVaultProgress(5);
+      upsertProgressToast(toastId, 'Uploading full track to Vault...', 'Signing upload', 5);
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(
+        vaultFile,
+        signed,
+        (pct) => {
+          setVaultProgress(pct);
+          upsertProgressToast(
+            toastId,
+            'Uploading full track to Vault...',
+            `${pct}% uploaded`,
+            pct,
+          );
+        },
+      );
+      dismissToast(toastId);
+
+      const finalTitle =
+        vaultTitle.trim() ||
+        buildAutoTitleFromFilename(vaultFile.name) ||
+        'Full Track';
+
+      const updated = await tradeService.submitVaultFullTrack({
+        room,
+        userId,
+        provider,
+        title: finalTitle,
+        mediaUrl: uploaded.secure_url,
+        mediaType: vaultMediaType,
+        isOwnerActor,
+      });
+
+      setVaultFile(null);
+      setVaultTitle('');
+      setVaultProgress(null);
+      if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
+
+      if (updated.status === 'completed' || updated.stage === 'revealed') {
+        notifiedCompletedRef.current = true;
+        showSuccess(
+          'DEAL SEALED — FULL TRACKS UNLOCKED!',
+          'Both full-length tracks are ready below. Room closes in 2 minutes.',
+        );
+        onTradeCompleted?.();
+      } else {
+        showSuccess(
+          'Full track locked in Vault!',
+          'Waiting for your partner to upload theirs before both reveal.',
+        );
+      }
+
+      await refreshRoom();
+    } catch (err) {
+      dismissToast(toastId);
+      showError('Vault upload failed', err);
+    } finally {
+      setSubmittingVault(false);
+      setVaultProgress(null);
     }
   };
 
@@ -451,21 +613,21 @@ export function TradeDuelArena({
         isOwnerActor,
       });
       showSuccess(
-        decision === 'accepted' ? 'Offer selected!' : 'Offer rejected',
+        decision === 'accepted' ? 'Demo selected!' : 'Demo rejected',
         decision === 'accepted'
-          ? 'Both sides can now hit Lock In & Accept to seal the deal.'
+          ? 'Both sides can now click Like Demo ✓ to unlock Stage 2.'
           : undefined,
       );
       await refreshRoom();
     } catch (err) {
-      showError('Could not review offer', err);
+      showError('Could not review demo', err);
     } finally {
       setReviewingOfferId(null);
     }
   };
 
   const handleToggleLockIn = async () => {
-    if (lockBusy || room.status !== 'active') return;
+    if (lockBusy || !isSampling) return;
     setLockBusy(true);
     try {
       const updated = await tradeService.toggleRoomLockIn({
@@ -475,26 +637,27 @@ export function TradeDuelArena({
         lockIn: !myLockedIn,
         isOwnerActor,
       });
-      if (updated.status === 'completed') {
-        notifiedCompletedRef.current = true;
+      const movedToVault =
+        updated.stage === 'vault' ||
+        (updated.requester_lock_in && updated.owner_lock_in);
+      if (movedToVault) {
         showSuccess(
-          'PLEASURE DOING BUSINESS!',
-          'Downloads are unlocked for both demos.',
+          'Stage 2 Unlocked — Full-Track Vault Open!',
+          'Upload your full-length track privately. Both reveal together.',
         );
-        onTradeCompleted?.();
       } else {
-        showSuccess(!myLockedIn ? 'Locked In!' : 'Lock-In removed');
+        showSuccess(!myLockedIn ? 'Demo Liked!' : 'Approval removed');
       }
       await refreshRoom();
     } catch (err) {
-      showError('Lock-In failed', err);
+      showError('Could not update demo approval', err);
     } finally {
       setLockBusy(false);
     }
   };
 
   const handleToggleCancel = async () => {
-    if (cancelBusy || room.status !== 'active') return;
+    if (cancelBusy || isRevealed || isCancelled) return;
     setCancelBusy(true);
     try {
       const updated = await tradeService.toggleRoomCancel({
@@ -506,7 +669,7 @@ export function TradeDuelArena({
       if (updated.status === 'cancelled') {
         showSuccess(
           'Trade cancelled',
-          'This duel room is scheduled for auto-cleanup.',
+          'This duel room will close automatically in 2 minutes.',
         );
       } else {
         showSuccess(
@@ -525,7 +688,7 @@ export function TradeDuelArena({
 
   const sendMessageText = async (rawBody: string) => {
     const clean = rawBody.trim();
-    if (sendingChat || !clean || room.status !== 'active') return;
+    if (sendingChat || !clean || isCancelled || isRevealed) return;
     setSendingChat(true);
     try {
       await tradeService.sendRoomMessage({
@@ -567,12 +730,12 @@ export function TradeDuelArena({
   return (
     <section aria-label="1v1 Trade Duel Arena" className="space-y-4">
       {/* Top Arena Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-200 dark:hover:bg-zinc-800"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Back</span>
@@ -603,126 +766,293 @@ export function TradeDuelArena({
 
         <div className="flex flex-wrap items-center gap-2">
           {countdown ? (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono text-[11px] font-bold tabular-nums text-amber-700 dark:text-[#FFB800]">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3 py-1.5 font-mono text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300">
               <Clock className="h-3.5 w-3.5" />
-              <span>Deletes in {countdown}</span>
+              <span>Room closes in {countdown}</span>
             </span>
           ) : null}
 
           <span
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide ${
-              room.status === 'completed'
+              isRevealed
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : room.status === 'cancelled'
+                : isCancelled
                   ? 'border-[#FF4D5A]/50 bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                  : 'aftloz-accent-soft'
+                  : isVault
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'aftloz-accent-soft'
             }`}
           >
-            {room.status === 'completed'
+            {isRevealed
               ? 'Deal Sealed'
-              : room.status === 'cancelled'
+              : isCancelled
                 ? 'Cancelled'
-                : 'Active Duel'}
+                : isVault
+                  ? 'Stage 2 · Vault Open'
+                  : 'Stage 1 · Demo Sampling'}
           </span>
         </div>
       </div>
 
-      {/* Celebratory Deal Sealed Banner + SVG Confetti Burst */}
-      {room.status === 'completed' ? (
-        <div className="aftloz-duel-celebrate relative overflow-hidden rounded-2xl border border-emerald-400/55 bg-gradient-to-r from-[#00F0FF]/15 via-emerald-500/15 to-[#FFB800]/15 p-5 shadow-[0_0_40px_-10px_rgba(0,240,255,0.4)]">
-          {!prefersReducedMotion ? (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-10 top-8"
-            >
-              {CONFETTI_BURSTS.map((piece, idx) => (
-                <svg
-                  key={idx}
-                  viewBox="0 0 12 12"
-                  className="aftloz-confetti-piece absolute h-3 w-3"
-                  style={
-                    {
-                      '--tx': piece.tx,
-                      '--ty': piece.ty,
-                      '--rot': piece.rot,
-                      animationDelay: piece.delay,
-                      color: piece.color,
-                    } as CSSProperties
-                  }
-                >
-                  {idx % 2 === 0 ? (
-                    <rect x="2" y="2" width="8" height="8" rx="2" fill="currentColor" />
-                  ) : (
-                    <polygon points="6,1 11,11 1,11" fill="currentColor" />
-                  )}
-                </svg>
-              ))}
-            </div>
-          ) : null}
+      {/* 3-Stage Stepper */}
+      <div className="grid grid-cols-3 gap-2 rounded-2xl border border-zinc-200/80 bg-white p-2 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+        {[
+          {
+            num: '1',
+            label: 'Demo Sampling',
+            active: isSampling,
+            done: isVault || isRevealed,
+          },
+          {
+            num: '2',
+            label: 'Full-Track Vault',
+            active: isVault,
+            done: isRevealed,
+          },
+          {
+            num: '3',
+            label: 'Full Reveal',
+            active: isRevealed,
+            done: isRevealed,
+          },
+        ].map((step) => (
+          <div
+            key={step.num}
+            className={`flex items-center justify-center gap-2 rounded-xl px-2.5 py-2 text-xs font-bold transition-colors ${
+              step.active
+                ? 'aftloz-accent-soft border'
+                : step.done
+                  ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border border-transparent text-zinc-400 dark:text-zinc-500'
+            }`}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black/10 font-mono text-[10px] font-extrabold dark:bg-white/10">
+              {step.done && !step.active ? (
+                <Check className="h-3 w-3" />
+              ) : (
+                step.num
+              )}
+            </span>
+            <span className="truncate">{step.label}</span>
+          </div>
+        ))}
+      </div>
 
-          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/60 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
-                <Handshake className="h-6 w-6" />
+      {/* Cancelled Notice */}
+      {isCancelled ? (
+        <div className="rounded-2xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 p-5 text-center">
+          <p className="font-display text-base font-extrabold text-[#FF4D5A]">
+            Trade Duel Cancelled
+          </p>
+          <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
+            Both participants agreed to walk away. Sealed files were never revealed.
+            {countdown ? ` Room closes in ${countdown}.` : ''}
+          </p>
+        </div>
+      ) : null}
+
+      {/* Stage 3: Celebratory Deal Sealed Banner + Side-by-Side Full Track Reveal */}
+      {isRevealed ? (
+        <div className="space-y-4">
+          <div className="aftloz-duel-celebrate relative overflow-hidden rounded-2xl border border-emerald-400/55 bg-gradient-to-r from-amber-500/15 via-emerald-500/15 to-amber-400/15 p-5 shadow-[0_0_40px_-10px_rgba(245,158,11,0.4)]">
+            {!prefersReducedMotion ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-10 top-8"
+              >
+                {CONFETTI_BURSTS.map((piece, idx) => (
+                  <svg
+                    key={idx}
+                    viewBox="0 0 12 12"
+                    className="aftloz-confetti-piece absolute h-3 w-3"
+                    style={
+                      {
+                        '--tx': piece.tx,
+                        '--ty': piece.ty,
+                        '--rot': piece.rot,
+                        animationDelay: piece.delay,
+                        color: piece.color,
+                      } as CSSProperties
+                    }
+                  >
+                    {idx % 2 === 0 ? (
+                      <rect x="2" y="2" width="8" height="8" rx="2" fill="currentColor" />
+                    ) : (
+                      <polygon points="6,1 11,11 1,11" fill="currentColor" />
+                    )}
+                  </svg>
+                ))}
               </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#FFB800]" />
-                  <h3 className="font-display text-lg font-black tracking-tight text-zinc-900 dark:text-white">
-                    PLEASURE DOING BUSINESS 🤝
-                  </h3>
+            ) : null}
+
+            <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/60 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
+                  <Handshake className="h-6 w-6" />
                 </div>
-                <p className="mt-0.5 text-xs font-medium text-zinc-700 dark:text-zinc-200">
-                  Both creators locked in! Full downloads are unlocked below.
-                  {countdown ? ` Room deletes in ${countdown}.` : ''}
-                </p>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-amber-400" />
+                    <h3 className="font-display text-lg font-black tracking-tight text-zinc-900 dark:text-white">
+                      DEAL SEALED — FULL TRACKS UNLOCKED!
+                    </h3>
+                  </div>
+                  <p className="mt-0.5 text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                    Both full-length tracks are unlocked for streaming and download.
+                    {countdown ? ` Room closes in ${countdown}.` : ''}
+                  </p>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div className="flex flex-wrap gap-2">
-              {room.targetTrack?.audio_url ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Post Owner Full Track Reveal Card */}
+            <div className="rounded-2xl border border-emerald-500/40 bg-white p-4 sm:p-5 dark:bg-[var(--aftloz-surface)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  Post Owner Full Track
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <Unlock className="h-3 w-3" />
+                  <span>Unlocked</span>
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2.5">
+                <UserAvatar
+                  username={room.ownerProfile?.username}
+                  avatarUrl={room.ownerProfile?.avatar_url}
+                  isOwner={room.ownerProfile?.is_owner === true}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
+                    {ownerFullTitle}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    From {getDisplayName(room.ownerProfile)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                {ownerFullUrl ? (
+                  ownerFullMediaType === 'video' ? (
+                    <VideoSnippetPlayer
+                      trackId={`reveal-owner-${room.id}`}
+                      videoUrl={ownerFullUrl}
+                      initialDurationSeconds={null}
+                      title={ownerFullTitle}
+                    />
+                  ) : (
+                    <WaveformPlayer
+                      trackId={`reveal-owner-${room.id}`}
+                      audioUrl={ownerFullUrl}
+                      initialDurationSeconds={null}
+                      trackTitle={ownerFullTitle}
+                    />
+                  )
+                ) : (
+                  <p className="text-xs text-zinc-500">Full track unavailable.</p>
+                )}
+              </div>
+
+              {ownerFullUrl ? (
                 <button
                   type="button"
-                  disabled={downloadingKey === 'duel:target'}
+                  disabled={downloadingKey === 'duel:owner-full'}
                   onClick={() =>
                     void handleDownload(
-                      'duel:target',
-                      room.targetTrack!.audio_url,
-                      room.targetTrack!.title,
-                      room.targetTrack!.media_type,
+                      'duel:owner-full',
+                      ownerFullUrl,
+                      ownerFullTitle,
+                      ownerFullMediaType,
                     )
                   }
-                  className="aftloz-accent-bg inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                  className="aftloz-accent-bg mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
                 >
-                  {downloadingKey === 'duel:target' ? (
+                  {downloadingKey === 'duel:owner-full' ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Download className="h-4 w-4" />
                   )}
-                  <span>Download Target Demo</span>
+                  <span>Download Full Track</span>
                 </button>
               ) : null}
+            </div>
 
-              {acceptedOffer?.media_url ? (
+            {/* Challenger Full Track Reveal Card */}
+            <div className="rounded-2xl border border-emerald-500/40 bg-white p-4 sm:p-5 dark:bg-[var(--aftloz-surface)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
+                  Challenger Full Track
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <Unlock className="h-3 w-3" />
+                  <span>Unlocked</span>
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2.5">
+                <UserAvatar
+                  username={room.requesterProfile?.username}
+                  avatarUrl={room.requesterProfile?.avatar_url}
+                  isOwner={room.requesterProfile?.is_owner === true}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
+                    {requesterFullTitle}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    From {getDisplayName(room.requesterProfile)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                {requesterFullUrl ? (
+                  requesterFullMediaType === 'video' ? (
+                    <VideoSnippetPlayer
+                      trackId={`reveal-req-${room.id}`}
+                      videoUrl={requesterFullUrl}
+                      initialDurationSeconds={null}
+                      title={requesterFullTitle}
+                    />
+                  ) : (
+                    <WaveformPlayer
+                      trackId={`reveal-req-${room.id}`}
+                      audioUrl={requesterFullUrl}
+                      initialDurationSeconds={null}
+                      trackTitle={requesterFullTitle}
+                    />
+                  )
+                ) : (
+                  <p className="text-xs text-zinc-500">Full track unavailable.</p>
+                )}
+              </div>
+
+              {requesterFullUrl ? (
                 <button
                   type="button"
-                  disabled={downloadingKey === 'duel:offer'}
+                  disabled={downloadingKey === 'duel:req-full'}
                   onClick={() =>
                     void handleDownload(
-                      'duel:offer',
-                      acceptedOffer.media_url,
-                      acceptedOffer.title,
-                      acceptedOffer.media_type,
+                      'duel:req-full',
+                      requesterFullUrl,
+                      requesterFullTitle,
+                      requesterFullMediaType,
                     )
                   }
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                 >
-                  {downloadingKey === 'duel:offer' ? (
+                  {downloadingKey === 'duel:req-full' ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Download className="h-4 w-4" />
                   )}
-                  <span>Download Accepted Offer</span>
+                  <span>Download Full Track</span>
                 </button>
               ) : null}
             </div>
@@ -731,17 +1061,17 @@ export function TradeDuelArena({
       ) : null}
 
       {/* Mobile Instant Toggle: Duel Stage vs Live Chat */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1 lg:hidden dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1 lg:hidden dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
         <button
           type="button"
           onClick={() => setMobilePane('stage')}
           className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition-colors ${
             mobilePane === 'stage'
-              ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
-          <Swords className="h-4 w-4 text-[#00F0FF]" />
+          <Swords className="aftloz-accent-text h-4 w-4" />
           <span>Duel Stage</span>
         </button>
 
@@ -753,11 +1083,11 @@ export function TradeDuelArena({
           }}
           className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition-colors ${
             mobilePane === 'chat'
-              ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
-          <MessageCircle className="h-4 w-4 text-[#FFB800]" />
+          <MessageCircle className="h-4 w-4 text-amber-400" />
           <span>Live Chat ({room.messages.length})</span>
           {unreadMobileChat > 0 && mobilePane !== 'chat' ? (
             <span className="h-2.5 w-2.5 rounded-full bg-[#FF4D5A]" />
@@ -767,509 +1097,697 @@ export function TradeDuelArena({
 
       {/* 2-Column Split Layout: ~65% VS Duel Stage | ~35% Live Duel Chat */}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(310px,1fr)]">
-        {/* LEFT (~65%): VS Duel Stage + Final Handshake */}
+        {/* LEFT (~65%): Stage 1 Sampling or Stage 2 Sealed Vault */}
         <div
           className={`space-y-4 ${
             mobilePane === 'chat' ? 'hidden lg:block' : 'block'
           }`}
         >
-          <div className="grid gap-4 md:grid-cols-2">
-            {/* Post Owner Target Slot */}
-            <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-md border border-[#FFB800]/45 bg-[#FFB800]/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-[#FFB800]">
-                  Post Owner Slot
-                </span>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                    room.owner_lock_in
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : room.owner_cancel
-                        ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                        : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
-                  }`}
-                >
-                  {room.owner_lock_in ? (
-                    <>
-                      <Lock className="h-3 w-3" />
-                      <span>Locked In</span>
-                    </>
-                  ) : room.owner_cancel ? (
-                    <span>Requested Cancel</span>
-                  ) : (
-                    <>
-                      <Unlock className="h-3 w-3" />
-                      <span>Unlocked</span>
-                    </>
-                  )}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  room.ownerProfile?.username &&
-                  onNavigateToProfile(room.ownerProfile.username)
-                }
-                className="mt-3 flex items-center gap-2.5 text-left hover:opacity-85"
-              >
-                <UserAvatar
-                  username={room.ownerProfile?.username}
-                  avatarUrl={room.ownerProfile?.avatar_url}
-                  size="sm"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                      {getDisplayName(room.ownerProfile)}
-                    </span>
-                    <ProviderBadge provider={room.ownerProfile?.provider} compact />
-                  </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Target Demo Owner
-                  </p>
-                </div>
-              </button>
-
-              <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-[#090a0f]">
+          {/* Stage 2: Sealed Full-Track Vault */}
+          {isVault ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-amber-500/40 bg-white p-5 dark:bg-[var(--aftloz-surface)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    {room.targetTrack?.media_type === 'video' ? (
-                      <FileVideo className="h-4 w-4 shrink-0 text-[#FFB800]" />
-                    ) : (
-                      <FileAudio className="h-4 w-4 shrink-0 text-[#00F0FF]" />
-                    )}
-                    <p className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
-                      {room.targetTrack?.title ?? 'Target Demo'}
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/12 text-amber-400">
+                      <Lock className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-display text-base font-extrabold text-zinc-900 dark:text-white">
+                        Stage 2: Sealed Full-Track Vault
+                      </h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Both demos approved. Upload full-length files (no 1:00 cap, 35 MB max) — both unlock at once.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                        {getDisplayName(room.ownerProfile)} (Owner)
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                          room.owner_vault_ready
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-400'
+                        }`}
+                      >
+                        {room.owner_vault_ready ? 'Ready & Sealed 🔒' : 'Waiting...'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {room.owner_vault_ready
+                        ? isPostOwner
+                          ? `Locked: ${room.owner_full_title || 'Full Track'}`
+                          : 'Sealed in vault — unlocks when both upload.'
+                        : 'Has not dropped full track yet.'}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {room.targetTrack?.genre ? (
-                      <span className="shrink-0 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:border-zinc-700 dark:bg-[#11141c] dark:text-zinc-300">
-                        {room.targetTrack.genre}
+                  <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                        {getDisplayName(room.requesterProfile)} (Challenger)
                       </span>
-                    ) : null}
-
-                    {isTargetUndetermined && room.targetTrack ? (
-                      <button
-                        type="button"
-                        onClick={handleOpenSuggestTargetGenre}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/50 bg-[#FFB800]/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-[#FFB800]/22 dark:text-[#FFB800]"
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                          room.requester_vault_ready
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-400'
+                        }`}
                       >
-                        <Tag className="h-2.5 w-2.5" aria-hidden="true" />
-                        <span>Tag / Request Genre</span>
-                      </button>
-                    ) : null}
+                        {room.requester_vault_ready ? 'Ready & Sealed 🔒' : 'Waiting...'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {room.requester_vault_ready
+                        ? isRequester
+                          ? `Locked: ${room.requester_full_title || 'Full Track'}`
+                          : 'Sealed in vault — unlocks when both upload.'
+                        : 'Has not dropped full track yet.'}
+                    </p>
                   </div>
                 </div>
 
-                {room.targetTrack?.audio_url ? (
-                  room.targetTrack.media_type === 'video' ? (
-                    <video
-                      src={room.targetTrack.audio_url}
-                      controls
-                      controlsList={room.status === 'completed' ? undefined : 'nodownload'}
-                      playsInline
-                      preload="metadata"
-                      className="mt-3 max-h-56 w-full rounded-xl bg-black"
-                    />
-                  ) : (
-                    <audio
-                      src={room.targetTrack.audio_url}
-                      controls
-                      controlsList={room.status === 'completed' ? undefined : 'nodownload'}
-                      preload="metadata"
-                      className="mt-3 h-10 w-full"
-                    />
-                  )
-                ) : (
-                  <p className="mt-2 text-xs text-zinc-500">Target media unavailable.</p>
-                )}
+                <form
+                  onSubmit={handleSubmitVaultFullTrack}
+                  className="mt-4 space-y-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                      {myVaultReady
+                        ? 'Replace Your Sealed Full Track (Optional)'
+                        : 'Upload Your Full-Length Track'}
+                    </span>
+                    <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      Full length allowed · Max 35 MB
+                    </span>
+                  </div>
 
-                {room.status !== 'completed' ? (
+                  <input
+                    ref={vaultFileInputRef}
+                    id={`duel-vault-file-${room.id}`}
+                    type="file"
+                    accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                    onChange={handleVaultFileSelect}
+                    disabled={submittingVault}
+                    className="sr-only"
+                  />
+                  <label
+                    htmlFor={`duel-vault-file-${room.id}`}
+                    className="flex min-h-[88px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-center transition-colors hover:border-[var(--aftloz-accent)] dark:border-white/[0.12] dark:bg-[var(--aftloz-bg)]"
+                  >
+                    <UploadCloud className="aftloz-accent-text h-5 w-5" />
+                    {vaultFile ? (
+                      <p className="mt-1.5 max-w-full truncate text-xs font-bold text-zinc-900 dark:text-white">
+                        {vaultFile.name} ({formatFileSize(vaultFile.size)})
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                        Pick full audio or video file (no duration cap · 35 MB max)
+                      </p>
+                    )}
+                  </label>
+
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={vaultTitle}
+                    onChange={(e) => setVaultTitle(e.target.value)}
+                    placeholder="Full track title (auto-filled from file name)..."
+                    className="min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                  />
+
+                  {vaultProgress !== null ? (
+                    <div className="aftloz-accent-soft rounded-xl border p-2.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span>Uploading full track to Vault...</span>
+                        <span className="font-mono tabular-nums">{vaultProgress}%</span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                        <div
+                          className="aftloz-accent-bg h-full transition-[width] duration-150"
+                          style={{width: `${vaultProgress}%`}}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={submittingVault || !vaultFile}
+                      className="aftloz-accent-bg flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                    >
+                      {submittingVault ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Lock className="h-4 w-4" />
+                      )}
+                      <span>
+                        {submittingVault
+                          ? 'Sealing in Vault...'
+                          : myVaultReady
+                            ? 'Update Sealed Full Track'
+                            : 'Lock Full Track in Vault'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={cancelBusy}
+                      onClick={() => void handleToggleCancel()}
+                      className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors disabled:opacity-50 ${
+                        myCancelVote
+                          ? 'border-[#FF4D5A] bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                          : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                      }`}
+                    >
+                      {cancelBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <XCircle className="h-4 w-4" />
+                      )}
+                      <span>
+                        {myCancelVote
+                          ? 'Cancel Voted (Undo)'
+                          : partnerCancelVote
+                            ? 'Confirm Walk Away'
+                            : 'Walk Away'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {myVaultReady && !partnerVaultReady ? (
+                    <p className="text-center text-xs font-semibold text-amber-600 dark:text-amber-300">
+                      Waiting for {getDisplayName(partnerProfile)} to upload their full track...
+                    </p>
+                  ) : null}
+                </form>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Stage 1 Cards: Shown during Sampling (and kept as reference summary if not in Vault-only) */}
+          {!isVault && !isRevealed ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {/* Post Owner Target Slot */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    Post Owner Slot
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                      room.owner_lock_in
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : room.owner_cancel
+                          ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                          : 'bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
+                    }`}
+                  >
+                    {room.owner_lock_in ? (
+                      <>
+                        <Check className="h-3 w-3" />
+                        <span>Demo Liked</span>
+                      </>
+                    ) : room.owner_cancel ? (
+                      <span>Requested Cancel</span>
+                    ) : (
+                      <>
+                        <Unlock className="h-3 w-3" />
+                        <span>Reviewing</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    room.ownerProfile?.username &&
+                    onNavigateToProfile(room.ownerProfile.username)
+                  }
+                  className="mt-3 flex items-center gap-2.5 text-left hover:opacity-85"
+                >
+                  <UserAvatar
+                    username={room.ownerProfile?.username}
+                    avatarUrl={room.ownerProfile?.avatar_url}
+                    isOwner={room.ownerProfile?.is_owner === true}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                        {getDisplayName(room.ownerProfile)}
+                      </span>
+                      <ProviderBadge provider={room.ownerProfile?.provider} compact />
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Target Demo Owner
+                    </p>
+                  </div>
+                </button>
+
+                <div className="mt-4 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {room.targetTrack?.media_type === 'video' ? (
+                        <FileVideo className="h-4 w-4 shrink-0 text-amber-400" />
+                      ) : (
+                        <FileAudio className="aftloz-accent-text h-4 w-4 shrink-0" />
+                      )}
+                      <p className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
+                        {room.targetTrack?.title ?? 'Target Demo'}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {room.targetTrack?.genre ? (
+                        <span className="shrink-0 rounded-md border border-zinc-200/80 bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300">
+                          {room.targetTrack.genre}
+                        </span>
+                      ) : null}
+
+                      {isTargetUndetermined && room.targetTrack ? (
+                        <button
+                          type="button"
+                          onClick={handleOpenSuggestTargetGenre}
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-500/50 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-amber-500/22 dark:text-amber-300"
+                        >
+                          <Tag className="h-2.5 w-2.5" aria-hidden="true" />
+                          <span>Tag / Request Genre</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {room.targetTrack?.audio_url ? (
+                    room.targetTrack.media_type === 'video' ? (
+                      <video
+                        src={room.targetTrack.audio_url}
+                        controls
+                        controlsList="nodownload"
+                        playsInline
+                        preload="metadata"
+                        className="mt-3 max-h-56 w-full rounded-xl bg-black"
+                      />
+                    ) : (
+                      <audio
+                        src={room.targetTrack.audio_url}
+                        controls
+                        controlsList="nodownload"
+                        preload="metadata"
+                        className="mt-3 h-10 w-full"
+                      />
+                    )
+                  ) : (
+                    <p className="mt-2 text-xs text-zinc-500">Target media unavailable.</p>
+                  )}
+
                   <p className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    <Lock className="h-3 w-3 text-[#FFB800]" />
-                    <span>Download unlocks when both creators Lock In.</span>
+                    <Lock className="h-3 w-3 text-amber-400" />
+                    <span>1:00 demo preview — full tracks exchange in Stage 2.</span>
                   </p>
+                </div>
+              </div>
+
+              {/* Challenger Offer Slot (Max 10 Demo Offers) */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
+                      Requester Slot
+                    </span>
+                    <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-extrabold tabular-nums text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200">
+                      Offer {room.attempts_used} / {MAX_DUEL_OFFERS}
+                    </span>
+                  </div>
+
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                      room.requester_lock_in
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : room.requester_cancel
+                          ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                          : 'bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
+                    }`}
+                  >
+                    {room.requester_lock_in ? (
+                      <>
+                        <Check className="h-3 w-3" />
+                        <span>Demo Liked</span>
+                      </>
+                    ) : room.requester_cancel ? (
+                      <span>Requested Cancel</span>
+                    ) : (
+                      <>
+                        <Unlock className="h-3 w-3" />
+                        <span>Reviewing</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    room.requesterProfile?.username &&
+                    onNavigateToProfile(room.requesterProfile.username)
+                  }
+                  className="mt-3 flex items-center gap-2.5 text-left hover:opacity-85"
+                >
+                  <UserAvatar
+                    username={room.requesterProfile?.username}
+                    avatarUrl={room.requesterProfile?.avatar_url}
+                    isOwner={room.requesterProfile?.is_owner === true}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                        {getDisplayName(room.requesterProfile)}
+                      </span>
+                      <ProviderBadge
+                        provider={room.requesterProfile?.provider}
+                        compact
+                      />
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Challenger ({Math.max(0, MAX_DUEL_OFFERS - room.attempts_used)}{' '}
+                      offers left)
+                    </p>
+                  </div>
+                </button>
+
+                {/* Submitted Offers List */}
+                <div className="mt-4 max-h-[340px] space-y-2.5 overflow-y-auto pr-0.5">
+                  {room.offers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-center dark:border-white/[0.1] dark:bg-[var(--aftloz-bg)]">
+                      <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        No demo offers dropped yet
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {isRequester
+                          ? `Upload a 1:00 demo snippet below (up to ${MAX_DUEL_OFFERS} offers).`
+                          : 'Waiting for challenger to upload a demo snippet.'}
+                      </p>
+                    </div>
+                  ) : (
+                    room.offers.map((offer) => {
+                      const isSelectedAccepted =
+                        offer.id === room.accepted_offer_id ||
+                        offer.status === 'accepted';
+                      const reviewing = reviewingOfferId === offer.id;
+
+                      return (
+                        <div
+                          key={offer.id}
+                          className={`rounded-xl border p-3 ${
+                            isSelectedAccepted
+                              ? 'border-emerald-500/60 bg-emerald-500/8'
+                              : offer.status === 'rejected'
+                                ? 'border-zinc-200/70 bg-zinc-50/70 opacity-70 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]'
+                                : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="rounded-md bg-zinc-200 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-zinc-700 dark:bg-white/[0.08] dark:text-zinc-300">
+                                #{offer.attempt_number}
+                              </span>
+                              {offer.media_type === 'video' ? (
+                                <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                              ) : (
+                                <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                                {offer.title}
+                              </span>
+                            </div>
+
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                isSelectedAccepted
+                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                  : offer.status === 'rejected'
+                                    ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              }`}
+                            >
+                              {isSelectedAccepted ? 'Accepted' : offer.status}
+                            </span>
+                          </div>
+
+                          {offer.media_type === 'video' ? (
+                            <video
+                              src={offer.media_url}
+                              controls
+                              controlsList="nodownload"
+                              playsInline
+                              preload="metadata"
+                              className="mt-2.5 max-h-48 w-full rounded-lg bg-black"
+                            />
+                          ) : (
+                            <audio
+                              src={offer.media_url}
+                              controls
+                              controlsList="nodownload"
+                              preload="metadata"
+                              className="mt-2.5 h-9 w-full"
+                            />
+                          )}
+
+                          {isPostOwner &&
+                          isSampling &&
+                          offer.status === 'pending' ? (
+                            <div className="mt-2.5 flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={reviewing}
+                                onClick={() =>
+                                  void handleReviewOffer(
+                                    offer.id,
+                                    offer.title,
+                                    'accepted',
+                                  )
+                                }
+                                className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              >
+                                {reviewing ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="h-3.5 w-3.5" />
+                                )}
+                                <span>Accept Demo</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={reviewing}
+                                onClick={() =>
+                                  void handleReviewOffer(
+                                    offer.id,
+                                    offer.title,
+                                    'rejected',
+                                  )
+                                }
+                                className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-700 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Requester New Demo Offer Form */}
+                {isRequester && isSampling ? (
+                  room.attempts_used >= MAX_DUEL_OFFERS ? (
+                    <div className="mt-4 rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 p-3 text-center text-xs font-bold text-[#FF4D5A]">
+                      {MAX_DUEL_OFFERS} / {MAX_DUEL_OFFERS} offer attempts used.
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleSubmitOffer}
+                      className="mt-4 space-y-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                          Send Demo Offer ({room.attempts_used + 1} / {MAX_DUEL_OFFERS})
+                        </span>
+                        <div className="inline-flex rounded-lg border border-zinc-200/80 bg-zinc-100 p-0.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                          <button
+                            type="button"
+                            onClick={() => setOfferSource('upload')}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                              offerSource === 'upload'
+                                ? 'bg-white text-zinc-900 shadow-sm dark:bg-white/[0.1] dark:text-white'
+                                : 'text-zinc-500'
+                            }`}
+                          >
+                            Upload
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setOfferSource('library')}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                              offerSource === 'library'
+                                ? 'bg-white text-zinc-900 shadow-sm dark:bg-white/[0.1] dark:text-white'
+                                : 'text-zinc-500'
+                            }`}
+                          >
+                            My Demos ({myDemos.length})
+                          </button>
+                        </div>
+                      </div>
+
+                      {offerSource === 'upload' ? (
+                        <div className="space-y-2.5">
+                          <input
+                            ref={fileInputRef}
+                            id={`duel-offer-file-${room.id}`}
+                            type="file"
+                            accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                            onChange={handleFileSelect}
+                            disabled={submittingOffer}
+                            className="sr-only"
+                          />
+                          <label
+                            htmlFor={`duel-offer-file-${room.id}`}
+                            className="flex min-h-[72px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 text-center transition-colors hover:border-[var(--aftloz-accent)] dark:border-white/[0.1] dark:bg-[var(--aftloz-bg)]"
+                          >
+                            <UploadCloud className="aftloz-accent-text h-4 w-4" />
+                            {uploadFile ? (
+                              <p className="mt-1 max-w-full truncate text-xs font-bold text-zinc-900 dark:text-white">
+                                {uploadFile.name} ({formatFileSize(uploadFile.size)})
+                              </p>
+                            ) : (
+                              <p className="mt-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                                Pick 1:00 demo audio or video (max 35 MB)
+                              </p>
+                            )}
+                          </label>
+
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={uploadTitle}
+                            onChange={(e) => setUploadTitle(e.target.value)}
+                            placeholder="Demo title (auto-filled from file name)..."
+                            className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                          />
+
+                          {uploadProgress !== null ? (
+                            <div className="aftloz-accent-soft rounded-xl border p-2.5">
+                              <div className="flex items-center justify-between text-[11px] font-bold">
+                                <span>Uploading demo offer...</span>
+                                <span className="font-mono tabular-nums">
+                                  {uploadProgress}%
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                                <div
+                                  className="aftloz-accent-bg h-full transition-[width] duration-150"
+                                  style={{width: `${uploadProgress}%`}}
+                                />
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : loadingLibrary ? (
+                        <div className="flex items-center gap-2 text-xs text-zinc-500">
+                          <Loader2 className="aftloz-accent-text h-4 w-4 animate-spin" />
+                          <span>Loading demos...</span>
+                        </div>
+                      ) : myDemos.length === 0 ? (
+                        <p className="text-xs text-zinc-500">
+                          No posted demos yet. Switch to Upload above.
+                        </p>
+                      ) : (
+                        <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                          {myDemos.map((d) => {
+                            const selected = selectedLibraryId === d.id;
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => setSelectedLibraryId(d.id)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
+                                  selected
+                                    ? 'aftloz-accent-soft'
+                                    : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
+                                }`}
+                              >
+                                <span className="truncate font-bold text-zinc-900 dark:text-white">
+                                  {d.title}
+                                </span>
+                                {selected ? (
+                                  <CheckCircle2 className="aftloz-accent-text h-4 w-4 shrink-0" />
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={
+                          submittingOffer ||
+                          (offerSource === 'upload' && !uploadFile) ||
+                          (offerSource === 'library' && !selectedLibraryId)
+                        }
+                        className="aftloz-accent-bg flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                      >
+                        {submittingOffer ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+                        <span>
+                          {submittingOffer
+                            ? 'Submitting Demo...'
+                            : 'Submit Demo to Arena'}
+                        </span>
+                      </button>
+                    </form>
+                  )
                 ) : null}
               </div>
             </div>
+          ) : null}
 
-            {/* Challenger Offer Slot (Max 10 Offers) */}
-            <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-                    Requester Slot
-                  </span>
-                  <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-extrabold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                    Offer {room.attempts_used} / {MAX_DUEL_OFFERS}
-                  </span>
-                </div>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                    room.requester_lock_in
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : room.requester_cancel
-                        ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                        : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
-                  }`}
-                >
-                  {room.requester_lock_in ? (
-                    <>
-                      <Lock className="h-3 w-3" />
-                      <span>Locked In</span>
-                    </>
-                  ) : room.requester_cancel ? (
-                    <span>Requested Cancel</span>
-                  ) : (
-                    <>
-                      <Unlock className="h-3 w-3" />
-                      <span>Unlocked</span>
-                    </>
-                  )}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  room.requesterProfile?.username &&
-                  onNavigateToProfile(room.requesterProfile.username)
-                }
-                className="mt-3 flex items-center gap-2.5 text-left hover:opacity-85"
-              >
-                <UserAvatar
-                  username={room.requesterProfile?.username}
-                  avatarUrl={room.requesterProfile?.avatar_url}
-                  size="sm"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                      {getDisplayName(room.requesterProfile)}
-                    </span>
-                    <ProviderBadge
-                      provider={room.requesterProfile?.provider}
-                      compact
-                    />
-                  </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Challenger ({Math.max(0, MAX_DUEL_OFFERS - room.attempts_used)}{' '}
-                    offers left)
-                  </p>
-                </div>
-              </button>
-
-              {/* Submitted Offers List */}
-              <div className="mt-4 max-h-[340px] space-y-2.5 overflow-y-auto pr-0.5">
-                {room.offers.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-center dark:border-zinc-700 dark:bg-[#090a0f]">
-                    <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      No offers dropped yet
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {isRequester
-                        ? `Upload an audio or video demo below (up to ${MAX_DUEL_OFFERS} offers).`
-                        : 'Waiting for challenger to upload an offer demo.'}
-                    </p>
-                  </div>
-                ) : (
-                  room.offers.map((offer) => {
-                    const isSelectedAccepted =
-                      offer.id === room.accepted_offer_id ||
-                      offer.status === 'accepted';
-                    const reviewing = reviewingOfferId === offer.id;
-
-                    return (
-                      <div
-                        key={offer.id}
-                        className={`rounded-xl border p-3 ${
-                          isSelectedAccepted
-                            ? 'border-emerald-500/60 bg-emerald-500/8'
-                            : offer.status === 'rejected'
-                              ? 'border-zinc-200/70 bg-zinc-50/70 opacity-70 dark:border-zinc-800 dark:bg-[#090a0f]'
-                              : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-[#090a0f]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="rounded-md bg-zinc-200 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                              #{offer.attempt_number}
-                            </span>
-                            {offer.media_type === 'video' ? (
-                              <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
-                            ) : (
-                              <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
-                            )}
-                            <span className="truncate text-xs font-bold text-zinc-900 dark:text-white">
-                              {offer.title}
-                            </span>
-                          </div>
-
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                              isSelectedAccepted
-                                ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                                : offer.status === 'rejected'
-                                  ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                                  : 'bg-amber-500/15 text-amber-700 dark:text-[#FFB800]'
-                            }`}
-                          >
-                            {isSelectedAccepted ? 'Accepted' : offer.status}
-                          </span>
-                        </div>
-
-                        {offer.media_type === 'video' ? (
-                          <video
-                            src={offer.media_url}
-                            controls
-                            controlsList={
-                              room.status === 'completed' ? undefined : 'nodownload'
-                            }
-                            playsInline
-                            preload="metadata"
-                            className="mt-2.5 max-h-48 w-full rounded-lg bg-black"
-                          />
-                        ) : (
-                          <audio
-                            src={offer.media_url}
-                            controls
-                            controlsList={
-                              room.status === 'completed' ? undefined : 'nodownload'
-                            }
-                            preload="metadata"
-                            className="mt-2.5 h-9 w-full"
-                          />
-                        )}
-
-                        {isPostOwner &&
-                        room.status === 'active' &&
-                        offer.status === 'pending' ? (
-                          <div className="mt-2.5 flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={reviewing}
-                              onClick={() =>
-                                void handleReviewOffer(
-                                  offer.id,
-                                  offer.title,
-                                  'accepted',
-                                )
-                              }
-                              className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                            >
-                              {reviewing ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Check className="h-3.5 w-3.5" />
-                              )}
-                              <span>Accept Offer</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={reviewing}
-                              onClick={() =>
-                                void handleReviewOffer(
-                                  offer.id,
-                                  offer.title,
-                                  'rejected',
-                                )
-                              }
-                              className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-700 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:bg-[#11141c] dark:text-zinc-200"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              <span>Reject</span>
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Requester New Offer Form */}
-              {isRequester && room.status === 'active' ? (
-                room.attempts_used >= MAX_DUEL_OFFERS ? (
-                  <div className="mt-4 rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 p-3 text-center text-xs font-bold text-[#FF4D5A]">
-                    {MAX_DUEL_OFFERS} / {MAX_DUEL_OFFERS} offer attempts used.
-                  </div>
-                ) : (
-                  <form
-                    onSubmit={handleSubmitOffer}
-                    className="mt-4 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
-                        Send Offer ({room.attempts_used + 1} / {MAX_DUEL_OFFERS})
-                      </span>
-                      <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-800 dark:bg-[#090a0f]">
-                        <button
-                          type="button"
-                          onClick={() => setOfferSource('upload')}
-                          className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                            offerSource === 'upload'
-                              ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-white'
-                              : 'text-zinc-500'
-                          }`}
-                        >
-                          Upload
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setOfferSource('library')}
-                          className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                            offerSource === 'library'
-                              ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-white'
-                              : 'text-zinc-500'
-                          }`}
-                        >
-                          My Demos ({myDemos.length})
-                        </button>
-                      </div>
-                    </div>
-
-                    {offerSource === 'upload' ? (
-                      <div className="space-y-2.5">
-                        <input
-                          ref={fileInputRef}
-                          id={`duel-offer-file-${room.id}`}
-                          type="file"
-                          accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
-                          onChange={handleFileSelect}
-                          disabled={submittingOffer}
-                          className="sr-only"
-                        />
-                        <label
-                          htmlFor={`duel-offer-file-${room.id}`}
-                          className="flex min-h-[72px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 text-center transition-colors hover:border-[#00F0FF] dark:border-zinc-700 dark:bg-[#090a0f]"
-                        >
-                          <UploadCloud className="h-4 w-4 text-[#00F0FF]" />
-                          {uploadFile ? (
-                            <p className="mt-1 max-w-full truncate text-xs font-bold text-zinc-900 dark:text-white">
-                              {uploadFile.name} ({formatFileSize(uploadFile.size)})
-                            </p>
-                          ) : (
-                            <p className="mt-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                              Pick audio or video file (max 1:00 · 35 MB)
-                            </p>
-                          )}
-                        </label>
-
-                        <input
-                          type="text"
-                          maxLength={120}
-                          value={uploadTitle}
-                          onChange={(e) => setUploadTitle(e.target.value)}
-                          placeholder="Offer title (auto-filled from file name)..."
-                          className="min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
-                        />
-
-                        {uploadProgress !== null ? (
-                          <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 p-2.5">
-                            <div className="flex items-center justify-between text-[11px] font-bold text-cyan-800 dark:text-[#00F0FF]">
-                              <span>Uploading offer...</span>
-                              <span className="font-mono tabular-nums">
-                                {uploadProgress}%
-                              </span>
-                            </div>
-                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                              <div
-                                className="h-full bg-[#00F0FF] transition-[width] duration-150"
-                                style={{width: `${uploadProgress}%`}}
-                              />
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : loadingLibrary ? (
-                      <div className="flex items-center gap-2 text-xs text-zinc-500">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#00F0FF]" />
-                        <span>Loading demos...</span>
-                      </div>
-                    ) : myDemos.length === 0 ? (
-                      <p className="text-xs text-zinc-500">
-                        No posted demos yet. Switch to Upload above.
-                      </p>
-                    ) : (
-                      <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
-                        {myDemos.map((d) => {
-                          const selected = selectedLibraryId === d.id;
-                          return (
-                            <button
-                              key={d.id}
-                              type="button"
-                              onClick={() => setSelectedLibraryId(d.id)}
-                              className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
-                                selected
-                                  ? 'border-[#00F0FF] bg-[#00F0FF]/10'
-                                  : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-[#090a0f]'
-                              }`}
-                            >
-                              <span className="truncate font-bold text-zinc-900 dark:text-white">
-                                {d.title}
-                              </span>
-                              {selected ? (
-                                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00F0FF]" />
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={
-                        submittingOffer ||
-                        (offerSource === 'upload' && !uploadFile) ||
-                        (offerSource === 'library' && !selectedLibraryId)
-                      }
-                      className="aftloz-accent-bg flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
-                    >
-                      {submittingOffer ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Send className="h-4 w-4" />
-                      )}
-                      <span>
-                        {submittingOffer
-                          ? 'Submitting Offer...'
-                          : 'Submit Offer to Arena'}
-                      </span>
-                    </button>
-                  </form>
-                )
-              ) : null}
-            </div>
-          </div>
-
-          {/* Mutual Lock-In / Walk Away Action Bar */}
-          {room.status === 'active' ? (
-            <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          {/* Stage 1 Mutual Demo Approval Action Bar */}
+          {isSampling ? (
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 text-xs font-extrabold text-zinc-900 dark:text-white">
-                    <ShieldCheck className="h-4 w-4 text-[#00F0FF]" />
-                    <span>Final Handshake</span>
-                    <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                    <ShieldCheck className="aftloz-accent-text h-4 w-4" />
+                    <span>Stage 1: Demo Approval</span>
+                    <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
                       {(room.requester_lock_in ? 1 : 0) +
                         (room.owner_lock_in ? 1 : 0)}{' '}
-                      / 2 Locked In
+                      / 2 Approved
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {!room.accepted_offer_id
-                      ? 'Post Owner must accept an offer before either side can Lock In.'
+                      ? 'Post Owner must accept a demo offer before approving Stage 1.'
                       : partnerLockedIn && !myLockedIn
-                        ? 'Partner is Locked In! Hit Lock In & Accept to seal the deal.'
+                        ? 'Partner liked the demo! Click Like Demo ✓ to unlock the Full-Track Vault.'
                         : myLockedIn && !partnerLockedIn
-                          ? 'You are Locked In — waiting for your partner...'
-                          : 'Both sides must Lock In to seal the trade and unlock downloads.'}
+                          ? 'You approved — waiting for your partner to click Like Demo ✓...'
+                          : 'Both sides click Like Demo ✓ to advance to the Stage 2 Full-Track Vault.'}
                   </p>
                 </div>
 
@@ -1281,18 +1799,16 @@ export function TradeDuelArena({
                     className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
                       myLockedIn
                         ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-gradient-to-r from-[#00F0FF] to-emerald-400 text-[#05080d] shadow-md shadow-[#00F0FF]/20 hover:brightness-110'
+                        : 'aftloz-accent-bg shadow-md hover:brightness-110'
                     }`}
                   >
                     {lockBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Lock className="h-4 w-4" />
+                      <Check className="h-4 w-4" />
                     )}
                     <span>
-                      {myLockedIn
-                        ? 'Locked In (Undo)'
-                        : 'Lock In & Accept'}
+                      {myLockedIn ? 'Demo Liked ✓ (Undo)' : 'Like Demo ✓'}
                     </span>
                   </button>
 
@@ -1303,7 +1819,7 @@ export function TradeDuelArena({
                     className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors disabled:opacity-50 ${
                       myCancelVote
                         ? 'border-[#FF4D5A] bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                        : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                     }`}
                   >
                     {cancelBusy ? (
@@ -1328,26 +1844,26 @@ export function TradeDuelArena({
         {/* RIGHT (~35%): Full-Height Docked Live Duel Chat */}
         <aside
           aria-label="Live Duel Chat"
-          className={`flex flex-col rounded-2xl border border-zinc-200 bg-white p-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] lg:sticky lg:top-20 lg:h-[calc(100vh-7.5rem)] ${
+          className={`flex flex-col rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] lg:sticky lg:top-20 lg:h-[calc(100vh-7.5rem)] ${
             mobilePane === 'stage' ? 'hidden lg:flex' : 'flex min-h-[460px]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-3 dark:border-white/[0.07]">
             <div className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4 text-[#00F0FF]" />
+              <MessageCircle className="aftloz-accent-text h-4 w-4" />
               <h3 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
                 Live Duel Chat
               </h3>
             </div>
-            <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:bg-zinc-800 dark:text-zinc-300">
+            <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-300">
               {room.messages.length}
             </span>
           </div>
 
-          <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[#090a0f]">
+          <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
             {room.messages.length === 0 ? (
               <p className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                Discuss offers, stems, or BPM live with your trade partner.
+                Discuss demos, stems, or BPM live with your trade partner.
               </p>
             ) : (
               room.messages.map((msg) => {
@@ -1363,14 +1879,15 @@ export function TradeDuelArena({
                     <UserAvatar
                       username={msg.senderProfile?.username}
                       avatarUrl={msg.senderProfile?.avatar_url}
+                      isOwner={msg.senderProfile?.is_owner === true}
                       size="xs"
                       className="mt-0.5 shrink-0"
                     />
                     <div
                       className={`max-w-[82%] rounded-xl px-3 py-2 text-xs ${
                         isMine
-                          ? 'bg-[#00F0FF]/18 text-zinc-900 dark:text-white'
-                          : 'border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-200'
+                          ? 'aftloz-accent-soft border text-zinc-900 dark:text-white'
+                          : 'border border-zinc-200/80 bg-white text-zinc-800 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
                       }`}
                     >
                       <p className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
@@ -1388,9 +1905,8 @@ export function TradeDuelArena({
             <div ref={chatEndRef} />
           </div>
 
-          {room.status === 'active' ? (
+          {!isCancelled && !isRevealed ? (
             <div className="mt-3 space-y-2">
-              {/* Quick 1-Tap Chips */}
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_CHAT_CHIPS.map((chip) => (
                   <button
@@ -1398,7 +1914,7 @@ export function TradeDuelArena({
                     type="button"
                     disabled={sendingChat}
                     onClick={() => void sendMessageText(chip)}
-                    className="min-h-[30px] rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-[11px] font-bold text-zinc-700 transition-colors hover:border-[#00F0FF]/55 hover:text-cyan-700 disabled:opacity-50 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+                    className="min-h-[30px] rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-bold text-zinc-700 transition-colors hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] disabled:opacity-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300"
                   >
                     {chip}
                   </button>
@@ -1412,7 +1928,7 @@ export function TradeDuelArena({
                   value={chatText}
                   onChange={(e) => setChatText(e.target.value)}
                   placeholder="Message your duel partner..."
-                  className="min-h-[44px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
+                  className="min-h-[44px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
                 />
                 <button
                   type="submit"

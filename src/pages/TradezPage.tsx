@@ -1407,7 +1407,7 @@ export function TradezPage({
             onSelectNotification={handleSelectNotification}
           />
 
-          <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6">
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 sm:px-6">
             <ErrorBoundary
               resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
               onResetRoute={() => onNavigate({kind: 'home'})}
@@ -1598,14 +1598,14 @@ export function TradezPage({
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search title, genre, @handle..."
                           aria-label="Search title, genre, or handle"
-                          className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                         />
                       </div>
 
                       <div
                         role="group"
                         aria-label="Feed view layout"
-                        className="inline-flex min-h-[44px] items-center rounded-xl border border-zinc-200 bg-white p-1 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                        className="inline-flex min-h-[44px] items-center rounded-xl border border-zinc-200/80 bg-white p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
                       >
                         <button
                           type="button"
@@ -1615,7 +1615,7 @@ export function TradezPage({
                           title="List view"
                           className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
                             viewMode === 'list'
-                              ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                              ? 'aftloz-accent-soft'
                               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                           }`}
                         >
@@ -1629,7 +1629,7 @@ export function TradezPage({
                           title="Grid view"
                           className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
                             viewMode === 'grid'
-                              ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                              ? 'aftloz-accent-soft'
                               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                           }`}
                         >
@@ -1643,7 +1643,7 @@ export function TradezPage({
                           title="Compact view"
                           className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
                             viewMode === 'compact'
-                              ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
+                              ? 'aftloz-accent-soft'
                               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                           }`}
                         >
@@ -1656,7 +1656,7 @@ export function TradezPage({
                         onClick={() => void loadFeed(activeMediaTab, true)}
                         disabled={refreshing}
                         aria-label="Refresh feed"
-                        className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
                       >
                         <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                       </button>
@@ -1671,8 +1671,8 @@ export function TradezPage({
                       aria-expanded={genresOpen}
                       className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
                         selectedGenre !== 'all' || genresOpen
-                          ? 'border-[#00F0FF]/60 bg-[#00F0FF]/12 text-cyan-800 dark:text-[#00F0FF]'
-                          : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+                          ? 'aftloz-accent-soft'
+                          : 'border-zinc-200/80 bg-white text-zinc-700 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
                       }`}
                     >
                       <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1699,7 +1699,7 @@ export function TradezPage({
                     ) : null}
 
                     {genresOpen ? (
-                      <div className="absolute left-0 top-full z-30 mt-2 w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                      <div className="absolute left-0 top-full z-30 mt-2 w-full max-w-md rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xl dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
@@ -1709,8 +1709,8 @@ export function TradezPage({
                             }}
                             className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
                               selectedGenre === 'all'
-                                ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                                ? 'aftloz-accent-soft'
+                                : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                             }`}
                           >
                             {selectedGenre === 'all' ? <Check className="h-3 w-3" /> : null}
@@ -1729,8 +1729,8 @@ export function TradezPage({
                                 }}
                                 className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
                                   active
-                                    ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                                    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                                    ? 'aftloz-accent-soft'
+                                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                                 }`}
                               >
                                 {active ? <Check className="h-3 w-3" /> : null}
@@ -1747,8 +1747,8 @@ export function TradezPage({
                             }}
                             className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
                               selectedGenre === UNDETERMINED_GENRE
-                                ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
-                                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+                                ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                             }`}
                           >
                             {selectedGenre === UNDETERMINED_GENRE ? (
@@ -1760,7 +1760,7 @@ export function TradezPage({
 
                         <form
                           onSubmit={handleInlineGenreRequest}
-                          className="mt-3.5 border-t border-zinc-200 pt-3 dark:border-zinc-800"
+                          className="mt-3.5 border-t border-zinc-200/80 pt-3 dark:border-white/[0.07]"
                         >
                           <label
                             htmlFor="inline-genre-request"
@@ -1776,12 +1776,12 @@ export function TradezPage({
                               value={newGenreInput}
                               onChange={(e) => setNewGenreInput(e.target.value)}
                               placeholder="e.g. Samoan Bass"
-                              className="min-h-[38px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
+                              className="min-h-[38px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
                             />
                             <button
                               type="submit"
                               disabled={submittingGenreRequest}
-                              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+                              className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
                             >
                               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>{submittingGenreRequest ? 'Sending...' : 'Request'}</span>

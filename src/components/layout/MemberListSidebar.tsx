@@ -67,7 +67,7 @@ export function MemberListSidebar({
             username={m.username}
             avatarUrl={m.avatar_url}
             size="sm"
-            className={isVip ? 'border-[#FFB800] ring-1 ring-[#FFB800]/50' : ''}
+            isOwner={isVip}
           />
           <span
             aria-label={isOnline ? 'Online' : 'Offline'}
@@ -82,7 +82,7 @@ export function MemberListSidebar({
             <span
               className={`truncate text-xs font-bold ${
                 isVip
-                  ? 'text-amber-700 dark:text-[#FFB800]'
+                  ? 'text-amber-700 dark:text-amber-400'
                   : 'text-zinc-800 dark:text-zinc-200'
               }`}
             >
@@ -90,7 +90,7 @@ export function MemberListSidebar({
             </span>
             {isVip ? (
               <Crown
-                className="h-3 w-3 shrink-0 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.7)]"
+                className="h-3 w-3 shrink-0 text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.75)]"
                 aria-label="Founder"
               />
             ) : null}
@@ -102,13 +102,13 @@ export function MemberListSidebar({
             <ProviderBadge provider={m.provider} compact className="ml-auto" />
           </div>
           {isVip ? (
-            <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-amber-600/90 dark:text-[#FFB800]/80">
+            <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-amber-600/90 dark:text-amber-400/85">
               {hasDistinctDisplayName(m) && getHandleTag(m)
                 ? `${getHandleTag(m)} · Founder`
                 : 'Founder'}
             </span>
           ) : m.crew?.crew_name ? (
-            <span className="block truncate text-[10px] font-medium text-cyan-700 dark:text-[#00F0FF]/85">
+            <span className="aftloz-accent-text block truncate text-[10px] font-medium">
               {m.crew.crew_name}
             </span>
           ) : hasDistinctDisplayName(m) && getHandleTag(m) ? (
@@ -127,9 +127,9 @@ export function MemberListSidebar({
 
   const renderPanelContent = (isMobile: boolean) => (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-[#1f2432]">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 dark:border-white/[0.07]">
         <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-[#00F0FF]" aria-hidden="true" />
+          <Users className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
           <span className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-100">
             Members — {members.length}
           </span>
@@ -186,7 +186,7 @@ export function MemberListSidebar({
       <aside
         aria-label="Community members"
         aria-hidden={!desktopOpen}
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200 bg-zinc-50 transition-all duration-300 ease-in-out lg:flex dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] ${
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-zinc-50 transition-all duration-300 ease-in-out lg:flex dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] ${
           desktopOpen
             ? 'w-[240px] border-l opacity-100'
             : 'w-0 border-l-0 opacity-0 pointer-events-none'
@@ -207,7 +207,7 @@ export function MemberListSidebar({
             onClick={onCloseMobile}
             className="fixed inset-0 bg-black/70 backdrop-blur-sm"
           />
-          <aside className="relative z-10 flex h-full w-[270px] max-w-[82vw] flex-col border-l border-zinc-200 bg-zinc-50 shadow-2xl dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <aside className="relative z-10 flex h-full w-[270px] max-w-[82vw] flex-col border-l border-zinc-200/80 bg-zinc-50 shadow-2xl dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
             {renderPanelContent(true)}
           </aside>
         </div>

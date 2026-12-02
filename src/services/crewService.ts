@@ -745,7 +745,9 @@ export const crewService = {
             onEvent();
           },
         )
-        .subscribe();
+        .subscribe(() => {
+          // Realtime status updates handled quietly
+        });
 
       return () => {
         try {
@@ -754,10 +756,7 @@ export const crewService = {
           // Ignore cleanup errors
         }
       };
-    } catch (err) {
-      apiLogger.warn('Crew', 'Could not start crew Realtime subscription', {
-        reason: err instanceof Error ? err.message : String(err),
-      });
+    } catch {
       return () => {};
     }
   },

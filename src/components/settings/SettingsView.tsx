@@ -180,7 +180,7 @@ export function SettingsView({
       {/* Theme Studio (5 Themes) */}
       <section
         aria-labelledby="settings-appearance-heading"
-        className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className="rounded-2xl border border-zinc-200/80 bg-white p-5 sm:p-6 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <div className="flex items-center gap-2.5">
           <div className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl border">
@@ -284,7 +284,7 @@ export function SettingsView({
       {/* Account Identity */}
       <section
         aria-labelledby="settings-account-heading"
-        className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className="rounded-2xl border border-zinc-200/80 bg-white p-5 sm:p-6 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -330,7 +330,7 @@ export function SettingsView({
                   className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Shown on posts & profile. Does not change your /{profile.username} URL.
+                  Shown on posts &amp; profile without changing @{profile.username ?? 'handle'}.
                 </p>
               </div>
 

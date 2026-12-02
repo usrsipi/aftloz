@@ -219,8 +219,8 @@ export function OnboardingModal({
   const selectedCrew = crews.find((c) => c.id === selectedCrewId) ?? null;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[#090a0f]">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
+    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[var(--aftloz-bg)]">
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:shadow-[0_0_50px_-15px_var(--aftloz-glow)]">
         {/* Live Profile Preview Banner */}
         <div className="relative z-0 h-28 w-full overflow-hidden bg-zinc-900 sm:h-32">
           {safeBanner ? (
@@ -236,8 +236,8 @@ export function OnboardingModal({
               className="h-full w-full"
               style={{
                 background: accentColor
-                  ? `radial-gradient(circle at 80% 20%, ${accentColor}55, transparent 60%), linear-gradient(135deg, ${accentColor}33 0%, #090a0f 80%)`
-                  : 'radial-gradient(circle at 80% 20%, rgba(0,240,255,0.28), transparent 55%), radial-gradient(circle at 15% 85%, rgba(255,184,0,0.22), transparent 50%), linear-gradient(135deg, #121928 0%, #090a0f 70%)',
+                  ? `radial-gradient(circle at 80% 20%, ${accentColor}55, transparent 60%), linear-gradient(135deg, ${accentColor}33 0%, #0A090B 80%)`
+                  : 'radial-gradient(circle at 80% 20%, var(--aftloz-accent-soft), transparent 55%), radial-gradient(circle at 15% 85%, rgba(239,68,68,0.2), transparent 50%), linear-gradient(135deg, #17131a 0%, #0A090B 70%)',
               }}
             />
           )}
@@ -261,9 +261,9 @@ export function OnboardingModal({
             className="absolute right-3 top-3 flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/70 px-3 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/90"
           >
             {bannerUploading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00F0FF]" />
+              <Loader2 className="aftloz-accent-text h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
+              <Camera className="aftloz-accent-text h-3.5 w-3.5" />
             )}
             <span>{safeBanner ? 'Change Banner' : 'Banner'}</span>
           </label>
@@ -329,7 +329,7 @@ export function OnboardingModal({
                     />
                   </div>
                   <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    3–20 chars · Your profile URL will be /{username || 'handle'}
+                    3–20 chars · Unique handle @{username || 'handle'}
                   </p>
                 </div>
 
@@ -382,7 +382,7 @@ export function OnboardingModal({
                   type="button"
                   onClick={handleNextStep}
                   disabled={saving || bannerUploading}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                  className="aftloz-accent-bg flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold shadow-lg transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
                 >
                   <span>Next: Crew &amp; Finish</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -481,7 +481,7 @@ export function OnboardingModal({
                   <button
                     type="submit"
                     disabled={saving || bannerUploading}
-                    className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] shadow-lg shadow-[#00F0FF]/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="aftloz-accent-bg flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold shadow-lg transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Sparkles className="h-4 w-4" aria-hidden="true" />
                     <span>{saving ? 'Saving Profile...' : 'Finish & Enter AFTLOZ'}</span>

@@ -4,7 +4,6 @@ import {
   Check,
   CheckCheck,
   CheckSquare,
-  Clock,
   Crown,
   Loader2,
   MapPin,
@@ -24,7 +23,6 @@ import {isSafeHttpUrl} from '../../lib/validation';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
 import {siteFeedbackService} from '../../services/siteFeedbackService';
-import {tradeService} from '../../services/tradeService';
 import type {
   AuthProviderType,
   CrewEditRequestRecord,
@@ -111,8 +109,6 @@ export function OwnerHubView({
     'approved' | 'rejected' | null
   >(null);
   const [confirmDeleteAllAlerts, setConfirmDeleteAllAlerts] = useState(false);
-  const [duelTtlMinutes, setDuelTtlMinutes] = useState<number>(15);
-  const [savingDuelTtl, setSavingDuelTtl] = useState(false);
 
   const loadAllOwnerData = useCallback(
     async (silent = false) => {
@@ -122,20 +118,18 @@ export function OwnerHubView({
       }
       if (!silent) setLoading(true);
       try {
-        const [crews, edits, gReqs, gSugs, sReqs, ttlMins] = await Promise.all([
+        const [crews, edits, gReqs, gSugs, sReqs] = await Promise.all([
           crewService.fetchCrewRequests(),
           crewService.fetchCrewEditRequests().catch(() => []),
           genreService.fetchGenreRequests().catch(() => []),
           genreService.fetchGenreSuggestions().catch(() => []),
           siteFeedbackService.fetchSiteRequests().catch(() => []),
-          tradeService.fetchTradeRoomTtlMinutes().catch(() => 15),
         ]);
         setCrewRequests(crews);
         setCrewEdits(edits);
         setGenreRequests(gReqs);
         setGenreSuggestions(gSugs);
         setSiteRequests(sReqs);
-        setDuelTtlMinutes(ttlMins);
       } catch (err) {
         if (!silent) {
           showError('Could not load Owner Hub data', err);
@@ -528,70 +522,18 @@ export function OwnerHubView({
   };
 
   return (
-    <section aria-label="Owner Hub" className="mx-auto max-w-4xl space-y-5">
+    <section aria-label="Owner Hub" className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Crown className="h-5 w-5 text-[#FFB800]" aria-hidden="true" />
+            <Crown className="h-5 w-5 text-amber-400" aria-hidden="true" />
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
               Owner Hub
             </h1>
           </div>
           <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Manage incoming crew requests, genre approvals, and owner request alerts
+            Manage incoming crew requests, genre approvals, site feedback, and owner alerts
           </p>
-        </div>
-
-        {/* Trade Duel Auto-Delete Timer Control */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-200 bg-white px-3 py-2 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
-            <Clock className="h-3.5 w-3.5 text-[#00F0FF]" aria-hidden="true" />
-            <span>Duel Expiry:</span>
-          </div>
-          <div className="inline-flex items-center gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[#090a0f]">
-            {(
-              [
-                {mins: 5, label: '5m'},
-                {mins: 15, label: '15m'},
-                {mins: 60, label: '1h'},
-                {mins: 1440, label: '24h'},
-              ] as const
-            ).map((opt) => {
-              const active = duelTtlMinutes === opt.mins;
-              return (
-                <button
-                  key={opt.mins}
-                  type="button"
-                  disabled={savingDuelTtl}
-                  onClick={async () => {
-                    if (active || savingDuelTtl) return;
-                    const prev = duelTtlMinutes;
-                    setDuelTtlMinutes(opt.mins);
-                    setSavingDuelTtl(true);
-                    try {
-                      await tradeService.updateTradeRoomTtlMinutes(opt.mins);
-                      showSuccess(
-                        'Duel expiry updated',
-                        `Completed/cancelled duels now auto-delete after ${opt.label}.`,
-                      );
-                    } catch (err) {
-                      setDuelTtlMinutes(prev);
-                      showError('Could not update duel timer', err);
-                    } finally {
-                      setSavingDuelTtl(false);
-                    }
-                  }}
-                  className={`min-h-[30px] rounded-lg px-2.5 font-mono text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
-                    active
-                      ? 'bg-[#00F0FF] text-[#05080d]'
-                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
 
@@ -599,7 +541,7 @@ export function OwnerHubView({
       <div
         role="tablist"
         aria-label="Owner management sections"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"

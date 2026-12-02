@@ -30,6 +30,18 @@ export interface ThemeMeta {
 
 export const AFTLOZ_THEMES: ThemeMeta[] = [
   {
+    id: 'volcanic-gold',
+    label: 'Volcanic Gold',
+    subtitle: 'Deep obsidian + volcanic gold & crimson',
+    isDark: true,
+    bgHex: '#0A090B',
+    surfaceHex: '#121014',
+    railHex: '#070609',
+    accentHex: '#F59E0B',
+    accentContrastHex: '#0A090B',
+    secondaryHex: '#EF4444',
+  },
+  {
     id: 'obsidian-cyan',
     label: 'Obsidian Cyan',
     subtitle: 'Deep obsidian black + electric cyan',
@@ -40,18 +52,6 @@ export const AFTLOZ_THEMES: ThemeMeta[] = [
     accentHex: '#00F0FF',
     accentContrastHex: '#05080d',
     secondaryHex: '#FFB800',
-  },
-  {
-    id: 'volcanic-gold',
-    label: 'Volcanic Gold',
-    subtitle: 'Charcoal basalt + warm gold & crimson',
-    isDark: true,
-    bgHex: '#0b0807',
-    surfaceHex: '#15100e',
-    railHex: '#070504',
-    accentHex: '#FFB800',
-    accentContrastHex: '#0b0807',
-    secondaryHex: '#FF4D5A',
   },
   {
     id: 'midnight-bass',
@@ -100,14 +100,14 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-const THEME_STORAGE_KEY = 'aftloz_theme';
+const THEME_STORAGE_KEY = 'aftloz_theme_v2';
 
 function parseStoredTheme(raw: string | null): ThemeMode {
-  if (!raw) return 'obsidian-cyan';
-  if (raw === 'obsidian' || raw === 'dark') return 'obsidian-cyan';
+  if (!raw) return 'volcanic-gold';
+  if (raw === 'obsidian' || raw === 'dark') return 'volcanic-gold';
   if (raw === 'light') return 'daylight-minimal';
   const match = AFTLOZ_THEMES.find((t) => t.id === raw);
-  return match ? match.id : 'obsidian-cyan';
+  return match ? match.id : 'volcanic-gold';
 }
 
 export function ThemeProvider({children}: {children: ReactNode}) {
@@ -115,7 +115,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
     try {
       return parseStoredTheme(window.localStorage.getItem(THEME_STORAGE_KEY));
     } catch {
-      return 'obsidian-cyan';
+      return 'volcanic-gold';
     }
   });
 
@@ -145,7 +145,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
 
   const toggleTheme = useCallback(() => {
     setThemeState((prev) =>
-      prev === 'daylight-minimal' ? 'obsidian-cyan' : 'daylight-minimal',
+      prev === 'daylight-minimal' ? 'volcanic-gold' : 'daylight-minimal',
     );
   }, []);
 

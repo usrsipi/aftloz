@@ -17,6 +17,7 @@ import {
   type TradeRoomMessageRecord,
   type TradeRoomOfferRecord,
   type TradeRoomRecord,
+  type TradeRoomStage,
   type TradeRoomWithDetails,
 } from '../types/database';
 import {crewService} from './crewService';
@@ -218,6 +219,53 @@ function buildFallbackProfile(id: string, provider: AuthProviderType): ProfileSu
   };
 }
 
+export function resolveTradeRoomStage(room: TradeRoomRecord): TradeRoomStage {
+  if (room.status === 'cancelled' || room.stage === 'cancelled') return 'cancelled';
+  if (room.status === 'completed' || room.stage === 'revealed') return 'revealed';
+  if (
+    room.stage === 'vault' ||
+    (room.requester_lock_in && room.owner_lock_in && Boolean(room.accepted_offer_id))
+  ) {
+    return 'vault';
+  }
+  return 'sampling';
+}
+
+function sealTradeRoomForViewer(
+  room: TradeRoomRecord,
+  viewerId?: string,
+  viewerProvider?: AuthProviderType,
+): TradeRoomRecord & {
+  stage: TradeRoomStage;
+  owner_vault_ready: boolean;
+  requester_vault_ready: boolean;
+} {
+  const stage = resolveTradeRoomStage(room);
+  const ownerReady = Boolean(room.owner_full_track_url?.trim());
+  const requesterReady = Boolean(room.requester_full_track_url?.trim());
+  const isRevealed = stage === 'revealed' || room.status === 'completed';
+
+  const viewerIsOwner =
+    Boolean(viewerId && viewerProvider) &&
+    room.owner_id === viewerId &&
+    room.owner_provider === viewerProvider;
+  const viewerIsRequester =
+    Boolean(viewerId && viewerProvider) &&
+    room.requester_id === viewerId &&
+    room.requester_provider === viewerProvider;
+
+  return {
+    ...room,
+    stage,
+    owner_vault_ready: ownerReady,
+    requester_vault_ready: requesterReady,
+    owner_full_track_url:
+      isRevealed || viewerIsOwner ? (room.owner_full_track_url ?? null) : null,
+    requester_full_track_url:
+      isRevealed || viewerIsRequester ? (room.requester_full_track_url ?? null) : null,
+  };
+}
+
 export const tradeService = {
   async fetchTradeRoomTtlMinutes(): Promise<number> {
     try {
@@ -393,21 +441,28 @@ export const tradeService = {
       messagesByRoom.set(m.room_id, list);
     }
 
-    return rooms.map((room) => ({
-      ...room,
-      requesterProfile:
-        maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
-        buildFallbackProfile(room.requester_id, room.requester_provider),
-      ownerProfile:
-        maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
-        buildFallbackProfile(room.owner_id, room.owner_provider),
-      targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
-      offers: offersByRoom.get(room.id) ?? [],
-      messages: messagesByRoom.get(room.id) ?? [],
-    }));
+    return rooms.map((room) => {
+      const sealed = sealTradeRoomForViewer(room, userId, provider);
+      return {
+        ...sealed,
+        requesterProfile:
+          maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
+          buildFallbackProfile(room.requester_id, room.requester_provider),
+        ownerProfile:
+          maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
+          buildFallbackProfile(room.owner_id, room.owner_provider),
+        targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+        offers: offersByRoom.get(room.id) ?? [],
+        messages: messagesByRoom.get(room.id) ?? [],
+      };
+    });
   },
 
-  async fetchTradeRoomById(roomId: string): Promise<TradeRoomWithDetails | null> {
+  async fetchTradeRoomById(
+    roomId: string,
+    viewerId?: string,
+    viewerProvider?: AuthProviderType,
+  ): Promise<TradeRoomWithDetails | null> {
     const supabase = getSupabaseClient();
     const {data, error} = await supabase
       .from('trade_rooms')
@@ -449,8 +504,10 @@ export const tradeService = {
         buildFallbackProfile(m.sender_id, m.sender_provider),
     }));
 
+    const sealed = sealTradeRoomForViewer(room, viewerId, viewerProvider);
+
     return {
-      ...room,
+      ...sealed,
       requesterProfile:
         maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
         buildFallbackProfile(room.requester_id, room.requester_provider),
@@ -803,11 +860,72 @@ export const tradeService = {
       .single();
 
     if (error) {
-      throw new Error(error.message || 'Could not update lock-in state.');
+      throw new Error(error.message || 'Could not update demo approval state.');
+    }
+
+    return data as TradeRoomRecord;
+  },
+
+  async submitVaultFullTrack(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+    title: string;
+    mediaUrl: string;
+    mediaType: MediaType;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomRecord> {
+    if (!isSafeHttpUrl(params.mediaUrl)) {
+      throw new Error('Upload a valid full-track audio or video file first.');
+    }
+
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('You are not a participant in this Trade Duel.');
+    }
+
+    const cleanTitle = params.title.trim().slice(0, 120) || 'Full Track';
+    const patch: Record<string, unknown> = isOwner
+      ? {
+          owner_full_track_url: params.mediaUrl,
+          owner_full_title: cleanTitle,
+          owner_full_media_type: params.mediaType,
+        }
+      : {
+          requester_full_track_url: params.mediaUrl,
+          requester_full_title: cleanTitle,
+          requester_full_media_type: params.mediaType,
+        };
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update(patch)
+      .eq('id', params.room.id)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingColumnError(error)) {
+        throw new Error(
+          'Run supabase/migrations/007_full_trade_reveal_and_rls_fixes.sql in Supabase SQL Editor to enable the Full-Track Vault.',
+        );
+      }
+      throw new Error(error.message || 'Could not lock full track into the vault.');
+    }
+
+    if (!data) {
+      throw new Error('Could not update vault submission.');
     }
 
     const updated = data as TradeRoomRecord;
-    if (updated.status === 'completed') {
+    if (updated.status === 'completed' || updated.stage === 'revealed') {
       const otherId = isRequester ? params.room.owner_id : params.room.requester_id;
       const otherProvider = isRequester
         ? params.room.owner_provider

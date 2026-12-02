@@ -192,7 +192,7 @@ export function SocialLinksEditor({
             <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.displayName}</p>
           ) : (
             <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              Shown on your posts & profile without changing your /{profile.username} URL.
+              Shown on your posts &amp; profile without changing @{profile.username ?? 'handle'}.
             </p>
           )}
         </div>
@@ -429,7 +429,7 @@ export function SocialLinksEditor({
         <button
           type="submit"
           disabled={saving}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          className="aftloz-accent-bg flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Save className="h-4 w-4" />
           <span>{saving ? 'Saving...' : 'Save'}</span>

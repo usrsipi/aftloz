@@ -162,10 +162,15 @@ export const siteFeedbackService = {
       .update({status})
       .eq('id', requestId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
       throw new Error(error.message || 'Could not update request status.');
+    }
+    if (!data) {
+      throw new Error(
+        'Could not update request status. Run migration 007 in Supabase SQL Editor if this persists.',
+      );
     }
     return data as SiteRequestRecord;
   },

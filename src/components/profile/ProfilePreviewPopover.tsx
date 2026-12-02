@@ -295,8 +295,8 @@ export function ProfilePreviewPopover() {
         }
         className={`max-h-[calc(100vh-24px)] w-full max-w-[320px] overflow-y-auto overflow-x-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[var(--aftloz-surface)] ${
           isVipOwner
-            ? 'border-[#FFB800]/75 shadow-[0_0_32px_-8px_rgba(255,184,0,0.5)]'
-            : 'border-zinc-200 dark:border-[#242a3a]'
+            ? 'border-amber-500/75 shadow-[0_0_32px_-8px_rgba(245,158,11,0.5)]'
+            : 'border-zinc-200/80 dark:border-white/[0.08]'
         }`}
       >
         {/* Mini 3:1 Banner */}
@@ -317,7 +317,7 @@ export function ProfilePreviewPopover() {
               }}
             />
           ) : (
-            <div className="h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(0,240,255,0.32),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(255,184,0,0.24),transparent_50%),linear-gradient(135deg,#121928_0%,#090a0f_70%,#141A24_100%)]" />
+            <div className="h-full w-full bg-[radial-gradient(circle_at_80%_20%,var(--aftloz-accent-soft),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(239,68,68,0.2),transparent_50%),linear-gradient(135deg,#17131a_0%,#0A090B_70%,#141118_100%)]" />
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
           <button
@@ -338,9 +338,8 @@ export function ProfilePreviewPopover() {
                 username={resolvedProfile.username}
                 avatarUrl={resolvedProfile.avatar_url}
                 size="lg"
-                className={`h-14 w-14 ring-4 ring-white dark:ring-[var(--aftloz-surface)] ${
-                  isVipOwner ? 'border-2 border-[#FFB800]' : ''
-                }`}
+                isOwner={isVipOwner}
+                className="h-14 w-14 ring-4 ring-white dark:ring-[var(--aftloz-surface)]"
               />
               <span
                 title={isOnline ? 'Online' : 'Offline'}

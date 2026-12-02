@@ -316,8 +316,8 @@ export function PublicProfileView({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl">
-        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <div className="mx-auto max-w-5xl">
+        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
           <div className="aspect-[3/1] max-h-64 bg-zinc-200 dark:bg-zinc-800" />
           <div className="space-y-3 p-6">
             <div className="h-6 w-48 rounded bg-zinc-200 dark:bg-zinc-800" />
@@ -339,14 +339,14 @@ export function PublicProfileView({
           <button
             type="button"
             onClick={() => void loadPublicProfile()}
-            className="min-h-[44px] rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+            className="aftloz-accent-bg min-h-[44px] rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
           >
             Try Again
           </button>
           <button
             type="button"
             onClick={onBackHome}
-            className="min-h-[44px] rounded-xl border border-zinc-200 px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="min-h-[44px] rounded-xl border border-zinc-200/80 px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
           >
             Back to AFTLOZ
           </button>
@@ -357,7 +357,7 @@ export function PublicProfileView({
 
   if (notFound || !targetProfile) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
           <UserX className="h-6 w-6" aria-hidden="true" />
         </div>
@@ -370,7 +370,7 @@ export function PublicProfileView({
         <button
           type="button"
           onClick={onBackHome}
-          className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+          className="aftloz-accent-bg mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to Tradez</span>
@@ -389,11 +389,11 @@ export function PublicProfileView({
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-5xl">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to Demos</span>

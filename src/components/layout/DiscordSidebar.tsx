@@ -111,7 +111,7 @@ export function DiscordSidebar({
   const renderChannelPanelContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
       {/* Brand header */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-[#1f2432]">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 dark:border-white/[0.07]">
         <button
           type="button"
           onClick={() => handleChannelClick('home')}
@@ -125,7 +125,7 @@ export function DiscordSidebar({
             type="button"
             onClick={onCloseMobileDrawer}
             aria-label="Close navigation drawer"
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -140,8 +140,8 @@ export function DiscordSidebar({
             onClick={() => handleChannelClick('home')}
             className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
               activeChannel === 'home'
-                ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
-                : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
+                ? 'aftloz-accent-soft border dark:text-white'
+                : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100'
             }`}
           >
             <Home
@@ -241,7 +241,7 @@ export function DiscordSidebar({
           </div>
         </div>
 
-        <div className="my-3.5 border-t border-zinc-200/80 dark:border-[#1f2432]" />
+        <div className="my-3.5 border-t border-zinc-200/80 dark:border-white/[0.07]" />
 
         <div className="space-y-1">
           <button
@@ -387,20 +387,20 @@ export function DiscordSidebar({
       </div>
 
       {/* Bottom user dock */}
-      <div className="shrink-0 border-t border-zinc-200 bg-zinc-100/60 p-3 dark:border-[#1f2432] dark:bg-[var(--aftloz-rail)]">
+      <div className="shrink-0 border-t border-zinc-200/80 bg-zinc-100/60 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-rail)]">
         {user && profile ? (
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => handleChannelClick('profile')}
-              title={`Open /${profile.username ?? 'profile'}`}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70"
+              title={`Open @${profile.username ?? 'profile'}`}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left hover:bg-zinc-200/70 dark:hover:bg-white/[0.06]"
             >
               <UserAvatar
                 username={profile.username}
                 avatarUrl={profile.avatar_url}
                 size="sm"
-                className={isVipFounder ? 'border-[#FFB800]' : ''}
+                isOwner={isVipFounder}
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
@@ -479,13 +479,13 @@ export function DiscordSidebar({
       <aside
         aria-label="AFTLOZ navigation"
         aria-hidden={!desktopPanelOpen}
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] ${
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] ${
           desktopPanelOpen
-            ? 'w-[236px] border-r opacity-100'
+            ? 'w-[228px] border-r opacity-100'
             : 'w-0 border-r-0 opacity-0 pointer-events-none'
         }`}
       >
-        <div className="h-full w-[236px]">{renderChannelPanelContent(false)}</div>
+        <div className="h-full w-[228px]">{renderChannelPanelContent(false)}</div>
       </aside>
 
       {mobileDrawerOpen ? (
@@ -499,7 +499,7 @@ export function DiscordSidebar({
             onClick={onCloseMobileDrawer}
             className="fixed inset-0 bg-black/70 backdrop-blur-sm"
           />
-          <aside className="relative z-10 flex h-full w-[272px] max-w-[85vw] flex-col border-r border-zinc-200 bg-zinc-50 shadow-2xl dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <aside className="relative z-10 flex h-full w-[272px] max-w-[85vw] flex-col border-r border-zinc-200/80 bg-zinc-50 shadow-2xl dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
             {renderChannelPanelContent(true)}
           </aside>
         </div>

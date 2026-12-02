@@ -75,14 +75,14 @@ export function VideoSnippetsList({
         {[1, 2].map((item) => (
           <div
             key={item}
-            className="animate-pulse rounded-2xl border border-zinc-200 bg-white p-5 dark:border-[#1f2432] dark:bg-[#11141c]"
+            className="animate-pulse rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
           >
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-full bg-zinc-200 dark:bg-zinc-800" />
               <div className="h-3.5 w-36 rounded bg-zinc-200 dark:bg-zinc-800" />
             </div>
             <div className="mt-4 h-5 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
-            <div className="mt-4 aspect-video rounded-xl bg-zinc-100 dark:bg-[#090a0f]" />
+            <div className="mt-4 aspect-video rounded-xl bg-zinc-100 dark:bg-[var(--aftloz-bg)]" />
           </div>
         ))}
       </div>
@@ -91,7 +91,7 @@ export function VideoSnippetsList({
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-[#FF4D5A]/30 bg-white p-6 text-center dark:bg-[#11141c]">
+      <div className="rounded-2xl border border-[#FF4D5A]/30 bg-white p-6 text-center dark:bg-[var(--aftloz-surface)]">
         <p className="text-sm font-semibold text-zinc-900 dark:text-white">
           Could not load Video Demos
         </p>
@@ -99,7 +99,7 @@ export function VideoSnippetsList({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-4 min-h-[44px] rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110"
+          className="aftloz-accent-bg mt-4 min-h-[44px] rounded-xl px-4 text-xs font-extrabold transition-all hover:brightness-110"
         >
           Try Again
         </button>
@@ -109,8 +109,8 @@ export function VideoSnippetsList({
 
   if (tracks.length === 0) {
     return (
-      <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[#11141c]">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFB800]/15 text-amber-600 dark:text-[#FFB800]">
+      <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+        <div className="aftloz-accent-soft mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border">
           <FileVideo className="h-6 w-6" />
         </div>
         <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
@@ -125,7 +125,7 @@ export function VideoSnippetsList({
           <button
             type="button"
             onClick={onOpenDrop}
-            className="mt-5 min-h-[44px] rounded-xl bg-[#FFB800] px-5 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110"
+            className="aftloz-accent-bg mt-5 min-h-[44px] rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110"
           >
             Drop a Video Demo
           </button>
@@ -174,11 +174,11 @@ export function VideoSnippetsList({
             type="button"
             disabled={loadingMore}
             onClick={onLoadMore}
-            className="aftloz-touch inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-zinc-200 bg-white px-6 text-xs font-extrabold text-zinc-800 transition-colors hover:border-[#FFB800]/55 hover:text-amber-700 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:text-[#FFB800]"
+            className="aftloz-touch inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-6 text-xs font-extrabold text-zinc-800 transition-colors hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] disabled:opacity-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
           >
             {loadingMore ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin text-[#FFB800]" />
+                <Loader2 className="aftloz-accent-text h-4 w-4 animate-spin" />
                 <span>Loading more...</span>
               </>
             ) : (

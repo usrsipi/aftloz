@@ -209,11 +209,11 @@ export function ProfileHero({
             }}
           />
         ) : (
-          <div className="relative h-full w-full bg-[radial-gradient(circle_at_80%_20%,rgba(0,240,255,0.28),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(255,184,0,0.22),transparent_50%),linear-gradient(135deg,#121928_0%,#090a0f_65%,#141A24_100%)]">
-            <svg viewBox="0 0 600 160" fill="none" aria-hidden="true" className="h-full w-full opacity-30" preserveAspectRatio="xMidYMid slice">
+          <div className="relative h-full w-full bg-[radial-gradient(circle_at_80%_20%,var(--aftloz-accent-soft),transparent_55%),radial-gradient(circle_at_15%_85%,rgba(239,68,68,0.18),transparent_50%),linear-gradient(135deg,#151218_0%,#0A090B_65%,#141118_100%)]">
+            <svg viewBox="0 0 600 160" fill="none" aria-hidden="true" className="h-full w-full opacity-25" preserveAspectRatio="xMidYMid slice">
               <path
                 d="M0 80L40 40L80 80L40 120L0 80ZM120 80L160 40L200 80L160 120L120 80ZM240 80L280 40L320 80L280 120L240 80ZM360 80L400 40L440 80L400 120L360 80ZM480 80L520 40L560 80L520 120L480 80Z"
-                stroke="#00F0FF"
+                stroke="var(--aftloz-accent)"
                 strokeWidth="1.2"
               />
             </svg>
@@ -253,9 +253,9 @@ export function ProfileHero({
                 className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 bg-black/70 px-3.5 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/90"
               >
                 {bannerSaving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00F0FF]" />
+                  <Loader2 className="aftloz-accent-text h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Camera className="h-3.5 w-3.5 text-[#00F0FF]" />
+                  <Camera className="aftloz-accent-text h-3.5 w-3.5" />
                 )}
                 <span>
                   {bannerSaving
@@ -277,9 +277,8 @@ export function ProfileHero({
               username={profile.username}
               avatarUrl={profile.avatar_url}
               size="lg"
-              className={`-mt-12 h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)] ${
-                profile.is_owner === true ? 'border-2 border-[#FFB800]' : ''
-              }`}
+              isOwner={profile.is_owner === true}
+              className="-mt-12 h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)]"
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -288,16 +287,16 @@ export function ProfileHero({
                 </h1>
                 <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
                 {profile.is_owner === true ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#FFB800]/65 bg-gradient-to-r from-[#FFB800]/20 to-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_16px_-4px_rgba(255,184,0,0.65)] dark:text-[#FFB800]">
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/60 bg-gradient-to-r from-amber-500/20 to-red-500/10 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_16px_-4px_rgba(245,158,11,0.65)] dark:text-amber-400">
                     <Crown
-                      className="h-3.5 w-3.5 fill-[#FFB800]/35 text-[#FFB800]"
+                      className="h-3.5 w-3.5 fill-amber-400/35 text-amber-400"
                       aria-hidden="true"
                     />
                     <span>FOUNDER</span>
                   </span>
                 ) : null}
                 {profile.crew ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/35 bg-[#00F0FF]/10 px-2.5 py-0.5 text-[11px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                  <span className="aftloz-accent-soft inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-[11px] font-bold">
                     {profile.crew.logo_url && isSafeHttpUrl(profile.crew.logo_url) ? (
                       <img
                         src={profile.crew.logo_url}
@@ -311,14 +310,13 @@ export function ProfileHero({
                   </span>
                 ) : null}
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                {hasDistinctDisplayName(profile) && getHandleTag(profile) ? (
+              {hasDistinctDisplayName(profile) && getHandleTag(profile) ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
                   <span className="font-semibold text-zinc-700 dark:text-zinc-300">
                     {getHandleTag(profile)}
                   </span>
-                ) : null}
-                {profile.username ? <span>/{profile.username}</span> : null}
-              </div>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -329,11 +327,11 @@ export function ProfileHero({
               whileTap={prefersReducedMotion ? undefined : {scale: 0.96}}
               className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                 copiedLink
-                  ? 'border-[#00F0FF]/65 bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-zinc-800'
+                  ? 'aftloz-accent-soft'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-white/[0.06]'
               }`}
             >
-              {copiedLink ? <Check className="h-4 w-4 text-[#00F0FF]" /> : <Copy className="h-4 w-4 text-[#00F0FF]" />}
+              {copiedLink ? <Check className="aftloz-accent-text h-4 w-4" /> : <Copy className="aftloz-accent-text h-4 w-4" />}
               <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
             </motion.button>
 
@@ -343,8 +341,8 @@ export function ProfileHero({
                 onClick={onToggleEdit}
                 className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                   isEditing
-                    ? 'border-[#FFB800]/55 bg-[#FFB800]/15 text-amber-700 dark:text-[#FFB800]'
-                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-zinc-800'
+                    ? 'border-amber-500/55 bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-white/[0.06]'
                 }`}
               >
                 {isEditing ? <X className="h-4 w-4" /> : <Edit3 className="h-4 w-4" />}
@@ -357,7 +355,7 @@ export function ProfileHero({
                     type="button"
                     disabled={friendBusy}
                     onClick={() => void onSendFriendRequest()}
-                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-3.5 text-xs font-bold text-cyan-700 transition-colors hover:bg-[#00F0FF]/20 disabled:opacity-50 dark:text-[#00F0FF] whitespace-nowrap shrink-0"
+                    className="aftloz-accent-soft flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors hover:brightness-110 disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     {friendBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -432,7 +430,7 @@ export function ProfileHero({
                   <button
                     type="button"
                     onClick={onOpenDM}
-                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 transition-all hover:brightness-110 whitespace-nowrap shrink-0"
+                    className="aftloz-accent-bg flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-md transition-all hover:brightness-110 whitespace-nowrap shrink-0"
                   >
                     <MessageCircle className="h-4 w-4" />
                     <span>Message</span>
@@ -556,9 +554,9 @@ export function ProfileHero({
         ) : null}
 
         {/* Icon-first profile statistics */}
-        <div className="mt-5 grid grid-cols-3 gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800/80 dark:bg-[var(--aftloz-bg)]">
-            <div className="flex items-center gap-2 text-cyan-600 dark:text-[#00F0FF]">
+        <div className="mt-5 grid grid-cols-3 gap-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]">
+          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+            <div className="aftloz-accent-text flex items-center gap-2">
               <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Total Demos
@@ -569,8 +567,8 @@ export function ProfileHero({
             </p>
           </div>
 
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800/80 dark:bg-[var(--aftloz-bg)]">
-            <div className="flex items-center gap-2 text-amber-600 dark:text-[#FFB800]">
+          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
               <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Audio / Video
@@ -581,7 +579,7 @@ export function ProfileHero({
             </p>
           </div>
 
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800/80 dark:bg-[var(--aftloz-bg)]">
+          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
             <div className="flex items-center gap-2 text-rose-500 dark:text-[#FF4D5A]">
               <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">

@@ -475,15 +475,15 @@ export function ProfileView({
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <motion.section
         initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
         className={`overflow-hidden rounded-2xl border bg-white dark:bg-[var(--aftloz-surface)] ${
           profile.is_owner === true
-            ? 'border-[#FFB800]/65 shadow-[0_0_32px_-12px_rgba(255,184,0,0.45)]'
-            : 'border-zinc-200 dark:border-[#1f2432]'
+            ? 'border-amber-500/65 shadow-[0_0_32px_-12px_rgba(245,158,11,0.45)]'
+            : 'border-zinc-200/80 dark:border-white/[0.07]'
         }`}
       >
         <ProfileHero
