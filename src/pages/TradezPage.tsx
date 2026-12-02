@@ -24,6 +24,7 @@ import {
 import {SignInModal} from '../components/auth/SignInModal';
 import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {HomeView} from '../components/home/HomeView';
+import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {Navbar} from '../components/layout/Navbar';
@@ -192,6 +193,8 @@ export function TradezPage({
   >(null);
   const [siteFeedbackOpen, setSiteFeedbackOpen] = useState(false);
 
+  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
 
   const [signInModalOpen, setSignInModalOpen] = useState(false);
@@ -517,6 +520,37 @@ export function TradezPage({
       onNavigate({kind: 'tradez', mediaTab: tab});
     },
     [onNavigate],
+  );
+
+  const handleSelectChannel = useCallback(
+    (channel: SidebarChannel) => {
+      if (channel === 'home') {
+        onNavigate({kind: 'home'});
+      } else if (channel === 'audio') {
+        setActiveMediaTab('audio');
+        onNavigate({kind: 'tradez', mediaTab: 'audio'});
+      } else if (channel === 'video') {
+        setActiveMediaTab('video');
+        onNavigate({kind: 'tradez', mediaTab: 'video'});
+      } else if (channel === 'trades') {
+        onNavigate({kind: 'trades'});
+      } else if (channel === 'crews') {
+        onNavigate({kind: 'crews'});
+      } else if (channel === 'notifications') {
+        onNavigate({kind: 'notifications'});
+      } else if (channel === 'messages') {
+        handleOpenDMInbox();
+      } else if (channel === 'owner') {
+        onNavigate({kind: 'owner'});
+      } else if (channel === 'profile') {
+        handleOpenOwnProfile();
+      } else if (channel === 'settings') {
+        onNavigate({kind: 'settings'});
+      } else if (channel === 'credits') {
+        onNavigate({kind: 'credits'});
+      }
+    },
+    [handleOpenDMInbox, handleOpenOwnProfile, onNavigate],
   );
 
   const loadFeed = useCallback(
@@ -1316,21 +1350,23 @@ export function TradezPage({
       onModerateUser={(target) => setModerationTarget(target)}
       onRequireSignIn={openSignInModal}
     >
-      <div className="min-h-screen bg-zinc-50 text-zinc-900 pb-24 md:pb-12 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
+      <div className="h-dvh overflow-hidden flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
         <Navbar
           user={user}
           profile={profile}
           provider={activeProvider}
           route={route}
           activeMediaTab={activeMediaTab}
+          desktopPanelOpen={desktopPanelOpen}
+          membersOpen={membersOpen}
           onlineCount={onlineCount}
           notifications={userNotifications}
           unreadNotificationsCount={unreadNotificationsCount}
           unreadDmsCount={unreadDmsCount}
-          incomingTradesCount={incomingTradesCount}
           ownerPendingCount={ownerPendingCount}
-          membersOpen={membersOpen}
+          onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
           onToggleMembers={() => setMembersOpen((prev) => !prev)}
+          onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
           onSelectMediaTab={handleSelectMediaTab}
           onNavigate={onNavigate}
           onOpenDrop={handleOpenDrop}
@@ -1354,11 +1390,39 @@ export function TradezPage({
           onSelectNotification={handleSelectNotification}
         />
 
-        <main className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-6">
-          <ErrorBoundary
-            resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
-            onResetRoute={() => onNavigate({kind: 'home'})}
-          >
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <DiscordSidebar
+            user={user}
+            profile={profile}
+            provider={activeProvider}
+            route={route}
+            activeMediaTab={activeMediaTab}
+            audioCount={counts.audio}
+            videoCount={counts.video}
+            unreadNotificationsCount={unreadNotificationsCount}
+            unreadDmsCount={unreadDmsCount}
+            incomingTradesCount={incomingTradesCount}
+            ownerPendingCount={ownerPendingCount}
+            desktopPanelOpen={desktopPanelOpen}
+            mobileDrawerOpen={mobileDrawerOpen}
+            onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
+            onSelectChannel={handleSelectChannel}
+            onOpenSignIn={openSignInModal}
+            onOpenSiteFeedback={() => {
+              if (!user) {
+                openSignInModal('Sign in to send a site suggestion.');
+                return;
+              }
+              setSiteFeedbackOpen(true);
+            }}
+            onSignOut={onSignOut}
+          />
+
+          <main className="min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 pb-20 md:pb-5">
+            <ErrorBoundary
+              resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
+              onResetRoute={() => onNavigate({kind: 'home'})}
+            >
               {route.kind === 'home' ? (
                 <HomeView
                   isSignedIn={Boolean(user)}
@@ -1806,6 +1870,8 @@ export function TradezPage({
             mobileOpen={membersOpen}
             onCloseMobile={() => setMembersOpen(false)}
           />
+        </div>
+      </div>
 
         {user && activeProvider && dropModalOpen ? (
           <Suspense fallback={null}>
@@ -1976,7 +2042,6 @@ export function TradezPage({
           onDismissAuthError={onDismissAuthError}
           onClose={() => setSignInModalOpen(false)}
         />
-      </div>
     </ProfilePopoverProvider>
   );
 }

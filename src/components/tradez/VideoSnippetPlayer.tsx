@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useTheme} from '../../context/ThemeContext';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -15,7 +16,7 @@ import {isSafeHttpUrl} from '../../lib/validation';
 interface VideoSnippetPlayerProps {
   trackId: string;
   videoUrl: string;
-  initialDurationSeconds: number | null;
+  initialDurationSeconds?: number | null;
   title: string;
 }
 
@@ -34,7 +35,7 @@ function buildPosterUrl(videoUrl: string): string | undefined {
 export function VideoSnippetPlayer({
   trackId,
   videoUrl,
-  initialDurationSeconds,
+  initialDurationSeconds = null,
   title,
 }: VideoSnippetPlayerProps) {
   const {
@@ -45,6 +46,7 @@ export function VideoSnippetPlayer({
     notifyPaused,
     handleTrackEnded,
   } = useAudioPlayer();
+  const {activeThemeMeta} = useTheme();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -165,8 +167,8 @@ export function VideoSnippetPlayer({
     <div
       className={`overflow-hidden rounded-xl border transition-all duration-150 ${
         isPlaying
-          ? 'border-[#00F0FF]/55 bg-black shadow-[0_0_24px_-10px_rgba(0,240,255,0.45)]'
-          : 'border-zinc-200 bg-black dark:border-zinc-800'
+          ? 'border-[var(--aftloz-accent-border)] bg-black shadow-[0_0_24px_-10px_var(--aftloz-glow)]'
+          : 'border-zinc-200 bg-black dark:border-white/[0.08]'
       }`}
     >
       <div className="relative aspect-video w-full bg-black">
@@ -210,19 +212,19 @@ export function VideoSnippetPlayer({
             aria-label={`Play ${title}`}
             className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/35"
           >
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#00F0FF] text-[#05080d] shadow-lg shadow-[#00F0FF]/35 transition-transform hover:scale-105 active:scale-95">
+            <span className="aftloz-accent-bg flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105 active:scale-95">
               <Play className="ml-0.5 h-6 w-6 fill-current" />
             </span>
           </button>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 bg-[#090a0f] px-3 py-2 text-zinc-200">
+      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] bg-[#0B0A0E] px-3 py-2 text-zinc-200">
         <button
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
-          className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-[#00F0FF]"
+          className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/[0.06] hover:text-[var(--aftloz-accent)]"
         >
           {isPlaying ? (
             <Pause className="h-4 w-4 fill-current" />
@@ -235,7 +237,7 @@ export function VideoSnippetPlayer({
           <div className="relative flex h-6 items-center">
             <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="h-full bg-[#00F0FF] transition-[width] duration-75"
+                className="aftloz-accent-bg h-full transition-[width] duration-75"
                 style={{width: `${progressPercent}%`}}
               />
             </div>
@@ -257,36 +259,39 @@ export function VideoSnippetPlayer({
           {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
         </span>
 
-        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-800 bg-[#11141c] px-2 py-1">
+        <div className="group/vol flex shrink-0 items-center rounded-lg border border-white/[0.08] bg-[var(--aftloz-surface)] p-0.5">
           <button
             type="button"
             onClick={handleToggleMute}
             aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-            className="flex h-6 w-6 items-center justify-center text-zinc-300 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center text-zinc-300 hover:text-white"
           >
             {isMuted || volume === 0 ? (
-              <VolumeX className="h-4 w-4 text-[#FF4D5A]" />
+              <VolumeX className="h-3.5 w-3.5 text-[#FF4D5A]" />
             ) : (
-              <Volume2 className="h-4 w-4 text-[#00F0FF]" />
+              <Volume2 className="aftloz-accent-text h-3.5 w-3.5" />
             )}
           </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={isMuted ? 0 : volume}
-            onChange={handleVolumeChange}
-            aria-label={`Volume for ${title}`}
-            className="h-1.5 w-14 cursor-pointer accent-[#00F0FF]"
-          />
+          <div className="w-0 overflow-hidden opacity-0 transition-all duration-200 ease-out group-hover/vol:w-16 group-hover/vol:opacity-100 group-focus-within/vol:w-16 group-focus-within/vol:opacity-100">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={isMuted ? 0 : volume}
+              onChange={handleVolumeChange}
+              aria-label={`Volume for ${title}`}
+              style={{accentColor: activeThemeMeta.accentHex}}
+              className="ml-1 mr-1.5 h-1.5 w-14 cursor-pointer"
+            />
+          </div>
         </div>
 
         <button
           type="button"
           onClick={handleFullscreen}
           aria-label="Fullscreen video"
-          className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+          className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
         >
           <Maximize2 className="h-4 w-4" />
         </button>

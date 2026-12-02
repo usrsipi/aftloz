@@ -292,10 +292,10 @@ export function WaveformPlayer({
   return (
     <div
       ref={wrapperRef}
-      className={`rounded-xl border px-3 py-3 transition-all duration-150 ${
+      className={`rounded-xl border px-3 py-2.5 transition-all duration-150 ${
         isPlaying
-          ? 'border-[#00F0FF]/55 bg-[#00F0FF]/[0.06] shadow-[0_0_24px_-10px_rgba(0,240,255,0.45)]'
-          : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-[#090a0f]'
+          ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] shadow-[0_0_24px_-10px_var(--aftloz-glow)]'
+          : 'border-zinc-200 bg-zinc-50 dark:border-white/[0.08] dark:bg-[#0B0A0E]'
       }`}
     >
       <audio
@@ -433,9 +433,9 @@ export function WaveformPlayer({
                 onClick={handleSeekToStart}
                 aria-label={`Restart ${trackTitle} from 0:00`}
                 title="Restart from 0:00"
-                className="aftloz-touch flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+                className="aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-[var(--aftloz-accent)]"
               >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
               {/* Loop / Repeat Track Toggle */}
@@ -445,17 +445,17 @@ export function WaveformPlayer({
                 aria-pressed={isLooping}
                 aria-label={isLooping ? `Disable loop for ${trackTitle}` : `Loop ${trackTitle}`}
                 title={isLooping ? 'Loop ON' : 'Loop OFF'}
-                className={`aftloz-touch flex h-9 w-9 items-center justify-center rounded-lg border transition-all ${
+                className={`aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
                   isLooping
-                    ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-700 shadow-[0_0_12px_-2px_rgba(0,240,255,0.65)] dark:text-[#00F0FF]'
-                    : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-400 dark:hover:text-zinc-100'
+                    ? 'aftloz-accent-soft shadow-[0_0_12px_-2px_var(--aftloz-glow)]'
+                    : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-100'
                 }`}
               >
-                <Repeat className="h-4 w-4" aria-hidden="true" />
+                <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
-              {/* Inline Volume Control — Visible on BOTH Mobile Web and Desktop */}
-              <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1 dark:border-zinc-800 dark:bg-[#11141c]">
+              {/* Hover-to-Expand Audio Volume Slider */}
+              <div className="group/vol relative flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                 <button
                   type="button"
                   onClick={() => {
@@ -469,24 +469,28 @@ export function WaveformPlayer({
                     }
                   }}
                   aria-label={muted ? 'Unmute track' : 'Mute track'}
-                  className="flex h-6 w-6 items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                  title={muted ? 'Unmute' : 'Volume'}
+                  className="flex h-7 w-7 items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
                 >
                   {muted || localVolume === 0 ? (
-                    <VolumeX className="h-4 w-4 text-[#FF4D5A]" aria-hidden="true" />
+                    <VolumeX className="h-3.5 w-3.5 text-[#FF4D5A]" aria-hidden="true" />
                   ) : (
-                    <Volume2 className="h-4 w-4 text-[#00F0FF]" aria-hidden="true" />
+                    <Volume2 className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
                   )}
                 </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={muted ? 0 : localVolume}
-                  onChange={handleVolumeChange}
-                  aria-label={`Volume for ${trackTitle}`}
-                  className="h-2 w-16 cursor-pointer accent-[#00F0FF] sm:w-20"
-                />
+                <div className="w-0 overflow-hidden opacity-0 transition-all duration-200 ease-out group-hover/vol:w-20 group-hover/vol:opacity-100 group-focus-within/vol:w-20 group-focus-within/vol:opacity-100 sm:group-hover/vol:w-24 sm:group-focus-within/vol:w-24">
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={muted ? 0 : localVolume}
+                    onChange={handleVolumeChange}
+                    aria-label={`Volume for ${trackTitle}`}
+                    style={{accentColor: activeThemeMeta.accentHex}}
+                    className="ml-1 mr-1.5 h-2 w-16 sm:w-20 cursor-pointer"
+                  />
+                </div>
               </div>
             </div>
           </div>

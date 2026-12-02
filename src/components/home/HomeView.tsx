@@ -19,7 +19,7 @@ export function HomeView({
   return (
     <section
       aria-label="AFTLOZ Home"
-      className="relative flex min-h-[calc(100vh-9rem)] flex-col items-center justify-center py-8 sm:py-12"
+      className="relative flex min-h-full flex-col items-center justify-center py-4 sm:py-6"
     >
       {/* Subtle sound-system ambient glow behind centered logo */}
       <div

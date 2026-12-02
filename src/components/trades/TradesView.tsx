@@ -24,6 +24,8 @@ import type {
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
+import {WaveformPlayer} from '../tradez/WaveformPlayer';
 import {TradeDuelArena} from './TradeDuelArena';
 
 interface TradesViewProps {
@@ -579,24 +581,23 @@ export function TradesView({
                         </div>
 
                         {hasAttachedMedia && isIncoming ? (
-                          offer.offered_media_type === 'video' ? (
-                            <video
-                              src={offer.offered_audio_url!}
-                              controls
-                              controlsList="nodownload"
-                              playsInline
-                              preload="metadata"
-                              className="mt-2.5 max-h-40 w-full rounded-lg bg-black"
-                            />
-                          ) : (
-                            <audio
-                              src={offer.offered_audio_url!}
-                              controls
-                              controlsList="nodownload"
-                              preload="metadata"
-                              className="mt-2.5 h-9 w-full"
-                            />
-                          )
+                          <div className="mt-2.5">
+                            {offer.offered_media_type === 'video' ? (
+                              <VideoSnippetPlayer
+                                trackId={`offer-vid-${offer.id}`}
+                                videoUrl={offer.offered_audio_url!}
+                                initialDurationSeconds={null}
+                                title={offer.offered_title}
+                              />
+                            ) : (
+                              <WaveformPlayer
+                                trackId={`offer-aud-${offer.id}`}
+                                audioUrl={offer.offered_audio_url!}
+                                initialDurationSeconds={null}
+                                trackTitle={offer.offered_title}
+                              />
+                            )}
+                          </div>
                         ) : (
                           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                             {hasAttachedMedia

@@ -1,5 +1,5 @@
 import {Crown, Users, X} from 'lucide-react';
-import {useMemo} from 'react';
+import {useEffect, useMemo} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {isProfileSuspended} from '../../services/authService';
@@ -125,7 +125,18 @@ export function MemberListSidebar({
     );
   };
 
-  const renderPanelContent = (isMobile: boolean) => (
+  const panelOpen = desktopOpen || mobileOpen;
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [panelOpen, onCloseMobile]);
+
+  const renderPanelContent = () => (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 dark:border-white/[0.07]">
         <div className="flex items-center gap-2">
@@ -134,16 +145,14 @@ export function MemberListSidebar({
             Members — {members.length}
           </span>
         </div>
-        {isMobile ? (
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="Close members list"
-            className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          aria-label="Close members list"
+          className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
@@ -157,7 +166,7 @@ export function MemberListSidebar({
             </p>
           ) : (
             <div className="mt-1.5 space-y-0.5">
-              {onlineMembers.map((m) => renderMemberRow(m, true, isMobile))}
+              {onlineMembers.map((m) => renderMemberRow(m, true, true))}
             </div>
           )}
         </div>
@@ -172,7 +181,7 @@ export function MemberListSidebar({
             </p>
           ) : (
             <div className="mt-1.5 space-y-0.5">
-              {offlineMembers.map((m) => renderMemberRow(m, false, isMobile))}
+              {offlineMembers.map((m) => renderMemberRow(m, false, true))}
             </div>
           )}
         </div>
@@ -181,37 +190,27 @@ export function MemberListSidebar({
   );
 
   return (
-    <>
-      {/* Desktop collapsible right sidebar with smooth CSS transition */}
+    <div
+      aria-hidden={!panelOpen}
+      role={panelOpen ? 'dialog' : undefined}
+      aria-modal={panelOpen ? 'true' : undefined}
+      aria-label="Community members"
+      className={`fixed inset-0 z-50 flex justify-end transition-opacity duration-200 ${
+        panelOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+      }`}
+    >
+      <div
+        onClick={onCloseMobile}
+        className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+      />
       <aside
         aria-label="Community members"
-        aria-hidden={!desktopOpen}
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-zinc-50 transition-all duration-300 ease-in-out lg:flex dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] ${
-          desktopOpen
-            ? 'w-[240px] border-l opacity-100'
-            : 'w-0 border-l-0 opacity-0 pointer-events-none'
+        className={`relative z-10 ml-auto flex h-full w-[280px] max-w-[85vw] flex-col border-l border-zinc-200/80 bg-zinc-50 shadow-2xl transition-transform duration-200 ease-out dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] ${
+          panelOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="h-full w-[240px]">{renderPanelContent(false)}</div>
+        {renderPanelContent()}
       </aside>
-
-      {/* Mobile slide-over members drawer */}
-      {mobileOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex justify-end lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Community members"
-        >
-          <div
-            onClick={onCloseMobile}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
-          />
-          <aside className="relative z-10 flex h-full w-[270px] max-w-[82vw] flex-col border-l border-zinc-200/80 bg-zinc-50 shadow-2xl dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
-            {renderPanelContent(true)}
-          </aside>
-        </div>
-      ) : null}
-    </>
+    </div>
   );
 }

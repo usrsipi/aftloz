@@ -509,7 +509,7 @@ function DirectMessagesInner({
   return (
     <section
       aria-label="Direct Messages"
-      className="flex h-[calc(100vh-8.5rem)] min-h-[480px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm md:h-[calc(100vh-7rem)] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+      className="flex h-[calc(100dvh-9.25rem)] min-h-[420px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm md:h-[calc(100dvh-6.25rem)] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
     >
       {/* Left Pane: Inbox & Message a Friend */}
       <div

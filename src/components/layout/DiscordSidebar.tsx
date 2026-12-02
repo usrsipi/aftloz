@@ -110,17 +110,16 @@ export function DiscordSidebar({
 
   const renderChannelPanelContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
-      {/* Brand header */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 dark:border-white/[0.07]">
-        <button
-          type="button"
-          onClick={() => handleChannelClick('home')}
-          className="flex min-w-0 items-center gap-2 text-left text-zinc-900 dark:text-white"
-        >
-          <AftlozLogo size="sm" showWordmark />
-        </button>
+      {isMobileDrawer ? (
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 dark:border-white/[0.07]">
+          <button
+            type="button"
+            onClick={() => handleChannelClick('home')}
+            className="flex min-w-0 items-center gap-2 text-left text-zinc-900 dark:text-white"
+          >
+            <AftlozLogo size="sm" showWordmark />
+          </button>
 
-        {isMobileDrawer ? (
           <button
             type="button"
             onClick={onCloseMobileDrawer}
@@ -129,8 +128,8 @@ export function DiscordSidebar({
           >
             <X className="h-4 w-4" />
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {/* Navigation */}
       <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 py-4">
@@ -479,7 +478,7 @@ export function DiscordSidebar({
       <aside
         aria-label="AFTLOZ navigation"
         aria-hidden={!desktopPanelOpen}
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] ${
+        className={`hidden h-full shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] ${
           desktopPanelOpen
             ? 'w-[228px] border-r opacity-100'
             : 'w-0 border-r-0 opacity-0 pointer-events-none'
