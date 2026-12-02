@@ -32,6 +32,8 @@ export interface Profile {
   banner_url?: string | null;
   banner_position_y?: number | null;
   is_owner?: boolean;
+  is_vip?: boolean;
+  successful_trades_count?: number;
   crew_id?: string | null;
   crew?: CrewSummary | null;
   banned_until?: string | null;
@@ -56,6 +58,8 @@ export type ProfileSummary = Pick<
   | 'display_name'
   | 'avatar_url'
   | 'is_owner'
+  | 'is_vip'
+  | 'successful_trades_count'
   | 'discord_accent_color'
   | 'crew_id'
   | 'crew'
@@ -73,6 +77,8 @@ export type MemberProfile = Pick<
   | 'discord_accent_color'
   | 'bio'
   | 'is_owner'
+  | 'is_vip'
+  | 'successful_trades_count'
   | 'crew_id'
   | 'crew'
   | 'banned_until'
@@ -139,6 +145,8 @@ export interface TrackWithDetails extends Track {
     | 'avatar_url'
     | 'bio'
     | 'is_owner'
+    | 'is_vip'
+    | 'successful_trades_count'
     | 'discord_accent_color'
     | 'crew_id'
     | 'crew'
@@ -226,6 +234,9 @@ export type NotificationType =
   | 'trade_offer'
   | 'trade_accepted'
   | 'trade_declined'
+  | 'trade_duel_started'
+  | 'trade_duel_offer'
+  | 'trade_duel_completed'
   | 'site_request'
   | 'dm';
 
@@ -239,8 +250,9 @@ export type CrewEditField =
   | 'description'
   | 'other';
 
-export type SiteRequestCategory = 'edit' | 'change' | 'remove' | 'idea';
+export type SiteRequestCategory = 'idea' | 'bug' | 'edit' | 'change' | 'remove';
 export type SiteRequestStatus = 'pending' | 'reviewed' | 'resolved';
+export type SiteRequestMediaType = 'image' | 'video';
 
 export interface NotificationMetadata {
   emoji?: string;
@@ -255,6 +267,7 @@ export interface NotificationMetadata {
   genreRequestId?: string;
   genreSuggestionId?: string;
   tradeOfferId?: string;
+  tradeRoomId?: string;
   offeredTitle?: string;
   siteRequestId?: string;
   siteRequestCategory?: SiteRequestCategory;
@@ -370,8 +383,9 @@ export interface TradeOfferRecord {
   recipient_provider: AuthProviderType;
   target_track_id: string;
   offered_track_id: string | null;
-  offered_audio_url: string;
+  offered_audio_url: string | null;
   offered_title: string;
+  offered_media_type?: MediaType;
   message: string | null;
   status: TradeOfferStatus;
   reviewed_at: string | null;
@@ -381,6 +395,7 @@ export interface TradeOfferRecord {
 export interface TradeOfferWithDetails extends TradeOfferRecord {
   senderProfile: ProfileSummary | null;
   recipientProfile: ProfileSummary | null;
+  roomId?: string | null;
   targetTrack: {
     id: string;
     title: string;
@@ -391,12 +406,77 @@ export interface TradeOfferWithDetails extends TradeOfferRecord {
   } | null;
 }
 
+export type TradeRoomStatus = 'active' | 'completed' | 'cancelled';
+export type TradeRoomOfferStatus = 'pending' | 'accepted' | 'rejected';
+
+export interface TradeRoomRecord {
+  id: string;
+  trade_offer_id: string | null;
+  target_track_id: string;
+  requester_id: string;
+  requester_provider: AuthProviderType;
+  owner_id: string;
+  owner_provider: AuthProviderType;
+  status: TradeRoomStatus;
+  attempts_used: number;
+  accepted_offer_id: string | null;
+  requester_lock_in: boolean;
+  owner_lock_in: boolean;
+  requester_cancel: boolean;
+  owner_cancel: boolean;
+  completed_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface TradeRoomOfferRecord {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  sender_provider: AuthProviderType;
+  attempt_number: number;
+  title: string;
+  media_url: string;
+  cloudinary_public_id: string | null;
+  media_type: MediaType;
+  duration_seconds: number | null;
+  status: TradeRoomOfferStatus;
+  created_at: string;
+}
+
+export interface TradeRoomMessageRecord {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  sender_provider: AuthProviderType;
+  body: string;
+  created_at: string;
+  senderProfile?: ProfileSummary | null;
+}
+
+export interface TradeRoomWithDetails extends TradeRoomRecord {
+  requesterProfile: ProfileSummary | null;
+  ownerProfile: ProfileSummary | null;
+  targetTrack: {
+    id: string;
+    title: string;
+    audio_url: string;
+    media_type: MediaType;
+    genre: string;
+    duration_seconds: number | null;
+  } | null;
+  offers: TradeRoomOfferRecord[];
+  messages: TradeRoomMessageRecord[];
+}
+
 export interface SiteRequestRecord {
   id: string;
   user_id: string;
   provider: AuthProviderType;
   category: SiteRequestCategory;
   description: string;
+  media_url?: string | null;
+  media_type?: SiteRequestMediaType | null;
   status: SiteRequestStatus;
   created_at: string;
   requesterProfile?: ProfileSummary | null;

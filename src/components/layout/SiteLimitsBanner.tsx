@@ -15,7 +15,7 @@ export function SiteLimitsBanner({compact = false}: SiteLimitsBannerProps) {
     {
       icon: FileCheck2,
       title: 'File Caps',
-      detail: '35 MB max for audio & video clips · 8 MB max for profile banners.',
+      detail: 'Max 1:00 & 35 MB for audio & video demos · 8 MB max for banners.',
     },
     {
       icon: Link2,
@@ -47,7 +47,7 @@ export function SiteLimitsBanner({compact = false}: SiteLimitsBannerProps) {
             {UPLOAD_COOLDOWN_CONFIG.ROLLING_WINDOW_MINUTES}m triggers a{' '}
             {UPLOAD_COOLDOWN_CONFIG.COOLDOWN_MINUTES}m timer.
           </li>
-          <li>35 MB max audio/video · 8 MB max banner.</li>
+          <li>Max 1:00 &amp; 35 MB audio/video · 8 MB max banner.</li>
           <li>Discord &amp; Google stay separate accounts.</li>
         </ul>
       </div>

@@ -1,6 +1,11 @@
 import {apiLogger} from '../lib/logger';
 import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
-import {isSafeHttpUrl, tradeOfferSchema} from '../lib/validation';
+import {
+  isSafeHttpUrl,
+  tradeOfferSchema,
+  tradeRoomMessageSchema,
+  tradeRoomOfferSchema,
+} from '../lib/validation';
 import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
@@ -9,6 +14,10 @@ import {
   type ProfileSummary,
   type TradeOfferRecord,
   type TradeOfferWithDetails,
+  type TradeRoomMessageRecord,
+  type TradeRoomOfferRecord,
+  type TradeRoomRecord,
+  type TradeRoomWithDetails,
 } from '../types/database';
 import {crewService} from './crewService';
 import {notificationService} from './notificationService';
@@ -20,6 +29,11 @@ function isMissingTableError(err: {code?: string; message?: string} | null): boo
     err.code === 'PGRST205' ||
     (err.message ?? '').toLowerCase().includes('does not exist')
   );
+}
+
+function isMissingColumnError(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  return err.code === '42703' || err.code === 'PGRST204';
 }
 
 function profileKey(id: string, provider: string): string {
@@ -44,20 +58,28 @@ export function buildCloudinaryAttachmentUrl(rawUrl: string): string {
   return rawUrl;
 }
 
-export async function downloadAudioFile(url: string, title: string): Promise<void> {
+export async function downloadMediaFile(
+  url: string,
+  title: string,
+  mediaType?: MediaType,
+): Promise<void> {
   if (!isSafeHttpUrl(url)) {
     throw new Error('Invalid download URL.');
   }
 
   const downloadUrl = buildCloudinaryAttachmentUrl(url);
-  const safeBase = title
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'aftloz_track';
+  const safeBase =
+    title
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'aftloz_demo';
 
-  const extMatch = url.split('?')[0].match(/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i);
-  const filename = `${safeBase}${extMatch ? extMatch[0].toLowerCase() : '.mp3'}`;
+  const extMatch = url
+    .split('?')[0]
+    .match(/\.(mp3|wav|m4a|aac|ogg|flac|opus|mp4|mov|webm|m4v)$/i);
+  const defaultExt = mediaType === 'video' ? '.mp4' : '.mp3';
+  const filename = `${safeBase}${extMatch ? extMatch[0].toLowerCase() : defaultExt}`;
 
   try {
     const response = await fetch(downloadUrl);
@@ -91,7 +113,123 @@ export async function downloadAudioFile(url: string, title: string): Promise<voi
   }
 }
 
+export const downloadAudioFile = downloadMediaFile;
+
+async function fetchProfilesAndTracksMaps(params: {
+  userIds: string[];
+  trackIds: string[];
+}): Promise<{
+  profileMap: Map<string, ProfileSummary>;
+  trackMap: Map<
+    string,
+    {
+      id: string;
+      title: string;
+      audio_url: string;
+      media_type: MediaType;
+      genre: string;
+      duration_seconds: number | null;
+    }
+  >;
+}> {
+  const supabase = getSupabaseClient();
+  const profileMap = new Map<string, ProfileSummary>();
+  const trackMap = new Map<
+    string,
+    {
+      id: string;
+      title: string;
+      audio_url: string;
+      media_type: MediaType;
+      genre: string;
+      duration_seconds: number | null;
+    }
+  >();
+
+  const uniqueUserIds = Array.from(new Set(params.userIds.filter(Boolean)));
+  const uniqueTrackIds = Array.from(new Set(params.trackIds.filter(Boolean)));
+
+  const [profilesRes, tracksRes, crewMap] = await Promise.all([
+    uniqueUserIds.length > 0
+      ? supabase
+          .from('profiles')
+          .select(
+            'id, provider, username, display_name, avatar_url, is_owner, is_vip, successful_trades_count, discord_accent_color, crew_id',
+          )
+          .in('id', uniqueUserIds)
+      : Promise.resolve({data: [], error: null}),
+    uniqueTrackIds.length > 0
+      ? supabase
+          .from('tracks')
+          .select('id, title, audio_url, media_type, genre, duration_seconds')
+          .in('id', uniqueTrackIds)
+      : Promise.resolve({data: [], error: null}),
+    crewService.fetchApprovedCrewsSummaryMap(),
+  ]);
+
+  let profilesData = profilesRes.data;
+  if (profilesRes.error && isMissingColumnError(profilesRes.error) && uniqueUserIds.length > 0) {
+    const fallback = await supabase
+      .from('profiles')
+      .select(
+        'id, provider, username, display_name, avatar_url, is_owner, discord_accent_color, crew_id',
+      )
+      .in('id', uniqueUserIds);
+    profilesData = fallback.data as typeof profilesData;
+  }
+
+  for (const p of (profilesData as Array<ProfileSummary & {crew_id?: string | null}> | null) ?? []) {
+    const crew: CrewSummary | null = p.crew_id ? crewMap.get(p.crew_id) ?? null : null;
+    profileMap.set(profileKey(p.id, p.provider ?? 'google'), {
+      ...p,
+      crew,
+    });
+  }
+
+  for (const t of (tracksRes.data as Array<{
+    id: string;
+    title: string;
+    audio_url: string;
+    media_type?: MediaType;
+    genre?: string | null;
+    duration_seconds: number | null;
+  }> | null) ?? []) {
+    trackMap.set(t.id, {
+      id: t.id,
+      title: t.title,
+      audio_url: t.audio_url,
+      media_type: t.media_type === 'video' ? 'video' : 'audio',
+      genre: t.genre?.trim() || UNDETERMINED_GENRE,
+      duration_seconds:
+        t.duration_seconds !== null ? Number(t.duration_seconds) : null,
+    });
+  }
+
+  return {profileMap, trackMap};
+}
+
+function buildFallbackProfile(id: string, provider: AuthProviderType): ProfileSummary {
+  return {
+    id,
+    provider,
+    username: null,
+    display_name: null,
+    avatar_url: null,
+  };
+}
+
 export const tradeService = {
+  async purgeExpiredTradeRooms(): Promise<number> {
+    try {
+      const supabase = getSupabaseClient();
+      const {data, error} = await supabase.rpc('purge_expired_trade_rooms');
+      if (error) return 0;
+      return typeof data === 'number' ? data : 0;
+    } catch {
+      return 0;
+    }
+  },
+
   async fetchTradesForUser(
     userId: string,
     provider: AuthProviderType,
@@ -117,84 +255,169 @@ export const tradeService = {
     const rows = (data as TradeOfferRecord[] | null) ?? [];
     if (rows.length === 0) return [];
 
-    const userIds = Array.from(
-      new Set(rows.flatMap((r) => [r.sender_id, r.recipient_id])),
-    );
-    const trackIds = Array.from(new Set(rows.map((r) => r.target_track_id)));
-
-    const [{data: profilesData}, {data: tracksData}, crewMap] = await Promise.all([
+    const offerIds = rows.map((r) => r.id);
+    const [maps, roomsRes] = await Promise.all([
+      fetchProfilesAndTracksMaps({
+        userIds: rows.flatMap((r) => [r.sender_id, r.recipient_id]),
+        trackIds: rows.map((r) => r.target_track_id),
+      }),
       supabase
-        .from('profiles')
-        .select(
-          'id, provider, username, display_name, avatar_url, is_owner, discord_accent_color, crew_id',
-        )
-        .in('id', userIds),
-      supabase
-        .from('tracks')
-        .select('id, title, audio_url, media_type, genre, duration_seconds')
-        .in('id', trackIds),
-      crewService.fetchApprovedCrewsSummaryMap(),
+        .from('trade_rooms')
+        .select('id, trade_offer_id')
+        .in('trade_offer_id', offerIds),
     ]);
 
-    const profileMap = new Map<string, ProfileSummary>();
-    for (const p of (profilesData as Array<ProfileSummary & {crew_id?: string | null}> | null) ?? []) {
-      const crew: CrewSummary | null = p.crew_id ? crewMap.get(p.crew_id) ?? null : null;
-      profileMap.set(profileKey(p.id, p.provider ?? 'google'), {
-        ...p,
-        crew,
-      });
-    }
-
-    const trackMap = new Map<
-      string,
-      {
-        id: string;
-        title: string;
-        audio_url: string;
-        media_type: MediaType;
-        genre: string;
-        duration_seconds: number | null;
+    const roomByOfferId = new Map<string, string>();
+    if (!roomsRes.error && Array.isArray(roomsRes.data)) {
+      for (const rm of roomsRes.data as Array<{id: string; trade_offer_id: string | null}>) {
+        if (rm.trade_offer_id) {
+          roomByOfferId.set(rm.trade_offer_id, rm.id);
+        }
       }
-    >();
-    for (const t of (tracksData as Array<{
-      id: string;
-      title: string;
-      audio_url: string;
-      media_type?: MediaType;
-      genre?: string | null;
-      duration_seconds: number | null;
-    }> | null) ?? []) {
-      trackMap.set(t.id, {
-        id: t.id,
-        title: t.title,
-        audio_url: t.audio_url,
-        media_type: t.media_type === 'video' ? 'video' : 'audio',
-        genre: t.genre?.trim() || UNDETERMINED_GENRE,
-        duration_seconds:
-          t.duration_seconds !== null ? Number(t.duration_seconds) : null,
-      });
     }
 
     return rows.map((row) => ({
       ...row,
-      senderProfile: profileMap.get(profileKey(row.sender_id, row.sender_provider)) ?? {
-        id: row.sender_id,
-        provider: row.sender_provider,
-        username: null,
-        display_name: null,
-        avatar_url: null,
-      },
-      recipientProfile: profileMap.get(
-        profileKey(row.recipient_id, row.recipient_provider),
-      ) ?? {
-        id: row.recipient_id,
-        provider: row.recipient_provider,
-        username: null,
-        display_name: null,
-        avatar_url: null,
-      },
-      targetTrack: trackMap.get(row.target_track_id) ?? null,
+      roomId: roomByOfferId.get(row.id) ?? null,
+      senderProfile:
+        maps.profileMap.get(profileKey(row.sender_id, row.sender_provider)) ??
+        buildFallbackProfile(row.sender_id, row.sender_provider),
+      recipientProfile:
+        maps.profileMap.get(profileKey(row.recipient_id, row.recipient_provider)) ??
+        buildFallbackProfile(row.recipient_id, row.recipient_provider),
+      targetTrack: maps.trackMap.get(row.target_track_id) ?? null,
     }));
+  },
+
+  async fetchTradeRoomsForUser(
+    userId: string,
+    provider: AuthProviderType,
+  ): Promise<TradeRoomWithDetails[]> {
+    const supabase = getSupabaseClient();
+
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .select('*')
+      .or(
+        `and(requester_id.eq.${userId},requester_provider.eq.${provider}),and(owner_id.eq.${userId},owner_provider.eq.${provider})`,
+      )
+      .order('created_at', {ascending: false});
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return [];
+      }
+      throw new Error(error.message || 'Could not load Trade Duel rooms.');
+    }
+
+    const rooms = (data as TradeRoomRecord[] | null) ?? [];
+    if (rooms.length === 0) return [];
+
+    const roomIds = rooms.map((r) => r.id);
+    const [maps, offersRes, messagesRes] = await Promise.all([
+      fetchProfilesAndTracksMaps({
+        userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
+        trackIds: rooms.map((r) => r.target_track_id),
+      }),
+      supabase
+        .from('trade_room_offers')
+        .select('*')
+        .in('room_id', roomIds)
+        .order('attempt_number', {ascending: true}),
+      supabase
+        .from('trade_room_messages')
+        .select('*')
+        .in('room_id', roomIds)
+        .order('created_at', {ascending: true}),
+    ]);
+
+    const offersByRoom = new Map<string, TradeRoomOfferRecord[]>();
+    for (const o of (offersRes.data as TradeRoomOfferRecord[] | null) ?? []) {
+      const list = offersByRoom.get(o.room_id) ?? [];
+      list.push(o);
+      offersByRoom.set(o.room_id, list);
+    }
+
+    const messagesByRoom = new Map<string, TradeRoomMessageRecord[]>();
+    for (const m of (messagesRes.data as TradeRoomMessageRecord[] | null) ?? []) {
+      const list = messagesByRoom.get(m.room_id) ?? [];
+      list.push({
+        ...m,
+        senderProfile:
+          maps.profileMap.get(profileKey(m.sender_id, m.sender_provider)) ??
+          buildFallbackProfile(m.sender_id, m.sender_provider),
+      });
+      messagesByRoom.set(m.room_id, list);
+    }
+
+    return rooms.map((room) => ({
+      ...room,
+      requesterProfile:
+        maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
+        buildFallbackProfile(room.requester_id, room.requester_provider),
+      ownerProfile:
+        maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
+        buildFallbackProfile(room.owner_id, room.owner_provider),
+      targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+      offers: offersByRoom.get(room.id) ?? [],
+      messages: messagesByRoom.get(room.id) ?? [],
+    }));
+  },
+
+  async fetchTradeRoomById(roomId: string): Promise<TradeRoomWithDetails | null> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .select('*')
+      .eq('id', roomId)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) return null;
+      throw new Error(error.message || 'Could not load Trade Duel room.');
+    }
+
+    const room = data as TradeRoomRecord | null;
+    if (!room) return null;
+
+    const [maps, offersRes, messagesRes] = await Promise.all([
+      fetchProfilesAndTracksMaps({
+        userIds: [room.requester_id, room.owner_id],
+        trackIds: [room.target_track_id],
+      }),
+      supabase
+        .from('trade_room_offers')
+        .select('*')
+        .eq('room_id', room.id)
+        .order('attempt_number', {ascending: true}),
+      supabase
+        .from('trade_room_messages')
+        .select('*')
+        .eq('room_id', room.id)
+        .order('created_at', {ascending: true}),
+    ]);
+
+    const messages: TradeRoomMessageRecord[] = (
+      (messagesRes.data as TradeRoomMessageRecord[] | null) ?? []
+    ).map((m) => ({
+      ...m,
+      senderProfile:
+        maps.profileMap.get(profileKey(m.sender_id, m.sender_provider)) ??
+        buildFallbackProfile(m.sender_id, m.sender_provider),
+    }));
+
+    return {
+      ...room,
+      requesterProfile:
+        maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
+        buildFallbackProfile(room.requester_id, room.requester_provider),
+      ownerProfile:
+        maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
+        buildFallbackProfile(room.owner_id, room.owner_provider),
+      targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+      offers: (offersRes.data as TradeRoomOfferRecord[] | null) ?? [],
+      messages,
+    };
   },
 
   async createTradeOffer(params: {
@@ -204,9 +427,11 @@ export const tradeService = {
     recipientProvider: AuthProviderType;
     targetTrackId: string;
     targetTrackTitle: string;
+    targetMediaType?: MediaType;
     offeredTrackId?: string | null;
-    offeredAudioUrl: string;
-    offeredTitle: string;
+    offeredAudioUrl?: string | null;
+    offeredTitle?: string | null;
+    offeredMediaType?: MediaType;
     message?: string | null;
     isOwnerActor?: boolean;
   }): Promise<TradeOfferRecord> {
@@ -214,43 +439,59 @@ export const tradeService = {
       params.senderId === params.recipientId &&
       params.senderProvider === params.recipientProvider
     ) {
-      throw new Error('You cannot send a trade offer to your own track.');
+      throw new Error('You cannot send a trade request to your own demo.');
     }
 
-    if (!isSafeHttpUrl(params.offeredAudioUrl)) {
-      throw new Error('Select or upload a valid audio track to offer.');
-    }
-
+    const hasMediaUrl = Boolean(params.offeredAudioUrl && isSafeHttpUrl(params.offeredAudioUrl));
     const validated = tradeOfferSchema.parse({
-      offeredTitle: params.offeredTitle,
+      offeredTitle: params.offeredTitle ?? '',
       message: params.message ?? '',
     });
 
+    const finalOfferedTitle =
+      validated.offeredTitle ||
+      (hasMediaUrl ? 'Demo Offer' : `1v1 Duel for ${params.targetTrackTitle}`.slice(0, 120));
+
     const supabase = getSupabaseClient();
-    const {data, error} = await supabase
+    const insertPayload: Record<string, unknown> = {
+      sender_id: params.senderId,
+      sender_provider: params.senderProvider,
+      recipient_id: params.recipientId,
+      recipient_provider: params.recipientProvider,
+      target_track_id: params.targetTrackId,
+      offered_track_id: params.offeredTrackId ?? null,
+      offered_audio_url: hasMediaUrl ? params.offeredAudioUrl : null,
+      offered_title: finalOfferedTitle,
+      offered_media_type: params.offeredMediaType ?? 'audio',
+      message: validated.message,
+      status: 'pending',
+    };
+
+    let {data, error} = await supabase
       .from('trade_offers')
-      .insert({
-        sender_id: params.senderId,
-        sender_provider: params.senderProvider,
-        recipient_id: params.recipientId,
-        recipient_provider: params.recipientProvider,
-        target_track_id: params.targetTrackId,
-        offered_track_id: params.offeredTrackId ?? null,
-        offered_audio_url: params.offeredAudioUrl,
-        offered_title: validated.offeredTitle,
-        message: validated.message,
-        status: 'pending',
-      })
+      .insert(insertPayload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error)) {
+      const legacyPayload = {...insertPayload};
+      delete legacyPayload.offered_media_type;
+      const retry = await supabase
+        .from('trade_offers')
+        .insert(legacyPayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/004_trades_bans_crews_feedback.sql in Supabase SQL Editor to enable Trades.',
+          'Run supabase/migrations/004 and 005 in Supabase SQL Editor to enable Trade Duels.',
         );
       }
-      throw new Error(error.message || 'Could not send trade offer.');
+      throw new Error(error.message || 'Could not send trade request.');
     }
 
     const record = data as TradeOfferRecord;
@@ -266,8 +507,13 @@ export const tradeService = {
       metadata: {
         tradeOfferId: record.id,
         trackTitle: params.targetTrackTitle,
-        offeredTitle: validated.offeredTitle,
-        preview: validated.message ?? `Offered "${validated.offeredTitle}"`,
+        mediaType: params.targetMediaType ?? 'audio',
+        offeredTitle: hasMediaUrl ? finalOfferedTitle : undefined,
+        preview:
+          validated.message ??
+          (hasMediaUrl
+            ? `Offered "${finalOfferedTitle}"`
+            : `Wants to 1v1 trade for "${params.targetTrackTitle}"`),
       },
     });
 
@@ -280,7 +526,7 @@ export const tradeService = {
     responderId: string;
     responderProvider: AuthProviderType;
     isOwnerActor?: boolean;
-  }): Promise<TradeOfferRecord> {
+  }): Promise<{offer: TradeOfferRecord; roomId: string | null}> {
     const supabase = getSupabaseClient();
     const {data, error} = await supabase
       .from('trade_offers')
@@ -293,7 +539,59 @@ export const tradeService = {
       .single();
 
     if (error) {
-      throw new Error(error.message || 'Could not update trade offer.');
+      throw new Error(error.message || 'Could not update trade request.');
+    }
+
+    let roomId: string | null = null;
+
+    if (params.status === 'accepted') {
+      const {data: existingRoom} = await supabase
+        .from('trade_rooms')
+        .select('id')
+        .eq('trade_offer_id', params.offer.id)
+        .maybeSingle();
+
+      if (existingRoom?.id) {
+        roomId = existingRoom.id;
+      } else {
+        const {data: newRoom, error: roomErr} = await supabase
+          .from('trade_rooms')
+          .insert({
+            trade_offer_id: params.offer.id,
+            target_track_id: params.offer.target_track_id,
+            requester_id: params.offer.sender_id,
+            requester_provider: params.offer.sender_provider,
+            owner_id: params.offer.recipient_id,
+            owner_provider: params.offer.recipient_provider,
+            status: 'active',
+          })
+          .select('id')
+          .single();
+
+        if (roomErr) {
+          if (isMissingTableError(roomErr)) {
+            throw new Error(
+              'Run supabase/migrations/005_permanent_owner_duel_trades_achievements.sql in Supabase SQL Editor to open Trade Duel Rooms.',
+            );
+          }
+          throw new Error(roomErr.message || 'Could not create 1v1 Trade Duel room.');
+        }
+
+        roomId = (newRoom as {id: string}).id;
+
+        if (params.offer.offered_audio_url && isSafeHttpUrl(params.offer.offered_audio_url)) {
+          await supabase.from('trade_room_offers').insert({
+            room_id: roomId,
+            sender_id: params.offer.sender_id,
+            sender_provider: params.offer.sender_provider,
+            attempt_number: 1,
+            title: params.offer.offered_title || 'Initial Offer',
+            media_url: params.offer.offered_audio_url,
+            media_type: params.offer.offered_media_type ?? 'audio',
+            status: 'pending',
+          });
+        }
+      }
     }
 
     await notificationService.createNotification({
@@ -301,25 +599,263 @@ export const tradeService = {
       recipientProvider: params.offer.sender_provider,
       actorId: params.responderId,
       actorProvider: params.responderProvider,
-      type: params.status === 'accepted' ? 'trade_accepted' : 'trade_declined',
+      type: params.status === 'accepted' ? 'trade_duel_started' : 'trade_declined',
       trackId: params.offer.target_track_id,
       isOwnerActor: params.isOwnerActor,
       metadata: {
         tradeOfferId: params.offer.id,
-        trackTitle: params.offer.targetTrack?.title ?? 'track',
+        tradeRoomId: roomId ?? undefined,
+        trackTitle: params.offer.targetTrack?.title ?? 'demo',
+        mediaType: params.offer.targetTrack?.media_type ?? 'audio',
         offeredTitle: params.offer.offered_title,
         status: params.status === 'accepted' ? 'approved' : 'rejected',
       },
     });
 
-    return data as TradeOfferRecord;
+    return {
+      offer: data as TradeOfferRecord,
+      roomId,
+    };
+  },
+
+  async submitRoomOffer(params: {
+    roomId: string;
+    senderId: string;
+    senderProvider: AuthProviderType;
+    ownerId: string;
+    ownerProvider: AuthProviderType;
+    targetTrackId: string;
+    targetTrackTitle: string;
+    title: string;
+    mediaUrl: string;
+    cloudinaryPublicId?: string | null;
+    mediaType: MediaType;
+    durationSeconds?: number | null;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomOfferRecord> {
+    if (!isSafeHttpUrl(params.mediaUrl)) {
+      throw new Error('Upload a valid audio or video demo first.');
+    }
+
+    const validated = tradeRoomOfferSchema.parse({title: params.title});
+    const supabase = getSupabaseClient();
+
+    const {data, error} = await supabase
+      .from('trade_room_offers')
+      .insert({
+        room_id: params.roomId,
+        sender_id: params.senderId,
+        sender_provider: params.senderProvider,
+        attempt_number: 1, // Trigger overwrites atomically with attempts_used + 1
+        title: validated.title,
+        media_url: params.mediaUrl,
+        cloudinary_public_id: params.cloudinaryPublicId ?? null,
+        media_type: params.mediaType,
+        duration_seconds: params.durationSeconds ?? null,
+        status: 'pending',
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not submit duel offer.');
+    }
+
+    await notificationService.createNotification({
+      recipientId: params.ownerId,
+      recipientProvider: params.ownerProvider,
+      actorId: params.senderId,
+      actorProvider: params.senderProvider,
+      type: 'trade_duel_offer',
+      trackId: params.targetTrackId,
+      isOwnerActor: params.isOwnerActor,
+      metadata: {
+        tradeRoomId: params.roomId,
+        trackTitle: params.targetTrackTitle,
+        offeredTitle: validated.title,
+        mediaType: params.mediaType,
+      },
+    });
+
+    return data as TradeRoomOfferRecord;
+  },
+
+  async reviewRoomOffer(params: {
+    roomId: string;
+    offerId: string;
+    decision: 'accepted' | 'rejected';
+    reviewerId: string;
+    reviewerProvider: AuthProviderType;
+    requesterId: string;
+    requesterProvider: AuthProviderType;
+    targetTrackId: string;
+    targetTrackTitle: string;
+    offerTitle: string;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomOfferRecord> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_room_offers')
+      .update({status: params.decision})
+      .eq('id', params.offerId)
+      .eq('room_id', params.roomId)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not review duel offer.');
+    }
+
+    await notificationService.createNotification({
+      recipientId: params.requesterId,
+      recipientProvider: params.requesterProvider,
+      actorId: params.reviewerId,
+      actorProvider: params.reviewerProvider,
+      type: params.decision === 'accepted' ? 'trade_accepted' : 'trade_declined',
+      trackId: params.targetTrackId,
+      isOwnerActor: params.isOwnerActor,
+      metadata: {
+        tradeRoomId: params.roomId,
+        trackTitle: params.targetTrackTitle,
+        offeredTitle: params.offerTitle,
+        status: params.decision === 'accepted' ? 'approved' : 'rejected',
+      },
+    });
+
+    return data as TradeRoomOfferRecord;
+  },
+
+  async toggleRoomLockIn(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+    lockIn: boolean;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomRecord> {
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('You are not a participant in this Trade Duel.');
+    }
+
+    if (params.lockIn && !params.room.accepted_offer_id) {
+      throw new Error('Post Owner must accept an offer before locking in.');
+    }
+
+    const patch: Record<string, unknown> = isRequester
+      ? {requester_lock_in: params.lockIn, requester_cancel: false}
+      : {owner_lock_in: params.lockIn, owner_cancel: false};
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update(patch)
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not update lock-in state.');
+    }
+
+    const updated = data as TradeRoomRecord;
+    if (updated.status === 'completed') {
+      const otherId = isRequester ? params.room.owner_id : params.room.requester_id;
+      const otherProvider = isRequester
+        ? params.room.owner_provider
+        : params.room.requester_provider;
+
+      await notificationService.createNotification({
+        recipientId: otherId,
+        recipientProvider: otherProvider,
+        actorId: params.userId,
+        actorProvider: params.provider,
+        type: 'trade_duel_completed',
+        trackId: params.room.target_track_id,
+        isOwnerActor: params.isOwnerActor,
+        metadata: {
+          tradeRoomId: params.room.id,
+          trackTitle: params.room.targetTrack?.title ?? 'demo',
+        },
+      });
+    }
+
+    return updated;
+  },
+
+  async toggleRoomCancel(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+    cancel: boolean;
+  }): Promise<TradeRoomRecord> {
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('You are not a participant in this Trade Duel.');
+    }
+
+    const patch: Record<string, unknown> = isRequester
+      ? {requester_cancel: params.cancel, requester_lock_in: false}
+      : {owner_cancel: params.cancel, owner_lock_in: false};
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update(patch)
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not update walk-away state.');
+    }
+
+    return data as TradeRoomRecord;
+  },
+
+  async sendRoomMessage(params: {
+    roomId: string;
+    senderId: string;
+    senderProvider: AuthProviderType;
+    body: string;
+  }): Promise<TradeRoomMessageRecord> {
+    const validated = tradeRoomMessageSchema.parse({body: params.body});
+    const supabase = getSupabaseClient();
+
+    const {data, error} = await supabase
+      .from('trade_room_messages')
+      .insert({
+        room_id: params.roomId,
+        sender_id: params.senderId,
+        sender_provider: params.senderProvider,
+        body: validated.body,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not send duel chat message.');
+    }
+
+    return data as TradeRoomMessageRecord;
   },
 
   async deleteTradeOffer(offerId: string): Promise<void> {
     const supabase = getSupabaseClient();
     const {error} = await supabase.from('trade_offers').delete().eq('id', offerId);
     if (error) {
-      throw new Error(error.message || 'Could not delete trade offer.');
+      throw new Error(error.message || 'Could not delete trade request.');
     }
   },
 
@@ -352,6 +888,76 @@ export const tradeService = {
               onEvent();
             }
           },
+        )
+        .on(
+          'postgres_changes',
+          {event: '*', schema: 'public', table: 'trade_rooms'},
+          (payload) => {
+            const newRow = payload.new as Partial<TradeRoomRecord> | undefined;
+            const oldRow = payload.old as Partial<TradeRoomRecord> | undefined;
+            const row = newRow?.id ? newRow : oldRow;
+            if (!row) {
+              onEvent();
+              return;
+            }
+            const touchesMe =
+              (row.requester_id === userId && row.requester_provider === provider) ||
+              (row.owner_id === userId && row.owner_provider === provider);
+            if (touchesMe || (!row.requester_id && !row.owner_id)) {
+              onEvent();
+            }
+          },
+        )
+        .on(
+          'postgres_changes',
+          {event: '*', schema: 'public', table: 'trade_room_offers'},
+          () => onEvent(),
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      return () => {};
+    }
+  },
+
+  subscribeToSingleRoomRealtime(roomId: string, onEvent: () => void): () => void {
+    if (!canConnectRealtime()) return () => {};
+
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel(`trade-room-${roomId}`)
+        .on(
+          'postgres_changes',
+          {event: '*', schema: 'public', table: 'trade_rooms', filter: `id=eq.${roomId}`},
+          () => onEvent(),
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'trade_room_offers',
+            filter: `room_id=eq.${roomId}`,
+          },
+          () => onEvent(),
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'trade_room_messages',
+            filter: `room_id=eq.${roomId}`,
+          },
+          () => onEvent(),
         )
         .subscribe();
 

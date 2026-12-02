@@ -29,6 +29,7 @@ import type {
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {TradeAchievements} from './TradeAchievements';
 
 export function ProfilePreviewPopover() {
   const ctx = useProfilePopover();
@@ -339,6 +340,11 @@ export function ProfilePreviewPopover() {
                 AFTLOZ member
               </p>
             )}
+
+            <TradeAchievements
+              completedCount={resolvedProfile.successful_trades_count}
+              compact
+            />
           </div>
 
           <div className="mt-4 flex flex-col gap-2">

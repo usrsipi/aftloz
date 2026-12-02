@@ -207,6 +207,7 @@ export function TradezPage({
   const [unreadDmsCount, setUnreadDmsCount] = useState(0);
   const [incomingTradesCount, setIncomingTradesCount] = useState(0);
   const [dmPartner, setDmPartner] = useState<ProfileSummary | null>(null);
+  const [initialTradeRoomId, setInitialTradeRoomId] = useState<string | null>(null);
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
   const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
 
@@ -961,8 +962,12 @@ export function TradezPage({
     if (
       n.type === 'trade_offer' ||
       n.type === 'trade_accepted' ||
-      n.type === 'trade_declined'
+      n.type === 'trade_declined' ||
+      n.type === 'trade_duel_started' ||
+      n.type === 'trade_duel_offer' ||
+      n.type === 'trade_duel_completed'
     ) {
+      setInitialTradeRoomId(n.metadata?.tradeRoomId ?? null);
       onNavigate({kind: 'trades'});
       return;
     }
@@ -1362,6 +1367,20 @@ export function TradezPage({
                     userId={user?.id ?? null}
                     provider={activeProvider}
                     isOwnerActor={profile?.is_owner === true}
+                    initialRoomId={initialTradeRoomId}
+                    onClearInitialRoomId={() => setInitialTradeRoomId(null)}
+                    onTradeCompleted={() => {
+                      if (user) {
+                        void authService
+                          .getProfile(user)
+                          .then((fresh) => {
+                            if (fresh) onProfileUpdated(fresh);
+                          })
+                          .catch(() => undefined);
+                      }
+                      void loadMembers();
+                      void refreshIncomingTrades();
+                    }}
                     onNavigateToProfile={navigateToProfile}
                     onOpenSignIn={openSignInModal}
                   />

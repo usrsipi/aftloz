@@ -4,7 +4,6 @@ import {siteRequestSchema} from '../lib/validation';
 import type {
   AuthProviderType,
   ProfileSummary,
-  SiteRequestCategory,
   SiteRequestRecord,
   SiteRequestStatus,
 } from '../types/database';
@@ -27,8 +26,10 @@ export const siteFeedbackService = {
   async submitSiteRequest(params: {
     userId: string;
     provider: AuthProviderType;
-    category: SiteRequestCategory;
+    category: 'idea' | 'bug';
     description: string;
+    mediaUrl?: string | null;
+    mediaType?: 'image' | 'video' | null;
     isOwnerActor?: boolean;
   }): Promise<SiteRequestRecord> {
     const validated = siteRequestSchema.parse({
@@ -37,25 +38,48 @@ export const siteFeedbackService = {
     });
 
     const supabase = getSupabaseClient();
-    const {data, error} = await supabase
+    const insertPayload: Record<string, unknown> = {
+      user_id: params.userId,
+      provider: params.provider,
+      category: validated.category,
+      description: validated.description,
+      status: 'pending',
+    };
+
+    if (params.mediaUrl && params.mediaType) {
+      insertPayload.media_url = params.mediaUrl;
+      insertPayload.media_type = params.mediaType;
+    }
+
+    let {data, error} = await supabase
       .from('site_requests')
-      .insert({
-        user_id: params.userId,
-        provider: params.provider,
-        category: validated.category,
-        description: validated.description,
-        status: 'pending',
-      })
+      .insert(insertPayload)
       .select()
       .single();
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const retry = await supabase
+        .from('site_requests')
+        .insert({
+          user_id: params.userId,
+          provider: params.provider,
+          category: validated.category,
+          description: validated.description,
+          status: 'pending',
+        })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/004_trades_bans_crews_feedback.sql in Supabase SQL Editor to enable Site Requests.',
+          'Run supabase/migrations/004_trades_bans_crews_feedback.sql and 005 in Supabase SQL Editor to enable Ideas & Bug Reports.',
         );
       }
-      throw new Error(error.message || 'Could not submit site request.');
+      throw new Error(error.message || 'Could not submit report.');
     }
 
     const record = data as SiteRequestRecord;

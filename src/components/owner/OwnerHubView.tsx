@@ -1622,8 +1622,20 @@ export function OwnerHubView({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
-                            {req.category}
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                              req.category === 'bug'
+                                ? 'border-[#FF4D5A]/55 bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                                : req.category === 'idea'
+                                  ? 'border-[#00F0FF]/50 bg-[#00F0FF]/12 text-cyan-800 dark:text-[#00F0FF]'
+                                  : 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-[#FFB800]'
+                            }`}
+                          >
+                            {req.category === 'bug'
+                              ? '🐛 Bug'
+                              : req.category === 'idea'
+                                ? '💡 Idea'
+                                : req.category}
                           </span>
                           {requester ? (
                             <button
@@ -1656,6 +1668,31 @@ export function OwnerHubView({
                         <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
                           {req.description}
                         </p>
+
+                        {req.media_url && isSafeHttpUrl(req.media_url) ? (
+                          req.media_type === 'video' ? (
+                            <video
+                              src={req.media_url}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="mt-3 max-h-64 w-full max-w-md rounded-xl border border-zinc-200 bg-black dark:border-zinc-800"
+                            />
+                          ) : (
+                            <a
+                              href={req.media_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-3 inline-block overflow-hidden rounded-xl border border-zinc-200 transition-opacity hover:opacity-90 dark:border-zinc-800"
+                            >
+                              <img
+                                src={req.media_url}
+                                alt="Feedback attachment"
+                                className="max-h-64 w-auto max-w-full object-contain"
+                              />
+                            </a>
+                          )
+                        ) : null}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1782,7 +1819,9 @@ export function OwnerHubView({
                       : alert.type === 'genre_request'
                         ? `${actorName} requested new genre "${alert.metadata?.genreName ?? 'Genre'}"`
                         : alert.type === 'site_request'
-                          ? `${actorName} sent a site suggestion`
+                          ? alert.metadata?.siteRequestCategory === 'bug'
+                            ? `${actorName} reported a bug`
+                            : `${actorName} shared a site idea`
                           : `${actorName} suggested genre "${alert.metadata?.genreName ?? 'Genre'}"`;
 
                 return (

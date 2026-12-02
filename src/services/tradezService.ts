@@ -21,11 +21,32 @@ import {notificationService} from './notificationService';
 
 type ProfileSummary = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'is_owner' | 'discord_accent_color' | 'crew_id' | 'crew'
+  | 'id'
+  | 'provider'
+  | 'username'
+  | 'display_name'
+  | 'avatar_url'
+  | 'is_owner'
+  | 'is_vip'
+  | 'successful_trades_count'
+  | 'discord_accent_color'
+  | 'crew_id'
+  | 'crew'
 >;
 type UploaderProfile = Pick<
   Profile,
-  'id' | 'provider' | 'username' | 'display_name' | 'avatar_url' | 'bio' | 'is_owner' | 'discord_accent_color' | 'crew_id' | 'crew'
+  | 'id'
+  | 'provider'
+  | 'username'
+  | 'display_name'
+  | 'avatar_url'
+  | 'bio'
+  | 'is_owner'
+  | 'is_vip'
+  | 'successful_trades_count'
+  | 'discord_accent_color'
+  | 'crew_id'
+  | 'crew'
 >;
 
 const REPLY_TOKEN_PREFIX = /^\[reply:([a-zA-Z0-9-]+):([a-zA-Z0-9_.-]+)\]\s*/;
@@ -40,6 +61,8 @@ const TRACK_SELECT_WITH_PROVIDER = `
     avatar_url,
     bio,
     is_owner,
+    is_vip,
+    successful_trades_count,
     discord_accent_color,
     crew_id
   ),
@@ -60,6 +83,8 @@ const TRACK_SELECT_WITH_PROVIDER = `
       display_name,
       avatar_url,
       is_owner,
+      is_vip,
+      successful_trades_count,
       discord_accent_color,
       crew_id
     )
@@ -161,7 +186,9 @@ function isMissingV2ProfileColumn(err: {code?: string; message?: string} | null)
     (err.code === '42703' || err.code === 'PGRST204') &&
     (msg.includes('display_name') ||
       msg.includes('discord_accent_color') ||
-      msg.includes('crew_id'))
+      msg.includes('crew_id') ||
+      msg.includes('is_vip') ||
+      msg.includes('successful_trades_count'))
   );
 }
 

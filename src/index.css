@@ -154,4 +154,24 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
   }
 }
 
+@keyframes aftlozDuelCelebrate {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.35), 0 0 28px -8px rgba(16, 185, 129, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(0, 240, 255, 0.16), 0 0 44px -6px rgba(255, 184, 0, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.35), 0 0 28px -8px rgba(16, 185, 129, 0.4);
+  }
+}
 
+.aftloz-duel-celebrate {
+  animation: aftlozDuelCelebrate 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aftloz-duel-celebrate {
+    animation: none;
+  }
+}

@@ -4,7 +4,13 @@ import {ALLOWED_REACTION_EMOJIS} from '../types/database';
 export const MAX_MEDIA_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
 export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
 export const MAX_VIDEO_DURATION_SECONDS = 60; // 1:00
-export const MAX_AUDIO_DURATION_SECONDS = 600; // 10:00
+export const MAX_AUDIO_DURATION_SECONDS = 60; // 1:00
+
+export function buildAutoTitleFromFilename(fileName: string): string {
+  const withoutExt = fileName.trim().replace(/\.[^/.]+$/, '');
+  const spaced = withoutExt.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return spaced.slice(0, 80);
+}
 
 export const ALLOWED_AUDIO_EXTENSIONS = [
   '.mp3',
@@ -451,8 +457,9 @@ export const tradeOfferSchema = z.object({
   offeredTitle: z
     .string()
     .trim()
-    .min(1, 'Track title is required.')
-    .max(120, 'Track title cannot exceed 120 characters.'),
+    .max(120, 'Track title cannot exceed 120 characters.')
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : '')),
   message: z
     .string()
     .trim()
@@ -461,8 +468,24 @@ export const tradeOfferSchema = z.object({
     .transform((val) => (val && val.length > 0 ? val : null)),
 });
 
+export const tradeRoomOfferSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, 'Demo title is required.')
+    .max(120, 'Demo title cannot exceed 120 characters.'),
+});
+
+export const tradeRoomMessageSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Write a message before sending.')
+    .max(1000, 'Message cannot exceed 1000 characters.'),
+});
+
 export const siteRequestSchema = z.object({
-  category: z.enum(['edit', 'change', 'remove', 'idea']),
+  category: z.enum(['idea', 'bug']),
   description: z
     .string()
     .trim()

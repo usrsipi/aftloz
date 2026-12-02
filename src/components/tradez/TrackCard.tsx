@@ -359,7 +359,7 @@ export function TrackCard({
               </span>
             </button>
 
-            {!isOwnPost && track.media_type === 'audio' && onOfferTrade ? (
+            {!isOwnPost && onOfferTrade ? (
               <button
                 type="button"
                 onClick={handleTradeClick}
@@ -683,7 +683,7 @@ export function TrackCard({
           />
 
           <div className="flex flex-wrap items-center gap-2">
-            {!isOwnPost && track.media_type === 'audio' && onOfferTrade ? (
+            {!isOwnPost && onOfferTrade ? (
               <button
                 type="button"
                 onClick={handleTradeClick}

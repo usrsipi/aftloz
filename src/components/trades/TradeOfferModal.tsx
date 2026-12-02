@@ -1,9 +1,10 @@
 import {
-  ArrowLeftRight,
   CheckCircle2,
   FileAudio,
+  FileVideo,
   Loader2,
   Send,
+  Swords,
   UploadCloud,
   X,
 } from 'lucide-react';
@@ -17,12 +18,20 @@ import {
 import {useToast} from '../../context/ToastContext';
 import {formatFileSize} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {tradeOfferSchema} from '../../lib/validation';
+import {
+  AUDIO_EXTENSION_REGEX,
+  buildAutoTitleFromFilename,
+  MAX_AUDIO_DURATION_SECONDS,
+  MAX_VIDEO_DURATION_SECONDS,
+  tradeOfferSchema,
+  VIDEO_EXTENSION_REGEX,
+} from '../../lib/validation';
 import {tradeService} from '../../services/tradeService';
 import {tradezService} from '../../services/tradezService';
 import {uploadService} from '../../services/uploadService';
 import type {
   AuthProviderType,
+  MediaType,
   TrackWithDetails,
 } from '../../types/database';
 
@@ -36,7 +45,21 @@ interface TradeOfferModalProps {
   onTradeSent?: () => void;
 }
 
-type OfferSource = 'library' | 'upload';
+type OfferAttachMode = 'duel_only' | 'library' | 'upload';
+
+function detectMediaType(file: File): MediaType | null {
+  const mime = (file.type ?? '').trim().toLowerCase();
+  const name = (file.name ?? '').trim();
+  if (VIDEO_EXTENSION_REGEX.test(name) || mime.startsWith('video/')) {
+    // Handle Android .m4a sometimes typed as video/mp4
+    if (/\.m4a$/i.test(name)) return 'audio';
+    return 'video';
+  }
+  if (AUDIO_EXTENSION_REGEX.test(name) || mime.startsWith('audio/')) {
+    return 'audio';
+  }
+  return null;
+}
 
 export function TradeOfferModal({
   isOpen,
@@ -50,12 +73,13 @@ export function TradeOfferModal({
   const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [source, setSource] = useState<OfferSource>('library');
-  const [myAudioTracks, setMyAudioTracks] = useState<TrackWithDetails[]>([]);
+  const [mode, setMode] = useState<OfferAttachMode>('duel_only');
+  const [myDemos, setMyDemos] = useState<TrackWithDetails[]>([]);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
 
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadMediaType, setUploadMediaType] = useState<MediaType>('audio');
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
@@ -64,6 +88,7 @@ export function TradeOfferModal({
 
   useEffect(() => {
     if (!isOpen || !userId || !provider) return;
+    setMode('duel_only');
     setMessage('');
     setUploadFile(null);
     setUploadTitle('');
@@ -76,18 +101,12 @@ export function TradeOfferModal({
       .fetchUserTracks(userId, userId, provider, provider)
       .then((list) => {
         if (cancelled) return;
-        const audioOnly = list.filter((t) => t.media_type === 'audio');
-        setMyAudioTracks(audioOnly);
-        if (audioOnly.length > 0) {
-          setSource('library');
-          setSelectedTrackId(audioOnly[0].id);
-        } else {
-          setSource('upload');
+        setMyDemos(list);
+        if (list.length > 0) {
+          setSelectedTrackId(list[0].id);
         }
       })
-      .catch(() => {
-        if (!cancelled) setSource('upload');
-      })
+      .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setLoadingLibrary(false);
       });
@@ -111,15 +130,31 @@ export function TradeOfferModal({
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const validation = uploadService.validateAudioFile(file);
-    if (!validation.valid) {
-      showError('Invalid audio file', validation.error);
+
+    const detected = detectMediaType(file);
+    if (!detected) {
+      showError(
+        'Unsupported file',
+        'Choose an audio (.mp3, .m4a, .wav, .aac, .ogg) or video (.mp4, .mov, .webm) file.',
+      );
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
+
+    const validation =
+      detected === 'video'
+        ? uploadService.validateVideoFile(file)
+        : uploadService.validateAudioFile(file);
+    if (!validation.valid) {
+      showError('Invalid file', validation.error);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setUploadMediaType(detected);
     setUploadFile(file);
     if (!uploadTitle.trim()) {
-      setUploadTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 80));
+      setUploadTitle(buildAutoTitleFromFilename(file.name));
     }
   };
 
@@ -132,24 +167,27 @@ export function TradeOfferModal({
       'google') as AuthProviderType;
 
     let offeredTrackId: string | null = null;
-    let offeredAudioUrl = '';
+    let offeredAudioUrl: string | null = null;
     let offeredTitle = '';
+    let offeredMediaType: MediaType = 'audio';
 
-    if (source === 'library') {
-      const chosen = myAudioTracks.find((t) => t.id === selectedTrackId);
+    if (mode === 'library') {
+      const chosen = myDemos.find((t) => t.id === selectedTrackId);
       if (!chosen) {
-        showError('Select a track', 'Choose one of your audio demos or upload a track.');
+        showError('Select a demo', 'Choose one of your audio or video demos.');
         return;
       }
       offeredTrackId = chosen.id;
       offeredAudioUrl = chosen.audio_url;
       offeredTitle = chosen.title;
-    } else {
+      offeredMediaType = chosen.media_type;
+    } else if (mode === 'upload') {
       if (!uploadFile) {
-        showError('Select an audio file', 'Pick an audio file to offer.');
+        showError('Select a file', 'Pick an audio or video demo file to attach.');
         return;
       }
-      offeredTitle = uploadTitle.trim();
+      offeredTitle = uploadTitle.trim() || buildAutoTitleFromFilename(uploadFile.name);
+      offeredMediaType = uploadMediaType;
     }
 
     const parsed = tradeOfferSchema.safeParse({
@@ -158,18 +196,33 @@ export function TradeOfferModal({
     });
     if (!parsed.success) {
       showError(
-        'Check offer details',
-        parsed.error.issues[0]?.message ?? 'Invalid offer details.',
+        'Check request details',
+        parsed.error.issues[0]?.message ?? 'Invalid request details.',
       );
       return;
     }
 
-    const toastId = source === 'upload' ? 'trade-audio-upload' : null;
+    const toastId = mode === 'upload' ? 'trade-duel-upload' : null;
     setSubmitting(true);
     try {
-      if (source === 'upload' && uploadFile) {
+      if (mode === 'upload' && uploadFile) {
+        await uploadService.verifyFileReadable(uploadFile);
+        const localDur = await uploadService.extractDurationSeconds(
+          uploadFile,
+          uploadMediaType,
+        );
+        const maxDur =
+          uploadMediaType === 'video'
+            ? MAX_VIDEO_DURATION_SECONDS
+            : MAX_AUDIO_DURATION_SECONDS;
+        if (localDur !== null && localDur > maxDur + 0.5) {
+          throw new Error(
+            `${uploadMediaType === 'video' ? 'Video' : 'Audio'} demos must be 1:00 or shorter.`,
+          );
+        }
+
         setUploadProgress(5);
-        upsertProgressToast(toastId, 'Uploading trade track...', 'Signing upload', 5);
+        upsertProgressToast(toastId, 'Uploading offer demo...', 'Signing upload', 5);
         const signed = await uploadService.fetchSignedUploadPayload();
         const uploaded = await uploadService.uploadMediaToCloudinary(
           uploadFile,
@@ -178,12 +231,18 @@ export function TradeOfferModal({
             setUploadProgress(pct);
             upsertProgressToast(
               toastId,
-              'Uploading trade track...',
+              'Uploading offer demo...',
               `${pct}% uploaded`,
               pct,
             );
           },
         );
+        if (
+          typeof uploaded.duration === 'number' &&
+          uploaded.duration > maxDur + 0.5
+        ) {
+          throw new Error('Demo exceeds the 1:00 maximum duration limit.');
+        }
         offeredAudioUrl = uploaded.secure_url;
         if (toastId) dismissToast(toastId);
       }
@@ -195,22 +254,24 @@ export function TradeOfferModal({
         recipientProvider,
         targetTrackId: targetTrack.id,
         targetTrackTitle: targetTrack.title,
+        targetMediaType: targetTrack.media_type,
         offeredTrackId,
         offeredAudioUrl,
         offeredTitle: parsed.data.offeredTitle,
+        offeredMediaType,
         message: parsed.data.message,
         isOwnerActor,
       });
 
       showSuccess(
-        'Trade offer sent',
-        `Offered "${parsed.data.offeredTitle}" for "${targetTrack.title}".`,
+        '1v1 Trade Duel requested!',
+        `Waiting for ${getDisplayName(targetTrack.profile)} to accept and open the arena.`,
       );
       onTradeSent?.();
       onClose();
     } catch (err) {
       if (toastId) dismissToast(toastId);
-      showError('Trade failed', err);
+      showError('Trade request failed', err);
     } finally {
       setSubmitting(false);
       setUploadProgress(null);
@@ -234,17 +295,22 @@ export function TradeOfferModal({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#00F0FF]/40 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]">
-              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+              <Swords className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <h2
                 id="trade-offer-title"
                 className="font-display text-base font-extrabold text-zinc-900 dark:text-white"
               >
-                Offer a Trade
+                Request 1v1 Trade Duel
               </h2>
               <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                For <span className="font-semibold text-zinc-800 dark:text-zinc-200">{targetTrack.title}</span> by {getDisplayName(targetTrack.profile)}
+                For{' '}
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                  {targetTrack.title}
+                </span>{' '}
+                ({targetTrack.media_type === 'video' ? 'Video' : 'Audio'}) by{' '}
+                {getDisplayName(targetTrack.profile)}
               </p>
             </div>
           </div>
@@ -260,55 +326,76 @@ export function TradeOfferModal({
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-[#090a0f]">
+        <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-[#090a0f]">
           <button
             type="button"
-            onClick={() => setSource('library')}
-            className={`min-h-[40px] rounded-lg px-3 text-xs font-bold transition-all ${
-              source === 'library'
-                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-white'
+            onClick={() => setMode('duel_only')}
+            className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition-all ${
+              mode === 'duel_only'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-[#00F0FF]'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
             }`}
           >
-            My Audio Demos ({myAudioTracks.length})
+            Duel Invite
           </button>
           <button
             type="button"
-            onClick={() => setSource('upload')}
-            className={`min-h-[40px] rounded-lg px-3 text-xs font-bold transition-all ${
-              source === 'upload'
+            onClick={() => setMode('library')}
+            className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition-all ${
+              mode === 'library'
                 ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-white'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
             }`}
           >
-            Upload Track
+            My Demos ({myDemos.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('upload')}
+            className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition-all ${
+              mode === 'upload'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            Upload File
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {source === 'library' ? (
+          {mode === 'duel_only' ? (
+            <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/8 p-3.5">
+              <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                Open a private 1v1 Trade Arena
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                When accepted, you&apos;ll both enter a live 1v1 Trade Duel with up to 5
+                offer attempts, duel chat, and mutual Lock-In to unlock downloads.
+              </p>
+            </div>
+          ) : mode === 'library' ? (
             <div>
               {loadingLibrary ? (
                 <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-[#090a0f]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#00F0FF]" />
-                  <span>Loading your audio demos...</span>
+                  <span>Loading your audio & video demos...</span>
                 </div>
-              ) : myAudioTracks.length === 0 ? (
+              ) : myDemos.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-center dark:border-zinc-700 dark:bg-[#090a0f]">
                   <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    You don&apos;t have any uploaded audio demos yet.
+                    You don&apos;t have any posted demos yet.
                   </p>
                   <button
                     type="button"
-                    onClick={() => setSource('upload')}
+                    onClick={() => setMode('duel_only')}
                     className="mt-2.5 min-h-[38px] rounded-lg bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d]"
                   >
-                    Upload a Track Instead
+                    Send Duel Invite Instead
                   </button>
                 </div>
               ) : (
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  {myAudioTracks.map((t) => {
+                  {myDemos.map((t) => {
                     const selected = selectedTrackId === t.id;
                     return (
                       <button
@@ -322,17 +409,25 @@ export function TradeOfferModal({
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <FileAudio
-                            className={`h-4 w-4 shrink-0 ${
-                              selected ? 'text-[#00F0FF]' : 'text-zinc-400'
-                            }`}
-                          />
+                          {t.media_type === 'video' ? (
+                            <FileVideo
+                              className={`h-4 w-4 shrink-0 ${
+                                selected ? 'text-[#FFB800]' : 'text-zinc-400'
+                              }`}
+                            />
+                          ) : (
+                            <FileAudio
+                              className={`h-4 w-4 shrink-0 ${
+                                selected ? 'text-[#00F0FF]' : 'text-zinc-400'
+                              }`}
+                            />
+                          )}
                           <div className="min-w-0">
                             <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
                               {t.title}
                             </p>
                             <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                              {t.genre}
+                              {t.media_type === 'video' ? 'Video' : 'Audio'} · {t.genre}
                             </p>
                           </div>
                         </div>
@@ -350,15 +445,15 @@ export function TradeOfferModal({
               <div>
                 <input
                   ref={fileInputRef}
-                  id="trade-audio-file"
+                  id="trade-media-file"
                   type="file"
-                  accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus"
+                  accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
                   onChange={handleFileChange}
                   disabled={submitting}
                   className="sr-only"
                 />
                 <label
-                  htmlFor="trade-audio-file"
+                  htmlFor="trade-media-file"
                   className="flex min-h-[82px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4 text-center transition-colors hover:border-[#00F0FF] dark:border-zinc-700 dark:bg-[#090a0f]"
                 >
                   <UploadCloud className="h-5 w-5 text-[#00F0FF]" />
@@ -368,15 +463,18 @@ export function TradeOfferModal({
                         {uploadFile.name}
                       </p>
                       <p className="font-mono text-[11px] text-zinc-500">
+                        {uploadMediaType === 'video' ? 'Video' : 'Audio'} ·{' '}
                         {formatFileSize(uploadFile.size)}
                       </p>
                     </>
                   ) : (
                     <>
                       <p className="mt-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                        Pick an audio file (.mp3, .m4a, .wav, .aac, .ogg)
+                        Pick an audio or video demo (max 1:00)
                       </p>
-                      <p className="text-[11px] text-zinc-500">Max 35 MB</p>
+                      <p className="text-[11px] text-zinc-500">
+                        MP3, M4A, WAV, MP4, MOV, WebM · Max 35 MB
+                      </p>
                     </>
                   )}
                 </label>
@@ -387,7 +485,7 @@ export function TradeOfferModal({
                   htmlFor="trade-upload-title"
                   className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
                 >
-                  Track Title <span className="text-[#FF4D5A]">*</span>
+                  Demo Title
                 </label>
                 <input
                   id="trade-upload-title"
@@ -395,7 +493,7 @@ export function TradeOfferModal({
                   maxLength={120}
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="Name your track..."
+                  placeholder="Auto-filled from file name..."
                   className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
                 />
               </div>
@@ -403,8 +501,8 @@ export function TradeOfferModal({
               {uploadProgress !== null ? (
                 <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 p-3">
                   <div className="flex items-center justify-between text-xs font-bold text-cyan-800 dark:text-[#00F0FF]">
-                    <span>Uploading audio...</span>
-                    <span className="font-mono">{uploadProgress}%</span>
+                    <span>Uploading offer...</span>
+                    <span className="font-mono tabular-nums">{uploadProgress}%</span>
                   </div>
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                     <div
@@ -422,7 +520,7 @@ export function TradeOfferModal({
               htmlFor="trade-note"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Note <span className="font-normal text-zinc-400">(optional)</span>
+              Message <span className="font-normal text-zinc-400">(optional)</span>
             </label>
             <textarea
               id="trade-note"
@@ -430,7 +528,7 @@ export function TradeOfferModal({
               maxLength={400}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Any details for the trade..."
+              placeholder="Say what you're looking to swap..."
               className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
             />
           </div>
@@ -439,8 +537,8 @@ export function TradeOfferModal({
             type="submit"
             disabled={
               submitting ||
-              (source === 'library' && (!selectedTrackId || myAudioTracks.length === 0)) ||
-              (source === 'upload' && !uploadFile)
+              (mode === 'library' && (!selectedTrackId || myDemos.length === 0)) ||
+              (mode === 'upload' && !uploadFile)
             }
             className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-sm font-extrabold text-[#05080d] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -449,7 +547,9 @@ export function TradeOfferModal({
             ) : (
               <Send className="h-4 w-4" />
             )}
-            <span>{submitting ? 'Sending Offer...' : 'Send Trade Offer'}</span>
+            <span>
+              {submitting ? 'Sending Duel Request...' : 'Send 1v1 Duel Request'}
+            </span>
           </button>
         </form>
       </div>

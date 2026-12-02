@@ -80,7 +80,10 @@ function matchesFilterTab(
     return (
       n.type === 'trade_offer' ||
       n.type === 'trade_accepted' ||
-      n.type === 'trade_declined'
+      n.type === 'trade_declined' ||
+      n.type === 'trade_duel_started' ||
+      n.type === 'trade_duel_offer' ||
+      n.type === 'trade_duel_completed'
     );
   }
   if (tab === 'crews') {
@@ -219,16 +222,39 @@ function describeNotification(n: NotificationRecord): {
     }
     case 'trade_offer':
       return {
-        headline: `${actor} offered "${n.metadata?.offeredTitle ?? 'a track'}" for ${title}`,
+        headline: n.metadata?.offeredTitle
+          ? `${actor} challenged you to a 1v1 Duel with "${n.metadata.offeredTitle}" for ${title}`
+          : `${actor} invited you to a 1v1 Trade Duel for ${title}`,
         subline: n.metadata?.preview,
-        badgeLabel: 'Trade Offer',
+        badgeLabel: '1v1 Duel Invite',
         badgeTone: 'cyan',
+      };
+    case 'trade_duel_started':
+      return {
+        headline: `${actor} opened a 1v1 Trade Duel for ${title}!`,
+        subline: 'Enter the Trade Arena to drop offers and chat.',
+        badgeLabel: 'Duel Opened',
+        badgeTone: 'cyan',
+      };
+    case 'trade_duel_offer':
+      return {
+        headline: `${actor} dropped "${n.metadata?.offeredTitle ?? 'an offer'}" in your 1v1 Duel`,
+        subline: `For ${title} — tap to review in the Arena.`,
+        badgeLabel: 'New Duel Offer',
+        badgeTone: 'amber',
+      };
+    case 'trade_duel_completed':
+      return {
+        headline: `Deal sealed with ${actor} for ${title}!`,
+        subline: 'Downloads unlocked in your 1v1 Trade Arena.',
+        badgeLabel: 'Deal Sealed',
+        badgeTone: 'green',
       };
     case 'trade_accepted':
       return {
-        headline: `${actor} accepted your trade for ${title}!`,
-        subline: 'Download unlocked in Trades.',
-        badgeLabel: 'Trade Accepted',
+        headline: `${actor} accepted your offer for ${title}!`,
+        subline: 'Lock In inside the Duel Arena to unlock downloads.',
+        badgeLabel: 'Offer Accepted',
         badgeTone: 'green',
       };
     case 'trade_declined':
@@ -807,7 +833,10 @@ export function NotificationBell({
                         >
                           {isFounderVip ? (
                             <Crown className="h-2.5 w-2.5" aria-hidden="true" />
-                          ) : n.type === 'trade_offer' ? (
+                          ) : n.type === 'trade_offer' ||
+                            n.type === 'trade_duel_started' ||
+                            n.type === 'trade_duel_offer' ||
+                            n.type === 'trade_duel_completed' ? (
                             <ArrowLeftRight className="h-2.5 w-2.5" aria-hidden="true" />
                           ) : n.type === 'site_request' ? (
                             <MessageSquarePlus className="h-2.5 w-2.5" aria-hidden="true" />

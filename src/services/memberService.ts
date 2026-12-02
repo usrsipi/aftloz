@@ -14,7 +14,7 @@ export const memberService = {
     let {data, error} = await supabase
       .from('profiles')
       .select(
-        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, crew_id, banned_until, is_banned_permanently, ban_reason, created_at',
+        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, is_vip, successful_trades_count, crew_id, banned_until, is_banned_permanently, ban_reason, created_at',
       )
       .not('username', 'is', null)
       .order('created_at', {ascending: false});
@@ -23,12 +23,24 @@ export const memberService = {
       const v1 = await supabase
         .from('profiles')
         .select(
-          'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, created_at',
+          'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, crew_id, banned_until, is_banned_permanently, ban_reason, created_at',
         )
         .not('username', 'is', null)
         .order('created_at', {ascending: false});
       data = v1.data as typeof data;
       error = v1.error;
+    }
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const v0 = await supabase
+        .from('profiles')
+        .select(
+          'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, created_at',
+        )
+        .not('username', 'is', null)
+        .order('created_at', {ascending: false});
+      data = v0.data as typeof data;
+      error = v0.error;
     }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {

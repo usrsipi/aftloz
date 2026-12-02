@@ -27,6 +27,7 @@ import type {PairFriendshipState} from '../../services/friendService';
 import type {Profile} from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {TradeAchievements} from './TradeAchievements';
 
 interface ProfileHeroProps {
   profile: Profile;
@@ -589,6 +590,8 @@ export function ProfileHero({
             </p>
           </div>
         </div>
+
+        <TradeAchievements completedCount={profile.successful_trades_count} />
       </div>
     </>
   );

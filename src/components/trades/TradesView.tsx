@@ -2,12 +2,13 @@ import {
   ArrowLeftRight,
   Check,
   Clock,
-  Download,
+  FileAudio,
+  FileVideo,
+  Handshake,
   Inbox,
-  Loader2,
-  Lock,
   LogIn,
   Send,
+  Swords,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,50 +16,64 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {downloadAudioFile, tradeService} from '../../services/tradeService';
+import {tradeService} from '../../services/tradeService';
 import type {
   AuthProviderType,
   TradeOfferWithDetails,
+  TradeRoomWithDetails,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {TradeDuelArena} from './TradeDuelArena';
 
 interface TradesViewProps {
   userId: string | null;
   provider: AuthProviderType | null;
   isOwnerActor?: boolean;
+  initialRoomId?: string | null;
+  onClearInitialRoomId?: () => void;
+  onTradeCompleted?: () => void;
   onNavigateToProfile: (username: string) => void;
   onOpenSignIn: (reason: string) => void;
   embedded?: boolean;
 }
 
-type TradesSubTab = 'incoming' | 'sent' | 'completed';
+type TradesSubTab = 'duels' | 'incoming' | 'sent' | 'finished';
 
 export function TradesView({
   userId,
   provider,
   isOwnerActor = false,
+  initialRoomId = null,
+  onClearInitialRoomId,
+  onTradeCompleted,
   onNavigateToProfile,
   onOpenSignIn,
   embedded = false,
 }: TradesViewProps) {
   const {showError, showSuccess} = useToast();
-  const [subTab, setSubTab] = useState<TradesSubTab>('incoming');
+  const [subTab, setSubTab] = useState<TradesSubTab>('duels');
   const [offers, setOffers] = useState<TradeOfferWithDetails[]>([]);
+  const [rooms, setRooms] = useState<TradeRoomWithDetails[]>([]);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(initialRoomId);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   const loadTrades = useCallback(
     async (silent = false) => {
       if (!userId || !provider) {
         setOffers([]);
+        setRooms([]);
         return;
       }
       if (!silent) setLoading(true);
       try {
-        const list = await tradeService.fetchTradesForUser(userId, provider);
-        setOffers(list);
+        const [offerList, roomList] = await Promise.all([
+          tradeService.fetchTradesForUser(userId, provider),
+          tradeService.fetchTradeRoomsForUser(userId, provider),
+        ]);
+        setOffers(offerList);
+        setRooms(roomList);
       } catch (err) {
         if (!silent) showError('Could not load trades', err);
       } finally {
@@ -69,8 +84,19 @@ export function TradesView({
   );
 
   useEffect(() => {
+    void tradeService.purgeExpiredTradeRooms();
+  }, []);
+
+  useEffect(() => {
     void loadTrades(false);
   }, [loadTrades]);
+
+  useEffect(() => {
+    if (initialRoomId) {
+      setActiveRoomId(initialRoomId);
+      onClearInitialRoomId?.();
+    }
+  }, [initialRoomId, onClearInitialRoomId]);
 
   useEffect(() => {
     if (!userId || !provider) return;
@@ -78,6 +104,16 @@ export function TradesView({
       void loadTrades(true);
     });
   }, [userId, provider, loadTrades]);
+
+  const activeDuels = useMemo(
+    () => rooms.filter((r) => r.status === 'active'),
+    [rooms],
+  );
+
+  const finishedDuels = useMemo(
+    () => rooms.filter((r) => r.status === 'completed' || r.status === 'cancelled'),
+    [rooms],
+  );
 
   const incomingOffers = useMemo(
     () =>
@@ -101,10 +137,31 @@ export function TradesView({
     [offers, userId, provider],
   );
 
-  const completedTrades = useMemo(
-    () => offers.filter((o) => o.status === 'accepted'),
-    [offers],
+  // Default cleanly to incoming if there are pending invites and no active duels yet
+  useEffect(() => {
+    if (!loading && activeDuels.length === 0 && incomingOffers.length > 0) {
+      setSubTab((prev) => (prev === 'duels' ? 'incoming' : prev));
+    }
+  }, [loading, activeDuels.length, incomingOffers.length]);
+
+  const selectedRoom = useMemo(
+    () => (activeRoomId ? rooms.find((r) => r.id === activeRoomId) ?? null : null),
+    [rooms, activeRoomId],
   );
+
+  const handleOpenRoomById = async (roomId: string) => {
+    setActiveRoomId(roomId);
+    if (!rooms.some((r) => r.id === roomId)) {
+      try {
+        const fetched = await tradeService.fetchTradeRoomById(roomId);
+        if (fetched) {
+          setRooms((prev) => [fetched, ...prev.filter((r) => r.id !== fetched.id)]);
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+  };
 
   const handleRespond = async (
     offer: TradeOfferWithDetails,
@@ -113,7 +170,7 @@ export function TradesView({
     if (!userId || !provider) return;
     setBusyId(offer.id);
     try {
-      await tradeService.respondToTradeOffer({
+      const result = await tradeService.respondToTradeOffer({
         offer,
         status,
         responderId: userId,
@@ -121,15 +178,19 @@ export function TradesView({
         isOwnerActor,
       });
       setOffers((prev) =>
-        prev.map((o) => (o.id === offer.id ? {...o, status} : o)),
+        prev.map((o) =>
+          o.id === offer.id ? {...o, status, roomId: result.roomId} : o,
+        ),
       );
-      showSuccess(
-        status === 'accepted' ? 'Trade accepted' : 'Trade declined',
-        status === 'accepted' ? 'Audio downloads are now unlocked.' : undefined,
-      );
-      if (status === 'accepted') setSubTab('completed');
+      if (status === 'accepted' && result.roomId) {
+        showSuccess('1v1 Trade Duel opened!', 'Entering the Trade Arena now.');
+        await loadTrades(true);
+        await handleOpenRoomById(result.roomId);
+      } else {
+        showSuccess('Trade request declined');
+      }
     } catch (err) {
-      showError('Could not update trade', err);
+      showError('Could not update trade request', err);
     } finally {
       setBusyId(null);
     }
@@ -140,22 +201,11 @@ export function TradesView({
     try {
       await tradeService.deleteTradeOffer(offerId);
       setOffers((prev) => prev.filter((o) => o.id !== offerId));
-      showSuccess('Trade offer removed');
+      showSuccess('Trade request removed');
     } catch (err) {
-      showError('Could not remove offer', err);
+      showError('Could not remove request', err);
     } finally {
       setBusyId(null);
-    }
-  };
-
-  const handleDownload = async (key: string, url: string, title: string) => {
-    setDownloadingKey(key);
-    try {
-      await downloadAudioFile(url, title);
-    } catch (err) {
-      showError('Download failed', err);
-    } finally {
-      setDownloadingKey(null);
     }
   };
 
@@ -163,17 +213,18 @@ export function TradesView({
     return (
       <section className="mx-auto max-w-2xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 text-[#00F0FF]">
-          <ArrowLeftRight className="h-6 w-6" aria-hidden="true" />
+          <Swords className="h-6 w-6" aria-hidden="true" />
         </div>
         <h2 className="mt-4 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
-          Sign in to trade tracks
+          Sign in to enter 1v1 Trade Duels
         </h2>
         <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-          Swap audio files with other creators and unlock downloads when both sides accept.
+          Swap audio or video demos in a live 1v1 Trade Arena. Downloads unlock only
+          when both sides Lock In.
         </p>
         <button
           type="button"
-          onClick={() => onOpenSignIn('Sign in to send and manage audio trades.')}
+          onClick={() => onOpenSignIn('Sign in to send and manage 1v1 Trade Duels.')}
           className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] hover:brightness-110"
         >
           <LogIn className="h-4 w-4" />
@@ -183,12 +234,25 @@ export function TradesView({
     );
   }
 
-  const displayed =
-    subTab === 'incoming'
-      ? incomingOffers
-      : subTab === 'sent'
-        ? sentOffers
-        : completedTrades;
+  if (selectedRoom) {
+    return (
+      <TradeDuelArena
+        room={selectedRoom}
+        userId={userId}
+        provider={provider}
+        isOwnerActor={isOwnerActor}
+        onBack={() => {
+          setActiveRoomId(null);
+          void loadTrades(true);
+        }}
+        onNavigateToProfile={onNavigateToProfile}
+        onRoomUpdated={(updated) => {
+          setRooms((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        }}
+        onTradeCompleted={onTradeCompleted}
+      />
+    );
+  }
 
   return (
     <section
@@ -199,14 +263,15 @@ export function TradesView({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#00F0FF]/40 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]">
-              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+              <Swords className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h1 className="font-display text-xl font-extrabold text-zinc-900 dark:text-white">
-                Trades
+                1v1 Trade Duels
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Swap tracks with other creators. Accepted trades unlock audio downloads.
+                Up to 5 offer attempts, live duel chat, and mutual Lock-In to unlock
+                downloads.
               </p>
             </div>
           </div>
@@ -216,8 +281,28 @@ export function TradesView({
       <div
         role="tablist"
         aria-label="Trade categories"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[#11141c]"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-[#1f2432] dark:bg-[#11141c]"
       >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'duels'}
+          onClick={() => setSubTab('duels')}
+          className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
+            subTab === 'duels'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          <Swords className="h-4 w-4 shrink-0 text-[#00F0FF]" />
+          <span>Active Duels</span>
+          {activeDuels.length > 0 ? (
+            <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
+              {activeDuels.length}
+            </span>
+          ) : null}
+        </button>
+
         <button
           type="button"
           role="tab"
@@ -225,14 +310,14 @@ export function TradesView({
           onClick={() => setSubTab('incoming')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
             subTab === 'incoming'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/40 dark:bg-[#090a0f] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <Inbox className="h-4 w-4 shrink-0 text-[#00F0FF]" />
+          <Inbox className="h-4 w-4 shrink-0 text-[#FFB800]" />
           <span>Incoming</span>
           {incomingOffers.length > 0 ? (
-            <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
+            <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
               {incomingOffers.length}
             </span>
           ) : null}
@@ -245,27 +330,27 @@ export function TradesView({
           onClick={() => setSubTab('sent')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
             subTab === 'sent'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-zinc-500/40 dark:bg-[#090a0f] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <Send className="h-4 w-4 shrink-0 text-[#FFB800]" />
+          <Send className="h-4 w-4 shrink-0 text-zinc-400" />
           <span>Sent ({sentOffers.length})</span>
         </button>
 
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'completed'}
-          onClick={() => setSubTab('completed')}
+          aria-selected={subTab === 'finished'}
+          onClick={() => setSubTab('finished')}
           className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'completed'
+            subTab === 'finished'
               ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[#090a0f] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <Check className="h-4 w-4 shrink-0 text-emerald-500" />
-          <span>Completed ({completedTrades.length})</span>
+          <Handshake className="h-4 w-4 shrink-0 text-emerald-500" />
+          <span>Finished ({finishedDuels.length})</span>
         </button>
       </div>
 
@@ -278,220 +363,288 @@ export function TradesView({
             />
           ))}
         </div>
-      ) : displayed.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-          <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-            {subTab === 'incoming'
-              ? 'No incoming offers'
-              : subTab === 'sent'
-                ? 'No pending sent offers'
-                : 'No completed trades yet'}
-          </p>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Hit the Trade button on any demo in the feed to offer a track swap.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {displayed.map((offer) => {
-            const isIncoming =
-              offer.recipient_id === userId && offer.recipient_provider === provider;
-            const otherProfile = isIncoming ? offer.senderProfile : offer.recipientProfile;
-            const otherUsername = otherProfile?.username;
-            const busy = busyId === offer.id;
-            const targetAudioAvailable =
-              offer.targetTrack &&
-              offer.targetTrack.media_type === 'audio' &&
-              offer.targetTrack.audio_url;
-
+      ) : subTab === 'duels' || subTab === 'finished' ? (
+        (() => {
+          const roomList = subTab === 'duels' ? activeDuels : finishedDuels;
+          if (roomList.length === 0) {
             return (
-              <article
-                key={offer.id}
-                className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => otherUsername && onNavigateToProfile(otherUsername)}
-                    className="flex min-w-0 items-center gap-3 text-left hover:opacity-85"
+              <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+                  {subTab === 'duels'
+                    ? 'No active 1v1 Trade Duels'
+                    : 'No finished duels in the last 24 hours'}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  Hit the Trade button on any Audio or Video Demo to challenge a creator.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-3">
+              {roomList.map((room) => {
+                const amRequester =
+                  room.requester_id === userId && room.requester_provider === provider;
+                const partner = amRequester ? room.ownerProfile : room.requesterProfile;
+                return (
+                  <article
+                    key={room.id}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-center sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
                   >
-                    <UserAvatar
-                      username={otherUsername}
-                      avatarUrl={otherProfile?.avatar_url}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                          {isIncoming ? 'From ' : 'To '}
-                          {getDisplayName(otherProfile)}
-                        </span>
-                        <ProviderBadge provider={otherProfile?.provider} compact />
-                      </div>
-                      <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {formatRelativeTime(offer.created_at)}
-                      </p>
-                    </div>
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
-                        offer.status === 'accepted'
-                          ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                          : offer.status === 'declined'
-                            ? 'border-[#FF4D5A]/45 bg-[#FF4D5A]/12 text-[#FF4D5A]'
-                            : 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-[#FFB800]'
-                      }`}
-                    >
-                      {offer.status}
-                    </span>
-
-                    {offer.status !== 'pending' || !isIncoming ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleDeleteOffer(offer.id)}
-                        aria-label="Delete trade record"
-                        className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[#FF4D5A]/12 hover:text-[#FF4D5A] disabled:opacity-40"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Offered Track
-                    </p>
-                    <p className="mt-0.5 truncate text-sm font-bold text-zinc-900 dark:text-white">
-                      {offer.offered_title}
-                    </p>
-                    {(isIncoming || offer.status === 'accepted') ? (
-                      <audio
-                        src={offer.offered_audio_url}
-                        controls
-                        preload="metadata"
-                        className="mt-2.5 h-9 w-full"
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar
+                        username={partner?.username}
+                        avatarUrl={partner?.avatar_url}
+                        size="md"
                       />
-                    ) : null}
-                    {offer.status === 'accepted' ? (
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
+                            {getDisplayName(partner)}
+                          </span>
+                          <ProviderBadge provider={partner?.provider} compact />
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                              room.status === 'completed'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : room.status === 'cancelled'
+                                  ? 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                                  : 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                            }`}
+                          >
+                            {room.status === 'completed'
+                              ? 'Deal Sealed'
+                              : room.status === 'cancelled'
+                                ? 'Cancelled'
+                                : `Active · ${room.attempts_used}/5 Offers`}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">
+                          Target:{' '}
+                          <span className="font-bold">
+                            {room.targetTrack?.title ?? 'Demo'}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                          {room.expires_at
+                            ? `Expires ${formatRelativeTime(room.expires_at)}`
+                            : `Opened ${formatRelativeTime(room.created_at)}`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenRoomById(room.id)}
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                    >
+                      <Swords className="h-4 w-4" />
+                      <span>
+                        {room.status === 'active'
+                          ? 'Enter Duel Arena'
+                          : 'View & Download'}
+                      </span>
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          );
+        })()
+      ) : (() => {
+          const displayed = subTab === 'incoming' ? incomingOffers : sentOffers;
+          if (displayed.length === 0) {
+            return (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
+                  {subTab === 'incoming'
+                    ? 'No incoming duel requests'
+                    : 'No pending sent requests'}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  Hit the Trade button on any demo in the feed to start a 1v1 Trade Duel.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-3">
+              {displayed.map((offer) => {
+                const isIncoming =
+                  offer.recipient_id === userId && offer.recipient_provider === provider;
+                const otherProfile = isIncoming
+                  ? offer.senderProfile
+                  : offer.recipientProfile;
+                const otherUsername = otherProfile?.username;
+                const busy = busyId === offer.id;
+                const hasAttachedMedia = Boolean(offer.offered_audio_url);
+
+                return (
+                  <article
+                    key={offer.id}
+                    className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <button
                         type="button"
-                        disabled={downloadingKey === `${offer.id}:offered`}
-                        onClick={() =>
-                          void handleDownload(
-                            `${offer.id}:offered`,
-                            offer.offered_audio_url,
-                            offer.offered_title,
-                          )
-                        }
-                        className="mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+                        onClick={() => otherUsername && onNavigateToProfile(otherUsername)}
+                        className="flex min-w-0 items-center gap-3 text-left hover:opacity-85"
                       >
-                        {downloadingKey === `${offer.id}:offered` ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        <span>Download Audio</span>
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Requested Demo
-                    </p>
-                    <p className="mt-0.5 truncate text-sm font-bold text-zinc-900 dark:text-white">
-                      {offer.targetTrack?.title ?? 'Track'}
-                    </p>
-                    {offer.status === 'accepted' && targetAudioAvailable ? (
-                      <>
-                        <audio
-                          src={offer.targetTrack!.audio_url}
-                          controls
-                          preload="metadata"
-                          className="mt-2.5 h-9 w-full"
+                        <UserAvatar
+                          username={otherUsername}
+                          avatarUrl={otherProfile?.avatar_url}
+                          size="sm"
                         />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                              {isIncoming ? 'From ' : 'To '}
+                              {getDisplayName(otherProfile)}
+                            </span>
+                            <ProviderBadge provider={otherProfile?.provider} compact />
+                          </div>
+                          <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {formatRelativeTime(offer.created_at)}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                            offer.status === 'accepted'
+                              ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                              : offer.status === 'declined'
+                                ? 'border-[#FF4D5A]/45 bg-[#FF4D5A]/12 text-[#FF4D5A]'
+                                : 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-[#FFB800]'
+                          }`}
+                        >
+                          {offer.status}
+                        </span>
+
+                        {offer.status !== 'pending' || !isIncoming ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDeleteOffer(offer.id)}
+                            aria-label="Delete trade request"
+                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[#FF4D5A]/12 hover:text-[#FF4D5A] disabled:opacity-40"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          {hasAttachedMedia ? 'Initial Offer' : 'Duel Request'}
+                        </p>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          {hasAttachedMedia ? (
+                            offer.offered_media_type === 'video' ? (
+                              <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                            ) : (
+                              <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                            )
+                          ) : (
+                            <Swords className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                          )}
+                          <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                            {offer.offered_title}
+                          </p>
+                        </div>
+
+                        {hasAttachedMedia && isIncoming ? (
+                          offer.offered_media_type === 'video' ? (
+                            <video
+                              src={offer.offered_audio_url!}
+                              controls
+                              controlsList="nodownload"
+                              playsInline
+                              preload="metadata"
+                              className="mt-2.5 max-h-40 w-full rounded-lg bg-black"
+                            />
+                          ) : (
+                            <audio
+                              src={offer.offered_audio_url!}
+                              controls
+                              controlsList="nodownload"
+                              preload="metadata"
+                              className="mt-2.5 h-9 w-full"
+                            />
+                          )
+                        ) : (
+                          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                            {hasAttachedMedia
+                              ? 'Previewed inside the 1v1 Trade Arena.'
+                              : 'Accept to open the 1v1 Duel Arena.'}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          Requested Demo
+                        </p>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          {offer.targetTrack?.media_type === 'video' ? (
+                            <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                          ) : (
+                            <FileAudio className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                          )}
+                          <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                            {offer.targetTrack?.title ?? 'Demo'}
+                          </p>
+                        </div>
+                        <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                          <span>
+                            {offer.status === 'pending'
+                              ? 'Downloads unlock after mutual Lock-In inside the Arena.'
+                              : 'Request declined.'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {offer.message ? (
+                      <p className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300">
+                        {offer.message}
+                      </p>
+                    ) : null}
+
+                    {isIncoming && offer.status === 'pending' ? (
+                      <div className="mt-4 flex flex-wrap gap-2">
                         <button
                           type="button"
-                          disabled={downloadingKey === `${offer.id}:target`}
-                          onClick={() =>
-                            void handleDownload(
-                              `${offer.id}:target`,
-                              offer.targetTrack!.audio_url,
-                              offer.targetTrack!.title,
-                            )
-                          }
-                          className="mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          disabled={busy}
+                          onClick={() => void handleRespond(offer, 'accepted')}
+                          className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                         >
-                          {downloadingKey === `${offer.id}:target` ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Download className="h-3.5 w-3.5" />
-                          )}
-                          <span>Download Audio</span>
+                          <Check className="h-4 w-4" />
+                          <span>Accept & Open Duel</span>
                         </button>
-                      </>
-                    ) : (
-                      <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                        {offer.status === 'pending' ? (
-                          <>
-                            <Clock className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
-                            <span>Download unlocks when accepted.</span>
-                          </>
-                        ) : offer.status === 'declined' ? (
-                          <>
-                            <Lock className="h-3.5 w-3.5 shrink-0 text-[#FF4D5A]" />
-                            <span>Offer declined — download locked.</span>
-                          </>
-                        ) : (
-                          <span>Audio file unavailable.</span>
-                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRespond(offer, 'declined')}
+                          className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 hover:border-[#FF4D5A]/45 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-200"
+                        >
+                          <X className="h-4 w-4" />
+                          <span>Decline</span>
+                        </button>
                       </div>
-                    )}
-                  </div>
-                </div>
-
-                {offer.message ? (
-                  <p className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300">
-                    {offer.message}
-                  </p>
-                ) : null}
-
-                {isIncoming && offer.status === 'pending' ? (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRespond(offer, 'accepted')}
-                      className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                    >
-                      {busy ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Check className="h-4 w-4" />
-                      )}
-                      <span>Accept Trade</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRespond(offer, 'declined')}
-                      className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 hover:border-[#FF4D5A]/45 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-200"
-                    >
-                      <X className="h-4 w-4" />
-                      <span>Decline</span>
-                    </button>
-                  </div>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
-      )}
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          );
+        })()}
     </section>
   );
 }

@@ -222,7 +222,7 @@ export function OnboardingModal({
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[#090a0f]">
       <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[#11141c] dark:shadow-[0_0_50px_-15px_rgba(0,240,255,0.2)]">
         {/* Live Profile Preview Banner */}
-        <div className="relative aspect-[3/1] w-full overflow-hidden bg-zinc-900">
+        <div className="relative z-0 h-28 w-full overflow-hidden bg-zinc-900 sm:h-32">
           {safeBanner ? (
             <img
               src={safeBanner}
@@ -241,7 +241,7 @@ export function OnboardingModal({
               }}
             />
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
 
           <div className="absolute left-3 top-3 rounded-lg border border-white/15 bg-black/65 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md">
             Step {step} of 2
@@ -269,16 +269,16 @@ export function OnboardingModal({
           </label>
         </div>
 
-        <div className="p-6 pt-0 sm:p-7 sm:pt-0">
-          <div className="-mt-8 flex items-end justify-between gap-3">
-            <div className="flex min-w-0 items-end gap-3.5">
+        <div className="relative z-20 p-5 pt-4 sm:p-7 sm:pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3.5">
               <UserAvatar
                 username={username || 'A'}
                 avatarUrl={avatarUrl}
                 size="lg"
-                className="h-16 w-16 shrink-0 ring-4 ring-white dark:ring-[#11141c]"
+                className="h-14 w-14 shrink-0 ring-2 ring-zinc-200 sm:h-16 sm:w-16 dark:ring-[#1f2432]"
               />
-              <div className="min-w-0 pb-0.5">
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate font-display text-lg font-extrabold text-zinc-900 dark:text-white">
                     {previewTitle}
@@ -291,7 +291,7 @@ export function OnboardingModal({
                     </span>
                   ) : null}
                 </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
                   {syncingDiscord
                     ? 'Syncing Discord profile...'
                     : username.trim()
