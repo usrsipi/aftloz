@@ -1,17 +1,18 @@
 import type {User} from '@supabase/supabase-js';
 import {
-  FileAudio,
-  Film,
+  ArrowLeftRight,
+  Crown,
   Home,
   LogIn,
   Menu,
   MessageCircle,
   MessageSquarePlus,
+  Music2,
   PanelLeft,
   Users,
 } from 'lucide-react';
 import type {AppRoute} from '../../lib/routing';
-import type {AuthProviderType, MediaType, NotificationRecord, Profile} from '../../types/database';
+import type {AuthProviderType, NotificationRecord, Profile} from '../../types/database';
 import {NotificationBell} from '../notifications/NotificationBell';
 import {AftlozLogo} from './AftlozLogo';
 import {UserAvatar} from './UserAvatar';
@@ -21,7 +22,6 @@ interface NavbarProps {
   profile: Profile | null;
   provider: AuthProviderType | null;
   route: AppRoute;
-  activeMediaTab: MediaType;
   desktopPanelOpen: boolean;
   membersOpen: boolean;
   onlineCount: number;
@@ -32,7 +32,6 @@ interface NavbarProps {
   onToggleDesktopPanel: () => void;
   onToggleMembers: () => void;
   onOpenMobileDrawer: () => void;
-  onSelectMediaTab: (tab: MediaType) => void;
   onNavigate: (route: AppRoute) => void;
   onOpenDrop: () => void;
   onOpenProfile: () => void;
@@ -53,17 +52,16 @@ export function Navbar({
   user,
   profile,
   route,
-  activeMediaTab,
   desktopPanelOpen,
   membersOpen,
   onlineCount,
   notifications,
   unreadNotificationsCount,
   unreadDmsCount,
+  ownerPendingCount,
   onToggleDesktopPanel,
   onToggleMembers,
   onOpenMobileDrawer,
-  onSelectMediaTab,
   onNavigate,
   onOpenDrop,
   onOpenProfile,
@@ -84,13 +82,15 @@ export function Navbar({
   const activeMobileTab =
     route.kind === 'home'
       ? 'home'
-      : route.kind === 'profile' || route.kind === 'public-profile'
-        ? 'profile'
-        : route.kind === 'crews'
-          ? 'crews'
-          : route.kind === 'tradez'
-            ? activeMediaTab
-            : 'other';
+      : route.kind === 'tradez'
+        ? 'feed'
+        : route.kind === 'trades'
+          ? 'trades'
+          : route.kind === 'crews'
+            ? 'crews'
+            : route.kind === 'profile' || route.kind === 'public-profile'
+              ? 'profile'
+              : 'other';
 
   return (
     <>
@@ -126,6 +126,27 @@ export function Navbar({
         </div>
 
         <div className="flex items-center gap-2">
+          {isVipFounder ? (
+            <button
+              type="button"
+              onClick={() => onNavigate({kind: 'owner'})}
+              title="Owner Hub"
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition-colors ${
+                route.kind === 'owner'
+                  ? 'border-[#FFB800]/75 bg-[#FFB800]/20 text-amber-800 dark:text-[#FFB800]'
+                  : 'border-[#FFB800]/40 bg-[#FFB800]/10 text-amber-700 hover:bg-[#FFB800]/20 dark:text-amber-300'
+              }`}
+            >
+              <Crown className="h-3.5 w-3.5 text-[#FFB800]" aria-hidden="true" />
+              <span className="hidden sm:inline">Owner</span>
+              {ownerPendingCount > 0 ? (
+                <span className="rounded-full bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+                  {ownerPendingCount > 99 ? '99+' : ownerPendingCount}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
+
           <NotificationBell
             isSignedIn={isSignedIn}
             notifications={notifications}
@@ -180,13 +201,15 @@ export function Navbar({
             }`}
           >
             <Users className="h-4 w-4" aria-hidden="true" />
-            <span className="font-mono text-[11px] tabular-nums">{onlineCount}</span>
+            {onlineCount > 0 ? (
+              <span className="font-mono text-[11px] tabular-nums">{onlineCount}</span>
+            ) : null}
           </button>
 
           <button
             type="button"
             onClick={onOpenSiteFeedback}
-            title="Suggest / Request Site Change"
+            title="Suggest / Report"
             className="hidden min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 sm:flex dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
           >
             <MessageSquarePlus className="aftloz-accent-text h-4 w-4" />
@@ -250,34 +273,28 @@ export function Navbar({
 
           <button
             type="button"
-            onClick={() => {
-              onNavigate({kind: 'tradez', mediaTab: 'audio'});
-              onSelectMediaTab('audio');
-            }}
+            onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
             className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
-              activeMobileTab === 'audio'
+              activeMobileTab === 'feed'
                 ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            <FileAudio className="h-5 w-5" aria-hidden="true" />
-            <span>Audio</span>
+            <Music2 className="h-5 w-5" aria-hidden="true" />
+            <span>Feed</span>
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              onNavigate({kind: 'tradez', mediaTab: 'video'});
-              onSelectMediaTab('video');
-            }}
+            onClick={() => onNavigate({kind: 'trades', initialSubTab: 'duels'})}
             className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
-              activeMobileTab === 'video'
+              activeMobileTab === 'trades'
                 ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            <Film className="h-5 w-5" aria-hidden="true" />
-            <span>Videos</span>
+            <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+            <span>Duels</span>
           </button>
 
           <button

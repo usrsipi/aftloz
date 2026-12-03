@@ -442,6 +442,71 @@ export const genreService = {
     }
   },
 
+  async addGenreDirect(rawName: string): Promise<string> {
+    const cleanName = genreNameSchema.parse(rawName);
+    const supabase = getSupabaseClient();
+
+    const {error: rpcErr} = await supabase.rpc('owner_add_genre', {
+      target_name: cleanName,
+    });
+
+    if (!rpcErr) {
+      return cleanName;
+    }
+
+    if (
+      rpcErr.code === '42883' ||
+      rpcErr.code === 'PGRST202' ||
+      (rpcErr.message ?? '').includes('owner_add_genre')
+    ) {
+      const {error: insertErr} = await supabase
+        .from('genres')
+        .insert({name: cleanName});
+      if (insertErr && insertErr.code !== '23505') {
+        throw new Error(insertErr.message || 'Could not add genre.');
+      }
+      return cleanName;
+    }
+
+    throw new Error(rpcErr.message || 'Could not add genre.');
+  },
+
+  async deleteGenreDirect(rawName: string): Promise<void> {
+    const cleanName = rawName.trim();
+    if (!cleanName || cleanName.toLowerCase() === 'undetermined') return;
+    const supabase = getSupabaseClient();
+
+    const {error: rpcErr} = await supabase.rpc('owner_delete_genre', {
+      target_name: cleanName,
+    });
+
+    if (!rpcErr) {
+      return;
+    }
+
+    if (
+      rpcErr.code === '42883' ||
+      rpcErr.code === 'PGRST202' ||
+      (rpcErr.message ?? '').includes('owner_delete_genre')
+    ) {
+      await supabase
+        .from('tracks')
+        .update({genre: 'Undetermined'})
+        .ilike('genre', cleanName);
+
+      const {error: delErr} = await supabase
+        .from('genres')
+        .delete()
+        .ilike('name', cleanName);
+      if (delErr && !isMissingTableError(delErr)) {
+        throw new Error(delErr.message || 'Could not delete genre.');
+      }
+      return;
+    }
+
+    throw new Error(rpcErr.message || 'Could not delete genre.');
+  },
+
   subscribeToGenresRealtime(onEvent: () => void): () => void {
     if (!canConnectRealtime()) {
       return () => {};

@@ -1,7 +1,9 @@
+import {buildAttachmentDownloadUrl} from '../lib/cloudinaryUrl';
 import {apiLogger} from '../lib/logger';
 import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {
   isSafeHttpUrl,
+  tradeBountySchema,
   tradeOfferSchema,
   tradeRoomMessageSchema,
   tradeRoomOfferSchema,
@@ -12,6 +14,8 @@ import {
   type CrewSummary,
   type MediaType,
   type ProfileSummary,
+  type TradeBountyRecord,
+  type TradeDuelVoteSummary,
   type TradeOfferRecord,
   type TradeOfferWithDetails,
   type TradeRoomMessageRecord,
@@ -43,20 +47,7 @@ function profileKey(id: string, provider: string): string {
 
 export function buildCloudinaryAttachmentUrl(rawUrl: string): string {
   if (!isSafeHttpUrl(rawUrl)) return rawUrl;
-  try {
-    const parsed = new URL(rawUrl);
-    if (
-      parsed.hostname.includes('cloudinary.com') &&
-      parsed.pathname.includes('/upload/') &&
-      !parsed.pathname.includes('/upload/fl_attachment')
-    ) {
-      parsed.pathname = parsed.pathname.replace('/upload/', '/upload/fl_attachment/');
-      return parsed.toString();
-    }
-  } catch {
-    // Ignore URL parse error
-  }
-  return rawUrl;
+  return buildAttachmentDownloadUrl(rawUrl);
 }
 
 export async function downloadMediaFile(
@@ -532,6 +523,7 @@ export const tradeService = {
     offeredAudioUrl?: string | null;
     offeredTitle?: string | null;
     offeredMediaType?: MediaType;
+    isMysteryTrade?: boolean;
     message?: string | null;
     isOwnerActor?: boolean;
   }): Promise<TradeOfferRecord> {
@@ -563,6 +555,7 @@ export const tradeService = {
       offered_audio_url: hasMediaUrl ? params.offeredAudioUrl : null,
       offered_title: finalOfferedTitle,
       offered_media_type: params.offeredMediaType ?? 'audio',
+      is_mystery_trade: Boolean(params.isMysteryTrade),
       message: validated.message,
       status: 'pending',
     };
@@ -576,6 +569,7 @@ export const tradeService = {
     if (error && isMissingColumnError(error)) {
       const legacyPayload = {...insertPayload};
       delete legacyPayload.offered_media_type;
+      delete legacyPayload.is_mystery_trade;
       const retry = await supabase
         .from('trade_offers')
         .insert(legacyPayload)
@@ -654,19 +648,32 @@ export const tradeService = {
       if (existingRoom?.id) {
         roomId = existingRoom.id;
       } else {
-        const {data: newRoom, error: roomErr} = await supabase
+        const roomPayload: Record<string, unknown> = {
+          trade_offer_id: params.offer.id,
+          target_track_id: params.offer.target_track_id,
+          requester_id: params.offer.sender_id,
+          requester_provider: params.offer.sender_provider,
+          owner_id: params.offer.recipient_id,
+          owner_provider: params.offer.recipient_provider,
+          is_mystery_trade: Boolean(params.offer.is_mystery_trade),
+          status: 'active',
+        };
+        let {data: newRoom, error: roomErr} = await supabase
           .from('trade_rooms')
-          .insert({
-            trade_offer_id: params.offer.id,
-            target_track_id: params.offer.target_track_id,
-            requester_id: params.offer.sender_id,
-            requester_provider: params.offer.sender_provider,
-            owner_id: params.offer.recipient_id,
-            owner_provider: params.offer.recipient_provider,
-            status: 'active',
-          })
+          .insert(roomPayload)
           .select('id')
           .single();
+
+        if (roomErr && isMissingColumnError(roomErr)) {
+          delete roomPayload.is_mystery_trade;
+          const retryRoom = await supabase
+            .from('trade_rooms')
+            .insert(roomPayload)
+            .select('id')
+            .single();
+          newRoom = retryRoom.data;
+          roomErr = retryRoom.error;
+        }
 
         if (roomErr) {
           if (isMissingTableError(roomErr)) {
@@ -985,6 +992,75 @@ export const tradeService = {
     return data as TradeRoomRecord;
   },
 
+  async endTradeNow(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+  }): Promise<TradeRoomRecord> {
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('Only duel participants can end this trade.');
+    }
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update({
+        status: 'cancelled',
+        stage: 'cancelled',
+        requester_cancel: true,
+        owner_cancel: true,
+        requester_lock_in: false,
+        owner_lock_in: false,
+      })
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message || 'Could not end trade.');
+    }
+
+    return data as TradeRoomRecord;
+  },
+
+  async nudgeAnotherDemo(params: {
+    room: TradeRoomWithDetails;
+    senderId: string;
+    senderProvider: AuthProviderType;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomMessageRecord> {
+    const msg = await this.sendRoomMessage({
+      roomId: params.room.id,
+      senderId: params.senderId,
+      senderProvider: params.senderProvider,
+      body: 'Need a different demo — drop another snippet to swap!',
+    });
+
+    await notificationService.createNotification({
+      recipientId: params.room.requester_id,
+      recipientProvider: params.room.requester_provider,
+      actorId: params.senderId,
+      actorProvider: params.senderProvider,
+      type: 'trade_declined',
+      trackId: params.room.target_track_id,
+      isOwnerActor: params.isOwnerActor,
+      metadata: {
+        tradeRoomId: params.room.id,
+        trackTitle: params.room.targetTrack?.title ?? 'demo',
+        preview: 'Requested another demo in your 1v1 Trade Duel.',
+      },
+    });
+
+    return msg;
+  },
+
   async sendRoomMessage(params: {
     roomId: string;
     senderId: string;
@@ -1010,6 +1086,205 @@ export const tradeService = {
     }
 
     return data as TradeRoomMessageRecord;
+  },
+
+  async fetchPublicDuels(limit = 12): Promise<TradeRoomWithDetails[]> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .select('*')
+      .order('created_at', {ascending: false})
+      .limit(limit);
+
+    if (error) {
+      if (isMissingTableError(error)) return [];
+      return [];
+    }
+
+    const nowMs = Date.now();
+    const rooms = ((data as TradeRoomRecord[] | null) ?? []).filter(
+      (r) => !r.expires_at || new Date(r.expires_at).getTime() > nowMs,
+    );
+    if (rooms.length === 0) return [];
+
+    const roomIds = rooms.map((r) => r.id);
+    const [maps, offersRes] = await Promise.all([
+      fetchProfilesAndTracksMaps({
+        userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
+        trackIds: rooms.map((r) => r.target_track_id),
+      }),
+      supabase
+        .from('trade_room_offers')
+        .select('*')
+        .in('room_id', roomIds)
+        .order('attempt_number', {ascending: true}),
+    ]);
+
+    const offersByRoom = new Map<string, TradeRoomOfferRecord[]>();
+    for (const o of (offersRes.data as TradeRoomOfferRecord[] | null) ?? []) {
+      const list = offersByRoom.get(o.room_id) ?? [];
+      list.push(o);
+      offersByRoom.set(o.room_id, list);
+    }
+
+    return rooms.map((room) => {
+      const sealed = sealTradeRoomForViewer(room);
+      return {
+        ...sealed,
+        requesterProfile:
+          maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
+          buildFallbackProfile(room.requester_id, room.requester_provider),
+        ownerProfile:
+          maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
+          buildFallbackProfile(room.owner_id, room.owner_provider),
+        targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+        offers: offersByRoom.get(room.id) ?? [],
+        messages: [],
+      };
+    });
+  },
+
+  async fetchDuelVotes(
+    roomId: string,
+    viewerId?: string | null,
+    viewerProvider?: AuthProviderType | null,
+  ): Promise<TradeDuelVoteSummary> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_duel_votes')
+      .select('voter_id, voter_provider, voted_side')
+      .eq('room_id', roomId);
+
+    if (error || !data) {
+      return {ownerVotes: 0, requesterVotes: 0, myVote: null};
+    }
+
+    let ownerVotes = 0;
+    let requesterVotes = 0;
+    let myVote: 'owner' | 'requester' | null = null;
+
+    for (const row of data as Array<{
+      voter_id: string;
+      voter_provider: string;
+      voted_side: 'owner' | 'requester';
+    }>) {
+      if (row.voted_side === 'owner') ownerVotes += 1;
+      else if (row.voted_side === 'requester') requesterVotes += 1;
+      if (
+        viewerId &&
+        viewerProvider &&
+        row.voter_id === viewerId &&
+        row.voter_provider === viewerProvider
+      ) {
+        myVote = row.voted_side;
+      }
+    }
+
+    return {ownerVotes, requesterVotes, myVote};
+  },
+
+  async voteOnDuel(params: {
+    roomId: string;
+    voterId: string;
+    voterProvider: AuthProviderType;
+    side: 'owner' | 'requester';
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase.from('trade_duel_votes').upsert(
+      {
+        room_id: params.roomId,
+        voter_id: params.voterId,
+        voter_provider: params.voterProvider,
+        voted_side: params.side,
+      },
+      {onConflict: 'room_id,voter_id,voter_provider'},
+    );
+    if (error) {
+      throw new Error(error.message || 'Could not record duel vote.');
+    }
+  },
+
+  async fetchBounties(): Promise<TradeBountyRecord[]> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_bounties')
+      .select('*')
+      .order('created_at', {ascending: false})
+      .limit(50);
+
+    if (error) {
+      if (isMissingTableError(error)) return [];
+      throw new Error(error.message || 'Could not load Want List.');
+    }
+
+    const rows = (data as TradeBountyRecord[] | null) ?? [];
+    if (rows.length === 0) return [];
+
+    const maps = await fetchProfilesAndTracksMaps({
+      userIds: rows.map((r) => r.user_id),
+      trackIds: rows
+        .map((r) => r.offering_track_id)
+        .filter((id): id is string => Boolean(id)),
+    });
+
+    return rows.map((row) => ({
+      ...row,
+      profile:
+        maps.profileMap.get(profileKey(row.user_id, row.provider)) ??
+        buildFallbackProfile(row.user_id, row.provider),
+      offeringTrack: row.offering_track_id
+        ? maps.trackMap.get(row.offering_track_id) ?? null
+        : null,
+    }));
+  },
+
+  async createBounty(params: {
+    userId: string;
+    provider: AuthProviderType;
+    lookingFor: string;
+    offeringSummary: string;
+    offeringTrackId?: string | null;
+    genre?: string;
+  }): Promise<TradeBountyRecord> {
+    const validated = tradeBountySchema.parse({
+      lookingFor: params.lookingFor,
+      offeringSummary: params.offeringSummary,
+      genre: params.genre || UNDETERMINED_GENRE,
+    });
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_bounties')
+      .insert({
+        user_id: params.userId,
+        provider: params.provider,
+        looking_for: validated.lookingFor,
+        offering_summary: validated.offeringSummary,
+        offering_track_id: params.offeringTrackId ?? null,
+        genre: validated.genre || UNDETERMINED_GENRE,
+        status: 'open',
+      })
+      .select()
+      .single();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        throw new Error(
+          'Run supabase/migrations/010_timeouts_instant_end_trade_and_genre_crud.sql to enable the Want List.',
+        );
+      }
+      throw new Error(error.message || 'Could not post bounty.');
+    }
+
+    return data as TradeBountyRecord;
+  },
+
+  async deleteBounty(bountyId: string): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase.from('trade_bounties').delete().eq('id', bountyId);
+    if (error) {
+      throw new Error(error.message || 'Could not remove bounty.');
+    }
   },
 
   async deleteTradeOffer(offerId: string): Promise<void> {

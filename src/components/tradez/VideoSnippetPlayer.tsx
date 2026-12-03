@@ -7,8 +7,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
-import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useTheme} from '../../context/ThemeContext';
+import {buildVideoPosterUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -18,18 +19,8 @@ interface VideoSnippetPlayerProps {
   videoUrl: string;
   initialDurationSeconds?: number | null;
   title: string;
-}
-
-function buildPosterUrl(videoUrl: string): string | undefined {
-  if (!videoUrl) return undefined;
-  if (videoUrl.includes('res.cloudinary.com') && videoUrl.includes('/upload/')) {
-    const withTransform = videoUrl.replace(
-      '/upload/',
-      '/upload/so_0.1,f_jpg,q_auto/',
-    );
-    return withTransform.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg$2');
-  }
-  return undefined;
+  authorName?: string;
+  maxPreviewSeconds?: number;
 }
 
 export function VideoSnippetPlayer({
@@ -37,11 +28,14 @@ export function VideoSnippetPlayer({
   videoUrl,
   initialDurationSeconds = null,
   title,
+  authorName = 'AFTLOZ Artist',
+  maxPreviewSeconds,
 }: VideoSnippetPlayerProps) {
   const {
     activeTrackId,
     defaultVolume,
     registerAudio,
+    updateTrackMeta,
     requestPlay,
     notifyPaused,
     handleTrackEnded,
@@ -59,16 +53,32 @@ export function VideoSnippetPlayer({
   const [videoError, setVideoError] = useState<string | null>(null);
 
   const safeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
-  const posterUrl = useMemo(() => buildPosterUrl(safeUrl), [safeUrl]);
+  const posterUrl = useMemo(() => buildVideoPosterUrl(safeUrl), [safeUrl]);
   const effectiveSrc = useMemo(() => {
     if (!safeUrl) return '';
     return safeUrl.includes('#') ? safeUrl : `${safeUrl}#t=0.1`;
   }, [safeUrl]);
 
+  const trackMeta = useMemo<ActiveTrackMeta>(
+    () => ({
+      id: trackId,
+      title,
+      author: authorName,
+      mediaType: 'video',
+      coverUrl: posterUrl ?? null,
+      durationSeconds: duration > 0 ? duration : initialDurationSeconds,
+    }),
+    [trackId, title, authorName, posterUrl, duration, initialDurationSeconds],
+  );
+
   useEffect(() => {
-    registerAudio(trackId, videoRef.current);
+    registerAudio(trackId, videoRef.current, trackMeta);
     return () => registerAudio(trackId, null);
-  }, [trackId, registerAudio]);
+  }, [trackId, registerAudio, trackMeta]);
+
+  useEffect(() => {
+    updateTrackMeta(trackId, trackMeta);
+  }, [trackId, trackMeta, updateTrackMeta]);
 
   useEffect(() => {
     setVolume(defaultVolume);
@@ -100,7 +110,11 @@ export function VideoSnippetPlayer({
 
     setVideoError(null);
     if (el.paused) {
-      requestPlay(trackId);
+      if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
+        el.currentTime = 0;
+        setCurrentTime(0);
+      }
+      requestPlay(trackId, trackMeta);
       try {
         await el.play();
         setIsPlaying(true);
@@ -145,14 +159,22 @@ export function VideoSnippetPlayer({
 
   const handleSeek = (e: ChangeEvent<HTMLInputElement>) => {
     const el = videoRef.current;
-    const targetTime = Number(e.target.value);
-    if (!el || !Number.isFinite(targetTime)) return;
+    const rawTarget = Number(e.target.value);
+    if (!el || !Number.isFinite(rawTarget)) return;
+    const targetTime = maxPreviewSeconds ? Math.min(maxPreviewSeconds, rawTarget) : rawTarget;
     el.currentTime = targetTime;
     setCurrentTime(targetTime);
   };
 
+  const effectiveDuration =
+    maxPreviewSeconds && duration > 0
+      ? Math.min(duration, maxPreviewSeconds)
+      : maxPreviewSeconds ?? duration;
+
   const progressPercent =
-    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+    effectiveDuration > 0
+      ? Math.min(100, Math.max(0, (currentTime / effectiveDuration) * 100))
+      : 0;
 
   if (!safeUrl) {
     return (
@@ -183,13 +205,24 @@ export function VideoSnippetPlayer({
             const raw = e.currentTarget.duration;
             if (Number.isFinite(raw) && raw > 0) setDuration(raw);
           }}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget;
+            if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
+              el.pause();
+              el.currentTime = 0;
+              setCurrentTime(0);
+              setIsPlaying(false);
+              notifyPaused(trackId);
+              return;
+            }
+            setCurrentTime(el.currentTime);
+          }}
           onPause={() => {
             setIsPlaying(false);
             notifyPaused(trackId);
           }}
           onPlay={() => {
-            requestPlay(trackId);
+            requestPlay(trackId, trackMeta);
             setIsPlaying(true);
           }}
           onEnded={() => {
@@ -216,6 +249,12 @@ export function VideoSnippetPlayer({
               <Play className="ml-0.5 h-6 w-6 fill-current" />
             </span>
           </button>
+        ) : null}
+
+        {maxPreviewSeconds ? (
+          <span className="absolute right-2.5 top-2.5 rounded-lg bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-400 backdrop-blur-md">
+            {maxPreviewSeconds}s Blind Preview
+          </span>
         ) : null}
       </div>
 
@@ -244,10 +283,10 @@ export function VideoSnippetPlayer({
             <input
               type="range"
               min={0}
-              max={duration > 0 ? duration : 100}
+              max={effectiveDuration > 0 ? effectiveDuration : 100}
               step={0.1}
-              value={duration > 0 ? currentTime : 0}
-              disabled={duration <= 0}
+              value={effectiveDuration > 0 ? currentTime : 0}
+              disabled={effectiveDuration <= 0}
               onChange={handleSeek}
               aria-label={`Seek ${title}`}
               className="aftloz-scrub relative z-10 h-6 w-full disabled:cursor-not-allowed disabled:opacity-50"
@@ -256,7 +295,7 @@ export function VideoSnippetPlayer({
         </div>
 
         <span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
-          {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
+          {formatAudioTime(currentTime)} / {formatAudioTime(effectiveDuration)}
         </span>
 
         <div className="group/vol flex shrink-0 items-center rounded-lg border border-white/[0.08] bg-[var(--aftloz-surface)] p-0.5">

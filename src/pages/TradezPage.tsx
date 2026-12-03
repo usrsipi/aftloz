@@ -6,9 +6,11 @@ import {
   List,
   Loader2,
   Plus,
+  Radio,
   RefreshCw,
   Rows3,
   Search,
+  ShieldAlert,
   Tag,
 } from 'lucide-react';
 import {
@@ -26,23 +28,25 @@ import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {HomeView} from '../components/home/HomeView';
 import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
+import {LiveTickerBar} from '../components/layout/LiveTickerBar';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
+import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
 import {ProfileView} from '../components/profile/ProfileView';
 import {PublicProfileView} from '../components/profile/PublicProfileView';
 import {SettingsView} from '../components/settings/SettingsView';
 import {AudioTradezList} from '../components/tradez/AudioTradezList';
-import {VideoSnippetsList} from '../components/tradez/VideoSnippetsList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AchievementStats} from '../lib/achievements';
-import type {AppRoute} from '../lib/routing';
+import {playRewardSound} from '../lib/rewardSound';
+import type {AppRoute, FeedMediaFilter} from '../lib/routing';
 import {genreNameSchema, isSafeHttpUrl} from '../lib/validation';
 import {achievementService} from '../services/achievementService';
-import {authService} from '../services/authService';
+import {authService, isProfileTimedOut} from '../services/authService';
 import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
 import {friendService} from '../services/friendService';
@@ -156,17 +160,22 @@ export function TradezPage({
   onSignOut,
 }: TradezPageProps) {
   const {showError, showSuccess} = useToast();
-  const {setTrackOrder} = useAudioPlayer();
+  const {activeTrackId, autoPlayNext, setAutoPlayNext, setTrackOrder} = useAudioPlayer();
 
-  const [activeMediaTab, setActiveMediaTab] = useState<MediaType>(
-    route.kind === 'tradez' && route.mediaTab ? route.mediaTab : 'audio',
+  const [activeMediaTab, setActiveMediaTab] = useState<FeedMediaFilter>(
+    route.kind === 'tradez' && route.mediaTab ? route.mediaTab : 'all',
   );
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const [hasMoreByTab, setHasMoreByTab] = useState<{audio: boolean; video: boolean}>({
+  const [hasMoreByTab, setHasMoreByTab] = useState<{
+    all: boolean;
+    audio: boolean;
+    video: boolean;
+  }>({
+    all: false,
     audio: false,
     video: false,
   });
@@ -211,10 +220,11 @@ export function TradezPage({
   const [initialTradeRoomId, setInitialTradeRoomId] = useState<string | null>(null);
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
   const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
+  const [timeoutNowMs, setTimeoutNowMs] = useState(() => Date.now());
 
   const tracksRef = useRef<TrackWithDetails[]>([]);
   tracksRef.current = tracks;
-  const loadedTabsRef = useRef<Set<MediaType>>(new Set());
+  const loadedTabsRef = useRef<Set<FeedMediaFilter>>(new Set());
   const ignoreNotifRealtimeUntilRef = useRef(0);
   const genreDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -250,10 +260,52 @@ export function TradezPage({
 
   const ownerPendingCount = ownerRequestsPendingCount + unreadOwnerAlertsCount;
 
+  const timeoutInfo = useMemo(() => {
+    void timeoutNowMs;
+    return isProfileTimedOut(profile);
+  }, [profile, timeoutNowMs]);
+
+  useEffect(() => {
+    if (!timeoutInfo.timedOut) return;
+    const timer = window.setInterval(() => setTimeoutNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [timeoutInfo.timedOut]);
+
+  const timeoutRemainingLabel = useMemo(() => {
+    if (!timeoutInfo.timedOut || !timeoutInfo.until) return null;
+    const msLeft = Math.max(0, new Date(timeoutInfo.until).getTime() - timeoutNowMs);
+    const totalSecs = Math.ceil(msLeft / 1000);
+    const mins = Math.floor(totalSecs / 60);
+    const secs = totalSecs % 60;
+    if (mins >= 60) {
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      return `${hrs}h ${remMins}m`;
+    }
+    return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  }, [timeoutInfo, timeoutNowMs]);
+
   const openSignInModal = useCallback((reason?: string) => {
     setSignInReason(reason ?? null);
     setSignInModalOpen(true);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const duelId = params.get('duel');
+    if (duelId) {
+      setInitialTradeRoomId(duelId);
+      params.delete('duel');
+      const qs = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${qs ? `?${qs}` : ''}`,
+      );
+      onNavigate({kind: 'trades', initialSubTab: 'duels'});
+    }
+  }, [onNavigate]);
 
   useEffect(() => {
     if (route.kind === 'tradez' && route.mediaTab) {
@@ -295,6 +347,7 @@ export function TradezPage({
           },
         );
         achievementService.syncUnlockToasts(user.id, activeProvider, stats, (ach) => {
+          playRewardSound('achievement');
           showSuccess(
             'Achievement Unlocked!',
             `${ach.emoji} ${ach.title} — ${ach.description}`,
@@ -334,6 +387,10 @@ export function TradezPage({
 
   const handleToggleReaction = useCallback(
     (trackId: string, emoji: (typeof ALLOWED_REACTION_EMOJIS)[number]) => {
+      if (timeoutInfo.timedOut) {
+        showError('Timed out', 'You are currently muted from reacting.');
+        return;
+      }
       toggleReaction(trackId, emoji);
       if (!user || !profile || !activeProvider) return;
       if (achievementTimerRef.current !== null) {
@@ -343,7 +400,15 @@ export function TradezPage({
         void checkOwnAchievementUnlocks();
       }, 950);
     },
-    [toggleReaction, user, profile, activeProvider, checkOwnAchievementUnlocks],
+    [
+      timeoutInfo.timedOut,
+      showError,
+      toggleReaction,
+      user,
+      profile,
+      activeProvider,
+      checkOwnAchievementUnlocks,
+    ],
   );
 
   useEffect(() => {
@@ -476,8 +541,12 @@ export function TradezPage({
       openSignInModal('Sign in with Discord or Google to drop an audio or video demo.');
       return;
     }
+    if (timeoutInfo.timedOut) {
+      showError('Timed out', 'You are currently muted and cannot drop demos.');
+      return;
+    }
     setDropModalOpen(true);
-  }, [user, openSignInModal]);
+  }, [user, timeoutInfo.timedOut, openSignInModal, showError]);
 
   const handleOpenOwnProfile = useCallback(() => {
     if (!user) {
@@ -512,10 +581,8 @@ export function TradezPage({
     [user, onNavigate, openSignInModal],
   );
 
-
-
-  const handleSelectMediaTab = useCallback(
-    (tab: MediaType) => {
+  const handleSelectMediaFilter = useCallback(
+    (tab: FeedMediaFilter) => {
       setActiveMediaTab(tab);
       onNavigate({kind: 'tradez', mediaTab: tab});
     },
@@ -526,14 +593,15 @@ export function TradezPage({
     (channel: SidebarChannel) => {
       if (channel === 'home') {
         onNavigate({kind: 'home'});
-      } else if (channel === 'audio') {
-        setActiveMediaTab('audio');
-        onNavigate({kind: 'tradez', mediaTab: 'audio'});
-      } else if (channel === 'video') {
-        setActiveMediaTab('video');
-        onNavigate({kind: 'tradez', mediaTab: 'video'});
+      } else if (channel === 'demos') {
+        setActiveMediaTab('all');
+        onNavigate({kind: 'tradez', mediaTab: 'all'});
       } else if (channel === 'trades') {
-        onNavigate({kind: 'trades'});
+        onNavigate({kind: 'trades', initialSubTab: 'duels'});
+      } else if (channel === 'bounties') {
+        onNavigate({kind: 'trades', initialSubTab: 'bounties'});
+      } else if (channel === 'clash') {
+        onNavigate({kind: 'trades', initialSubTab: 'clash'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
       } else if (channel === 'notifications') {
@@ -546,15 +614,13 @@ export function TradezPage({
         handleOpenOwnProfile();
       } else if (channel === 'settings') {
         onNavigate({kind: 'settings'});
-      } else if (channel === 'credits') {
-        onNavigate({kind: 'credits'});
       }
     },
     [handleOpenDMInbox, handleOpenOwnProfile, onNavigate],
   );
 
   const loadFeed = useCallback(
-    async (tab: MediaType, isManualRefresh = false) => {
+    async (tab: FeedMediaFilter, isManualRefresh = false) => {
       if (isManualRefresh) setRefreshing(true);
       else setLoadingFeed(true);
       setFeedError(null);
@@ -573,6 +639,9 @@ export function TradezPage({
 
         loadedTabsRef.current.add(tab);
         setTracks((prev) => {
+          if (tab === 'all') {
+            return page.tracks;
+          }
           const otherTabTracks = prev.filter((t) => t.media_type !== tab);
           const merged = [...page.tracks, ...otherTabTracks];
           merged.sort(
@@ -587,9 +656,9 @@ export function TradezPage({
         }
       } catch (err) {
         const msg =
-          err instanceof Error ? err.message : 'Failed to load Tradez feed.';
+          err instanceof Error ? err.message : 'Failed to load Live Feed.';
         setFeedError(msg);
-        if (isManualRefresh) showError('Could not load Tradez', msg);
+        if (isManualRefresh) showError('Could not load Live Feed', msg);
       } finally {
         setLoadingFeed(false);
         setRefreshing(false);
@@ -607,9 +676,10 @@ export function TradezPage({
   const handleLoadMore = useCallback(async () => {
     if (loadingMore || !hasMoreByTab[activeMediaTab]) return;
     setLoadingMore(true);
-    const offset = tracksRef.current.filter(
-      (t) => t.media_type === activeMediaTab,
-    ).length;
+    const offset =
+      activeMediaTab === 'all'
+        ? tracksRef.current.length
+        : tracksRef.current.filter((t) => t.media_type === activeMediaTab).length;
 
     try {
       const page = await tradezService.fetchTracksFeedPage({
@@ -1001,9 +1071,14 @@ export function TradezPage({
           .catch(() => undefined);
       }
 
-      setActiveMediaTab(targetMedia);
+      setActiveMediaTab(
+        foundTrack ? foundTrack.media_type : mediaTypeHint ? mediaTypeHint : 'all',
+      );
       setSelectedGenre('all');
-      onNavigate({kind: 'tradez', mediaTab: targetMedia});
+      onNavigate({
+        kind: 'tradez',
+        mediaTab: foundTrack ? foundTrack.media_type : (mediaTypeHint ?? 'all'),
+      });
       setHighlightedTrackId(targetTrackId);
 
       window.setTimeout(() => {
@@ -1046,7 +1121,7 @@ export function TradezPage({
       n.type === 'trade_duel_completed'
     ) {
       setInitialTradeRoomId(n.metadata?.tradeRoomId ?? null);
-      onNavigate({kind: 'trades'});
+      onNavigate({kind: 'trades', initialSubTab: 'duels'});
       return;
     }
 
@@ -1095,7 +1170,7 @@ export function TradezPage({
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((t) => {
-      if (t.media_type !== activeMediaTab) return false;
+      if (activeMediaTab !== 'all' && t.media_type !== activeMediaTab) return false;
       const trackGenre = t.genre?.trim() || UNDETERMINED_GENRE;
       if (selectedGenre !== 'all' && trackGenre !== selectedGenre) return false;
       if (!q) return true;
@@ -1141,6 +1216,10 @@ export function TradezPage({
   ) => {
     if (!user || !profile || !activeProvider) {
       openSignInModal('Sign in with Discord or Google to comment.');
+      return;
+    }
+    if (timeoutInfo.timedOut) {
+      showError('Timed out', 'You are currently muted from commenting.');
       return;
     }
 
@@ -1230,7 +1309,12 @@ export function TradezPage({
     );
 
     try {
-      await tradezService.deleteComment(commentId, user.id, activeProvider);
+      await tradezService.deleteComment(
+        commentId,
+        user.id,
+        activeProvider,
+        profile?.is_owner === true,
+      );
       showSuccess('Comment deleted');
     } catch (err) {
       setTracks(previousTracks);
@@ -1292,9 +1376,13 @@ export function TradezPage({
         openSignInModal('Sign in to send a trade offer.');
         return;
       }
+      if (timeoutInfo.timedOut) {
+        showError('Timed out', 'You are currently muted from trading.');
+        return;
+      }
       setTradeTargetTrack(track);
     },
-    [user, activeProvider, openSignInModal],
+    [user, activeProvider, timeoutInfo.timedOut, openSignInModal, showError],
   );
 
   const handleInlineGenreRequest = async (e: FormEvent) => {
@@ -1302,6 +1390,10 @@ export function TradezPage({
     if (submittingGenreRequest) return;
     if (!user || !activeProvider) {
       openSignInModal('Sign in to request a new genre.');
+      return;
+    }
+    if (timeoutInfo.timedOut) {
+      showError('Timed out', 'You are currently muted.');
       return;
     }
     const parsed = genreNameSchema.safeParse(newGenreInput);
@@ -1356,7 +1448,6 @@ export function TradezPage({
           profile={profile}
           provider={activeProvider}
           route={route}
-          activeMediaTab={activeMediaTab}
           desktopPanelOpen={desktopPanelOpen}
           membersOpen={membersOpen}
           onlineCount={onlineCount}
@@ -1367,7 +1458,6 @@ export function TradezPage({
           onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
           onToggleMembers={() => setMembersOpen((prev) => !prev)}
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
-          onSelectMediaTab={handleSelectMediaTab}
           onNavigate={onNavigate}
           onOpenDrop={handleOpenDrop}
           onOpenProfile={handleOpenOwnProfile}
@@ -1390,15 +1480,22 @@ export function TradezPage({
           onSelectNotification={handleSelectNotification}
         />
 
+        <LiveTickerBar
+          onClickTrack={(id) => jumpToTrack(id)}
+          onClickDuel={(roomId) => {
+            setInitialTradeRoomId(roomId);
+            onNavigate({kind: 'trades', initialSubTab: 'duels'});
+          }}
+          onClickCrews={() => onNavigate({kind: 'crews'})}
+        />
+
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <DiscordSidebar
             user={user}
             profile={profile}
             provider={activeProvider}
             route={route}
-            activeMediaTab={activeMediaTab}
-            audioCount={counts.audio}
-            videoCount={counts.video}
+            totalDemosCount={counts.audio + counts.video}
             unreadNotificationsCount={unreadNotificationsCount}
             unreadDmsCount={unreadDmsCount}
             incomingTradesCount={incomingTradesCount}
@@ -1418,7 +1515,38 @@ export function TradezPage({
             onSignOut={onSignOut}
           />
 
-          <main className="min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 pb-20 md:pb-5">
+          <main
+            className={`min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 ${
+              activeTrackId ? 'pb-36 md:pb-24' : 'pb-20 md:pb-5'
+            }`}
+          >
+            {timeoutInfo.timedOut ? (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/55 bg-amber-500/12 px-4 py-3 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <div className="flex items-center gap-2.5">
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                  <div>
+                    <span className="font-extrabold">Account Muted</span>
+                    {timeoutRemainingLabel ? (
+                      <span className="ml-2 font-mono font-bold tabular-nums">
+                        · {timeoutRemainingLabel} left
+                      </span>
+                    ) : null}
+                    {timeoutInfo.reason ? (
+                      <p className="mt-0.5 text-[11px] opacity-85">
+                        Reason: {timeoutInfo.reason}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold opacity-80">
+                  Read-only mode active
+                </span>
+              </div>
+            ) : null}
+
             <ErrorBoundary
               resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
               onResetRoute={() => onNavigate({kind: 'home'})}
@@ -1426,10 +1554,20 @@ export function TradezPage({
               {route.kind === 'home' ? (
                 <HomeView
                   isSignedIn={Boolean(user)}
-                  audioCount={counts.audio}
-                  videoCount={counts.video}
+                  userId={user?.id ?? null}
+                  provider={activeProvider}
+                  profile={profile}
+                  tracks={tracks}
+                  isTimedOut={timeoutInfo.timedOut}
                   onNavigate={onNavigate}
                   onOpenSignIn={openSignInModal}
+                  onOpenDrop={handleOpenDrop}
+                  onJumpToTrack={(id) => jumpToTrack(id)}
+                  onSpectateDuel={(roomId) => {
+                    setInitialTradeRoomId(roomId);
+                    onNavigate({kind: 'trades', initialSubTab: 'duels'});
+                  }}
+                  onNavigateToProfile={navigateToProfile}
                 />
               ) : route.kind === 'public-profile' ? (
                 <PublicProfileView
@@ -1446,7 +1584,7 @@ export function TradezPage({
                   onOfferTrade={handleOfferTrade}
                   onModerateUser={(target) => setModerationTarget(target)}
                   onNavigateToProfile={navigateToProfile}
-                  onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'audio'})}
+                  onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
                   onRequireSignIn={openSignInModal}
                 />
               ) : route.kind === 'trades' ? (
@@ -1455,6 +1593,9 @@ export function TradezPage({
                     userId={user?.id ?? null}
                     provider={activeProvider}
                     isOwnerActor={profile?.is_owner === true}
+                    isTimedOut={timeoutInfo.timedOut}
+                    approvedGenres={approvedGenres}
+                    initialSubTab={route.initialSubTab}
                     initialRoomId={initialTradeRoomId}
                     onClearInitialRoomId={() => setInitialTradeRoomId(null)}
                     onTradeCompleted={() => {
@@ -1479,6 +1620,7 @@ export function TradezPage({
                     userId={user?.id ?? null}
                     provider={activeProvider}
                     profile={profile}
+                    isTimedOut={timeoutInfo.timedOut}
                     onNavigateToProfile={navigateToProfile}
                     onCrewMembershipChanged={(crew) => {
                       if (!profile) return;
@@ -1555,6 +1697,7 @@ export function TradezPage({
                   onProfileUpdated={onProfileUpdated}
                   onAccountDeleted={onAccountDeleted}
                   onOpenSignIn={openSignInModal}
+                  onNavigateToProfile={navigateToProfile}
                 />
               ) : route.kind === 'profile' && user && profile ? (
                 <ProfileView
@@ -1581,24 +1724,50 @@ export function TradezPage({
                   onRequireSignIn={openSignInModal}
                 />
               ) : (
-                <section
-                  aria-label={
-                    activeMediaTab === 'video' ? 'Video Demos feed' : 'Audio Demos feed'
-                  }
-                  className="min-w-0 space-y-5"
-                >
+                <section aria-label="Live Feed" className="min-w-0 space-y-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                        {activeMediaTab === 'video' ? 'Video Demos' : 'Audio Demos'}
-                      </h1>
-                      <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                        All For The Love Of Zounds
-                      </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div>
+                        <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                          Live Feed
+                        </h1>
+                        <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                          Audio &amp; Rig Videos
+                        </p>
+                      </div>
+
+                      <div
+                        role="tablist"
+                        aria-label="Media type filter"
+                        className="inline-flex min-h-[38px] items-center rounded-xl border border-zinc-200/80 bg-white p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+                      >
+                        {(
+                          [
+                            {id: 'all', label: 'All'},
+                            {id: 'audio', label: 'Audio'},
+                            {id: 'video', label: 'Video'},
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeMediaTab === opt.id}
+                            onClick={() => handleSelectMediaFilter(opt.id)}
+                            className={`min-h-[30px] rounded-lg px-3 text-xs font-bold transition-colors ${
+                              activeMediaTab === opt.id
+                                ? 'aftloz-accent-bg shadow-sm'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="relative flex-1 sm:w-56 sm:flex-initial">
+                      <div className="relative flex-1 sm:w-52 sm:flex-initial">
                         <Search
                           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
                           aria-hidden="true"
@@ -1612,6 +1781,21 @@ export function TradezPage({
                           className="min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                         />
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setAutoPlayNext(!autoPlayNext)}
+                        aria-pressed={autoPlayNext}
+                        title="Radio Mode: auto-play next track"
+                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                          autoPlayNext
+                            ? 'aftloz-accent-soft'
+                            : 'border-zinc-200/80 bg-white text-zinc-600 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white'
+                        }`}
+                      >
+                        <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Radio</span>
+                      </button>
 
                       <div
                         role="group"
@@ -1803,61 +1987,34 @@ export function TradezPage({
                     ) : null}
                   </div>
 
-                  {activeMediaTab === 'audio' ? (
-                    <AudioTradezList
-                      tracks={filteredTracks}
-                      loading={loadingFeed}
-                      error={feedError}
-                      searchQuery={searchQuery}
-                      currentUserId={user?.id ?? null}
-                      currentProvider={activeProvider}
-                      isOwner={profile?.is_owner === true}
-                      viewMode={viewMode}
-                      highlightedTrackId={highlightedTrackId}
-                      expandCommentsTrackId={expandCommentsTrackId}
-                      hasMore={hasMoreByTab.audio}
-                      loadingMore={loadingMore}
-                      onLoadMore={() => void handleLoadMore()}
-                      onRetry={() => void loadFeed('audio', false)}
-                      onOpenDrop={handleOpenDrop}
-                      onToggleReaction={handleToggleReaction}
-                      onAddComment={handleAddComment}
-                      onDeleteComment={handleDeleteComment}
-                      onEditTrack={handleOpenEditTrack}
-                      onDeleteTrack={handleDeleteTrack}
-                      onSuggestGenre={handleOpenSuggestGenre}
-                      onOfferTrade={handleOfferTrade}
-                      onNavigateToProfile={navigateToProfile}
-                      onRequireSignIn={openSignInModal}
-                    />
-                  ) : (
-                    <VideoSnippetsList
-                      tracks={filteredTracks}
-                      loading={loadingFeed}
-                      error={feedError}
-                      searchQuery={searchQuery}
-                      currentUserId={user?.id ?? null}
-                      currentProvider={activeProvider}
-                      isOwner={profile?.is_owner === true}
-                      viewMode={viewMode}
-                      highlightedTrackId={highlightedTrackId}
-                      expandCommentsTrackId={expandCommentsTrackId}
-                      hasMore={hasMoreByTab.video}
-                      loadingMore={loadingMore}
-                      onLoadMore={() => void handleLoadMore()}
-                      onRetry={() => void loadFeed('video', false)}
-                      onOpenDrop={handleOpenDrop}
-                      onToggleReaction={handleToggleReaction}
-                      onAddComment={handleAddComment}
-                      onDeleteComment={handleDeleteComment}
-                      onEditTrack={handleOpenEditTrack}
-                      onDeleteTrack={handleDeleteTrack}
-                      onSuggestGenre={handleOpenSuggestGenre}
-                      onOfferTrade={handleOfferTrade}
-                      onNavigateToProfile={navigateToProfile}
-                      onRequireSignIn={openSignInModal}
-                    />
-                  )}
+                  <AudioTradezList
+                    tracks={filteredTracks}
+                    loading={loadingFeed}
+                    error={feedError}
+                    searchQuery={searchQuery}
+                    currentUserId={user?.id ?? null}
+                    currentProvider={activeProvider}
+                    isOwner={profile?.is_owner === true}
+                    isTimedOut={timeoutInfo.timedOut}
+                    mediaFilter={activeMediaTab}
+                    viewMode={viewMode}
+                    highlightedTrackId={highlightedTrackId}
+                    expandCommentsTrackId={expandCommentsTrackId}
+                    hasMore={hasMoreByTab[activeMediaTab]}
+                    loadingMore={loadingMore}
+                    onLoadMore={() => void handleLoadMore()}
+                    onRetry={() => void loadFeed(activeMediaTab, false)}
+                    onOpenDrop={handleOpenDrop}
+                    onToggleReaction={handleToggleReaction}
+                    onAddComment={handleAddComment}
+                    onDeleteComment={handleDeleteComment}
+                    onEditTrack={handleOpenEditTrack}
+                    onDeleteTrack={handleDeleteTrack}
+                    onSuggestGenre={handleOpenSuggestGenre}
+                    onOfferTrade={handleOfferTrade}
+                    onNavigateToProfile={navigateToProfile}
+                    onRequireSignIn={openSignInModal}
+                  />
                 </section>
               )}
             </ErrorBoundary>
@@ -1873,6 +2030,8 @@ export function TradezPage({
         </div>
       </div>
 
+        <MiniPlayerBar onJumpToTrack={(id) => jumpToTrack(id)} />
+
         {user && activeProvider && dropModalOpen ? (
           <Suspense fallback={null}>
             <DropMediaModal
@@ -1880,11 +2039,12 @@ export function TradezPage({
               userId={user.id}
               provider={activeProvider}
               isOwner={profile?.is_owner === true}
+              isTimedOut={timeoutInfo.timedOut}
               approvedGenres={approvedGenres}
-              defaultMediaType={activeMediaTab}
+              defaultMediaType={activeMediaTab === 'video' ? 'video' : 'audio'}
               onClose={() => setDropModalOpen(false)}
               onTrackCreated={(createdTrack: Track) => {
-                const mediaType: MediaType = createdTrack.media_type ?? activeMediaTab;
+                const mediaType: MediaType = createdTrack.media_type ?? 'audio';
                 const optimisticTrack: TrackWithDetails = {
                   ...createdTrack,
                   media_type: mediaType,
@@ -1951,6 +2111,9 @@ export function TradezPage({
                           title: updated.title,
                           description: updated.description,
                           genre: updated.genre,
+                          ...(updated.cover_theme !== undefined
+                            ? {cover_theme: updated.cover_theme}
+                            : {}),
                         }
                       : t,
                   ),

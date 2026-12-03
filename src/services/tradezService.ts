@@ -63,6 +63,7 @@ const TRACK_SELECT_WITH_PROVIDER = `
     is_owner,
     is_vip,
     successful_trades_count,
+    streak_days,
     discord_accent_color,
     crew_id
   ),
@@ -188,7 +189,8 @@ function isMissingV2ProfileColumn(err: {code?: string; message?: string} | null)
       msg.includes('discord_accent_color') ||
       msg.includes('crew_id') ||
       msg.includes('is_vip') ||
-      msg.includes('successful_trades_count'))
+      msg.includes('successful_trades_count') ||
+      msg.includes('streak_days'))
   );
 }
 
@@ -381,6 +383,8 @@ function mapTrackRow(
     file_size_bytes:
       row.file_size_bytes !== null ? Number(row.file_size_bytes) : null,
     media_type: inferMediaType(row),
+    cover_url: row.cover_url ?? null,
+    cover_theme: row.cover_theme ?? null,
     is_hidden: row.is_hidden,
     created_at: row.created_at,
     profile: uploaderProfile,
@@ -495,20 +499,21 @@ export const tradezService = {
   async fetchTracksFeedPage(params: {
     currentUserId: string | null;
     currentProvider?: AuthProviderType | null;
-    mediaType: MediaType;
+    mediaType: 'all' | MediaType;
     limit?: number;
     offset?: number;
   }): Promise<{tracks: TrackWithDetails[]; hasMore: boolean}> {
     const limit = params.limit ?? 15;
     const offset = params.offset ?? 0;
     const supabase = getSupabaseClient();
+    const wantsFilteredMedia = params.mediaType !== 'all';
 
     const runQuery = (selectClause: string, filterMediaType: boolean) => {
       let query = supabase
         .from('tracks')
         .select(selectClause)
         .eq('is_hidden', false);
-      if (filterMediaType) {
+      if (filterMediaType && wantsFilteredMedia) {
         query = query.eq('media_type', params.mediaType);
       }
       return query
@@ -516,8 +521,8 @@ export const tradezService = {
         .range(offset, offset + limit);
     };
 
-    let usedMediaFilter = true;
-    let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER, true);
+    let usedMediaFilter = wantsFilteredMedia;
+    let {data, error} = await runQuery(TRACK_SELECT_WITH_PROVIDER, usedMediaFilter);
 
     if (error && (error.message ?? '').includes('media_type')) {
       usedMediaFilter = false;
@@ -569,9 +574,10 @@ export const tradezService = {
     );
 
     return {
-      tracks: usedMediaFilter
-        ? mapped
-        : mapped.filter((item) => item.media_type === params.mediaType),
+      tracks:
+        !wantsFilteredMedia || usedMediaFilter
+          ? mapped
+          : mapped.filter((item) => item.media_type === params.mediaType),
       hasMore,
     };
   },
@@ -736,6 +742,8 @@ export const tradezService = {
     durationSeconds: number | null;
     fileSizeBytes: number;
     mediaType: MediaType;
+    coverUrl?: string | null;
+    coverTheme?: string | null;
   }): Promise<Track> {
     const supabase = getSupabaseClient();
     const normalizedGenre =
@@ -745,7 +753,12 @@ export const tradezService = {
 
     const buildPayload = (
       dur: number | null,
-      opts: {withProvider: boolean; withMediaType: boolean; withGenre: boolean},
+      opts: {
+        withProvider: boolean;
+        withMediaType: boolean;
+        withGenre: boolean;
+        withCover: boolean;
+      },
     ): Record<string, unknown> => {
       const payload: Record<string, unknown> = {
         user_id: params.userId,
@@ -760,13 +773,24 @@ export const tradezService = {
       if (opts.withProvider) payload.provider = params.provider;
       if (opts.withMediaType) payload.media_type = params.mediaType;
       if (opts.withGenre) payload.genre = normalizedGenre;
+      if (opts.withCover) {
+        if (params.coverUrl) payload.cover_url = params.coverUrl;
+        if (params.coverTheme) payload.cover_theme = params.coverTheme;
+      }
       return payload;
     };
 
     let durValue = params.durationSeconds;
     let {data, error} = await supabase
       .from('tracks')
-      .insert(buildPayload(durValue, {withProvider: true, withMediaType: true, withGenre: true}))
+      .insert(
+        buildPayload(durValue, {
+          withProvider: true,
+          withMediaType: true,
+          withGenre: true,
+          withCover: true,
+        }),
+      )
       .select()
       .single();
 
@@ -774,7 +798,14 @@ export const tradezService = {
       durValue = Math.round(durValue);
       const retryInt = await supabase
         .from('tracks')
-        .insert(buildPayload(durValue, {withProvider: true, withMediaType: true, withGenre: true}))
+        .insert(
+          buildPayload(durValue, {
+            withProvider: true,
+            withMediaType: true,
+            withGenre: true,
+            withCover: true,
+          }),
+        )
         .select()
         .single();
       data = retryInt.data;
@@ -782,31 +813,69 @@ export const tradezService = {
     }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
-      const retryNoGenre = await supabase
+      const retryNoCover = await supabase
         .from('tracks')
-        .insert(buildPayload(durValue, {withProvider: true, withMediaType: true, withGenre: false}))
+        .insert(
+          buildPayload(durValue, {
+            withProvider: true,
+            withMediaType: true,
+            withGenre: true,
+            withCover: false,
+          }),
+        )
         .select()
         .single();
-      data = retryNoGenre.data;
-      error = retryNoGenre.error;
+      data = retryNoCover.data;
+      error = retryNoCover.error;
 
       if (error && (error.code === '42703' || error.code === 'PGRST204')) {
-        const retryMedia = await supabase
+        const retryNoGenre = await supabase
           .from('tracks')
-          .insert(buildPayload(durValue, {withProvider: false, withMediaType: true, withGenre: false}))
+          .insert(
+            buildPayload(durValue, {
+              withProvider: true,
+              withMediaType: true,
+              withGenre: false,
+              withCover: false,
+            }),
+          )
           .select()
           .single();
-        data = retryMedia.data;
-        error = retryMedia.error;
+        data = retryNoGenre.data;
+        error = retryNoGenre.error;
 
         if (error && (error.code === '42703' || error.code === 'PGRST204')) {
-          const legacy = await supabase
+          const retryMedia = await supabase
             .from('tracks')
-            .insert(buildPayload(durValue, {withProvider: false, withMediaType: false, withGenre: false}))
+            .insert(
+              buildPayload(durValue, {
+                withProvider: false,
+                withMediaType: true,
+                withGenre: false,
+                withCover: false,
+              }),
+            )
             .select()
             .single();
-          data = legacy.data;
-          error = legacy.error;
+          data = retryMedia.data;
+          error = retryMedia.error;
+
+          if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+            const legacy = await supabase
+              .from('tracks')
+              .insert(
+                buildPayload(durValue, {
+                  withProvider: false,
+                  withMediaType: false,
+                  withGenre: false,
+                  withCover: false,
+                }),
+              )
+              .select()
+              .single();
+            data = legacy.data;
+            error = legacy.error;
+          }
         }
       }
     }
@@ -827,6 +896,8 @@ export const tradezService = {
     title: string;
     description: string | null;
     genre: string;
+    coverUrl?: string | null;
+    coverTheme?: string | null;
   }): Promise<Track> {
     const supabase = getSupabaseClient();
     const cleanTitle = params.title.trim().slice(0, 80);
@@ -842,14 +913,20 @@ export const tradezService = {
         ? params.genre.trim().slice(0, 40)
         : UNDETERMINED_GENRE;
 
-    const runUpdate = (includeGenre: boolean) => {
+    const runUpdate = (includeGenre: boolean, includeCover: boolean) => {
+      const payload: Record<string, unknown> = {
+        title: cleanTitle,
+        description: cleanDesc,
+      };
+      if (includeGenre) payload.genre = cleanGenre;
+      if (includeCover) {
+        if (params.coverUrl !== undefined) payload.cover_url = params.coverUrl;
+        if (params.coverTheme !== undefined) payload.cover_theme = params.coverTheme;
+      }
+
       let query = supabase
         .from('tracks')
-        .update(
-          includeGenre
-            ? {title: cleanTitle, description: cleanDesc, genre: cleanGenre}
-            : {title: cleanTitle, description: cleanDesc},
-        )
+        .update(payload)
         .eq('id', params.trackId);
 
       if (!params.isOwner) {
@@ -861,11 +938,17 @@ export const tradezService = {
       return query.select().single();
     };
 
-    let {data, error} = await runUpdate(true);
+    let {data, error} = await runUpdate(true, true);
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
-      const retry = await runUpdate(false);
-      data = retry.data;
-      error = retry.error;
+      const retryNoCover = await runUpdate(true, false);
+      data = retryNoCover.data;
+      error = retryNoCover.error;
+
+      if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+        const retry = await runUpdate(false, false);
+        data = retry.data;
+        error = retry.error;
+      }
     }
 
     if (error) {
@@ -1288,19 +1371,19 @@ export const tradezService = {
     commentId: string,
     userId: string,
     provider?: AuthProviderType,
+    isOwner?: boolean,
   ): Promise<void> {
     const supabase = getSupabaseClient();
-    let query = supabase
-      .from('comments')
-      .delete()
-      .eq('id', commentId)
-      .eq('user_id', userId);
-    if (provider) {
-      query = query.eq('provider', provider);
+    let query = supabase.from('comments').delete().eq('id', commentId);
+    if (!isOwner) {
+      query = query.eq('user_id', userId);
+      if (provider) {
+        query = query.eq('provider', provider);
+      }
     }
 
     let {error} = await query;
-    if (error && isMissingProviderColumn(error)) {
+    if (!isOwner && error && isMissingProviderColumn(error)) {
       const legacy = await supabase
         .from('comments')
         .delete()

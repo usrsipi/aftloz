@@ -16,6 +16,8 @@ interface CommentSectionProps {
   comments: CommentWithProfile[];
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isOwner?: boolean;
+  isTimedOut?: boolean;
   onAddComment: (
     trackId: string,
     body: string,
@@ -38,6 +40,8 @@ export function CommentSection({
   comments,
   currentUserId,
   currentProvider,
+  isOwner = false,
+  isTimedOut = false,
   onAddComment,
   onDeleteComment,
   onNavigateToProfile,
@@ -79,6 +83,10 @@ export function CommentSection({
   }, [comments]);
 
   const handleStartReply = (comment: CommentWithProfile, rootParentId: string) => {
+    if (isTimedOut) {
+      showError('Timed out', 'Comments are paused while you are timed out.');
+      return;
+    }
     if (!currentUserId) {
       if (onRequireSignIn) {
         onRequireSignIn('Sign in with Discord or Google to reply.');
@@ -122,6 +130,10 @@ export function CommentSection({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isTimedOut) {
+      showError('Timed out', 'Comments are paused while you are timed out.');
+      return;
+    }
     if (!currentUserId) {
       if (onRequireSignIn) {
         onRequireSignIn('Sign in with Discord or Google to comment.');
@@ -171,6 +183,8 @@ export function CommentSection({
                 trackOwnerProvider={trackOwnerProvider}
                 currentUserId={currentUserId}
                 currentProvider={currentProvider}
+                isOwner={isOwner}
+                isTimedOut={isTimedOut}
                 onReply={handleStartReply}
                 onDelete={(commentId) => onDeleteComment(trackId, commentId)}
                 onNavigateToProfile={onNavigateToProfile}
@@ -185,6 +199,8 @@ export function CommentSection({
                   trackOwnerProvider={trackOwnerProvider}
                   currentUserId={currentUserId}
                   currentProvider={currentProvider}
+                  isOwner={isOwner}
+                  isTimedOut={isTimedOut}
                   onReply={handleStartReply}
                   onDelete={(commentId) => onDeleteComment(trackId, commentId)}
                   onNavigateToProfile={onNavigateToProfile}
@@ -195,10 +211,14 @@ export function CommentSection({
         </div>
       )}
 
-      {currentUserId ? (
+      {isTimedOut ? (
+        <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+          Timed out — comments are paused until your timeout expires.
+        </div>
+      ) : currentUserId ? (
         <form onSubmit={handleSubmit} className="relative mt-3.5">
           {replyTarget ? (
-            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 px-3 py-1.5 text-xs text-cyan-700 dark:text-[#00F0FF]">
+            <div className="aftloz-accent-soft mb-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium">
                 <CornerDownRight className="h-3.5 w-3.5 shrink-0" />
                 Replying to <strong className="font-bold">@{replyTarget.username}</strong>
@@ -207,7 +227,7 @@ export function CommentSection({
                 type="button"
                 onClick={() => setReplyTarget(null)}
                 aria-label="Cancel reply"
-                className="flex min-h-[28px] min-w-[28px] items-center justify-center rounded-lg hover:bg-[#00F0FF]/15"
+                className="flex min-h-[28px] min-w-[28px] items-center justify-center rounded-lg hover:bg-white/10"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -241,7 +261,7 @@ export function CommentSection({
                     ? `Reply to @${replyTarget.username}...`
                     : 'Drop a comment or trade ask...'
                 }
-                className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
             </div>
 
@@ -249,7 +269,7 @@ export function CommentSection({
               type="submit"
               disabled={submittingComment || commentText.trim().length === 0}
               aria-label="Post comment"
-              className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="aftloz-accent-bg flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{submittingComment ? 'Sending...' : 'Post'}</span>
@@ -271,7 +291,7 @@ export function CommentSection({
               onClick={() =>
                 onRequireSignIn('Sign in with Discord or Google to comment.')
               }
-              className="min-h-[36px] rounded-lg bg-[#00F0FF] px-3 text-xs font-extrabold text-[#05080d] transition-all hover:brightness-110"
+              className="aftloz-accent-bg min-h-[36px] rounded-lg px-3 text-xs font-extrabold transition-all hover:brightness-110"
             >
               Sign In
             </button>

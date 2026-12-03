@@ -2,17 +2,19 @@ import type {AuthChangeEvent, Session, User} from '@supabase/supabase-js';
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {
-  banUserSchema,
   displayNameSchema,
+  moderationActionSchema,
   profileUpdateSchema,
   usernameSchema,
 } from '../lib/validation';
 import type {
   AuthProviderType,
-  BanDurationOption,
   CrewSummary,
+  KickDurationOption,
   MemberProfile,
   Profile,
+  TempBanDurationOption,
+  TimeoutDurationOption,
 } from '../types/database';
 import {crewService} from './crewService';
 
@@ -191,38 +193,55 @@ export function getHandleCooldownInfo(
 export function isProfileSuspended(
   profile: Pick<
     Profile | MemberProfile,
-    'is_owner' | 'is_banned_permanently' | 'banned_until' | 'ban_reason'
+    'is_owner' | 'banned_until' | 'ban_reason'
   > | null
   | undefined,
 ): {
   suspended: boolean;
-  permanent: boolean;
   until: string | null;
   reason: string | null;
 } {
   if (!profile || profile.is_owner) {
-    return {suspended: false, permanent: false, until: null, reason: null};
-  }
-  if (profile.is_banned_permanently) {
-    return {
-      suspended: true,
-      permanent: true,
-      until: null,
-      reason: profile.ban_reason ?? null,
-    };
+    return {suspended: false, until: null, reason: null};
   }
   if (profile.banned_until) {
     const untilMs = new Date(profile.banned_until).getTime();
     if (Number.isFinite(untilMs) && untilMs > Date.now()) {
       return {
         suspended: true,
-        permanent: false,
         until: profile.banned_until,
         reason: profile.ban_reason ?? null,
       };
     }
   }
-  return {suspended: false, permanent: false, until: null, reason: null};
+  return {suspended: false, until: null, reason: null};
+}
+
+export function isProfileTimedOut(
+  profile: Pick<
+    Profile | MemberProfile,
+    'is_owner' | 'timeout_until' | 'timeout_reason'
+  > | null
+  | undefined,
+): {
+  timedOut: boolean;
+  until: string | null;
+  reason: string | null;
+} {
+  if (!profile || profile.is_owner) {
+    return {timedOut: false, until: null, reason: null};
+  }
+  if (profile.timeout_until) {
+    const untilMs = new Date(profile.timeout_until).getTime();
+    if (Number.isFinite(untilMs) && untilMs > Date.now()) {
+      return {
+        timedOut: true,
+        until: profile.timeout_until,
+        reason: profile.timeout_reason ?? null,
+      };
+    }
+  }
+  return {timedOut: false, until: null, reason: null};
 }
 
 async function attachCrewToProfile(profile: Profile | null): Promise<Profile | null> {
@@ -1102,57 +1121,102 @@ export const authService = {
     return hydrated as Profile;
   },
 
-  async banUser(params: {
+  async recordDailyVisitStreak(provider: AuthProviderType): Promise<number> {
+    try {
+      const supabase = getSupabaseClient();
+      const {data, error} = await supabase.rpc('record_daily_streak', {
+        p_provider: provider,
+      });
+      if (error) return 0;
+      return typeof data === 'number' ? data : 0;
+    } catch {
+      return 0;
+    }
+  },
+
+  async applyModerationAction(params: {
     targetUserId: string;
     targetProvider: AuthProviderType;
-    duration: BanDurationOption;
-    reason: string;
+    mode: 'timeout' | 'temp_ban' | 'kick';
+    duration: TimeoutDurationOption | TempBanDurationOption | KickDurationOption;
+    reason?: string | null;
   }): Promise<void> {
-    const validated = banUserSchema.parse({
+    const validated = moderationActionSchema.parse({
+      mode: params.mode,
       duration: params.duration,
-      reason: params.reason,
+      reason: params.reason ?? '',
     });
 
-    let bannedUntil: string | null = null;
-    let isPermanent = false;
+    const durationMsMap: Record<string, number> = {
+      '5m': 5 * 60 * 1000,
+      '10m': 10 * 60 * 1000,
+      '15m': 15 * 60 * 1000,
+      '1h': 60 * 60 * 1000,
+      '24h': 24 * 60 * 60 * 1000,
+      '7d': 7 * 24 * 60 * 60 * 1000,
+      '30d': 30 * 24 * 60 * 60 * 1000,
+    };
 
-    const nowMs = Date.now();
-    switch (validated.duration) {
-      case '1h':
-        bannedUntil = new Date(nowMs + 60 * 60 * 1000).toISOString();
-        break;
-      case '24h':
-        bannedUntil = new Date(nowMs + 24 * 60 * 60 * 1000).toISOString();
-        break;
-      case '7d':
-        bannedUntil = new Date(nowMs + 7 * 24 * 60 * 60 * 1000).toISOString();
-        break;
-      case '30d':
-        bannedUntil = new Date(nowMs + 30 * 24 * 60 * 60 * 1000).toISOString();
-        break;
-      case 'permanent':
-        isPermanent = true;
-        break;
-    }
+    const untilIso = new Date(
+      Date.now() + (durationMsMap[validated.duration] ?? 60 * 60 * 1000),
+    ).toISOString();
+
+    const patch: Record<string, unknown> =
+      validated.mode === 'timeout'
+        ? {
+            timeout_until: untilIso,
+            timeout_reason: validated.reason,
+          }
+        : {
+            banned_until: untilIso,
+            is_banned_permanently: false,
+            ban_reason:
+              validated.reason ??
+              (validated.mode === 'kick' ? 'Kicked for a short cooldown.' : null),
+          };
 
     const supabase = getSupabaseClient();
     const {error} = await supabase
       .from('profiles')
-      .update({
-        banned_until: bannedUntil,
-        is_banned_permanently: isPermanent,
-        ban_reason: validated.reason,
-      })
+      .update(patch)
       .eq('id', params.targetUserId)
       .eq('provider', params.targetProvider);
 
     if (error) {
       if (error.code === '42703' || error.code === 'PGRST204') {
         throw new Error(
-          'Run supabase/migrations/004_trades_bans_crews_feedback.sql in Supabase SQL Editor to enable Moderation bans.',
+          'Run supabase/migrations/010_timeouts_instant_end_trade_and_genre_crud.sql in Supabase SQL Editor first.',
         );
       }
-      throw new Error(error.message || 'Could not update user ban status.');
+      throw new Error(error.message || 'Could not apply moderation action.');
+    }
+  },
+
+  async clearModerationAction(params: {
+    targetUserId: string;
+    targetProvider: AuthProviderType;
+    scope: 'timeout' | 'ban' | 'all';
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+    const patch: Record<string, unknown> = {};
+    if (params.scope === 'timeout' || params.scope === 'all') {
+      patch.timeout_until = null;
+      patch.timeout_reason = null;
+    }
+    if (params.scope === 'ban' || params.scope === 'all') {
+      patch.banned_until = null;
+      patch.is_banned_permanently = false;
+      patch.ban_reason = null;
+    }
+
+    const {error} = await supabase
+      .from('profiles')
+      .update(patch)
+      .eq('id', params.targetUserId)
+      .eq('provider', params.targetProvider);
+
+    if (error) {
+      throw new Error(error.message || 'Could not clear moderation status.');
     }
   },
 
@@ -1160,20 +1224,7 @@ export const authService = {
     targetUserId: string;
     targetProvider: AuthProviderType;
   }): Promise<void> {
-    const supabase = getSupabaseClient();
-    const {error} = await supabase
-      .from('profiles')
-      .update({
-        banned_until: null,
-        is_banned_permanently: false,
-        ban_reason: null,
-      })
-      .eq('id', params.targetUserId)
-      .eq('provider', params.targetProvider);
-
-    if (error) {
-      throw new Error(error.message || 'Could not unban user.');
-    }
+    return this.clearModerationAction({...params, scope: 'all'});
   },
 
   async deleteUserAccountByOwner(params: {

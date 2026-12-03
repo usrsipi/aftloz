@@ -3,46 +3,44 @@ import {
   ArrowLeftRight,
   Bell,
   Crown,
-  FileAudio,
-  Film,
+  Flame,
   Home,
+  ListChecks,
   LogIn,
   LogOut,
   MessageCircle,
   MessageSquarePlus,
+  Music2,
   Settings,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {getDisplayName, getHandleTag} from '../../lib/profileDisplay';
 import type {AppRoute} from '../../lib/routing';
-import type {AuthProviderType, MediaType, Profile} from '../../types/database';
+import type {AuthProviderType, Profile} from '../../types/database';
 import {AftlozLogo} from './AftlozLogo';
 import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
 export type SidebarChannel =
   | 'home'
-  | 'audio'
-  | 'video'
+  | 'demos'
   | 'trades'
+  | 'bounties'
+  | 'clash'
   | 'crews'
   | 'notifications'
   | 'messages'
   | 'owner'
   | 'profile'
-  | 'settings'
-  | 'credits';
+  | 'settings';
 
 interface DiscordSidebarProps {
   user: User | null;
   profile: Profile | null;
   provider: AuthProviderType | null;
   route: AppRoute;
-  activeMediaTab: MediaType;
-  audioCount: number;
-  videoCount: number;
+  totalDemosCount: number;
   unreadNotificationsCount: number;
   unreadDmsCount: number;
   incomingTradesCount?: number;
@@ -61,9 +59,7 @@ export function DiscordSidebar({
   profile,
   provider,
   route,
-  activeMediaTab,
-  audioCount,
-  videoCount,
+  totalDemosCount,
   unreadNotificationsCount,
   unreadDmsCount,
   incomingTradesCount = 0,
@@ -80,11 +76,13 @@ export function DiscordSidebar({
     route.kind === 'home'
       ? 'home'
       : route.kind === 'tradez'
-        ? activeMediaTab === 'video'
-          ? 'video'
-          : 'audio'
+        ? 'demos'
         : route.kind === 'trades'
-          ? 'trades'
+          ? route.initialSubTab === 'bounties'
+            ? 'bounties'
+            : route.initialSubTab === 'clash'
+              ? 'clash'
+              : 'trades'
           : route.kind === 'crews'
             ? 'crews'
             : route.kind === 'notifications'
@@ -93,11 +91,9 @@ export function DiscordSidebar({
                 ? 'messages'
                 : route.kind === 'owner'
                   ? 'owner'
-                  : route.kind === 'settings'
+                  : route.kind === 'settings' || route.kind === 'credits'
                     ? 'settings'
-                    : route.kind === 'credits'
-                      ? 'credits'
-                      : 'public';
+                    : 'public';
 
   const handleChannelClick = (channel: SidebarChannel) => {
     onSelectChannel(channel);
@@ -155,60 +151,37 @@ export function DiscordSidebar({
           </button>
         </div>
 
-        {/* Grouped Demos Section */}
+        {/* Music & Trading */}
         <div className="mt-4">
           <p className="px-3 pb-1.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-            Demos
+            Music &amp; Trading
           </p>
           <div className="space-y-1">
             <button
               type="button"
-              onClick={() => handleChannelClick('audio')}
+              onClick={() => handleChannelClick('demos')}
               className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
-                activeChannel === 'audio'
-                  ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
+                activeChannel === 'demos'
+                  ? 'aftloz-accent-soft border dark:text-white'
                   : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
-                <FileAudio
+                <Music2
                   className={`h-4 w-4 shrink-0 ${
-                    activeChannel === 'audio'
+                    activeChannel === 'demos'
                       ? 'aftloz-accent-text'
                       : 'text-zinc-400 dark:text-zinc-500'
                   }`}
                   aria-hidden="true"
                 />
-                <span className="truncate">Audio Demos</span>
+                <span className="truncate">Live Feed</span>
               </span>
-              <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-400 dark:text-zinc-500">
-                {audioCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleChannelClick('video')}
-              className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
-                activeChannel === 'video'
-                  ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
-                  : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 truncate">
-                <Film
-                  className={`h-4 w-4 shrink-0 ${
-                    activeChannel === 'video'
-                      ? 'aftloz-accent-text'
-                      : 'text-zinc-400 dark:text-zinc-500'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">Video Demos</span>
-              </span>
-              <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-400 dark:text-zinc-500">
-                {videoCount}
-              </span>
+              {totalDemosCount > 0 ? (
+                <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-400 dark:text-zinc-500">
+                  {totalDemosCount}
+                </span>
+              ) : null}
             </button>
 
             <button
@@ -216,7 +189,7 @@ export function DiscordSidebar({
               onClick={() => handleChannelClick('trades')}
               className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
                 activeChannel === 'trades'
-                  ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
+                  ? 'aftloz-accent-soft border dark:text-white'
                   : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
               }`}
             >
@@ -229,13 +202,53 @@ export function DiscordSidebar({
                   }`}
                   aria-hidden="true"
                 />
-                <span className="truncate">Trades</span>
+                <span className="truncate">1v1 Duels</span>
               </span>
               {incomingTradesCount > 0 ? (
                 <span className="aftloz-accent-bg rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums">
                   {incomingTradesCount > 99 ? '99+' : incomingTradesCount}
                 </span>
               ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleChannelClick('bounties')}
+              className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                activeChannel === 'bounties'
+                  ? 'aftloz-accent-soft border dark:text-white'
+                  : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
+              }`}
+            >
+              <ListChecks
+                className={`h-4 w-4 shrink-0 ${
+                  activeChannel === 'bounties'
+                    ? 'aftloz-accent-text'
+                    : 'text-zinc-400 dark:text-zinc-500'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Want List</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleChannelClick('clash')}
+              className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                activeChannel === 'clash'
+                  ? 'border border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                  : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
+              }`}
+            >
+              <Flame
+                className={`h-4 w-4 shrink-0 ${
+                  activeChannel === 'clash'
+                    ? 'text-rose-400'
+                    : 'text-zinc-400 dark:text-zinc-500'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Friday Clash</span>
             </button>
           </div>
         </div>
@@ -268,7 +281,7 @@ export function DiscordSidebar({
             onClick={() => handleChannelClick('notifications')}
             className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
               activeChannel === 'notifications'
-                ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
+                ? 'aftloz-accent-soft border dark:text-white'
                 : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
             }`}
           >
@@ -295,7 +308,7 @@ export function DiscordSidebar({
             onClick={() => handleChannelClick('messages')}
             className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-3 text-xs font-semibold transition-colors ${
               activeChannel === 'messages'
-                ? 'aftloz-accent-soft border text-cyan-800 dark:text-white'
+                ? 'aftloz-accent-soft border dark:text-white'
                 : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
             }`}
           >
@@ -316,26 +329,6 @@ export function DiscordSidebar({
               </span>
             ) : null}
           </button>
-
-          <button
-            type="button"
-            onClick={() => handleChannelClick('credits')}
-            className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
-              activeChannel === 'credits'
-                ? 'bg-[#FFB800]/14 text-amber-700 dark:text-[#FFB800]'
-                : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
-            }`}
-          >
-            <Sparkles
-              className={`h-4 w-4 shrink-0 ${
-                activeChannel === 'credits'
-                  ? 'text-[#FFB800]'
-                  : 'text-zinc-400 dark:text-zinc-500'
-              }`}
-              aria-hidden="true"
-            />
-            <span>Credits</span>
-          </button>
         </div>
 
         {/* Dedicated Owner Hub Section (visible ONLY when is_owner === true) */}
@@ -344,15 +337,15 @@ export function DiscordSidebar({
             <div className="my-3.5 border-t border-[#FFB800]/30" />
             <div className="space-y-1">
               <p className="px-3 pb-1 font-mono text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
-                Owner
+                Founder Control
               </p>
               <button
                 type="button"
                 onClick={() => handleChannelClick('owner')}
-                className={`flex min-h-[40px] w-full items-center justify-between rounded-xl border px-3 text-xs font-bold transition-colors ${
+                className={`flex min-h-[42px] w-full items-center justify-between rounded-xl border px-3 text-xs font-extrabold transition-colors ${
                   activeChannel === 'owner'
-                    ? 'border-[#FFB800]/65 bg-[#FFB800]/18 text-amber-900 dark:text-[#FFB800]'
-                    : 'border-transparent text-amber-800 hover:border-[#FFB800]/35 hover:bg-[#FFB800]/10 dark:text-amber-300 dark:hover:text-[#FFB800]'
+                    ? 'border-[#FFB800]/75 bg-gradient-to-r from-[#FFB800]/22 to-amber-500/10 text-amber-900 shadow-[0_0_20px_-8px_rgba(245,158,11,0.55)] dark:text-[#FFB800]'
+                    : 'border-[#FFB800]/35 bg-[#FFB800]/8 text-amber-800 hover:border-[#FFB800]/65 hover:bg-[#FFB800]/16 dark:text-amber-300 dark:hover:text-[#FFB800]'
                 }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
@@ -381,7 +374,7 @@ export function DiscordSidebar({
           className="flex min-h-[36px] w-full items-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-3 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-zinc-900 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]/80 dark:text-zinc-400 dark:hover:border-[var(--aftloz-accent-border)] dark:hover:text-zinc-100"
         >
           <MessageSquarePlus className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">Suggest / Request Site Change</span>
+          <span className="truncate">Suggest / Report</span>
         </button>
       </div>
 

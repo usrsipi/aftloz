@@ -14,6 +14,8 @@ interface CommentItemProps {
   trackOwnerProvider?: string;
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
+  isOwner?: boolean;
+  isTimedOut?: boolean;
   onReply: (comment: CommentWithProfile, rootParentId: string) => void;
   onDelete: (commentId: string) => Promise<void>;
   onNavigateToProfile?: (username: string) => void;
@@ -27,6 +29,8 @@ export function CommentItem({
   trackOwnerProvider,
   currentUserId,
   currentProvider,
+  isOwner = false,
+  isTimedOut = false,
   onReply,
   onDelete,
   onNavigateToProfile,
@@ -44,11 +48,13 @@ export function CommentItem({
       !trackOwnerProvider ||
       comment.provider === trackOwnerProvider);
 
-  const canDeleteComment = Boolean(
+  const isOwnComment = Boolean(
     currentUserId &&
       comment.user_id === currentUserId &&
       (!comment.provider || !currentProvider || comment.provider === currentProvider),
   );
+
+  const canDeleteComment = isOwnComment || isOwner;
 
   const handleOpenAuthor = (el: HTMLElement) => {
     if (popover && comment.profile) {
@@ -133,7 +139,7 @@ export function CommentItem({
 
           {isVipFounder ? (
             <span className="inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-amber-300">
-              FOUNDER / VIP
+              FOUNDER
             </span>
           ) : null}
 
@@ -163,23 +169,25 @@ export function CommentItem({
           {comment.body}
         </p>
 
-        <div className="mt-1.5 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onReply(comment, rootParentId)}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 -ml-2 text-xs font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-          >
-            <CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reply</span>
-          </button>
-        </div>
+        {!isTimedOut ? (
+          <div className="mt-1.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onReply(comment, rootParentId)}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 -ml-2 text-xs font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            >
+              <CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Reply</span>
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {canDeleteComment ? (
         <button
           type="button"
-          onClick={() => onDelete(comment.id)}
-          aria-label="Delete your comment"
+          onClick={() => void onDelete(comment.id)}
+          aria-label="Delete comment"
           className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
         >
           <Trash2 className="h-3.5 w-3.5" />

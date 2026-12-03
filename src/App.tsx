@@ -27,6 +27,9 @@ function AFTLOZShell() {
   const [initializing, setInitializing] = useState(true);
   const [loadingProfile, setLoadingProfile] = useState(false);
 
+  const hasBootedOnceRef = useRef(false);
+  const loadedIdentityKeyRef = useRef<string | null>(null);
+  const recordedStreakKeyRef = useRef<string | null>(null);
   const inFlightProfileRef = useRef<{
     identityKey: string;
     promise: Promise<void>;
@@ -64,16 +67,22 @@ function AFTLOZShell() {
   }, [route.kind, profile?.username]);
 
   const loadUserProfile = useCallback(
-    async (activeSession: Session) => {
+    async (activeSession: Session, options?: {silent?: boolean}) => {
       const user = activeSession.user;
       const identity = authService.getAuthIdentity(user);
       const cacheKey = `${user.id}:${identity.provider}`;
+      const isSilent =
+        Boolean(options?.silent) ||
+        (hasBootedOnceRef.current && loadedIdentityKeyRef.current === cacheKey);
+
       if (inFlightProfileRef.current?.identityKey === cacheKey) {
         return inFlightProfileRef.current.promise;
       }
 
       const promise = (async () => {
-        setLoadingProfile(true);
+        if (!isSilent) {
+          setLoadingProfile(true);
+        }
         try {
           await authService.syncOwnerRole(user);
           let fetched = await authService.getProfile(user);
@@ -90,11 +99,33 @@ function AFTLOZShell() {
               fetched = syncRes.profile;
             }
           }
+
+          if (fetched && recordedStreakKeyRef.current !== cacheKey) {
+            recordedStreakKeyRef.current = cacheKey;
+            void authService
+              .recordDailyVisitStreak(identity.provider)
+              .then((streakDays) => {
+                if (streakDays > 0) {
+                  setProfile((prev) =>
+                    prev && prev.id === fetched?.id && prev.provider === fetched?.provider
+                      ? {...prev, streak_days: streakDays}
+                      : prev,
+                  );
+                }
+              })
+              .catch(() => undefined);
+          }
+
+          loadedIdentityKeyRef.current = cacheKey;
           setProfile(fetched);
         } catch (err) {
-          showError('Profile load failed', err);
+          if (!isSilent) {
+            showError('Profile load failed', err);
+          }
         } finally {
-          setLoadingProfile(false);
+          if (!isSilent) {
+            setLoadingProfile(false);
+          }
           if (inFlightProfileRef.current?.identityKey === cacheKey) {
             inFlightProfileRef.current = null;
           }
@@ -110,6 +141,7 @@ function AFTLOZShell() {
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setInitializing(false);
+      hasBootedOnceRef.current = true;
       return;
     }
 
@@ -126,10 +158,20 @@ function AFTLOZShell() {
         setAuthError(null);
         setSession(nextSession);
         if (nextSession?.user) {
-          void loadUserProfile(nextSession);
+          const identity = authService.getAuthIdentity(nextSession.user);
+          const nextKey = `${nextSession.user.id}:${identity.provider}`;
+          const sameIdentityAlreadyLoaded =
+            hasBootedOnceRef.current && loadedIdentityKeyRef.current === nextKey;
+          const isBackgroundRefresh =
+            event === 'TOKEN_REFRESHED' ||
+            event === 'USER_UPDATED' ||
+            sameIdentityAlreadyLoaded;
+          void loadUserProfile(nextSession, {silent: isBackgroundRefresh});
         }
       } else if (event === 'SIGNED_OUT') {
         inFlightProfileRef.current = null;
+        loadedIdentityKeyRef.current = null;
+        recordedStreakKeyRef.current = null;
         setSession(null);
         setProfile(null);
       } else if (event === 'INITIAL_SESSION' && nextSession?.user) {
@@ -153,7 +195,7 @@ function AFTLOZShell() {
         setSession(activeSession);
         if (activeSession?.user) {
           setAuthError(null);
-          await loadUserProfile(activeSession);
+          await loadUserProfile(activeSession, {silent: false});
         }
       } catch (err) {
         if (mounted) {
@@ -164,6 +206,7 @@ function AFTLOZShell() {
         }
       } finally {
         if (mounted) {
+          hasBootedOnceRef.current = true;
           setInitializing(false);
         }
       }
@@ -180,6 +223,8 @@ function AFTLOZShell() {
   const handleSignOut = async () => {
     await authService.signOut();
     inFlightProfileRef.current = null;
+    loadedIdentityKeyRef.current = null;
+    recordedStreakKeyRef.current = null;
     setSession(null);
     setProfile(null);
     navigate({kind: 'home'});
@@ -187,6 +232,8 @@ function AFTLOZShell() {
 
   const handleAccountDeleted = () => {
     inFlightProfileRef.current = null;
+    loadedIdentityKeyRef.current = null;
+    recordedStreakKeyRef.current = null;
     setSession(null);
     setProfile(null);
     navigate({kind: 'home'});
@@ -196,11 +243,11 @@ function AFTLOZShell() {
     return <MissingEnvScreen />;
   }
 
-  if (initializing || (session?.user && loadingProfile)) {
+  if (!hasBootedOnceRef.current && (initializing || (session?.user && loadingProfile))) {
     return <BassLoaderScreen />;
   }
 
-  if (session?.user && (!profile || !profile.username)) {
+  if (session?.user && !loadingProfile && (!profile || !profile.username)) {
     return (
       <OnboardingModal
         user={session.user}
@@ -217,7 +264,6 @@ function AFTLOZShell() {
       return (
         <SuspendedScreen
           profile={profile}
-          permanent={suspension.permanent}
           until={suspension.until}
           reason={suspension.reason}
           onSignOut={handleSignOut}

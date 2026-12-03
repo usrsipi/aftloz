@@ -23,6 +23,7 @@ import {useState, type ChangeEvent, type RefObject} from 'react';
 import {useToast} from '../../context/ToastContext';
 import type {AchievementStats} from '../../lib/achievements';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
+import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {PairFriendshipState} from '../../services/friendService';
 import type {Profile} from '../../types/database';
@@ -189,6 +190,15 @@ export function ProfileHero({
 
   const friendStatus = friendshipState?.status ?? 'none';
 
+  const rank = getRankInfo(
+    calculateMemberPoints({
+      dropsCount: stats.totalPosts,
+      tradeWinsCount: profile.successful_trades_count ?? 0,
+      fireCount: stats.reactionTotal,
+      streakDays: profile.streak_days ?? 0,
+    }),
+  );
+
   return (
     <>
       <div className="relative aspect-[3/1] w-full max-h-64 overflow-hidden bg-zinc-900">
@@ -278,6 +288,7 @@ export function ProfileHero({
               avatarUrl={profile.avatar_url}
               size="lg"
               isOwner={profile.is_owner === true}
+              rankRingClass={rank.ringClass}
               className="-mt-12 h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)]"
             />
             <div className="min-w-0">
@@ -293,6 +304,18 @@ export function ProfileHero({
                       aria-hidden="true"
                     />
                     <span>FOUNDER</span>
+                  </span>
+                ) : null}
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${rank.badgeClass}`}
+                >
+                  <span>
+                    Lv.{rank.level} · {rank.title}
+                  </span>
+                </span>
+                {(profile.streak_days ?? 0) > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-700 dark:text-amber-300">
+                    <span>🔥 {profile.streak_days}d</span>
                   </span>
                 ) : null}
                 {profile.crew ? (
@@ -553,8 +576,29 @@ export function ProfileHero({
           </div>
         ) : null}
 
+        {/* Compact Rank XP Progress */}
+        <div className="mt-5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+            <span className="text-zinc-700 dark:text-zinc-200">
+              Lv.{rank.level} {rank.title}
+            </span>
+            <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+              {rank.nextPoints ? `${rank.points} / ${rank.nextPoints} XP` : `${rank.points} XP (Max)`}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
+            <div
+              className="h-full rounded-full bg-[var(--aftloz-accent)] transition-all duration-300"
+              style={{
+                width: `${rank.progressPct}%`,
+                boxShadow: `0 0 10px ${rank.glowColor}`,
+              }}
+            />
+          </div>
+        </div>
+
         {/* Icon-first profile statistics */}
-        <div className="mt-5 grid grid-cols-3 gap-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]">
+        <div className="mt-3 grid grid-cols-3 gap-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]">
           <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
             <div className="aftloz-accent-text flex items-center gap-2">
               <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />

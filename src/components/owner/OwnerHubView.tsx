@@ -9,17 +9,18 @@ import {
   MapPin,
   MessageSquarePlus,
   Pencil,
+  Plus,
   ShieldCheck,
   Square,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {isSafeHttpUrl} from '../../lib/validation';
+import {genreNameSchema, isSafeHttpUrl} from '../../lib/validation';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
 import {siteFeedbackService} from '../../services/siteFeedbackService';
@@ -99,6 +100,10 @@ export function OwnerHubView({
   const [crewEdits, setCrewEdits] = useState<CrewEditRequestRecord[]>([]);
   const [genreRequests, setGenreRequests] = useState<GenreRequestRecord[]>([]);
   const [genreSuggestions, setGenreSuggestions] = useState<GenreSuggestionRecord[]>([]);
+  const [approvedGenres, setApprovedGenres] = useState<string[]>([]);
+  const [newDirectGenre, setNewDirectGenre] = useState('');
+  const [addingGenre, setAddingGenre] = useState(false);
+  const [deletingGenreName, setDeletingGenreName] = useState<string | null>(null);
   const [siteRequests, setSiteRequests] = useState<SiteRequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -118,18 +123,20 @@ export function OwnerHubView({
       }
       if (!silent) setLoading(true);
       try {
-        const [crews, edits, gReqs, gSugs, sReqs] = await Promise.all([
+        const [crews, edits, gReqs, gSugs, sReqs, genresList] = await Promise.all([
           crewService.fetchCrewRequests(),
           crewService.fetchCrewEditRequests().catch(() => []),
           genreService.fetchGenreRequests().catch(() => []),
           genreService.fetchGenreSuggestions().catch(() => []),
           siteFeedbackService.fetchSiteRequests().catch(() => []),
+          genreService.fetchApprovedGenres().catch(() => []),
         ]);
         setCrewRequests(crews);
         setCrewEdits(edits);
         setGenreRequests(gReqs);
         setGenreSuggestions(gSugs);
         setSiteRequests(sReqs);
+        setApprovedGenres(genresList);
       } catch (err) {
         if (!silent) {
           showError('Could not load Owner Hub data', err);
@@ -481,6 +488,53 @@ export function OwnerHubView({
     } catch (err) {
       setGenreSuggestions(prev);
       showError('Delete failed', err);
+    }
+  };
+
+  const handleAddDirectGenre = async (e: FormEvent) => {
+    e.preventDefault();
+    if (addingGenre) return;
+    const parsed = genreNameSchema.safeParse(newDirectGenre);
+    if (!parsed.success) {
+      showError(
+        'Check genre name',
+        parsed.error.issues[0]?.message ?? 'Genre must be 2–40 characters.',
+      );
+      return;
+    }
+
+    setAddingGenre(true);
+    try {
+      const added = await genreService.addGenreDirect(parsed.data);
+      setNewDirectGenre('');
+      setApprovedGenres((prev) =>
+        prev.some((g) => g.toLowerCase() === added.toLowerCase())
+          ? prev
+          : [...prev, added].sort((a, b) => a.localeCompare(b)),
+      );
+      onDataChanged?.();
+      showSuccess('Genre added', `"${added}" is now live in filters.`);
+    } catch (err) {
+      showError('Could not add genre', err);
+    } finally {
+      setAddingGenre(false);
+    }
+  };
+
+  const handleDeleteDirectGenre = async (genreName: string) => {
+    if (deletingGenreName) return;
+    setDeletingGenreName(genreName);
+    const prev = approvedGenres;
+    setApprovedGenres((curr) => curr.filter((g) => g !== genreName));
+    try {
+      await genreService.deleteGenreDirect(genreName);
+      onDataChanged?.();
+      showSuccess('Genre removed', `"${genreName}" was removed.`);
+    } catch (err) {
+      setApprovedGenres(prev);
+      showError('Could not remove genre', err);
+    } finally {
+      setDeletingGenreName(null);
     }
   };
 
@@ -1229,6 +1283,80 @@ export function OwnerHubView({
       {/* Sub-tab 2: Genre Requests & Crowd Suggestions */}
       {mainTab === 'genres' ? (
         <div className="space-y-4">
+          <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                  Direct Genre Manager
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Add or remove genres across the site instantly.
+                </p>
+              </div>
+              <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-bold text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
+                {approvedGenres.length} active
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleAddDirectGenre}
+              className="mt-3 flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                maxLength={40}
+                value={newDirectGenre}
+                onChange={(e) => setNewDirectGenre(e.target.value)}
+                placeholder="New genre name..."
+                className="min-h-[40px] min-w-[200px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
+              />
+              <button
+                type="submit"
+                disabled={addingGenre || !newDirectGenre.trim()}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+              >
+                {addingGenre ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                <span>Add Genre</span>
+              </button>
+            </form>
+
+            {approvedGenres.length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {approvedGenres.map((genreName) => {
+                  const isProtected = genreName.toLowerCase() === 'undetermined';
+                  const removing = deletingGenreName === genreName;
+                  return (
+                    <span
+                      key={genreName}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-bold text-zinc-800 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
+                    >
+                      <span>{genreName}</span>
+                      {!isProtected ? (
+                        <button
+                          type="button"
+                          disabled={removing}
+                          onClick={() => void handleDeleteDirectGenre(genreName)}
+                          aria-label={`Remove ${genreName}`}
+                          className="inline-flex h-4 w-4 items-center justify-center rounded text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A] disabled:opacity-40"
+                        >
+                          {removing ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <X className="h-3 w-3" />
+                          )}
+                        </button>
+                      ) : null}
+                    </span>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
             <button
               type="button"

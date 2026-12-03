@@ -1,10 +1,12 @@
 import {Loader2, Radio} from 'lucide-react';
+import type {FeedMediaFilter} from '../../lib/routing';
 import type {
   AuthProviderType,
   FeedViewMode,
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
+import {FeedSkeletonList} from '../layout/SkeletonLoaders';
 import {TrackCard} from './TrackCard';
 
 interface AudioTradezListProps {
@@ -15,6 +17,8 @@ interface AudioTradezListProps {
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
   isOwner?: boolean;
+  isTimedOut?: boolean;
+  mediaFilter?: FeedMediaFilter;
   viewMode?: FeedViewMode;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
@@ -51,6 +55,8 @@ export function AudioTradezList({
   currentUserId,
   currentProvider,
   isOwner = false,
+  isTimedOut = false,
+  mediaFilter = 'all',
   viewMode = 'list',
   highlightedTrackId,
   expandCommentsTrackId,
@@ -69,31 +75,28 @@ export function AudioTradezList({
   onNavigateToProfile,
   onRequireSignIn,
 }: AudioTradezListProps) {
+  const labelPlural =
+    mediaFilter === 'video'
+      ? 'Video Demos'
+      : mediaFilter === 'audio'
+        ? 'Audio Demos'
+        : 'Demos';
+  const labelSingular =
+    mediaFilter === 'video'
+      ? 'Video Demo'
+      : mediaFilter === 'audio'
+        ? 'Audio Demo'
+        : 'Demo';
+
   if (loading) {
-    return (
-      <div className="space-y-4" aria-label="Loading audio demos">
-        {[1, 2, 3].map((item) => (
-          <div
-            key={item}
-            className="animate-pulse rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-full bg-zinc-200 dark:bg-zinc-800" />
-              <div className="h-3.5 w-36 rounded bg-zinc-200 dark:bg-zinc-800" />
-            </div>
-            <div className="mt-4 h-5 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
-            <div className="mt-4 h-16 rounded-xl bg-zinc-100 dark:bg-[var(--aftloz-bg)]" />
-          </div>
-        ))}
-      </div>
-    );
+    return <FeedSkeletonList count={3} />;
   }
 
   if (error) {
     return (
       <div className="rounded-2xl border border-[#FF4D5A]/30 bg-white p-6 text-center dark:bg-[var(--aftloz-surface)]">
         <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-          Could not load Audio Demos
+          Could not load {labelPlural}
         </p>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{error}</p>
         <button
@@ -114,20 +117,21 @@ export function AudioTradezList({
           <Radio className="h-6 w-6" />
         </div>
         <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
-          {searchQuery.trim() ? 'No matches' : 'No audio demos yet'}
+          {searchQuery.trim() ? 'No matches' : `No ${labelPlural.toLowerCase()} yet`}
         </h2>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           {searchQuery.trim()
             ? 'Clear your filters or search to see everything.'
-            : 'Be the first to drop an Audio Demo.'}
+            : `Be the first to drop a ${labelSingular}.`}
         </p>
         {!searchQuery.trim() ? (
           <button
             type="button"
+            disabled={isTimedOut}
             onClick={onOpenDrop}
-            className="aftloz-accent-bg mt-5 min-h-[44px] rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110"
+            className="aftloz-accent-bg mt-5 min-h-[44px] rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-45"
           >
-            Drop an Audio Demo
+            Drop a {labelSingular}
           </button>
         ) : null}
       </div>
@@ -152,6 +156,7 @@ export function AudioTradezList({
             currentUserId={currentUserId}
             currentProvider={currentProvider}
             isOwner={isOwner}
+            isTimedOut={isTimedOut}
             viewMode={viewMode}
             isHighlighted={highlightedTrackId === track.id}
             autoExpandComments={expandCommentsTrackId === track.id}
@@ -182,7 +187,7 @@ export function AudioTradezList({
                 <span>Loading more...</span>
               </>
             ) : (
-              <span>Load More Audio Demos</span>
+              <span>Load More {labelPlural}</span>
             )}
           </button>
         </div>

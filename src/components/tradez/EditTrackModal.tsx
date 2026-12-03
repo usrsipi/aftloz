@@ -1,6 +1,7 @@
-import {Loader2, Pencil, Tag, X} from 'lucide-react';
+import {Loader2, Palette, Pencil, Tag, X} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
+import {COVER_THEMES} from '../../lib/coverThemes';
 import {genreNameSchema} from '../../lib/validation';
 import {genreService} from '../../services/genreService';
 import {tradezService} from '../../services/tradezService';
@@ -22,6 +23,7 @@ interface EditTrackModalProps {
     title: string;
     description: string | null;
     genre: string;
+    cover_theme?: string | null;
   }) => void;
 }
 
@@ -40,6 +42,7 @@ export function EditTrackModal({
   const [description, setDescription] = useState('');
   const [genreChoice, setGenreChoice] = useState<string>(UNDETERMINED_GENRE);
   const [customGenre, setCustomGenre] = useState('');
+  const [coverTheme, setCoverTheme] = useState<string>(COVER_THEMES[0].id);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -47,6 +50,7 @@ export function EditTrackModal({
     if (!track) return;
     setTitle(track.title);
     setDescription(track.description ?? '');
+    setCoverTheme(track.cover_theme ?? COVER_THEMES[0].id);
     const currentGenre = track.genre?.trim() || UNDETERMINED_GENRE;
     if (
       currentGenre === UNDETERMINED_GENRE ||
@@ -101,6 +105,7 @@ export function EditTrackModal({
         title: cleanTitle,
         description: description.trim() ? description.trim() : null,
         genre: nextGenre,
+        coverTheme,
       });
 
       if (pendingGenreRequest) {
@@ -119,6 +124,7 @@ export function EditTrackModal({
         title: updated.title,
         description: updated.description,
         genre: updated.genre ?? nextGenre,
+        cover_theme: updated.cover_theme ?? coverTheme,
       });
 
       showSuccess(
@@ -147,7 +153,7 @@ export function EditTrackModal({
       <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]">
+            <span className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl">
               <Pencil className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -189,7 +195,7 @@ export function EditTrackModal({
               disabled={saving}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
             />
           </div>
 
@@ -207,8 +213,31 @@ export function EditTrackModal({
               disabled={saving}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
             />
+          </div>
+
+          <div>
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <Palette className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
+              <span>Glow Theme</span>
+            </span>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {COVER_THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => setCoverTheme(theme.id)}
+                  title={theme.label}
+                  className={`h-8 w-8 rounded-lg border transition-transform hover:scale-105 ${
+                    coverTheme === theme.id
+                      ? 'scale-105 border-white ring-2 ring-[var(--aftloz-accent)]'
+                      : 'border-white/20 opacity-80'
+                  }`}
+                  style={{background: theme.gradient}}
+                />
+              ))}
+            </div>
           </div>
 
           <div>
@@ -216,7 +245,7 @@ export function EditTrackModal({
               htmlFor="edit-track-genre-select"
               className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              <Tag className="h-3.5 w-3.5 text-[#00F0FF]" aria-hidden="true" />
+              <Tag className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
               <span>Genre</span>
             </label>
             <select
@@ -224,7 +253,7 @@ export function EditTrackModal({
               disabled={saving}
               value={genreChoice}
               onChange={(e) => setGenreChoice(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
             >
               {approvedGenres.map((g) => (
                 <option key={g} value={g}>
@@ -245,7 +274,7 @@ export function EditTrackModal({
                 value={customGenre}
                 onChange={(e) => setCustomGenre(e.target.value)}
                 placeholder="Enter genre name (e.g. Island Bass)"
-                className="mt-2 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                className="mt-2 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
               />
             ) : null}
           </div>
@@ -268,7 +297,7 @@ export function EditTrackModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+              className="aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>{saving ? 'Saving...' : 'Save Changes'}</span>

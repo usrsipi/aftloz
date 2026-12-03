@@ -39,6 +39,10 @@ export interface Profile {
   banned_until?: string | null;
   is_banned_permanently?: boolean;
   ban_reason?: string | null;
+  timeout_until?: string | null;
+  timeout_reason?: string | null;
+  streak_days?: number;
+  last_active_date?: string | null;
   bio: string | null;
   youtube_url?: string | null;
   tiktok_url?: string | null;
@@ -84,6 +88,9 @@ export type MemberProfile = Pick<
   | 'banned_until'
   | 'is_banned_permanently'
   | 'ban_reason'
+  | 'timeout_until'
+  | 'timeout_reason'
+  | 'streak_days'
   | 'created_at'
 >;
 
@@ -99,6 +106,8 @@ export interface Track {
   duration_seconds: number | null;
   file_size_bytes: number | null;
   media_type?: MediaType;
+  cover_url?: string | null;
+  cover_theme?: string | null;
   is_hidden: boolean;
   created_at: string;
 }
@@ -147,6 +156,7 @@ export interface TrackWithDetails extends Track {
     | 'is_owner'
     | 'is_vip'
     | 'successful_trades_count'
+    | 'streak_days'
     | 'discord_accent_color'
     | 'crew_id'
     | 'crew'
@@ -386,6 +396,7 @@ export interface TradeOfferRecord {
   offered_audio_url: string | null;
   offered_title: string;
   offered_media_type?: MediaType;
+  is_mystery_trade?: boolean;
   message: string | null;
   status: TradeOfferStatus;
   reviewed_at: string | null;
@@ -403,6 +414,8 @@ export interface TradeOfferWithDetails extends TradeOfferRecord {
     media_type: MediaType;
     genre: string;
     duration_seconds: number | null;
+    cover_url?: string | null;
+    cover_theme?: string | null;
   } | null;
 }
 
@@ -420,6 +433,7 @@ export interface TradeRoomRecord {
   owner_provider: AuthProviderType;
   status: TradeRoomStatus;
   stage?: TradeRoomStage;
+  is_mystery_trade?: boolean;
   attempts_used: number;
   accepted_offer_id: string | null;
   requester_lock_in: boolean;
@@ -493,7 +507,78 @@ export interface SiteRequestRecord {
   requesterProfile?: ProfileSummary | null;
 }
 
-export type BanDurationOption = '1h' | '24h' | '7d' | '30d' | 'permanent';
+export type TimeoutDurationOption = '10m' | '1h' | '24h' | '7d';
+export type TempBanDurationOption = '1h' | '24h' | '7d' | '30d';
+export type KickDurationOption = '5m' | '15m';
+export type BanDurationOption = TempBanDurationOption;
+
+export interface ShoutboxMessage {
+  id: string;
+  user_id: string;
+  provider: AuthProviderType;
+  body: string;
+  created_at: string;
+  profile?: ProfileSummary | null;
+}
+
+export interface TradeBountyRecord {
+  id: string;
+  user_id: string;
+  provider: AuthProviderType;
+  looking_for: string;
+  offering_summary: string;
+  offering_track_id: string | null;
+  genre: string;
+  status: 'open' | 'fulfilled';
+  created_at: string;
+  profile?: ProfileSummary | null;
+  offeringTrack?: {
+    id: string;
+    title: string;
+    audio_url: string;
+    media_type: MediaType;
+  } | null;
+}
+
+export interface TradeDuelVoteSummary {
+  ownerVotes: number;
+  requesterVotes: number;
+  myVote: 'owner' | 'requester' | null;
+}
+
+export interface ClashEntryRecord {
+  id: string;
+  week_key: string;
+  track_id: string;
+  user_id: string;
+  provider: AuthProviderType;
+  created_at: string;
+  voteCount: number;
+  votedByMe: boolean;
+  profile?: ProfileSummary | null;
+  track?: {
+    id: string;
+    title: string;
+    audio_url: string;
+    media_type: MediaType;
+    genre: string;
+    cover_url?: string | null;
+    cover_theme?: string | null;
+    duration_seconds: number | null;
+  } | null;
+}
+
+export interface CrewLeaderboardEntry {
+  crewId: string;
+  crewName: string;
+  crewType: CrewType;
+  logoUrl: string | null;
+  memberCount: number;
+  points: number;
+  dropsCount: number;
+  tradeWinsCount: number;
+  fireCount: number;
+}
 
 export type DisplayNotificationItem =
   | {

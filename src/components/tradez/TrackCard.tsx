@@ -1,6 +1,8 @@
 import {
   ArrowLeftRight,
   Crown,
+  Disc3,
+  Film,
   Flame,
   MessageSquare,
   Pause,
@@ -10,12 +12,15 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
-import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
+import {getCoverThemeOption} from '../../lib/coverThemes';
 import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
+import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
+import {isSafeHttpUrl} from '../../lib/validation';
 import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
@@ -35,6 +40,7 @@ interface TrackCardProps {
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
   isOwner?: boolean;
+  isTimedOut?: boolean;
   viewMode?: FeedViewMode;
   isHighlighted?: boolean;
   autoExpandComments?: boolean;
@@ -61,9 +67,11 @@ interface TrackCardProps {
 function CompactAudioPlayButton({
   trackId,
   audioUrl,
+  meta,
 }: {
   trackId: string;
   audioUrl: string;
+  meta: ActiveTrackMeta;
 }) {
   const {
     activeTrackId,
@@ -78,11 +86,11 @@ function CompactAudioPlayButton({
 
   useEffect(() => {
     const el = audioRef.current;
-    registerAudio(trackId, el);
+    registerAudio(trackId, el, meta);
     return () => {
       registerAudio(trackId, null);
     };
-  }, [trackId, registerAudio]);
+  }, [trackId, registerAudio, meta]);
 
   const isActive = activeTrackId === trackId && playing;
 
@@ -95,7 +103,7 @@ function CompactAudioPlayButton({
       setPlaying(false);
       return;
     }
-    requestPlay(trackId);
+    requestPlay(trackId, meta);
     try {
       await el.play();
       setPlaying(true);
@@ -147,6 +155,7 @@ export function TrackCard({
   currentUserId,
   currentProvider,
   isOwner = false,
+  isTimedOut = false,
   viewMode = 'list',
   isHighlighted = false,
   autoExpandComments = false,
@@ -195,6 +204,47 @@ export function TrackCard({
 
   const totalReactions = track.reactions.reduce((sum, r) => sum + r.count, 0);
   const fireReaction = track.reactions.find((r) => r.emoji === '🔥');
+  const safeCoverUrl = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
+  const coverThemeMeta = getCoverThemeOption(track.cover_theme);
+
+  const authorRank = useMemo(
+    () =>
+      getRankInfo(
+        calculateMemberPoints({
+          dropsCount: 1,
+          tradeWinsCount: track.profile?.successful_trades_count ?? 0,
+          fireCount: fireReaction?.count ?? 0,
+          streakDays: track.profile?.streak_days ?? 0,
+        }),
+      ),
+    [
+      track.profile?.successful_trades_count,
+      track.profile?.streak_days,
+      fireReaction?.count,
+    ],
+  );
+
+  const trackMeta = useMemo<ActiveTrackMeta>(
+    () => ({
+      id: track.id,
+      title: track.title,
+      author: displayName,
+      mediaType: track.media_type,
+      coverUrl: safeCoverUrl,
+      coverTheme: track.cover_theme ?? coverThemeMeta.id,
+      durationSeconds: track.duration_seconds,
+    }),
+    [
+      track.id,
+      track.title,
+      track.media_type,
+      track.cover_theme,
+      track.duration_seconds,
+      displayName,
+      safeCoverUrl,
+      coverThemeMeta.id,
+    ],
+  );
 
   const handleOpenAuthor = (el: HTMLElement) => {
     if (popover && track.profile) {
@@ -217,6 +267,10 @@ export function TrackCard({
   };
 
   const handleTradeClick = () => {
+    if (isTimedOut) {
+      showError('Timed out', 'You cannot start trades while timed out.');
+      return;
+    }
     if (!currentUserId) {
       if (onRequireSignIn) {
         onRequireSignIn('Sign in with Discord or Google to send a trade offer.');
@@ -243,7 +297,11 @@ export function TrackCard({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {track.media_type === 'audio' ? (
-              <CompactAudioPlayButton trackId={track.id} audioUrl={track.audio_url} />
+              <CompactAudioPlayButton
+                trackId={track.id}
+                audioUrl={track.audio_url}
+                meta={trackMeta}
+              />
             ) : (
               <button
                 type="button"
@@ -299,6 +357,7 @@ export function TrackCard({
                       username={handleUsername}
                       avatarUrl={track.profile?.avatar_url}
                       isOwner={isVipFounder}
+                      rankRingClass={authorRank.ringClass}
                       size="xs"
                     />
                     <span className="truncate">{displayName}</span>
@@ -325,7 +384,9 @@ export function TrackCard({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
+              disabled={isTimedOut}
               onClick={() => {
+                if (isTimedOut) return;
                 if (!currentUserId) {
                   onRequireSignIn?.('Sign in with Discord or Google to react.');
                   return;
@@ -333,21 +394,27 @@ export function TrackCard({
                 void onToggleReaction(track.id, '🔥');
               }}
               aria-label="Fire reaction"
-              className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-colors ${
+              className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-colors disabled:opacity-50 ${
                 fireReaction?.reactedByMe
                   ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
                   : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
               }`}
             >
               <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="font-mono text-[11px] tabular-nums">{totalReactions}</span>
+              {totalReactions > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums">{totalReactions}</span>
+              ) : null}
             </button>
 
             <button
               type="button"
               onClick={() => setCommentsExpanded((prev) => !prev)}
               aria-expanded={commentsExpanded}
-              aria-label={`Comments (${track.comments.length})`}
+              aria-label={
+                track.comments.length > 0
+                  ? `Comments (${track.comments.length})`
+                  : 'Comments'
+              }
               className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-colors ${
                 commentsExpanded
                   ? 'border-amber-500/55 bg-amber-500/12 text-amber-700 dark:text-amber-300'
@@ -355,16 +422,19 @@ export function TrackCard({
               }`}
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="font-mono text-[11px] tabular-nums">
-                {track.comments.length}
-              </span>
+              {track.comments.length > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums">
+                  {track.comments.length}
+                </span>
+              ) : null}
             </button>
 
             {!isOwnPost && onOfferTrade ? (
               <button
                 type="button"
+                disabled={isTimedOut}
                 onClick={handleTradeClick}
-                className="aftloz-accent-soft flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors hover:brightness-110"
+                className="aftloz-accent-soft flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors hover:brightness-110 disabled:opacity-50"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Trade</span>
@@ -423,6 +493,7 @@ export function TrackCard({
               videoUrl={track.audio_url}
               initialDurationSeconds={track.duration_seconds}
               title={track.title}
+              authorName={displayName}
             />
           </div>
         ) : null}
@@ -436,6 +507,8 @@ export function TrackCard({
               comments={track.comments}
               currentUserId={currentUserId}
               currentProvider={currentProvider}
+              isOwner={isOwner}
+              isTimedOut={isTimedOut}
               onAddComment={onAddComment}
               onDeleteComment={onDeleteComment}
               onNavigateToProfile={onNavigateToProfile}
@@ -476,6 +549,7 @@ export function TrackCard({
                   username={handleUsername}
                   avatarUrl={track.profile?.avatar_url}
                   isOwner={isVipFounder}
+                  rankRingClass={authorRank.ringClass}
                   size={viewMode === 'grid' ? 'sm' : 'md'}
                 />
               </button>
@@ -484,6 +558,7 @@ export function TrackCard({
                 username={handleUsername}
                 avatarUrl={track.profile?.avatar_url}
                 isOwner={isVipFounder}
+                rankRingClass={authorRank.ringClass}
                 size={viewMode === 'grid' ? 'sm' : 'md'}
               />
             )}
@@ -524,6 +599,12 @@ export function TrackCard({
                 {isVipFounder ? (
                   <span className="inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 dark:text-amber-300">
                     FOUNDER
+                  </span>
+                ) : authorRank.level > 1 ? (
+                  <span
+                    className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${authorRank.badgeClass}`}
+                  >
+                    {authorRank.title}
                   </span>
                 ) : null}
 
@@ -599,53 +680,83 @@ export function TrackCard({
           ) : null}
         </div>
 
-        <div className="mt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2
-              className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
-                viewMode === 'grid' ? 'text-base' : 'text-lg'
-              }`}
+        {/* Cover Artwork + Title & Genre Header */}
+        <div className="mt-3 flex items-start gap-3">
+          {safeCoverUrl || track.cover_theme ? (
+            <div
+              className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10"
+              style={{
+                background: safeCoverUrl ? undefined : coverThemeMeta.gradient,
+                boxShadow: `0 0 18px -5px ${coverThemeMeta.glow}`,
+              }}
             >
-              {track.title}
-            </h2>
+              {safeCoverUrl ? (
+                <img
+                  src={safeCoverUrl}
+                  alt={track.title}
+                  className="h-full w-full object-cover"
+                />
+              ) : track.media_type === 'video' ? (
+                <Film className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
+              ) : (
+                <Disc3
+                  className={`h-5 w-5 ${isPlayingHere ? 'animate-spin' : ''}`}
+                  style={{color: coverThemeMeta.accentText}}
+                />
+              )}
+            </div>
+          ) : null}
 
-            <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
-                isUndeterminedGenre
-                  ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300'
-                  : 'aftloz-accent-soft'
-              }`}
-            >
-              <Tag className="h-2.5 w-2.5" aria-hidden="true" />
-              <span>{genreLabel}</span>
-            </span>
-
-            {isUndeterminedGenre && onSuggestGenre ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!currentUserId) {
-                    onRequireSignIn?.('Sign in with Discord or Google to suggest a genre.');
-                    return;
-                  }
-                  onSuggestGenre(track);
-                }}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-500/50 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-amber-500/22 dark:text-amber-300"
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
+                  viewMode === 'grid' ? 'text-base' : 'text-lg'
+                }`}
               >
-                Tag / Request Genre
-              </button>
+                {track.title}
+              </h2>
+
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                  isUndeterminedGenre
+                    ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300'
+                    : 'aftloz-accent-soft'
+                }`}
+              >
+                <Tag className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>{genreLabel}</span>
+              </span>
+
+              {isUndeterminedGenre && onSuggestGenre ? (
+                <button
+                  type="button"
+                  disabled={isTimedOut}
+                  onClick={() => {
+                    if (isTimedOut) return;
+                    if (!currentUserId) {
+                      onRequireSignIn?.('Sign in with Discord or Google to suggest a genre.');
+                      return;
+                    }
+                    onSuggestGenre(track);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/50 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-amber-500/22 disabled:opacity-50 dark:text-amber-300"
+                >
+                  Tag / Request Genre
+                </button>
+              ) : null}
+            </div>
+
+            {track.description ? (
+              <p
+                className={`mt-1.5 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 ${
+                  viewMode === 'grid' ? 'line-clamp-2' : ''
+                }`}
+              >
+                {track.description}
+              </p>
             ) : null}
           </div>
-
-          {track.description ? (
-            <p
-              className={`mt-1.5 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 ${
-                viewMode === 'grid' ? 'line-clamp-2' : ''
-              }`}
-            >
-              {track.description}
-            </p>
-          ) : null}
         </div>
 
         <div className="mt-3.5">
@@ -655,6 +766,7 @@ export function TrackCard({
               videoUrl={track.audio_url}
               initialDurationSeconds={track.duration_seconds}
               title={track.title}
+              authorName={displayName}
             />
           ) : (
             <WaveformPlayer
@@ -662,6 +774,9 @@ export function TrackCard({
               audioUrl={track.audio_url}
               initialDurationSeconds={track.duration_seconds}
               trackTitle={track.title}
+              authorName={displayName}
+              coverUrl={safeCoverUrl}
+              coverTheme={track.cover_theme ?? coverThemeMeta.id}
             />
           )}
         </div>
@@ -671,7 +786,9 @@ export function TrackCard({
         <div className="mt-4 flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
           <ReactionBar
             reactions={track.reactions}
+            disabled={isTimedOut}
             onToggleReaction={(emoji) => {
+              if (isTimedOut) return;
               if (!currentUserId) {
                 if (onRequireSignIn) {
                   onRequireSignIn('Sign in with Discord or Google to react.');
@@ -688,8 +805,9 @@ export function TrackCard({
             {!isOwnPost && onOfferTrade ? (
               <button
                 type="button"
+                disabled={isTimedOut}
                 onClick={handleTradeClick}
-                className="aftloz-touch aftloz-accent-soft flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-extrabold transition-colors hover:brightness-110"
+                className="aftloz-touch aftloz-accent-soft flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-extrabold transition-colors hover:brightness-110 disabled:opacity-50"
               >
                 <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                 <span>Trade</span>
@@ -707,7 +825,11 @@ export function TrackCard({
               }`}
             >
               <MessageSquare className="h-4 w-4" aria-hidden="true" />
-              <span className="tabular-nums">Comments ({track.comments.length})</span>
+              <span className="tabular-nums">
+                {track.comments.length > 0
+                  ? `Comments (${track.comments.length})`
+                  : 'Comments'}
+              </span>
             </button>
           </div>
         </div>
@@ -720,6 +842,8 @@ export function TrackCard({
             comments={track.comments}
             currentUserId={currentUserId}
             currentProvider={currentProvider}
+            isOwner={isOwner}
+            isTimedOut={isTimedOut}
             onAddComment={onAddComment}
             onDeleteComment={onDeleteComment}
             onNavigateToProfile={onNavigateToProfile}

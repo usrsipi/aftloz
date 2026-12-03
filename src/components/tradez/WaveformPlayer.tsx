@@ -7,9 +7,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {useCallback, useEffect, useRef, useState, type ChangeEvent} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import WaveSurfer from 'wavesurfer.js';
-import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useTheme} from '../../context/ThemeContext';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
@@ -20,6 +20,10 @@ interface WaveformPlayerProps {
   audioUrl: string;
   initialDurationSeconds: number | null;
   trackTitle: string;
+  authorName?: string;
+  coverUrl?: string | null;
+  coverTheme?: string | null;
+  maxPreviewSeconds?: number;
 }
 
 export function WaveformPlayer({
@@ -27,11 +31,16 @@ export function WaveformPlayer({
   audioUrl,
   initialDurationSeconds,
   trackTitle,
+  authorName = 'AFTLOZ Artist',
+  coverUrl = null,
+  coverTheme = null,
+  maxPreviewSeconds,
 }: WaveformPlayerProps) {
   const {
     activeTrackId,
     defaultVolume,
     registerAudio,
+    updateTrackMeta,
     requestPlay,
     notifyPaused,
     handleTrackEnded,
@@ -60,6 +69,19 @@ export function WaveformPlayer({
 
   const safeUrl = isSafeHttpUrl(audioUrl) ? audioUrl : '';
 
+  const trackMeta = useMemo<ActiveTrackMeta>(
+    () => ({
+      id: trackId,
+      title: trackTitle,
+      author: authorName,
+      mediaType: 'audio',
+      coverUrl,
+      coverTheme,
+      durationSeconds: duration > 0 ? duration : initialDurationSeconds,
+    }),
+    [trackId, trackTitle, authorName, coverUrl, coverTheme, duration, initialDurationSeconds],
+  );
+
   const applyVolume = useCallback(
     (vol: number, isMuted: boolean) => {
       const el = audioRef.current;
@@ -73,7 +95,6 @@ export function WaveformPlayer({
         // Ignore read-only volume assignment errors on iOS
       }
 
-      // If browser ignores audio.volume (e.g., iOS Safari), attach GainNode fallback lazily
       const nativeIgnored =
         effective < 0.99 && Math.abs(el.volume - effective) > 0.05;
 
@@ -94,7 +115,7 @@ export function WaveformPlayer({
             gainNodeRef.current = gain;
           }
         } catch {
-          // Graceful fallback: mute still works cleanly
+          // Graceful fallback
         }
       }
 
@@ -109,7 +130,7 @@ export function WaveformPlayer({
   );
 
   useEffect(() => {
-    registerAudio(trackId, audioRef.current);
+    registerAudio(trackId, audioRef.current, trackMeta);
     return () => {
       registerAudio(trackId, null);
       if (audioCtxRef.current) {
@@ -118,7 +139,11 @@ export function WaveformPlayer({
         gainNodeRef.current = null;
       }
     };
-  }, [trackId, registerAudio]);
+  }, [trackId, registerAudio, trackMeta]);
+
+  useEffect(() => {
+    updateTrackMeta(trackId, trackMeta);
+  }, [trackId, trackMeta, updateTrackMeta]);
 
   useEffect(() => {
     setLocalVolume(defaultVolume);
@@ -168,14 +193,14 @@ export function WaveformPlayer({
     const ws = WaveSurfer.create({
       container,
       media: audioEl,
-      waveColor: isDarkSurface ? '#334155' : '#CBD5E1',
+      waveColor: isDarkSurface ? '#475569' : '#CBD5E1',
       progressColor: activeThemeMeta.accentHex,
       cursorColor: activeThemeMeta.secondaryHex,
       cursorWidth: 2,
-      barWidth: 2,
+      barWidth: 2.5,
       barGap: 2,
-      barRadius: 2,
-      height: 44,
+      barRadius: 3,
+      height: 46,
       dragToSeek: true,
       normalize: true,
       fillParent: true,
@@ -211,7 +236,7 @@ export function WaveformPlayer({
 
   useEffect(() => {
     wavesurferRef.current?.setOptions({
-      waveColor: isDarkSurface ? '#334155' : '#CBD5E1',
+      waveColor: isDarkSurface ? '#475569' : '#CBD5E1',
       progressColor: activeThemeMeta.accentHex,
       cursorColor: activeThemeMeta.secondaryHex,
     });
@@ -226,7 +251,11 @@ export function WaveformPlayer({
     setAudioError(null);
 
     if (el.paused) {
-      requestPlay(trackId);
+      if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
+        el.currentTime = 0;
+        setCurrentTime(0);
+      }
+      requestPlay(trackId, trackMeta);
       applyVolume(localVolume, muted);
       if (audioCtxRef.current?.state === 'suspended') {
         void audioCtxRef.current.resume().catch(() => undefined);
@@ -255,14 +284,15 @@ export function WaveformPlayer({
     try {
       wavesurferRef.current?.setTime(0);
     } catch {
-      // Safe fallback if waveform isn't ready
+      // Safe fallback
     }
   };
 
   const handleFallbackSeek = (e: ChangeEvent<HTMLInputElement>) => {
     const el = audioRef.current;
-    const targetTime = Number(e.target.value);
-    if (!el || !Number.isFinite(targetTime)) return;
+    const rawTarget = Number(e.target.value);
+    if (!el || !Number.isFinite(rawTarget)) return;
+    const targetTime = maxPreviewSeconds ? Math.min(maxPreviewSeconds, rawTarget) : rawTarget;
     el.currentTime = targetTime;
     setCurrentTime(targetTime);
   };
@@ -277,8 +307,15 @@ export function WaveformPlayer({
     applyVolume(clamped, nextMuted);
   };
 
+  const effectiveDuration =
+    maxPreviewSeconds && duration > 0
+      ? Math.min(duration, maxPreviewSeconds)
+      : maxPreviewSeconds ?? duration;
+
   const progressPercent =
-    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+    effectiveDuration > 0
+      ? Math.min(100, Math.max(0, (currentTime / effectiveDuration) * 100))
+      : 0;
 
   if (!safeUrl) {
     return (
@@ -308,13 +345,24 @@ export function WaveformPlayer({
           if (Number.isFinite(raw) && raw > 0) setDuration(raw);
           applyVolume(localVolume, muted);
         }}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
+            el.pause();
+            el.currentTime = 0;
+            setCurrentTime(0);
+            setIsPlaying(false);
+            notifyPaused(trackId);
+            return;
+          }
+          setCurrentTime(el.currentTime);
+        }}
         onPause={() => {
           setIsPlaying(false);
           notifyPaused(trackId);
         }}
         onPlay={() => {
-          requestPlay(trackId);
+          requestPlay(trackId, trackMeta);
           setIsPlaying(true);
         }}
         onEnded={() => {
@@ -327,7 +375,7 @@ export function WaveformPlayer({
             } catch {
               // Ignore
             }
-            requestPlay(trackId);
+            requestPlay(trackId, trackMeta);
             void el
               .play()
               .then(() => setIsPlaying(true))
@@ -376,7 +424,7 @@ export function WaveformPlayer({
 
         <div className="min-w-0 flex-1">
           {!fallbackMode ? (
-            <div className="relative min-h-[44px] w-full">
+            <div className="relative min-h-[46px] w-full">
               {!waveformReady ? (
                 <div
                   aria-hidden="true"
@@ -388,8 +436,11 @@ export function WaveformPlayer({
               <div
                 ref={waveformRef}
                 aria-label={`Waveform for ${trackTitle}`}
-                style={{touchAction: 'pan-y'}}
-                className="w-full cursor-pointer"
+                style={{
+                  touchAction: 'pan-y',
+                  filter: isPlaying ? `drop-shadow(0 0 8px ${activeThemeMeta.accentHex}88)` : undefined,
+                }}
+                className="w-full cursor-pointer transition-[filter] duration-200"
               />
             </div>
           ) : (
@@ -406,10 +457,10 @@ export function WaveformPlayer({
               <input
                 type="range"
                 min={0}
-                max={duration > 0 ? duration : 100}
+                max={effectiveDuration > 0 ? effectiveDuration : 100}
                 step={0.1}
-                value={duration > 0 ? currentTime : 0}
-                disabled={duration <= 0}
+                value={effectiveDuration > 0 ? currentTime : 0}
+                disabled={effectiveDuration <= 0}
                 onChange={handleFallbackSeek}
                 aria-label={`Seek ${trackTitle}`}
                 className="aftloz-scrub relative z-10 h-6 w-full disabled:cursor-not-allowed disabled:opacity-50"
@@ -423,11 +474,15 @@ export function WaveformPlayer({
                 {formatAudioTime(currentTime)}
               </span>
               <span>/</span>
-              <span>{formatAudioTime(duration)}</span>
+              <span>{formatAudioTime(effectiveDuration)}</span>
+              {maxPreviewSeconds ? (
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-500">
+                  {maxPreviewSeconds}s Blind Preview
+                </span>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {/* Seek Back to Start */}
               <button
                 type="button"
                 onClick={handleSeekToStart}
@@ -438,7 +493,6 @@ export function WaveformPlayer({
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
-              {/* Loop / Repeat Track Toggle */}
               <button
                 type="button"
                 onClick={() => setIsLooping((prev) => !prev)}
@@ -454,7 +508,6 @@ export function WaveformPlayer({
                 <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
 
-              {/* Hover-to-Expand Audio Volume Slider */}
               <div className="group/vol relative flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                 <button
                   type="button"

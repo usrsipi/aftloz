@@ -493,13 +493,37 @@ export const siteRequestSchema = z.object({
     .max(800, 'Request cannot exceed 800 characters.'),
 });
 
-export const banUserSchema = z.object({
-  duration: z.enum(['1h', '24h', '7d', '30d', 'permanent']),
+export const moderationActionSchema = z.object({
+  mode: z.enum(['timeout', 'temp_ban', 'kick']),
+  duration: z.enum(['5m', '10m', '15m', '1h', '24h', '7d', '30d']),
   reason: z
     .string()
     .trim()
-    .min(3, 'Enter a short reason (at least 3 characters).')
-    .max(400, 'Reason cannot exceed 400 characters.'),
+    .max(400, 'Note cannot exceed 400 characters.')
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : null)),
+});
+
+export const shoutboxMessageSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Write a message first.')
+    .max(300, 'Shoutbox message cannot exceed 300 characters.'),
+});
+
+export const tradeBountySchema = z.object({
+  lookingFor: z
+    .string()
+    .trim()
+    .min(2, 'Describe the sound or track you want.')
+    .max(160, 'Request cannot exceed 160 characters.'),
+  offeringSummary: z
+    .string()
+    .trim()
+    .min(2, 'Describe what you are offering in return.')
+    .max(160, 'Offer cannot exceed 160 characters.'),
+  genre: z.string().trim().max(40).default('Undetermined'),
 });
 
 export const signedUploadPayloadSchema = z.object({

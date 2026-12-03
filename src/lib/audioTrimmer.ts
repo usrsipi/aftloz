@@ -1,6 +1,6 @@
 export const MIN_TRIM_SECONDS = 10;
 export const MAX_TRIM_SECONDS = 60;
-const MAX_OUTPUT_SAMPLE_RATE = 44100;
+const TARGET_MONO_SAMPLE_RATE = 22050;
 
 export interface DecodedAudioForTrim {
   buffer: AudioBuffer;
@@ -87,6 +87,42 @@ function writeAscii(view: DataView, offset: number, text: string): void {
   }
 }
 
+function encodeMonoWavBuffer(monoSamples: Float32Array, sampleRate: number): ArrayBuffer {
+  const numChannels = 1;
+  const bytesPerSample = 2; // 16-bit PCM
+  const outSampleCount = monoSamples.length;
+  const dataByteLength = outSampleCount * numChannels * bytesPerSample;
+  const wavBuffer = new ArrayBuffer(44 + dataByteLength);
+  const view = new DataView(wavBuffer);
+
+  writeAscii(view, 0, 'RIFF');
+  view.setUint32(4, 36 + dataByteLength, true);
+  writeAscii(view, 8, 'WAVE');
+  writeAscii(view, 12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
+  view.setUint16(32, numChannels * bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeAscii(view, 36, 'data');
+  view.setUint32(40, dataByteLength, true);
+
+  let offset = 44;
+  for (let i = 0; i < outSampleCount; i++) {
+    const clamped = Math.max(-1, Math.min(1, monoSamples[i]));
+    view.setInt16(
+      offset,
+      clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff,
+      true,
+    );
+    offset += 2;
+  }
+
+  return wavBuffer;
+}
+
 export async function sliceAndEncodeWav(
   buffer: AudioBuffer,
   startSec: number,
@@ -97,64 +133,56 @@ export async function sliceAndEncodeWav(
   const rawEnd = Math.max(safeStart + 0.5, Math.min(endSec, buffer.duration));
   const clampedDuration = Math.min(MAX_TRIM_SECONDS, rawEnd - safeStart);
   const safeEnd = Math.min(buffer.duration, safeStart + clampedDuration);
+  const sliceDuration = Math.max(0.5, safeEnd - safeStart);
 
-  const srcRate = buffer.sampleRate;
-  const outRate = Math.min(srcRate, MAX_OUTPUT_SAMPLE_RATE);
-  const numChannels = Math.min(2, Math.max(1, buffer.numberOfChannels));
+  const outRate = Math.min(buffer.sampleRate, TARGET_MONO_SAMPLE_RATE);
+  const outSampleCount = Math.max(1, Math.floor(sliceDuration * outRate));
 
-  const startSample = Math.floor(safeStart * srcRate);
-  const srcSampleCount = Math.max(1, Math.floor((safeEnd - safeStart) * srcRate));
-  const outSampleCount = Math.max(
-    1,
-    Math.floor((srcSampleCount * outRate) / srcRate),
-  );
+  let monoChannel: Float32Array | null = null;
 
-  const bytesPerSample = 2; // 16-bit PCM
-  const dataByteLength = outSampleCount * numChannels * bytesPerSample;
-  const wavBuffer = new ArrayBuffer(44 + dataByteLength);
-  const view = new DataView(wavBuffer);
-
-  writeAscii(view, 0, 'RIFF');
-  view.setUint32(4, 36 + dataByteLength, true);
-  writeAscii(view, 8, 'WAVE');
-  writeAscii(view, 12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM fmt chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, numChannels, true);
-  view.setUint32(24, outRate, true);
-  view.setUint32(28, outRate * numChannels * bytesPerSample, true);
-  view.setUint16(32, numChannels * bytesPerSample, true);
-  view.setUint16(34, 16, true); // bits per sample
-  writeAscii(view, 36, 'data');
-  view.setUint32(40, dataByteLength, true);
-
-  const channels: Float32Array[] = [];
-  for (let ch = 0; ch < numChannels; ch++) {
-    channels.push(buffer.getChannelData(ch));
-  }
-
-  let offset = 44;
-  const ratio = srcRate / outRate;
-
-  for (let i = 0; i < outSampleCount; i++) {
-    const srcPos = startSample + i * ratio;
-    const idx0 = Math.min(buffer.length - 1, Math.floor(srcPos));
-    const idx1 = Math.min(buffer.length - 1, idx0 + 1);
-    const frac = srcPos - Math.floor(srcPos);
-
-    for (let ch = 0; ch < numChannels; ch++) {
-      const chData = channels[ch];
-      const sample = chData[idx0] + (chData[idx1] - chData[idx0]) * frac;
-      const clamped = Math.max(-1, Math.min(1, sample));
-      view.setInt16(
-        offset,
-        clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff,
-        true,
-      );
-      offset += 2;
+  // Prefer OfflineAudioContext for hardware-accelerated anti-aliased mono downsampling
+  if (typeof window !== 'undefined' && typeof window.OfflineAudioContext !== 'undefined') {
+    try {
+      const offline = new window.OfflineAudioContext(1, outSampleCount, outRate);
+      const src = offline.createBufferSource();
+      src.buffer = buffer;
+      src.connect(offline.destination);
+      src.start(0, safeStart, sliceDuration);
+      const rendered = await offline.startRendering();
+      monoChannel = rendered.getChannelData(0);
+    } catch {
+      monoChannel = null;
     }
   }
 
+  // Fallback linear mono mixdown if OfflineAudioContext is unavailable
+  if (!monoChannel) {
+    const srcRate = buffer.sampleRate;
+    const startSample = Math.floor(safeStart * srcRate);
+    const ratio = srcRate / outRate;
+    const channelCount = Math.max(1, buffer.numberOfChannels);
+    const channels: Float32Array[] = [];
+    for (let ch = 0; ch < channelCount; ch++) {
+      channels.push(buffer.getChannelData(ch));
+    }
+
+    const fallback = new Float32Array(outSampleCount);
+    for (let i = 0; i < outSampleCount; i++) {
+      const srcPos = startSample + i * ratio;
+      const idx0 = Math.min(buffer.length - 1, Math.floor(srcPos));
+      const idx1 = Math.min(buffer.length - 1, idx0 + 1);
+      const frac = srcPos - Math.floor(srcPos);
+      let mixed = 0;
+      for (let ch = 0; ch < channelCount; ch++) {
+        const chData = channels[ch];
+        mixed += chData[idx0] + (chData[idx1] - chData[idx0]) * frac;
+      }
+      fallback[i] = mixed / channelCount;
+    }
+    monoChannel = fallback;
+  }
+
+  const wavBuffer = encodeMonoWavBuffer(monoChannel, outRate);
   const baseName =
     originalFilename.replace(/\.[^.]+$/, '').trim().slice(0, 48) || 'aftloz_demo';
   const trimmedFile = new File([wavBuffer], `${baseName}_cut.wav`, {
@@ -163,6 +191,6 @@ export async function sliceAndEncodeWav(
 
   return {
     file: trimmedFile,
-    durationSeconds: Math.round((safeEnd - safeStart) * 10) / 10,
+    durationSeconds: Math.round(sliceDuration * 10) / 10,
   };
 }

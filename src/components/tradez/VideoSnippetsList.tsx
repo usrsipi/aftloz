@@ -5,6 +5,7 @@ import type {
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
+import {FeedSkeletonList} from '../layout/SkeletonLoaders';
 import {TrackCard} from './TrackCard';
 
 interface VideoSnippetsListProps {
@@ -15,6 +16,7 @@ interface VideoSnippetsListProps {
   currentUserId: string | null;
   currentProvider: AuthProviderType | null;
   isOwner?: boolean;
+  isTimedOut?: boolean;
   viewMode?: FeedViewMode;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
@@ -51,6 +53,7 @@ export function VideoSnippetsList({
   currentUserId,
   currentProvider,
   isOwner = false,
+  isTimedOut = false,
   viewMode = 'list',
   highlightedTrackId,
   expandCommentsTrackId,
@@ -70,23 +73,7 @@ export function VideoSnippetsList({
   onRequireSignIn,
 }: VideoSnippetsListProps) {
   if (loading) {
-    return (
-      <div className="space-y-4" aria-label="Loading video demos">
-        {[1, 2].map((item) => (
-          <div
-            key={item}
-            className="animate-pulse rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-full bg-zinc-200 dark:bg-zinc-800" />
-              <div className="h-3.5 w-36 rounded bg-zinc-200 dark:bg-zinc-800" />
-            </div>
-            <div className="mt-4 h-5 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
-            <div className="mt-4 aspect-video rounded-xl bg-zinc-100 dark:bg-[var(--aftloz-bg)]" />
-          </div>
-        ))}
-      </div>
-    );
+    return <FeedSkeletonList count={2} />;
   }
 
   if (error) {
@@ -124,8 +111,9 @@ export function VideoSnippetsList({
         {!searchQuery.trim() ? (
           <button
             type="button"
+            disabled={isTimedOut}
             onClick={onOpenDrop}
-            className="aftloz-accent-bg mt-5 min-h-[44px] rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110"
+            className="aftloz-accent-bg mt-5 min-h-[44px] rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-45"
           >
             Drop a Video Demo
           </button>
@@ -152,6 +140,7 @@ export function VideoSnippetsList({
             currentUserId={currentUserId}
             currentProvider={currentProvider}
             isOwner={isOwner}
+            isTimedOut={isTimedOut}
             viewMode={viewMode}
             isHighlighted={highlightedTrackId === track.id}
             autoExpandComments={expandCommentsTrackId === track.id}

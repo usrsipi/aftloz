@@ -4,17 +4,22 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Eye,
+  EyeOff,
   FileAudio,
   FileVideo,
   Handshake,
   Loader2,
   Lock,
   MessageCircle,
+  RefreshCw,
   Send,
+  Share2,
   ShieldCheck,
   Sparkles,
   Swords,
   Tag,
+  Trophy,
   Unlock,
   UploadCloud,
   X,
@@ -35,6 +40,8 @@ import {useTheme} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
 import {formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
+import {playRewardSound} from '../../lib/rewardSound';
+import {canConnectRealtime, getSupabaseClient} from '../../lib/supabase';
 import {
   AUDIO_EXTENSION_REGEX,
   buildAutoTitleFromFilename,
@@ -51,7 +58,10 @@ import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
   type MediaType,
+  type ProfileSummary,
   type TrackWithDetails,
+  type TradeDuelVoteSummary,
+  type TradeRoomMessageRecord,
   type TradeRoomStage,
   type TradeRoomWithDetails,
 } from '../../types/database';
@@ -63,9 +73,11 @@ import {WaveformPlayer} from '../tradez/WaveformPlayer';
 
 interface TradeDuelArenaProps {
   room: TradeRoomWithDetails;
-  userId: string;
-  provider: AuthProviderType;
+  userId: string | null;
+  provider: AuthProviderType | null;
   isOwnerActor?: boolean;
+  isTimedOut?: boolean;
+  onRequireSignIn?: (reason: string) => void;
   onBack: () => void;
   onNavigateToProfile: (username: string) => void;
   onRoomUpdated: (room: TradeRoomWithDetails) => void;
@@ -135,6 +147,8 @@ export function TradeDuelArena({
   userId,
   provider,
   isOwnerActor = false,
+  isTimedOut = false,
+  onRequireSignIn,
   onBack,
   onNavigateToProfile,
   onRoomUpdated,
@@ -150,6 +164,18 @@ export function TradeDuelArena({
   const [seenMessageCount, setSeenMessageCount] = useState(
     initialRoom.messages.length,
   );
+  const [optimisticMessages, setOptimisticMessages] = useState<
+    TradeRoomMessageRecord[]
+  >([]);
+  const [copiedDuelLink, setCopiedDuelLink] = useState(false);
+
+  // Community "Who Won?" Duel Votes
+  const [duelVotes, setDuelVotes] = useState<TradeDuelVoteSummary>({
+    ownerVotes: 0,
+    requesterVotes: 0,
+    myVote: null,
+  });
+  const [votingSide, setVotingSide] = useState<'owner' | 'requester' | null>(null);
 
   // Stage 1: Demo Sampling state
   const [offerSource, setOfferSource] = useState<'upload' | 'library'>('upload');
@@ -172,7 +198,8 @@ export function TradeDuelArena({
 
   const [reviewingOfferId, setReviewingOfferId] = useState<string | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
-  const [cancelBusy, setCancelBusy] = useState(false);
+  const [endBusy, setEndBusy] = useState(false);
+  const [nudging, setNudging] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   const [chatText, setChatText] = useState('');
@@ -187,6 +214,10 @@ export function TradeDuelArena({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const vaultFileInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const broadcastChannelRef = useRef<ReturnType<
+    ReturnType<typeof getSupabaseClient>['channel']
+  > | null>(null);
+  const purgedExpiredRef = useRef(false);
   const notifiedCompletedRef = useRef(
     initialRoom.status === 'completed' || initialRoom.stage === 'revealed',
   );
@@ -194,6 +225,13 @@ export function TradeDuelArena({
   useEffect(() => {
     setRoom(initialRoom);
   }, [initialRoom]);
+
+  useEffect(() => {
+    setOptimisticMessages([]);
+    purgedExpiredRef.current = false;
+    notifiedCompletedRef.current =
+      initialRoom.status === 'completed' || initialRoom.stage === 'revealed';
+  }, [initialRoom.id]);
 
   useEffect(() => {
     void genreService
@@ -206,7 +244,11 @@ export function TradeDuelArena({
 
   const refreshRoom = useCallback(async () => {
     try {
-      const fresh = await tradeService.fetchTradeRoomById(room.id, userId, provider);
+      const fresh = await tradeService.fetchTradeRoomById(
+        room.id,
+        userId ?? undefined,
+        provider ?? undefined,
+      );
       if (!fresh) return;
       setRoom(fresh);
       onRoomUpdated(fresh);
@@ -215,6 +257,7 @@ export function TradeDuelArena({
         !notifiedCompletedRef.current
       ) {
         notifiedCompletedRef.current = true;
+        playRewardSound('trade');
         onTradeCompleted?.();
       }
     } catch {
@@ -222,34 +265,145 @@ export function TradeDuelArena({
     }
   }, [room.id, userId, provider, onRoomUpdated, onTradeCompleted]);
 
+  const loadDuelVotes = useCallback(async () => {
+    try {
+      const summary = await tradeService.fetchDuelVotes(
+        room.id,
+        userId,
+        provider,
+      );
+      setDuelVotes(summary);
+    } catch {
+      // Non-fatal
+    }
+  }, [room.id, userId, provider]);
+
+  useEffect(() => {
+    void loadDuelVotes();
+  }, [loadDuelVotes]);
+
   useEffect(() => {
     return tradeService.subscribeToSingleRoomRealtime(room.id, () => {
       void refreshRoom();
     });
   }, [room.id, refreshRoom]);
 
+  // 0ms Broadcast channel for live duel chat + realtime duel vote updates
+  useEffect(() => {
+    if (!canConnectRealtime()) return;
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel(`duel-chat-${room.id}`)
+        .on('broadcast', {event: 'chat_message'}, (payload) => {
+          const incoming = payload.payload as TradeRoomMessageRecord | undefined;
+          if (!incoming || !incoming.id || !incoming.body) return;
+          if (
+            userId &&
+            provider &&
+            incoming.sender_id === userId &&
+            incoming.sender_provider === provider
+          ) {
+            return;
+          }
+          setOptimisticMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+          );
+        })
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'trade_duel_votes',
+            filter: `room_id=eq.${room.id}`,
+          },
+          () => {
+            void loadDuelVotes();
+          },
+        )
+        .subscribe();
+
+      broadcastChannelRef.current = channel;
+      return () => {
+        broadcastChannelRef.current = null;
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      return;
+    }
+  }, [room.id, userId, provider, loadDuelVotes]);
+
+  const stage = getEffectiveStage(room);
+  const isCancelled = stage === 'cancelled';
+  const isRevealed = stage === 'revealed';
+  const isVault = stage === 'vault';
+  const isSampling = stage === 'sampling';
+
   useEffect(() => {
     if (!room.expires_at) return;
     const timer = window.setInterval(() => {
-      setNowMs(Date.now());
+      const current = Date.now();
+      setNowMs(current);
+      const expiryMs = new Date(room.expires_at!).getTime();
+      if (Number.isFinite(expiryMs) && current >= expiryMs) {
+        if (!purgedExpiredRef.current) {
+          purgedExpiredRef.current = true;
+          void tradeService.purgeExpiredTradeRooms();
+        }
+        if (isRevealed || isCancelled) {
+          onBack();
+        }
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [room.expires_at]);
+  }, [room.expires_at, isRevealed, isCancelled, onBack]);
+
+  const isRequester = Boolean(
+    userId &&
+      provider &&
+      room.requester_id === userId &&
+      room.requester_provider === provider,
+  );
+  const isPostOwner = Boolean(
+    userId &&
+      provider &&
+      room.owner_id === userId &&
+      room.owner_provider === provider,
+  );
+  const isParticipant = isRequester || isPostOwner;
+
+  const displayMessages = useMemo(() => {
+    if (optimisticMessages.length === 0) return room.messages;
+    const persistedIds = new Set(room.messages.map((m) => m.id));
+    const filteredOptimistic = optimisticMessages.filter((opt) => {
+      if (persistedIds.has(opt.id)) return false;
+      const optTime = new Date(opt.created_at).getTime();
+      const matchedPersisted = room.messages.some(
+        (m) =>
+          m.sender_id === opt.sender_id &&
+          m.sender_provider === opt.sender_provider &&
+          m.body === opt.body &&
+          Math.abs(new Date(m.created_at).getTime() - optTime) < 15000,
+      );
+      return !matchedPersisted;
+    });
+    return [...room.messages, ...filteredOptimistic];
+  }, [room.messages, optimisticMessages]);
 
   useEffect(() => {
     if (mobilePane === 'chat') {
-      setSeenMessageCount(room.messages.length);
+      setSeenMessageCount(displayMessages.length);
     }
     chatEndRef.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
-  }, [room.messages.length, mobilePane]);
-
-  const isRequester =
-    room.requester_id === userId && room.requester_provider === provider;
-  const isPostOwner =
-    room.owner_id === userId && room.owner_provider === provider;
+  }, [displayMessages.length, mobilePane]);
 
   useEffect(() => {
-    if (!isRequester) return;
+    if (!isRequester || !userId || !provider) return;
     let cancelled = false;
     setLoadingLibrary(true);
     void tradezService
@@ -276,17 +430,9 @@ export function TradeDuelArena({
     [room.offers, room.accepted_offer_id],
   );
 
-  const stage = getEffectiveStage(room);
-  const isCancelled = stage === 'cancelled';
-  const isRevealed = stage === 'revealed';
-  const isVault = stage === 'vault';
-  const isSampling = stage === 'sampling';
-
   const countdown = formatCountdown(room.expires_at, nowMs);
   const myLockedIn = isRequester ? room.requester_lock_in : room.owner_lock_in;
   const partnerLockedIn = isRequester ? room.owner_lock_in : room.requester_lock_in;
-  const myCancelVote = isRequester ? room.requester_cancel : room.owner_cancel;
-  const partnerCancelVote = isRequester ? room.owner_cancel : room.requester_cancel;
 
   const myVaultReady = isPostOwner
     ? Boolean(room.owner_vault_ready ?? room.owner_full_track_url)
@@ -296,7 +442,7 @@ export function TradeDuelArena({
     : Boolean(room.owner_vault_ready ?? room.owner_full_track_url);
   const partnerProfile = isPostOwner ? room.requesterProfile : room.ownerProfile;
 
-  const unreadMobileChat = Math.max(0, room.messages.length - seenMessageCount);
+  const unreadMobileChat = Math.max(0, displayMessages.length - seenMessageCount);
   const isTargetUndetermined =
     (room.targetTrack?.genre ?? UNDETERMINED_GENRE) === UNDETERMINED_GENRE;
 
@@ -313,8 +459,73 @@ export function TradeDuelArena({
   const requesterFullMediaType: MediaType =
     room.requester_full_media_type ?? acceptedOffer?.media_type ?? 'audio';
 
+  const previewCapSeconds =
+    room.is_mystery_trade && isSampling ? 10 : undefined;
+
+  const totalDuelVotes = duelVotes.ownerVotes + duelVotes.requesterVotes;
+  const ownerVotePct =
+    totalDuelVotes > 0
+      ? Math.round((duelVotes.ownerVotes / totalDuelVotes) * 100)
+      : 50;
+  const requesterVotePct = totalDuelVotes > 0 ? 100 - ownerVotePct : 50;
+
+  const handleShareDuel = async () => {
+    const shareUrl = `${window.location.origin}/?duel=${room.id}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedDuelLink(true);
+      showSuccess('Duel link copied', 'Anyone can spectate and vote Who Won?');
+      window.setTimeout(() => setCopiedDuelLink(false), 2000);
+    } catch {
+      showError('Copy failed', 'Could not copy link to clipboard.');
+    }
+  };
+
+  const handleVoteSide = async (side: 'owner' | 'requester') => {
+    if (!userId || !provider) {
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in to vote on this 1v1 Trade Duel.');
+      } else {
+        showError('Sign in required', 'Sign in to vote on this duel.');
+      }
+      return;
+    }
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted and cannot vote.');
+      return;
+    }
+    if (votingSide) return;
+
+    const prevVotes = duelVotes;
+    setVotingSide(side);
+    setDuelVotes((prev) => {
+      if (prev.myVote === side) return prev;
+      let nextOwner = prev.ownerVotes;
+      let nextReq = prev.requesterVotes;
+      if (prev.myVote === 'owner') nextOwner = Math.max(0, nextOwner - 1);
+      if (prev.myVote === 'requester') nextReq = Math.max(0, nextReq - 1);
+      if (side === 'owner') nextOwner += 1;
+      else nextReq += 1;
+      return {ownerVotes: nextOwner, requesterVotes: nextReq, myVote: side};
+    });
+
+    try {
+      await tradeService.voteOnDuel({
+        roomId: room.id,
+        voterId: userId,
+        voterProvider: provider,
+        side,
+      });
+    } catch (err) {
+      setDuelVotes(prevVotes);
+      showError('Could not record vote', err);
+    } finally {
+      setVotingSide(null);
+    }
+  };
+
   const handleOpenSuggestTargetGenre = () => {
-    if (!room.targetTrack) return;
+    if (!room.targetTrack || !userId || !provider) return;
     setSuggestingGenreTrack({
       id: room.targetTrack.id,
       user_id: room.owner_id,
@@ -383,7 +594,6 @@ export function TradeDuelArena({
       return;
     }
 
-    // Stage 2 Vault validates media format & <= 35 MB ONLY (no 1:00 duration cap)
     const validation =
       detected === 'video'
         ? uploadService.validateVideoFile(file)
@@ -404,10 +614,17 @@ export function TradeDuelArena({
   const handleSubmitOffer = async (e: FormEvent) => {
     e.preventDefault();
     if (
+      !userId ||
+      !provider ||
+      !isRequester ||
       submittingOffer ||
       !isSampling ||
       room.attempts_used >= MAX_DUEL_OFFERS
     ) {
+      return;
+    }
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted.');
       return;
     }
 
@@ -520,7 +737,11 @@ export function TradeDuelArena({
 
   const handleSubmitVaultFullTrack = async (e: FormEvent) => {
     e.preventDefault();
-    if (submittingVault || !isVault) return;
+    if (!userId || !provider || !isParticipant || submittingVault || !isVault) return;
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
     if (!vaultFile) {
       showError('Select your full track', 'Choose an audio or video file (up to 35 MB).');
       return;
@@ -569,7 +790,10 @@ export function TradeDuelArena({
       if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
 
       if (updated.status === 'completed' || updated.stage === 'revealed') {
-        notifiedCompletedRef.current = true;
+        if (!notifiedCompletedRef.current) {
+          notifiedCompletedRef.current = true;
+          playRewardSound('trade');
+        }
         showSuccess(
           'DEAL SEALED — FULL TRACKS UNLOCKED!',
           'Both full-length tracks are ready below. Room closes in 2 minutes.',
@@ -597,6 +821,11 @@ export function TradeDuelArena({
     offerTitle: string,
     decision: 'accepted' | 'rejected',
   ) => {
+    if (!userId || !provider || !isPostOwner) return;
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
     setReviewingOfferId(offerId);
     try {
       await tradeService.reviewRoomOffer({
@@ -627,7 +856,11 @@ export function TradeDuelArena({
   };
 
   const handleToggleLockIn = async () => {
-    if (lockBusy || !isSampling) return;
+    if (!userId || !provider || !isParticipant || lockBusy || !isSampling) return;
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
     setLockBusy(true);
     try {
       const updated = await tradeService.toggleRoomLockIn({
@@ -656,50 +889,114 @@ export function TradeDuelArena({
     }
   };
 
-  const handleToggleCancel = async () => {
-    if (cancelBusy || isRevealed || isCancelled) return;
-    setCancelBusy(true);
+  const handleEndTradeNow = async () => {
+    if (!userId || !provider || !isParticipant || endBusy || isRevealed || isCancelled) {
+      return;
+    }
+    setEndBusy(true);
     try {
-      const updated = await tradeService.toggleRoomCancel({
+      await tradeService.endTradeNow({
         room,
         userId,
         provider,
-        cancel: !myCancelVote,
       });
-      if (updated.status === 'cancelled') {
-        showSuccess(
-          'Trade cancelled',
-          'This duel room will close automatically in 2 minutes.',
-        );
-      } else {
-        showSuccess(
-          !myCancelVote
-            ? 'Walk-away requested (waiting for partner)'
-            : 'Cancel vote withdrawn',
-        );
-      }
+      showSuccess(
+        'Trade ended',
+        'Sealed files were never revealed. Room closes in 2 minutes.',
+      );
       await refreshRoom();
     } catch (err) {
-      showError('Could not update cancel state', err);
+      showError('Could not end trade', err);
     } finally {
-      setCancelBusy(false);
+      setEndBusy(false);
+    }
+  };
+
+  const handleNudgeAnotherDemo = async () => {
+    if (!userId || !provider || !isPostOwner || !isSampling || nudging) return;
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
+    setNudging(true);
+    try {
+      await tradeService.nudgeAnotherDemo({
+        room,
+        senderId: userId,
+        senderProvider: provider,
+        isOwnerActor,
+      });
+      showSuccess('Nudge sent', 'Asked challenger to drop another demo.');
+      await refreshRoom();
+    } catch (err) {
+      showError('Could not send nudge', err);
+    } finally {
+      setNudging(false);
     }
   };
 
   const sendMessageText = async (rawBody: string) => {
     const clean = rawBody.trim();
-    if (sendingChat || !clean || isCancelled || isRevealed) return;
+    if (
+      !userId ||
+      !provider ||
+      !isParticipant ||
+      sendingChat ||
+      !clean ||
+      isCancelled ||
+      isRevealed
+    ) {
+      return;
+    }
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
+
+    const tempId = `opt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const senderProfile: ProfileSummary | null = isPostOwner
+      ? room.ownerProfile
+      : room.requesterProfile;
+    const optimisticMsg: TradeRoomMessageRecord = {
+      id: tempId,
+      room_id: room.id,
+      sender_id: userId,
+      sender_provider: provider,
+      body: clean,
+      created_at: new Date().toISOString(),
+      senderProfile,
+    };
+
     setSendingChat(true);
+    setChatText('');
+    setOptimisticMessages((prev) => [...prev, optimisticMsg]);
+
+    if (broadcastChannelRef.current) {
+      try {
+        void broadcastChannelRef.current.send({
+          type: 'broadcast',
+          event: 'chat_message',
+          payload: optimisticMsg,
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
     try {
-      await tradeService.sendRoomMessage({
+      const persisted = await tradeService.sendRoomMessage({
         roomId: room.id,
         senderId: userId,
         senderProvider: provider,
         body: clean,
       });
-      setChatText('');
+      setOptimisticMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? {...m, id: persisted.id} : m)),
+      );
       await refreshRoom();
     } catch (err) {
+      setOptimisticMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setChatText(clean);
       showError('Could not send message', err);
     } finally {
       setSendingChat(false);
@@ -756,9 +1053,23 @@ export function TradeDuelArena({
           </div>
 
           <div className="min-w-0">
-            <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-              1v1 Trade Duel
-            </h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                1v1 Trade Duel
+              </h2>
+              {room.is_mystery_trade ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-300">
+                  <EyeOff className="h-2.5 w-2.5" />
+                  <span>Mystery 10s</span>
+                </span>
+              ) : null}
+              {!isParticipant ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-300">
+                  <Eye className="h-2.5 w-2.5" />
+                  <span>Spectating</span>
+                </span>
+              ) : null}
+            </div>
             <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
               {getDisplayName(room.requesterProfile)} vs{' '}
               {getDisplayName(room.ownerProfile)}
@@ -792,6 +1103,19 @@ export function TradeDuelArena({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleShareDuel()}
+            className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+          >
+            {copiedDuelLink ? (
+              <Check className="h-3 w-3 text-emerald-500" />
+            ) : (
+              <Share2 className="h-3 w-3" />
+            )}
+            <span>{copiedDuelLink ? 'Copied' : 'Share Duel'}</span>
+          </button>
+
           {countdown ? (
             <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-500/12 px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300">
               <Clock className="h-3 w-3" />
@@ -813,7 +1137,7 @@ export function TradeDuelArena({
             {isRevealed
               ? 'Revealed'
               : isCancelled
-                ? 'Cancelled'
+                ? 'Ended'
                 : isVault
                   ? 'Vault Open'
                   : `Offer ${room.attempts_used} / ${MAX_DUEL_OFFERS}`}
@@ -840,7 +1164,7 @@ export function TradeDuelArena({
           type="button"
           onClick={() => {
             setMobilePane('chat');
-            setSeenMessageCount(room.messages.length);
+            setSeenMessageCount(displayMessages.length);
           }}
           className={`flex min-h-[38px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-colors ${
             mobilePane === 'chat'
@@ -849,7 +1173,9 @@ export function TradeDuelArena({
           }`}
         >
           <MessageCircle className="h-3.5 w-3.5 text-amber-400" />
-          <span>Live Chat ({room.messages.length})</span>
+          <span>
+            Live Chat{displayMessages.length > 0 ? ` (${displayMessages.length})` : ''}
+          </span>
           {unreadMobileChat > 0 && mobilePane !== 'chat' ? (
             <span className="h-2 w-2 rounded-full bg-red-500" />
           ) : null}
@@ -858,7 +1184,7 @@ export function TradeDuelArena({
 
       {/* Single-Screen Split Arena: Left (~62%) Duel Stage | Right (~38%) Docked Live Chat */}
       <div className="grid min-h-0 flex-1 gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(300px,1fr)]">
-        {/* LEFT (~62%): Duel Cards + Vault + Reveal */}
+        {/* LEFT (~62%): Duel Cards + Vault + Reveal + Who Won? Voting */}
         <div
           className={`min-h-0 flex-col gap-3 ${
             mobilePane === 'chat' ? 'hidden lg:flex' : 'flex'
@@ -868,7 +1194,7 @@ export function TradeDuelArena({
             {isCancelled ? (
               <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-center">
                 <p className="font-display text-sm font-extrabold text-red-400">
-                  Trade Duel Cancelled
+                  Trade Duel Ended
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
                   Sealed files were never revealed.
@@ -876,6 +1202,70 @@ export function TradeDuelArena({
                 </p>
               </div>
             ) : null}
+
+            {/* Community "Who Won?" Voting Bar */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.07] dark:bg-[#0B0A0E]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Trophy className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+                    Who Won?
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {totalDuelVotes > 0
+                    ? `${totalDuelVotes} vote${totalDuelVotes === 1 ? '' : 's'}`
+                    : 'Cast the first vote'}
+                </span>
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={votingSide !== null}
+                  onClick={() => void handleVoteSide('owner')}
+                  className={`flex min-h-[36px] items-center justify-between gap-2 rounded-xl border px-3 text-xs font-bold transition-all ${
+                    duelVotes.myVote === 'owner'
+                      ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-amber-500/50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+                  }`}
+                >
+                  <span className="truncate">{getDisplayName(room.ownerProfile)}</span>
+                  <span className="font-mono text-[11px] font-extrabold tabular-nums">
+                    {duelVotes.ownerVotes > 0 ? `${ownerVotePct}%` : 'Vote'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={votingSide !== null}
+                  onClick={() => void handleVoteSide('requester')}
+                  className={`flex min-h-[36px] items-center justify-between gap-2 rounded-xl border px-3 text-xs font-bold transition-all ${
+                    duelVotes.myVote === 'requester'
+                      ? 'border-red-500 bg-red-500/15 text-red-600 dark:text-red-300'
+                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-red-500/50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+                  }`}
+                >
+                  <span className="truncate">
+                    {getDisplayName(room.requesterProfile)}
+                  </span>
+                  <span className="font-mono text-[11px] font-extrabold tabular-nums">
+                    {duelVotes.requesterVotes > 0 ? `${requesterVotePct}%` : 'Vote'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                <div
+                  className="h-full bg-amber-500 transition-[width] duration-300"
+                  style={{width: `${ownerVotePct}%`}}
+                />
+                <div
+                  className="h-full bg-red-500 transition-[width] duration-300"
+                  style={{width: `${requesterVotePct}%`}}
+                />
+              </div>
+            </div>
 
             {/* Stage 3: Deal Sealed Banner + Full Track Reveal */}
             {isRevealed ? (
@@ -902,7 +1292,14 @@ export function TradeDuelArena({
                           }
                         >
                           {idx % 2 === 0 ? (
-                            <rect x="2" y="2" width="8" height="8" rx="2" fill="currentColor" />
+                            <rect
+                              x="2"
+                              y="2"
+                              width="8"
+                              height="8"
+                              rx="2"
+                              fill="currentColor"
+                            />
                           ) : (
                             <polygon points="6,1 11,11 1,11" fill="currentColor" />
                           )}
@@ -1137,106 +1534,106 @@ export function TradeDuelArena({
                   </div>
                 </div>
 
-                <form
-                  onSubmit={handleSubmitVaultFullTrack}
-                  className="mt-3.5 space-y-2.5 border-t border-zinc-200/80 pt-3.5 dark:border-white/[0.07]"
-                >
-                  <input
-                    ref={vaultFileInputRef}
-                    id={`duel-vault-file-${room.id}`}
-                    type="file"
-                    accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
-                    onChange={handleVaultFileSelect}
-                    disabled={submittingVault}
-                    className="sr-only"
-                  />
-                  <label
-                    htmlFor={`duel-vault-file-${room.id}`}
-                    className="flex min-h-[74px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 text-center transition-colors hover:border-amber-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)]"
+                {isParticipant ? (
+                  <form
+                    onSubmit={handleSubmitVaultFullTrack}
+                    className="mt-3.5 space-y-2.5 border-t border-zinc-200/80 pt-3.5 dark:border-white/[0.07]"
                   >
-                    <UploadCloud className="aftloz-accent-text h-4 w-4" />
-                    {vaultFile ? (
-                      <p className="mt-1 max-w-full truncate text-xs font-bold text-zinc-900 dark:text-white">
-                        {vaultFile.name} ({formatFileSize(vaultFile.size)})
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                        Pick full audio or video (35 MB max)
-                      </p>
-                    )}
-                  </label>
-
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={vaultTitle}
-                    onChange={(e) => setVaultTitle(e.target.value)}
-                    placeholder="Full track title..."
-                    className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
-                  />
-
-                  {vaultProgress !== null ? (
-                    <div className="aftloz-accent-soft rounded-xl border p-2">
-                      <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span>Uploading...</span>
-                        <span className="font-mono tabular-nums">{vaultProgress}%</span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                        <div
-                          className="aftloz-accent-bg h-full transition-[width] duration-150"
-                          style={{width: `${vaultProgress}%`}}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="submit"
-                      disabled={submittingVault || !vaultFile}
-                      className="aftloz-accent-bg flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                    <input
+                      ref={vaultFileInputRef}
+                      id={`duel-vault-file-${room.id}`}
+                      type="file"
+                      accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                      onChange={handleVaultFileSelect}
+                      disabled={submittingVault}
+                      className="sr-only"
+                    />
+                    <label
+                      htmlFor={`duel-vault-file-${room.id}`}
+                      className="flex min-h-[74px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 text-center transition-colors hover:border-amber-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)]"
                     >
-                      {submittingVault ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                      <UploadCloud className="aftloz-accent-text h-4 w-4" />
+                      {vaultFile ? (
+                        <p className="mt-1 max-w-full truncate text-xs font-bold text-zinc-900 dark:text-white">
+                          {vaultFile.name} ({formatFileSize(vaultFile.size)})
+                        </p>
                       ) : (
-                        <Lock className="h-4 w-4" />
+                        <p className="mt-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                          Pick full audio or video (35 MB max)
+                        </p>
                       )}
-                      <span>
-                        {submittingVault
-                          ? 'Sealing...'
-                          : myVaultReady
-                            ? 'Replace Sealed Track'
-                            : 'Lock in Vault'}
-                      </span>
-                    </button>
+                    </label>
 
-                    <button
-                      type="button"
-                      disabled={cancelBusy}
-                      onClick={() => void handleToggleCancel()}
-                      className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors disabled:opacity-50 ${
-                        myCancelVote
-                          ? 'border-red-500 bg-red-500/15 text-red-400'
-                          : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-red-500/50 hover:text-red-400 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300'
-                      }`}
-                    >
-                      <XCircle className="h-4 w-4" />
-                      <span>
-                        {myCancelVote
-                          ? 'Cancel Voted'
-                          : partnerCancelVote
-                            ? 'Confirm Cancel'
-                            : 'Cancel'}
-                      </span>
-                    </button>
-                  </div>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={vaultTitle}
+                      onChange={(e) => setVaultTitle(e.target.value)}
+                      placeholder="Full track title..."
+                      className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
+                    />
 
-                  {myVaultReady && !partnerVaultReady ? (
-                    <p className="text-center text-[11px] font-semibold text-amber-500 dark:text-amber-300">
-                      Waiting for {getDisplayName(partnerProfile)}...
-                    </p>
-                  ) : null}
-                </form>
+                    {vaultProgress !== null ? (
+                      <div className="aftloz-accent-soft rounded-xl border p-2">
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span>Uploading...</span>
+                          <span className="font-mono tabular-nums">{vaultProgress}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                          <div
+                            className="aftloz-accent-bg h-full transition-[width] duration-150"
+                            style={{width: `${vaultProgress}%`}}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={submittingVault || !vaultFile || (isTimedOut && !isOwnerActor)}
+                        className="aftloz-accent-bg flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                      >
+                        {submittingVault ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Lock className="h-4 w-4" />
+                        )}
+                        <span>
+                          {submittingVault
+                            ? 'Sealing...'
+                            : myVaultReady
+                              ? 'Replace Sealed Track'
+                              : 'Lock in Vault'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={endBusy}
+                        onClick={() => void handleEndTradeNow()}
+                        className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-bold text-zinc-600 transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                      >
+                        {endBusy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <XCircle className="h-4 w-4" />
+                        )}
+                        <span>End Trade</span>
+                      </button>
+                    </div>
+
+                    {myVaultReady && !partnerVaultReady ? (
+                      <p className="text-center text-[11px] font-semibold text-amber-500 dark:text-amber-300">
+                        Waiting for {getDisplayName(partnerProfile)}...
+                      </p>
+                    ) : null}
+                  </form>
+                ) : (
+                  <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                    Creators are sealing their full-length tracks inside the Vault.
+                  </p>
+                )}
               </div>
             ) : null}
 
@@ -1262,7 +1659,7 @@ export function TradeDuelArena({
                       {room.owner_lock_in
                         ? 'Liked ✓'
                         : room.owner_cancel
-                          ? 'Cancel Voted'
+                          ? 'Ended'
                           : 'Sampling'}
                     </span>
                   </div>
@@ -1310,7 +1707,7 @@ export function TradeDuelArena({
                             {room.targetTrack.genre}
                           </span>
                         ) : null}
-                        {isTargetUndetermined && room.targetTrack ? (
+                        {isTargetUndetermined && room.targetTrack && userId && provider ? (
                           <button
                             type="button"
                             onClick={handleOpenSuggestTargetGenre}
@@ -1331,6 +1728,7 @@ export function TradeDuelArena({
                             videoUrl={room.targetTrack.audio_url}
                             initialDurationSeconds={null}
                             title={room.targetTrack.title}
+                            maxPreviewSeconds={previewCapSeconds}
                           />
                         ) : (
                           <WaveformPlayer
@@ -1338,6 +1736,7 @@ export function TradeDuelArena({
                             audioUrl={room.targetTrack.audio_url}
                             initialDurationSeconds={null}
                             trackTitle={room.targetTrack.title}
+                            maxPreviewSeconds={previewCapSeconds}
                           />
                         )}
                       </div>
@@ -1359,21 +1758,39 @@ export function TradeDuelArena({
                       </span>
                     </div>
 
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                        room.requester_lock_in
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                    <div className="flex items-center gap-1.5">
+                      {isPostOwner && isSampling ? (
+                        <button
+                          type="button"
+                          disabled={nudging || (isTimedOut && !isOwnerActor)}
+                          onClick={() => void handleNudgeAnotherDemo()}
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-bold text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                        >
+                          {nudging ? (
+                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-2.5 w-2.5" />
+                          )}
+                          <span>Ask for Another Demo</span>
+                        </button>
+                      ) : null}
+
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                          room.requester_lock_in
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                            : room.requester_cancel
+                              ? 'bg-red-500/15 text-red-400'
+                              : 'bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
+                        }`}
+                      >
+                        {room.requester_lock_in
+                          ? 'Liked ✓'
                           : room.requester_cancel
-                            ? 'bg-red-500/15 text-red-400'
-                            : 'bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
-                      }`}
-                    >
-                      {room.requester_lock_in
-                        ? 'Liked ✓'
-                        : room.requester_cancel
-                          ? 'Cancel Voted'
-                          : 'Sampling'}
-                    </span>
+                            ? 'Ended'
+                            : 'Sampling'}
+                      </span>
+                    </div>
                   </div>
 
                   <button
@@ -1464,6 +1881,7 @@ export function TradeDuelArena({
                                   videoUrl={offer.media_url}
                                   initialDurationSeconds={null}
                                   title={offer.title}
+                                  maxPreviewSeconds={previewCapSeconds}
                                 />
                               ) : (
                                 <WaveformPlayer
@@ -1471,6 +1889,7 @@ export function TradeDuelArena({
                                   audioUrl={offer.media_url}
                                   initialDurationSeconds={null}
                                   trackTitle={offer.title}
+                                  maxPreviewSeconds={previewCapSeconds}
                                 />
                               )}
                             </div>
@@ -1481,7 +1900,7 @@ export function TradeDuelArena({
                               <div className="mt-2 flex gap-2">
                                 <button
                                   type="button"
-                                  disabled={reviewing}
+                                  disabled={reviewing || (isTimedOut && !isOwnerActor)}
                                   onClick={() =>
                                     void handleReviewOffer(
                                       offer.id,
@@ -1500,7 +1919,7 @@ export function TradeDuelArena({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={reviewing}
+                                  disabled={reviewing || (isTimedOut && !isOwnerActor)}
                                   onClick={() =>
                                     void handleReviewOffer(
                                       offer.id,
@@ -1649,6 +2068,7 @@ export function TradeDuelArena({
                           type="submit"
                           disabled={
                             submittingOffer ||
+                            (isTimedOut && !isOwnerActor) ||
                             (offerSource === 'upload' && !uploadFile) ||
                             (offerSource === 'library' && !selectedLibraryId)
                           }
@@ -1670,7 +2090,7 @@ export function TradeDuelArena({
           </div>
 
           {/* Pinned Minimal Stage 1 Action Bar */}
-          {isSampling ? (
+          {isSampling && isParticipant ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-zinc-200/80 bg-white px-4 py-2.5 dark:border-amber-500/20 dark:bg-[#0B0A0E]">
               <div className="flex items-center gap-2 text-xs font-bold text-zinc-700 dark:text-zinc-300">
                 <ShieldCheck className="aftloz-accent-text h-4 w-4 shrink-0" />
@@ -1692,7 +2112,11 @@ export function TradeDuelArena({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={lockBusy || (!myLockedIn && !room.accepted_offer_id)}
+                  disabled={
+                    lockBusy ||
+                    (isTimedOut && !isOwnerActor) ||
+                    (!myLockedIn && !room.accepted_offer_id)
+                  }
                   onClick={() => void handleToggleLockIn()}
                   className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
                     myLockedIn
@@ -1710,26 +2134,16 @@ export function TradeDuelArena({
 
                 <button
                   type="button"
-                  disabled={cancelBusy}
-                  onClick={() => void handleToggleCancel()}
-                  className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors disabled:opacity-50 ${
-                    myCancelVote
-                      ? 'border-red-500 bg-red-500/15 text-red-400'
-                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-red-500/50 hover:text-red-400 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300'
-                  }`}
+                  disabled={endBusy}
+                  onClick={() => void handleEndTradeNow()}
+                  className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-bold text-zinc-600 transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                 >
-                  {cancelBusy ? (
+                  {endBusy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <XCircle className="h-3.5 w-3.5" />
                   )}
-                  <span>
-                    {myCancelVote
-                      ? 'Cancel Voted'
-                      : partnerCancelVote
-                        ? 'Confirm Cancel'
-                        : 'Cancel'}
-                  </span>
+                  <span>End Trade</span>
                 </button>
               </div>
             </div>
@@ -1750,20 +2164,28 @@ export function TradeDuelArena({
                 Live Duel Chat
               </h3>
             </div>
-            <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-300">
-              {room.messages.length}
-            </span>
+            {displayMessages.length > 0 ? (
+              <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-300">
+                {displayMessages.length}
+              </span>
+            ) : null}
           </div>
 
           <div className="mt-2.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
-            {room.messages.length === 0 ? (
+            {displayMessages.length === 0 ? (
               <p className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                Discuss demos or swaps live.
+                {isParticipant
+                  ? 'Discuss demos or swaps live.'
+                  : 'Spectating live duel room.'}
               </p>
             ) : (
-              room.messages.map((msg) => {
-                const isMine =
-                  msg.sender_id === userId && msg.sender_provider === provider;
+              displayMessages.map((msg) => {
+                const isMine = Boolean(
+                  userId &&
+                    provider &&
+                    msg.sender_id === userId &&
+                    msg.sender_provider === provider,
+                );
                 return (
                   <div
                     key={msg.id}
@@ -1800,14 +2222,14 @@ export function TradeDuelArena({
             <div ref={chatEndRef} />
           </div>
 
-          {!isCancelled && !isRevealed ? (
+          {!isCancelled && !isRevealed && isParticipant ? (
             <div className="mt-2.5 shrink-0 space-y-2">
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_CHAT_CHIPS.map((chip) => (
                   <button
                     key={chip}
                     type="button"
-                    disabled={sendingChat}
+                    disabled={sendingChat || (isTimedOut && !isOwnerActor)}
                     onClick={() => void sendMessageText(chip)}
                     className="min-h-[28px] rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-bold text-zinc-700 transition-colors hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                   >
@@ -1822,12 +2244,17 @@ export function TradeDuelArena({
                   maxLength={1000}
                   value={chatText}
                   onChange={(e) => setChatText(e.target.value)}
-                  placeholder="Message your duel partner..."
-                  className="min-h-[40px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
+                  disabled={isTimedOut && !isOwnerActor}
+                  placeholder={
+                    isTimedOut && !isOwnerActor
+                      ? 'Muted while timed out'
+                      : 'Message your duel partner...'
+                  }
+                  className="min-h-[40px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
                 />
                 <button
                   type="submit"
-                  disabled={sendingChat || !chatText.trim()}
+                  disabled={sendingChat || !chatText.trim() || (isTimedOut && !isOwnerActor)}
                   className="aftloz-accent-bg flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
                 >
                   {sendingChat ? (
@@ -1844,13 +2271,15 @@ export function TradeDuelArena({
       </div>
 
       {/* Inline Genre Suggestion Modal for Undetermined Target Demos */}
-      <SuggestGenreModal
-        track={suggestingGenreTrack}
-        userId={userId}
-        provider={provider}
-        approvedGenres={approvedGenres}
-        onClose={() => setSuggestingGenreTrack(null)}
-      />
+      {userId && provider ? (
+        <SuggestGenreModal
+          track={suggestingGenreTrack}
+          userId={userId}
+          provider={provider}
+          approvedGenres={approvedGenres}
+          onClose={() => setSuggestingGenreTrack(null)}
+        />
+      ) : null}
     </section>
   );
 }

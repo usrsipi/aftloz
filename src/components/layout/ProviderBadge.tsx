@@ -42,49 +42,30 @@ export function ProviderBadge({
   compact = false,
   className = '',
 }: ProviderBadgeProps) {
-  const normalized = provider === 'discord' ? 'discord' : 'google';
-
-  if (normalized === 'discord') {
-    if (compact) {
-      return (
-        <span
-          title="Discord account"
-          aria-label="Discord account"
-          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#5865F2]/40 bg-[#5865F2]/15 text-[#5865F2] dark:text-[#8e9aff] ${className}`}
-        >
-          <DiscordLogoIcon className="h-3 w-3" />
-        </span>
-      );
-    }
-
-    return (
-      <span
-        className={`inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#5865F2]/40 bg-[#5865F2]/12 px-2 py-0.5 text-[10px] font-bold text-[#4752C4] dark:text-[#9AA4FF] ${className}`}
-      >
-        <DiscordLogoIcon className="h-3 w-3" />
-        <span>Discord</span>
-      </span>
-    );
+  // Keep Google accounts clean without cluttering names with a "G" badge;
+  // only show compact Discord badge when applicable.
+  if (provider !== 'discord') {
+    return null;
   }
 
   if (compact) {
     return (
       <span
-        title="Google account"
-        aria-label="Google account"
-        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900 ${className}`}
+        title="Discord account"
+        aria-label="Discord account"
+        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#5865F2]/40 bg-[#5865F2]/15 text-[#5865F2] dark:text-[#8e9aff] ${className}`}
       >
-        <GoogleGIcon className="h-3 w-3" />
+        <DiscordLogoIcon className="h-3 w-3" />
       </span>
     );
   }
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#5865F2]/40 bg-[#5865F2]/12 px-2 py-0.5 text-[10px] font-bold text-[#4752C4] dark:text-[#9AA4FF] ${className}`}
     >
-      <GoogleGIcon className="h-3 w-3" />
-      <span>Google</span>
+      <DiscordLogoIcon className="h-3 w-3" />
+      <span>Discord</span>
     </span>
   );
 }

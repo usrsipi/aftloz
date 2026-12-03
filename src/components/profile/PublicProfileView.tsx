@@ -287,7 +287,12 @@ export function PublicProfileView({
     );
 
     try {
-      await tradezService.deleteComment(commentId, currentUser.id, currentProvider);
+      await tradezService.deleteComment(
+        commentId,
+        currentUser.id,
+        currentProvider,
+        currentProfile?.is_owner === true,
+      );
       showSuccess('Comment deleted');
     } catch (err) {
       setTracks(previous);

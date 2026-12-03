@@ -1,10 +1,12 @@
 import type {MediaType} from '../types/database';
 import {isReservedUsername} from './validation';
 
+export type FeedMediaFilter = 'all' | MediaType;
+
 export type AppRoute =
   | {kind: 'home'}
-  | {kind: 'tradez'; mediaTab?: MediaType}
-  | {kind: 'trades'}
+  | {kind: 'tradez'; mediaTab?: FeedMediaFilter}
+  | {kind: 'trades'; initialSubTab?: 'duels' | 'bounties' | 'clash'}
   | {kind: 'crews'}
   | {kind: 'notifications'}
   | {kind: 'messages'}
@@ -29,13 +31,22 @@ export function parsePathname(pathname: string): AppRoute {
   }
 
   const lower = trimmed.toLowerCase();
-  if (lower === 'tradez' || lower === 'audio' || lower === 'audio-demos') {
+  if (lower === 'tradez' || lower === 'feed') {
+    return {kind: 'tradez', mediaTab: 'all'};
+  }
+  if (lower === 'audio' || lower === 'audio-demos') {
     return {kind: 'tradez', mediaTab: 'audio'};
   }
   if (lower === 'videos' || lower === 'video' || lower === 'video-demos') {
     return {kind: 'tradez', mediaTab: 'video'};
   }
-  if (lower === 'trades' || lower === 'trade') return {kind: 'trades'};
+  if (lower === 'trades' || lower === 'trade') return {kind: 'trades', initialSubTab: 'duels'};
+  if (lower === 'want-list' || lower === 'bounties') {
+    return {kind: 'trades', initialSubTab: 'bounties'};
+  }
+  if (lower === 'clash' || lower === 'friday-clash') {
+    return {kind: 'trades', initialSubTab: 'clash'};
+  }
   if (lower === 'crews' || lower === 'community-crew') return {kind: 'crews'};
   if (lower === 'notifications') return {kind: 'notifications'};
   if (lower === 'messages') return {kind: 'messages'};
@@ -44,7 +55,6 @@ export function parsePathname(pathname: string): AppRoute {
   if (lower === 'settings') return {kind: 'settings'};
   if (lower === 'credits') return {kind: 'credits'};
 
-  // Support both /@username and /username cleanly
   const handle = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
 
   if (
@@ -65,8 +75,12 @@ export function buildPathForRoute(route: AppRoute): string {
     case 'home':
       return '/';
     case 'tradez':
-      return route.mediaTab === 'video' ? '/videos' : '/tradez';
+      if (route.mediaTab === 'video') return '/videos';
+      if (route.mediaTab === 'audio') return '/audio';
+      return '/tradez';
     case 'trades':
+      if (route.initialSubTab === 'bounties') return '/want-list';
+      if (route.initialSubTab === 'clash') return '/clash';
       return '/trades';
     case 'crews':
       return '/crews';

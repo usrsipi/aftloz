@@ -6,14 +6,18 @@ import {
   Copy,
   FileAudio,
   FileVideo,
+  Image as ImageIcon,
   Info,
   Loader2,
+  Palette,
+  Scissors,
   Tag,
   Upload,
   X,
 } from 'lucide-react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
+import {COVER_THEMES, getCoverThemeOption} from '../../lib/coverThemes';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 import {
   MAX_AUDIO_DURATION_SECONDS,
@@ -35,12 +39,14 @@ import {
 } from '../../types/database';
 import {SiteLimitsBanner} from '../layout/SiteLimitsBanner';
 import {AudioTrimStudio} from './AudioTrimStudio';
+import {VideoTrimStudio} from './VideoTrimStudio';
 
 interface DropMediaModalProps {
   isOpen: boolean;
   userId: string;
   provider: AuthProviderType;
   isOwner?: boolean;
+  isTimedOut?: boolean;
   approvedGenres: string[];
   defaultMediaType?: MediaType;
   onClose: () => void;
@@ -85,6 +91,7 @@ export function DropMediaModal({
   userId,
   provider,
   isOwner = false,
+  isTimedOut = false,
   approvedGenres,
   defaultMediaType = 'audio',
   onClose,
@@ -92,6 +99,7 @@ export function DropMediaModal({
 }: DropMediaModalProps) {
   const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
   const progressToastIdRef = useRef<string | null>(null);
   const uploadEpochRef = useRef(0);
   const bgUploadPromiseRef = useRef<Promise<CloudinaryUploadResult> | null>(null);
@@ -102,6 +110,9 @@ export function DropMediaModal({
   const [description, setDescription] = useState('');
   const [genreChoice, setGenreChoice] = useState<string>(UNDETERMINED_GENRE);
   const [customGenre, setCustomGenre] = useState('');
+  const [coverTheme, setCoverTheme] = useState<string>(COVER_THEMES[0].id);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -109,6 +120,9 @@ export function DropMediaModal({
   const [detectedDuration, setDetectedDuration] = useState<number | null>(null);
   const [cropSourceFile, setCropSourceFile] = useState<File | null>(null);
   const [cropSourceDuration, setCropSourceDuration] = useState<number | null>(null);
+  const [videoTrimFile, setVideoTrimFile] = useState<File | null>(null);
+  const [videoTrimDuration, setVideoTrimDuration] = useState<number | null>(null);
+  const [videoTrimAllowKeep, setVideoTrimAllowKeep] = useState(false);
   const [bgUploadState, setBgUploadState] = useState<BackgroundUploadState>('idle');
   const [uploadedAsset, setUploadedAsset] = useState<CloudinaryUploadResult | null>(null);
 
@@ -163,6 +177,9 @@ export function DropMediaModal({
     setDetectedDuration(null);
     setCropSourceFile(null);
     setCropSourceDuration(null);
+    setVideoTrimFile(null);
+    setVideoTrimDuration(null);
+    setVideoTrimAllowKeep(false);
     setUploadedAsset(null);
     setBgUploadState('idle');
     setUploadProgress(0);
@@ -181,6 +198,9 @@ export function DropMediaModal({
     setDescription('');
     setGenreChoice(UNDETERMINED_GENRE);
     setCustomGenre('');
+    setCoverTheme(COVER_THEMES[0].id);
+    setCoverUrl(null);
+    setCoverUploading(false);
     setRightsConfirmed(false);
     clearSelectedFile();
     setFormError(null);
@@ -189,7 +209,7 @@ export function DropMediaModal({
   };
 
   const handleClose = () => {
-    if (isPublishing) return;
+    if (isPublishing || coverUploading) return;
     resetForm();
     onClose();
   };
@@ -199,6 +219,34 @@ export function DropMediaModal({
     setMediaType(nextType);
     setFormError(null);
     clearSelectedFile();
+  };
+
+  const handleCoverImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const valid = uploadService.validateImageFile(file);
+    if (!valid.valid) {
+      showError('Invalid cover image', valid.error);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+      return;
+    }
+
+    setCoverUploading(true);
+    try {
+      await uploadService.ensureFreshAuthToken();
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const res = await uploadService.uploadMediaToCloudinary(file, signed);
+      setCoverUrl(res.secure_url);
+      showSuccess('Cover art ready', 'Custom artwork attached to this drop.');
+    } catch (err) {
+      showError(
+        'Cover upload failed',
+        err instanceof Error ? err.message : 'Could not upload cover image.',
+      );
+    } finally {
+      setCoverUploading(false);
+      if (coverInputRef.current) coverInputRef.current.value = '';
+    }
   };
 
   const startUploadPipeline = async (
@@ -313,7 +361,6 @@ export function DropMediaModal({
         return;
       }
 
-      // Non-blocking 2s-timeout duration check: Video rejects > 1:00, Audio > 1:00 opens Crop Studio
       let dur: number | null = null;
       try {
         dur = await uploadService.extractDurationSeconds(file, mediaType);
@@ -322,17 +369,15 @@ export function DropMediaModal({
             ? MAX_VIDEO_DURATION_SECONDS
             : MAX_AUDIO_DURATION_SECONDS;
         if (dur !== null && dur > maxSecs + 0.5) {
+          clearSelectedFile();
           if (mediaType === 'audio') {
-            clearSelectedFile();
             setCropSourceFile(file);
             setCropSourceDuration(dur);
-            return;
+          } else {
+            setVideoTrimFile(file);
+            setVideoTrimDuration(dur);
+            setVideoTrimAllowKeep(false);
           }
-          clearSelectedFile();
-          const capMsg = `Video is ${formatAudioTime(dur)}. Max allowed length is 1:00.`;
-          setFormError(capMsg);
-          setFailedStep('checking');
-          showError('Duration limit exceeded', capMsg);
           return;
         }
       } catch {
@@ -348,7 +393,6 @@ export function DropMediaModal({
       setUploadedAsset(null);
       setVideoPreviewUrl(mediaType === 'video' ? URL.createObjectURL(file) : null);
 
-      // Auto-prefill title from filename unless the user already typed a custom title
       const autoTitle = buildAutoTitleFromFilename(file.name);
       if (autoTitle) {
         setTitle((prev) => {
@@ -361,7 +405,6 @@ export function DropMediaModal({
         });
       }
 
-      // Immediately start uploading to Cloudinary in the background
       setBgUploadState('uploading');
       const promise = startUploadPipeline(file, nextEpoch);
       bgUploadPromiseRef.current = promise;
@@ -399,7 +442,11 @@ export function DropMediaModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isPublishing) return;
+    if (isPublishing || coverUploading) return;
+    if (isTimedOut) {
+      showError('Account timed out', 'You cannot post demos while timed out.');
+      return;
+    }
     setFormError(null);
     setFailedStep(null);
     setCopiedError(false);
@@ -454,6 +501,7 @@ export function DropMediaModal({
       }
 
       if (
+        !uploadedAsset &&
         detectedDuration !== null &&
         detectedDuration > MAX_AUDIO_DURATION_SECONDS + 0.5
       ) {
@@ -529,6 +577,8 @@ export function DropMediaModal({
         durationSeconds: finalDuration,
         fileSizeBytes: cloudinaryResult.bytes ?? selectedFile.size,
         mediaType: parsedForm.data.mediaType,
+        coverUrl,
+        coverTheme,
       });
 
       if (pendingGenreRequest) {
@@ -560,6 +610,8 @@ export function DropMediaModal({
         ...createdTrack,
         genre: createdTrack.genre ?? parsedForm.data.genre,
         media_type: createdTrack.media_type ?? parsedForm.data.mediaType,
+        cover_url: createdTrack.cover_url ?? coverUrl,
+        cover_theme: createdTrack.cover_theme ?? coverTheme,
       });
       resetForm();
       onClose();
@@ -585,6 +637,7 @@ export function DropMediaModal({
   };
 
   const activeStepIdx = activeStep ? STEP_ORDER.indexOf(activeStep) : -1;
+  const activeCoverThemeObj = getCoverThemeOption(coverTheme);
 
   return (
     <div
@@ -605,7 +658,7 @@ export function DropMediaModal({
               Drop a Demo
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Pick your file first — uploads fast while you fill in details (max 1:00).
+              Pick your file first — uploads fast while you customize artwork &amp; details (max 1:00).
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -616,7 +669,7 @@ export function DropMediaModal({
               aria-expanded={showLimitsInfo}
               className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
                 showLimitsInfo
-                  ? 'bg-[#00F0FF]/15 text-cyan-600 dark:text-[#00F0FF]'
+                  ? 'aftloz-accent-soft'
                   : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
               }`}
             >
@@ -625,7 +678,7 @@ export function DropMediaModal({
             <button
               type="button"
               onClick={handleClose}
-              disabled={isPublishing}
+              disabled={isPublishing || coverUploading}
               aria-label="Close modal"
               className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
             >
@@ -637,6 +690,12 @@ export function DropMediaModal({
         {showLimitsInfo ? (
           <div className="mt-3">
             <SiteLimitsBanner compact />
+          </div>
+        ) : null}
+
+        {isTimedOut ? (
+          <div className="mt-4 rounded-xl border border-amber-500/45 bg-amber-500/12 p-3.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+            Your account is currently timed out and cannot drop demos until it ends.
           </div>
         ) : null}
 
@@ -713,6 +772,53 @@ export function DropMediaModal({
               void promise.catch(() => undefined);
             }}
           />
+        ) : videoTrimFile ? (
+          <VideoTrimStudio
+            file={videoTrimFile}
+            fallbackDuration={videoTrimDuration}
+            allowKeepOriginal={videoTrimAllowKeep}
+            onCancel={() => {
+              setVideoTrimFile(null);
+              setVideoTrimDuration(null);
+              setVideoTrimAllowKeep(false);
+              if (fileInputRef.current && !selectedFile) fileInputRef.current.value = '';
+            }}
+            onConfirmTrim={({trimmedUrl, publicId, bytes, durationSeconds, originalFilename}) => {
+              const nextEpoch = uploadEpochRef.current + 1;
+              uploadEpochRef.current = nextEpoch;
+              setVideoTrimFile(null);
+              setVideoTrimDuration(null);
+              setVideoTrimAllowKeep(false);
+
+              setSelectedFile(videoTrimFile);
+              setDetectedDuration(durationSeconds);
+              setUploadedAsset({
+                secure_url: trimmedUrl,
+                public_id: publicId,
+                bytes,
+                duration: durationSeconds,
+              });
+              setBgUploadState('ready');
+              setUploadProgress(96);
+              setFormError(null);
+              setFailedStep(null);
+
+              if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+              setVideoPreviewUrl(URL.createObjectURL(videoTrimFile));
+
+              const autoTitle = buildAutoTitleFromFilename(originalFilename);
+              if (autoTitle) {
+                setTitle((prev) => {
+                  const trimmed = prev.trim();
+                  if (!trimmed || trimmed === lastAutoTitleRef.current) {
+                    lastAutoTitleRef.current = autoTitle;
+                    return autoTitle;
+                  }
+                  return prev;
+                });
+              }
+            }}
+          />
         ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* STEP 1: FILE PICKER FIRST */}
@@ -723,7 +829,7 @@ export function DropMediaModal({
                 <span className="text-[#FF4D5A]">*</span>
               </span>
               {bgUploadState === 'uploading' ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold tabular-nums text-cyan-600 dark:text-[#00F0FF]">
+                <span className="aftloz-accent-text inline-flex items-center gap-1 font-mono text-[11px] font-bold tabular-nums">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   <span>Uploading {uploadProgress}%</span>
                 </span>
@@ -744,7 +850,7 @@ export function DropMediaModal({
                   ? '.mp4,.mov,.webm,.m4v,video/*'
                   : 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus'
               }
-              disabled={isPublishing || cooldown.isBlocked}
+              disabled={isPublishing || cooldown.isBlocked || isTimedOut}
               onChange={handleFileChange}
               className="sr-only"
             />
@@ -754,9 +860,9 @@ export function DropMediaModal({
                 bgUploadState === 'ready'
                   ? 'border-emerald-500/60 bg-emerald-500/5'
                   : selectedFile
-                    ? 'border-[#00F0FF]/65 bg-[#00F0FF]/5'
-                    : 'border-zinc-300 bg-zinc-50 hover:border-[#00F0FF]/60 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
-              } ${isPublishing || cooldown.isBlocked ? 'pointer-events-none opacity-60' : ''}`}
+                    ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
+                    : 'border-zinc-300 bg-zinc-50 hover:border-[var(--aftloz-accent-border)] dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
+              } ${isPublishing || cooldown.isBlocked || isTimedOut ? 'pointer-events-none opacity-60' : ''}`}
             >
               {selectedFile ? (
                 <div className="w-full space-y-2 text-left">
@@ -765,7 +871,7 @@ export function DropMediaModal({
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                         bgUploadState === 'ready'
                           ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-[#00F0FF]/15 text-cyan-600 dark:text-[#00F0FF]'
+                          : 'aftloz-accent-soft'
                       }`}
                     >
                       {mediaType === 'video' ? (
@@ -783,7 +889,7 @@ export function DropMediaModal({
                         {detectedDuration ? ` · ${formatAudioTime(detectedDuration)}` : ''}
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-cyan-600 dark:text-[#00F0FF]">
+                    <span className="aftloz-accent-text shrink-0 text-xs font-semibold">
                       Change
                     </span>
                   </div>
@@ -791,7 +897,7 @@ export function DropMediaModal({
                   {bgUploadState === 'uploading' ? (
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                       <div
-                        className="h-full bg-[#00F0FF] transition-[width] duration-150"
+                        className="aftloz-accent-bg h-full transition-[width] duration-150"
                         style={{width: `${uploadProgress}%`}}
                       />
                     </div>
@@ -799,7 +905,7 @@ export function DropMediaModal({
                 </div>
               ) : (
                 <>
-                  <Upload className="h-5 w-5 text-[#00F0FF]" aria-hidden="true" />
+                  <Upload className="aftloz-accent-text h-5 w-5" aria-hidden="true" />
                   <span className="mt-1.5 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
                     {mediaType === 'video'
                       ? 'Tap to pick a Video Demo'
@@ -807,27 +913,44 @@ export function DropMediaModal({
                   </span>
                   <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                     {mediaType === 'video'
-                      ? '.mp4, .mov, .webm, .m4v · Max 1:00 · 35 MB'
+                      ? '.mp4, .mov, .webm, .m4v · Max 1:00 (trim longer clips) · 35 MB'
                       : '.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Max 1:00 · 35 MB'}
                   </span>
                 </>
               )}
             </label>
 
-            {mediaType === 'video' && videoPreviewUrl ? (
-              <div className="mt-3 overflow-hidden rounded-xl border border-zinc-200 bg-black dark:border-zinc-800">
-                <video
-                  src={videoPreviewUrl}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="aspect-video w-full object-contain"
-                />
+            {mediaType === 'video' && videoPreviewUrl && selectedFile ? (
+              <div className="mt-3 space-y-2">
+                <div className="overflow-hidden rounded-xl border border-zinc-200 bg-black dark:border-zinc-800">
+                  <video
+                    src={videoPreviewUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="aspect-video w-full object-contain"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={isPublishing}
+                    onClick={() => {
+                      setVideoTrimFile(selectedFile);
+                      setVideoTrimDuration(detectedDuration);
+                      setVideoTrimAllowKeep(true);
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
+                  >
+                    <Scissors className="h-3.5 w-3.5" />
+                    <span>Trim Clip</span>
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>
 
-          {/* STEP 2: TITLE (AUTO-FILLED FROM FILENAME) */}
+          {/* STEP 2: TITLE */}
           <div>
             <label
               htmlFor="track-title"
@@ -840,22 +963,108 @@ export function DropMediaModal({
               type="text"
               maxLength={80}
               required
-              disabled={isPublishing || cooldown.isBlocked}
+              disabled={isPublishing || cooldown.isBlocked || isTimedOut}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Auto-fills from your filename — edit anytime"
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
               {title.length}/80
             </p>
           </div>
 
+          {/* COVER ART & GLOW THEME PICKER */}
+          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                <Palette className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cover Art / Glow Theme</span>
+              </span>
+              {coverUrl ? (
+                <button
+                  type="button"
+                  onClick={() => setCoverUrl(null)}
+                  className="text-[11px] font-bold text-[#FF4D5A] hover:underline"
+                >
+                  Remove Photo
+                </button>
+              ) : null}
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-3">
+              {/* Live Art Preview */}
+              <div
+                className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15"
+                style={{
+                  background: coverUrl ? undefined : activeCoverThemeObj.gradient,
+                  boxShadow: `0 0 18px -4px ${activeCoverThemeObj.glow}`,
+                }}
+              >
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt="Cover preview"
+                    className="h-full w-full object-cover"
+                  />
+                ) : mediaType === 'video' ? (
+                  <FileVideo className="h-5 w-5" style={{color: activeCoverThemeObj.accentText}} />
+                ) : (
+                  <FileAudio className="h-5 w-5" style={{color: activeCoverThemeObj.accentText}} />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {COVER_THEMES.map((theme) => {
+                    const selected = coverTheme === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => setCoverTheme(theme.id)}
+                        title={theme.label}
+                        aria-label={`Cover theme ${theme.label}`}
+                        className={`h-7 w-7 rounded-lg border transition-transform hover:scale-105 ${
+                          selected
+                            ? 'scale-105 border-white ring-2 ring-[var(--aftloz-accent)]'
+                            : 'border-white/20 opacity-80'
+                        }`}
+                        style={{background: theme.gradient}}
+                      />
+                    );
+                  })}
+
+                  <input
+                    ref={coverInputRef}
+                    id="track-cover-upload"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
+                    disabled={isPublishing || coverUploading}
+                    onChange={handleCoverImageChange}
+                    className="sr-only"
+                  />
+                  <label
+                    htmlFor="track-cover-upload"
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent-border)] dark:border-white/15 dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+                  >
+                    {coverUploading ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ImageIcon className="h-3 w-3" />
+                    )}
+                    <span>{coverUrl ? 'Change Art' : 'Upload Photo'}</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Genre Picker */}
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                <Tag className="h-3.5 w-3.5 text-[#00F0FF]" aria-hidden="true" />
+                <Tag className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
                 <span>Genre</span>
               </span>
               <button
@@ -886,7 +1095,7 @@ export function DropMediaModal({
                     onClick={() => setGenreChoice(genre)}
                     className={`min-h-[34px] rounded-xl border px-3 text-xs font-bold transition-colors ${
                       selected
-                        ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                        ? 'aftloz-accent-soft'
                         : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                     }`}
                   >
@@ -944,7 +1153,7 @@ export function DropMediaModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Rig specs, BPM, or trade notes..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
               {description.length}/400
@@ -960,7 +1169,7 @@ export function DropMediaModal({
                 onChange={(e) => setRightsConfirmed(e.target.checked)}
                 className="peer sr-only"
               />
-              <span className="flex h-5 w-5 items-center justify-center rounded-md border border-zinc-300 bg-white transition-colors peer-checked:border-[#00F0FF] peer-checked:bg-[#00F0FF] dark:border-zinc-700 dark:bg-zinc-900">
+              <span className="flex h-5 w-5 items-center justify-center rounded-md border border-zinc-300 bg-white transition-colors peer-checked:border-[var(--aftloz-accent)] peer-checked:bg-[var(--aftloz-accent)] dark:border-zinc-700 dark:bg-zinc-900">
                 {rightsConfirmed ? (
                   <Check className="h-3.5 w-3.5 text-[#05080d]" strokeWidth={3} />
                 ) : null}
@@ -994,7 +1203,7 @@ export function DropMediaModal({
                           : isDone
                             ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                             : isCurrent
-                              ? 'border-[#00F0FF]/60 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
+                              ? 'aftloz-accent-soft'
                               : 'border-zinc-200 bg-white text-zinc-400 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-500'
                       }`}
                     >
@@ -1052,15 +1261,15 @@ export function DropMediaModal({
             <button
               type="button"
               onClick={handleClose}
-              disabled={isPublishing}
+              disabled={isPublishing || coverUploading}
               className="min-h-[44px] rounded-xl px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isPublishing || cooldown.isBlocked}
-              className="aftloz-touch inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-sm font-extrabold text-[#05080d] transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={isPublishing || coverUploading || cooldown.isBlocked || isTimedOut}
+              className="aftloz-touch aftloz-accent-bg inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isPublishing ? (
                 <>
@@ -1084,17 +1293,16 @@ export function DropMediaModal({
         )}
       </div>
 
-      {/* Floating Progress Overlay only when actively publishing and awaiting upload/save */}
       {isPublishing ? (
         <div
           role="status"
           aria-live="polite"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#00F0FF]/55 bg-[#0f131d] p-6 text-white shadow-[0_0_50px_-10px_rgba(0,240,255,0.45)]">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] bg-[#0f131d] p-6 text-white shadow-[0_0_50px_-10px_var(--aftloz-glow)]">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#00F0FF]/15 text-[#00F0FF]">
+                <span className="aftloz-accent-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
                   <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
                 </span>
                 <div>
@@ -1108,14 +1316,14 @@ export function DropMediaModal({
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-xl font-extrabold tabular-nums text-[#00F0FF]">
+              <span className="aftloz-accent-text font-mono text-xl font-extrabold tabular-nums">
                 {uploadProgress}%
               </span>
             </div>
 
             <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#00F0FF] to-[#FFB800] transition-[width] duration-150"
+                className="aftloz-accent-bg h-full rounded-full transition-[width] duration-150"
                 style={{width: `${uploadProgress}%`}}
               />
             </div>

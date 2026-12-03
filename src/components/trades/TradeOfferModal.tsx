@@ -1,5 +1,6 @@
 import {
   CheckCircle2,
+  EyeOff,
   FileAudio,
   FileVideo,
   Loader2,
@@ -41,6 +42,7 @@ interface TradeOfferModalProps {
   userId: string | null;
   provider: AuthProviderType | null;
   isOwnerActor?: boolean;
+  isTimedOut?: boolean;
   onClose: () => void;
   onTradeSent?: () => void;
 }
@@ -67,6 +69,7 @@ export function TradeOfferModal({
   userId,
   provider,
   isOwnerActor = false,
+  isTimedOut = false,
   onClose,
   onTradeSent,
 }: TradeOfferModalProps) {
@@ -83,12 +86,14 @@ export function TradeOfferModal({
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
+  const [isMysteryTrade, setIsMysteryTrade] = useState(false);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !userId || !provider) return;
     setMode('duel_only');
+    setIsMysteryTrade(false);
     setMessage('');
     setUploadFile(null);
     setUploadTitle('');
@@ -161,6 +166,10 @@ export function TradeOfferModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (isTimedOut && !isOwnerActor) {
+      showError('Timed out', 'You are currently muted and cannot send trade requests.');
+      return;
+    }
 
     const recipientProvider = (targetTrack.provider ??
       targetTrack.profile?.provider ??
@@ -259,6 +268,7 @@ export function TradeOfferModal({
         offeredAudioUrl,
         offeredTitle: parsed.data.offeredTitle,
         offeredMediaType,
+        isMysteryTrade,
         message: parsed.data.message,
         isOwnerActor,
       });
@@ -534,9 +544,47 @@ export function TradeOfferModal({
           </div>
 
           <button
+            type="button"
+            role="switch"
+            aria-checked={isMysteryTrade}
+            onClick={() => setIsMysteryTrade((prev) => !prev)}
+            className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+              isMysteryTrade
+                ? 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-200'
+                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <EyeOff
+                className={`h-4 w-4 shrink-0 ${
+                  isMysteryTrade ? 'text-amber-500' : 'text-zinc-400'
+                }`}
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold">Mystery / Blind Trade</p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  10s Stage 1 preview until Vault Lock-In
+                </p>
+              </div>
+            </div>
+            <span
+              className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                isMysteryTrade ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                  isMysteryTrade ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </span>
+          </button>
+
+          <button
             type="submit"
             disabled={
               submitting ||
+              (isTimedOut && !isOwnerActor) ||
               (mode === 'library' && (!selectedTrackId || myDemos.length === 0)) ||
               (mode === 'upload' && !uploadFile)
             }

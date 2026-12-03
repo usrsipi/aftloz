@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShieldPlus,
   Trash2,
+  Trophy,
   UserMinus,
   UserPlus,
   Users,
@@ -29,6 +30,7 @@ import {
 import {useToast} from '../../context/ToastContext';
 import {formatFileSize} from '../../lib/formatters';
 import {crewRequestSchema, isSafeHttpUrl} from '../../lib/validation';
+import {communityService} from '../../services/communityService';
 import {crewService} from '../../services/crewService';
 import {uploadService} from '../../services/uploadService';
 import type {
@@ -47,6 +49,7 @@ interface CrewsViewProps {
   userId: string | null;
   provider: AuthProviderType | null;
   profile: Profile | null;
+  isTimedOut?: boolean;
   onNavigateToProfile?: (username: string) => void;
   onCrewMembershipChanged?: (crew: CrewSummary | null) => void;
   onOpenSignIn: (reason?: string) => void;
@@ -81,6 +84,7 @@ export function CrewsView({
   userId,
   provider,
   profile,
+  isTimedOut = false,
   onCrewMembershipChanged,
   onOpenSignIn,
   onOpenOwnerHub,
@@ -92,6 +96,7 @@ export function CrewsView({
   const [crewViewMode, setCrewViewMode] = useState<FeedViewMode>('grid');
   const [requests, setRequests] = useState<CrewRequestRecord[]>([]);
   const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
+  const [pointsByCrewId, setPointsByCrewId] = useState<Record<string, number>>({});
   const [membershipBusyId, setMembershipBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -130,12 +135,18 @@ export function CrewsView({
       setLoadError(null);
     }
     try {
-      const [crewList, counts] = await Promise.all([
+      const [crewList, counts, leaderboard] = await Promise.all([
         crewService.fetchCrewRequests(),
         crewService.fetchCrewMemberCounts().catch(() => ({})),
+        communityService.fetchCrewLeaderboard(50).catch(() => []),
       ]);
       setRequests(crewList);
       setMemberCounts(counts);
+      const nextPoints: Record<string, number> = {};
+      for (const item of leaderboard) {
+        nextPoints[item.crewId] = item.points;
+      }
+      setPointsByCrewId(nextPoints);
     } catch (err) {
       if (!silent) {
         setLoadError(
@@ -260,6 +271,11 @@ export function CrewsView({
       return;
     }
 
+    if (isTimedOut) {
+      showError('Timed out', 'You are currently muted and cannot submit crew applications.');
+      return;
+    }
+
     const parsed = crewRequestSchema.safeParse({
       crewName,
       crewLocation,
@@ -354,6 +370,10 @@ export function CrewsView({
       onOpenSignIn('Sign in with Discord or Google to request an edit for a crew.');
       return;
     }
+    if (isTimedOut) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
     setEditingCrewRequest(crew);
   };
 
@@ -378,6 +398,10 @@ export function CrewsView({
   const handleToggleMembership = async (crew: CrewRequestRecord) => {
     if (!userId || !provider) {
       onOpenSignIn('Sign in to join a Community Crew.');
+      return;
+    }
+    if (isTimedOut) {
+      showError('Timed out', 'You are currently muted.');
       return;
     }
     if (membershipBusyId) return;
@@ -474,9 +498,11 @@ export function CrewsView({
         >
           <ShieldCheck className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
           <span>Crew Roster</span>
-          <span className="font-mono text-[11px] tabular-nums opacity-70">
-            ({approvedCrews.length})
-          </span>
+          {approvedCrews.length > 0 ? (
+            <span className="font-mono text-[11px] tabular-nums opacity-70">
+              ({approvedCrews.length})
+            </span>
+          ) : null}
         </button>
 
         <button
@@ -612,6 +638,7 @@ export function CrewsView({
                 const deletingThis = deletingCrewId === crew.id;
                 const isJoined = profile?.crew_id === crew.id;
                 const memberCount = memberCounts[crew.id] ?? 0;
+                const crewPoints = pointsByCrewId[crew.id] ?? 0;
                 const isBusyJoin = membershipBusyId === crew.id;
 
                 if (crewViewMode === 'compact') {
@@ -659,14 +686,22 @@ export function CrewsView({
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
-                          <Users className="h-3 w-3 text-[#00F0FF]" />
-                          {memberCount}
-                        </span>
+                        {crewPoints > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 shadow-[0_0_12px_-4px_rgba(245,158,11,0.55)] dark:text-amber-300">
+                            <Trophy className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                            {crewPoints}
+                          </span>
+                        ) : null}
+                        {memberCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
+                            <Users className="h-3 w-3 text-[#00F0FF]" />
+                            {memberCount}
+                          </span>
+                        ) : null}
 
                         <button
                           type="button"
-                          disabled={isBusyJoin}
+                          disabled={isBusyJoin || isTimedOut}
                           onClick={() => void handleToggleMembership(crew)}
                           className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
                             isJoined
@@ -751,17 +786,25 @@ export function CrewsView({
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
-                          <Users className="h-3 w-3 text-[#00F0FF]" aria-hidden="true" />
-                          <span>
-                            {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {crewPoints > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 shadow-[0_0_14px_-4px_rgba(245,158,11,0.55)] dark:text-amber-300">
+                            <Trophy className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                            <span>{crewPoints} pts</span>
                           </span>
-                        </span>
+                        ) : null}
+                        {memberCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
+                            <Users className="h-3 w-3 text-[#00F0FF]" aria-hidden="true" />
+                            <span>
+                              {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                            </span>
+                          </span>
+                        ) : null}
 
                         <button
                           type="button"
-                          disabled={isBusyJoin}
+                          disabled={isBusyJoin || isTimedOut}
                           onClick={() => void handleToggleMembership(crew)}
                           className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
                             isJoined
@@ -828,8 +871,9 @@ export function CrewsView({
                       ) : (
                         <button
                           type="button"
+                          disabled={isTimedOut}
                           onClick={() => handleOpenEditRequestModal(crew)}
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[#00F0FF]"
                         >
                           <Pencil className="h-3 w-3" aria-hidden="true" />
                           <span>Request Edit</span>

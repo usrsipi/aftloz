@@ -20,6 +20,7 @@ import {displayNameSchema, usernameSchema} from '../../lib/validation';
 import {authService, getHandleCooldownInfo} from '../../services/authService';
 import type {AuthProviderType, Profile} from '../../types/database';
 import {DiscordLogoIcon, ProviderBadge} from '../layout/ProviderBadge';
+import {CreditsView} from '../layout/CreditsView';
 
 interface SettingsViewProps {
   user: User | null;
@@ -29,6 +30,7 @@ interface SettingsViewProps {
   onProfileUpdated?: (profile: Profile) => void;
   onAccountDeleted: () => void;
   onOpenSignIn: (reason?: string) => void;
+  onNavigateToProfile?: (username: string) => void;
 }
 
 export function SettingsView({
@@ -39,6 +41,7 @@ export function SettingsView({
   onProfileUpdated,
   onAccountDeleted,
   onOpenSignIn,
+  onNavigateToProfile,
 }: SettingsViewProps) {
   const prefersReducedMotion = useReducedMotion();
   const {theme, setTheme} = useTheme();
@@ -529,6 +532,17 @@ export function SettingsView({
             </button>
           </div>
         )}
+      </section>
+
+      {/* Credits & Platform Stack (moved from main sidebar) */}
+      <section aria-labelledby="settings-credits-heading" className="space-y-3 pt-2">
+        <h2
+          id="settings-credits-heading"
+          className="font-display text-base font-bold text-zinc-900 dark:text-white"
+        >
+          Credits &amp; Platform
+        </h2>
+        <CreditsView onNavigateToProfile={onNavigateToProfile ?? (() => undefined)} />
       </section>
     </motion.div>
   );

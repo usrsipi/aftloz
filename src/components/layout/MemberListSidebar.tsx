@@ -2,7 +2,8 @@ import {Crown, Users, X} from 'lucide-react';
 import {useEffect, useMemo} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
-import {isProfileSuspended} from '../../services/authService';
+import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
+import {isProfileSuspended, isProfileTimedOut} from '../../services/authService';
 import {buildMemberKey} from '../../services/memberService';
 import type {MemberProfile} from '../../types/database';
 import {ProviderBadge} from './ProviderBadge';
@@ -48,6 +49,14 @@ export function MemberListSidebar({
   const renderMemberRow = (m: MemberProfile, isOnline: boolean, closeOnSelect: boolean) => {
     const isVip = m.is_owner === true;
     const suspended = popover?.isCurrentUserOwner && isProfileSuspended(m).suspended;
+    const timedOut = popover?.isCurrentUserOwner && isProfileTimedOut(m).timedOut;
+    const rank = getRankInfo(
+      calculateMemberPoints({
+        tradeWinsCount: m.successful_trades_count ?? 0,
+        streakDays: m.streak_days ?? 0,
+      }),
+    );
+
     return (
       <button
         key={buildMemberKey(m.id, m.provider)}
@@ -68,6 +77,7 @@ export function MemberListSidebar({
             avatarUrl={m.avatar_url}
             size="sm"
             isOwner={isVip}
+            rankRingClass={rank.ringClass}
           />
           <span
             aria-label={isOnline ? 'Online' : 'Offline'}
@@ -97,6 +107,10 @@ export function MemberListSidebar({
             {suspended ? (
               <span className="rounded bg-[#FF4D5A]/20 px-1 py-0.5 text-[9px] font-extrabold text-[#FF4D5A]">
                 BAN
+              </span>
+            ) : timedOut ? (
+              <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[9px] font-extrabold text-amber-500">
+                MUTE
               </span>
             ) : null}
             <ProviderBadge provider={m.provider} compact className="ml-auto" />
