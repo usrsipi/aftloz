@@ -5,8 +5,10 @@ import {commentSchema} from '../../lib/validation';
 import type {
   AuthProviderType,
   CommentWithProfile,
+  KlipyMediaType,
 } from '../../types/database';
 import {CommentItem} from './CommentItem';
+import {KlipyPicker, type SelectedKlipyMedia} from './KlipyPicker';
 import {UniversalEmojiPicker} from './UniversalEmojiPicker';
 
 interface CommentSectionProps {
@@ -26,6 +28,10 @@ interface CommentSectionProps {
       username: string;
       recipientId?: string;
       recipientProvider?: AuthProviderType;
+    } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
@@ -60,6 +66,8 @@ export function CommentSection({
     recipientProvider?: AuthProviderType;
   } | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showKlipyPicker, setShowKlipyPicker] = useState(false);
+  const [attachedMedia, setAttachedMedia] = useState<SelectedKlipyMedia | null>(null);
 
   const threadedComments = useMemo(() => {
     const commentIds = new Set(comments.map((c) => c.id));
@@ -144,7 +152,11 @@ export function CommentSection({
     }
 
     setCommentError(null);
-    const parsed = commentSchema.safeParse({body: commentText});
+    const parsed = commentSchema.safeParse({
+      body: commentText,
+      mediaUrl: attachedMedia?.url ?? null,
+      mediaType: attachedMedia?.type ?? null,
+    });
     if (!parsed.success) {
       setCommentError(parsed.error.issues[0]?.message ?? 'Invalid message.');
       return;
@@ -152,9 +164,16 @@ export function CommentSection({
 
     setSubmittingComment(true);
     setShowEmojiPicker(false);
+    setShowKlipyPicker(false);
     try {
-      await onAddComment(trackId, parsed.data.body, replyTarget);
+      await onAddComment(
+        trackId,
+        parsed.data.body,
+        replyTarget,
+        attachedMedia ? {url: attachedMedia.url, type: attachedMedia.type} : null,
+      );
       setCommentText('');
+      setAttachedMedia(null);
       setReplyTarget(null);
     } catch (err) {
       setCommentError(
@@ -234,12 +253,53 @@ export function CommentSection({
             </div>
           ) : null}
 
+          {attachedMedia ? (
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5 dark:border-white/[0.08] dark:bg-[#090a0f]">
+              <div className="flex min-w-0 items-center gap-2">
+                <img
+                  src={attachedMedia.url}
+                  alt={attachedMedia.title}
+                  referrerPolicy="no-referrer"
+                  className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                />
+                <span className="truncate text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                  {attachedMedia.type === 'sticker' ? 'Sticker' : 'GIF'}: {attachedMedia.title}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedMedia(null)}
+                aria-label="Remove attached GIF or sticker"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-900 dark:hover:bg-white/[0.08] dark:hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+
           <div className="flex items-center gap-2">
             <UniversalEmojiPicker
               isOpen={showEmojiPicker}
-              onToggle={() => setShowEmojiPicker((prev) => !prev)}
+              onToggle={() => {
+                setShowKlipyPicker(false);
+                setShowEmojiPicker((prev) => !prev);
+              }}
               onClose={() => setShowEmojiPicker(false)}
               onSelectEmoji={handleInsertEmoji}
+            />
+
+            <KlipyPicker
+              isOpen={showKlipyPicker}
+              customerId={currentUserId}
+              onToggle={() => {
+                setShowEmojiPicker(false);
+                setShowKlipyPicker((prev) => !prev);
+              }}
+              onClose={() => setShowKlipyPicker(false)}
+              onSelectMedia={(media) => {
+                setAttachedMedia(media);
+                if (commentError) setCommentError(null);
+              }}
             />
 
             <div className="min-w-0 flex-1">
@@ -267,7 +327,7 @@ export function CommentSection({
 
             <button
               type="submit"
-              disabled={submittingComment || commentText.trim().length === 0}
+              disabled={submittingComment || (commentText.trim().length === 0 && !attachedMedia)}
               aria-label="Post comment"
               className="aftloz-accent-bg flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >

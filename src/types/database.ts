@@ -121,6 +121,21 @@ export interface Reaction {
   created_at: string;
 }
 
+export type KlipyMediaType = 'gif' | 'sticker';
+
+export interface KlipyMediaItem {
+  kind: 'media' | 'ad';
+  slug: string;
+  id: string | number;
+  title: string;
+  mediaType: KlipyMediaType;
+  previewUrl: string;
+  shareUrl: string;
+  adHtml?: string;
+  adWidth?: number;
+  adHeight?: number;
+}
+
 export interface Comment {
   id: string;
   track_id: string;
@@ -128,6 +143,8 @@ export interface Comment {
   provider?: AuthProviderType | string;
   parent_id?: string | null;
   body: string;
+  media_url?: string | null;
+  media_type?: KlipyMediaType | null;
   created_at: string;
 }
 
@@ -212,6 +229,8 @@ export interface DirectMessageRecord {
   recipient_id: string;
   recipient_provider: AuthProviderType;
   body: string;
+  media_url?: string | null;
+  media_type?: KlipyMediaType | null;
   is_read: boolean;
   deleted_by_sender?: boolean;
   deleted_by_recipient?: boolean;
@@ -397,6 +416,7 @@ export interface TradeOfferRecord {
   offered_audio_url: string | null;
   offered_title: string;
   offered_media_type?: MediaType;
+  duration_seconds?: number | null;
   message: string | null;
   status: TradeOfferStatus;
   reviewed_at: string | null;
@@ -421,7 +441,7 @@ export interface TradeOfferWithDetails extends TradeOfferRecord {
 }
 
 export type TradeRoomStatus = 'active' | 'completed' | 'cancelled';
-export type TradeRoomStage = 'sampling' | 'vault' | 'revealed' | 'cancelled';
+export type TradeRoomStage = 'sampling' | 'vault' | 'verify' | 'revealed' | 'cancelled';
 export type TradeRoomOfferStatus = 'pending' | 'accepted' | 'rejected';
 
 export interface TradeRoomRecord {
@@ -447,6 +467,14 @@ export interface TradeRoomRecord {
   requester_full_track_url?: string | null;
   requester_full_title?: string | null;
   requester_full_media_type?: MediaType | null;
+  owner_sample_duration_seconds?: number | null;
+  requester_sample_duration_seconds?: number | null;
+  owner_vault_duration_seconds?: number | null;
+  requester_vault_duration_seconds?: number | null;
+  owner_verify_confirm?: boolean;
+  requester_verify_confirm?: boolean;
+  verify_report_reason?: string | null;
+  verify_reported_by?: string | null;
   completed_at: string | null;
   expires_at: string | null;
   created_at: string;
@@ -492,6 +520,8 @@ export interface TradeRoomMessageRecord {
   sender_id: string;
   sender_provider: AuthProviderType;
   body: string;
+  media_url?: string | null;
+  media_type?: KlipyMediaType | null;
   created_at: string;
   senderProfile?: ProfileSummary | null;
 }
@@ -538,6 +568,8 @@ export interface ShoutboxMessage {
   user_id: string;
   provider: AuthProviderType;
   body: string;
+  media_url?: string | null;
+  media_type?: KlipyMediaType | null;
   created_at: string;
   profile?: ProfileSummary | null;
 }

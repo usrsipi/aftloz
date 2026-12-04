@@ -5,6 +5,7 @@ import type {
   AuthProviderType,
   CrewLeaderboardEntry,
   CrewType,
+  KlipyMediaType,
   ProfileSummary,
   ShoutboxMessage,
 } from '../types/database';
@@ -120,18 +121,54 @@ export const communityService = {
     userId: string;
     provider: AuthProviderType;
     body: string;
+    mediaUrl?: string | null;
+    mediaType?: KlipyMediaType | null;
   }): Promise<ShoutboxMessage> {
-    const validated = shoutboxMessageSchema.parse({body: params.body});
+    const validated = shoutboxMessageSchema.parse({
+      body: params.body,
+      mediaUrl: params.mediaUrl ?? null,
+      mediaType: params.mediaType ?? null,
+    });
     const supabase = getSupabaseClient();
-    const {data, error} = await supabase
+    const payload: {
+      user_id: string;
+      provider: AuthProviderType;
+      body: string;
+      media_url?: string;
+      media_type?: KlipyMediaType;
+    } = {
+      user_id: params.userId,
+      provider: params.provider,
+      body: validated.body,
+      ...(params.mediaUrl && params.mediaType
+        ? {media_url: params.mediaUrl, media_type: params.mediaType}
+        : {}),
+    };
+
+    let {data, error} = await supabase
       .from('shoutbox_messages')
-      .insert({
-        user_id: params.userId,
-        provider: params.provider,
-        body: validated.body,
-      })
+      .insert(payload)
       .select()
       .single();
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      if (params.mediaUrl && !validated.body) {
+        throw new Error(
+          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to enable GIFs & stickers in Lobby Chat.',
+        );
+      }
+      const fallback = await supabase
+        .from('shoutbox_messages')
+        .insert({
+          user_id: params.userId,
+          provider: params.provider,
+          body: validated.body,
+        })
+        .select()
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) {

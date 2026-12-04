@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {klipyAnalytics} from '../services/klipyService';
 import type {MediaType} from '../types/database';
 
 const AUDIO_PREFS_KEY = 'aftloz_audio_prefs';
@@ -251,6 +252,12 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
         } else if (mergedMeta?.durationSeconds && mergedMeta.durationSeconds > 0) {
           setDuration(mergedMeta.durationSeconds);
         }
+        if (activeTrackIdRef.current !== trackId) {
+          klipyAnalytics.trackEngagement('track_play', {
+            trackId,
+            mediaType: mergedMeta?.mediaType ?? 'audio',
+          });
+        }
         setActiveTrackId(trackId);
         setIsPlaying(true);
         setMetaVersion((v) => v + 1);
@@ -287,6 +294,12 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
         setCurrentTime(audio.currentTime);
       }
 
+      if (activeTrackIdRef.current !== trackId) {
+        klipyAnalytics.trackEngagement('track_play', {
+          trackId,
+          mediaType: mergedMeta?.mediaType ?? 'audio',
+        });
+      }
       setActiveTrackId(trackId);
       setIsPlaying(true);
       setMetaVersion((v) => v + 1);

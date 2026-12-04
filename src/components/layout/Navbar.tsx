@@ -1,7 +1,6 @@
 import type {User} from '@supabase/supabase-js';
 import {
   ArrowLeftRight,
-  Crown,
   Home,
   LogIn,
   Menu,
@@ -29,7 +28,6 @@ interface NavbarProps {
   notifications: NotificationRecord[];
   unreadNotificationsCount: number;
   unreadDmsCount: number;
-  ownerPendingCount: number;
   onToggleDesktopPanel: () => void;
   onToggleMembers: () => void;
   onOpenMobileDrawer: () => void;
@@ -58,7 +56,6 @@ export function Navbar({
   notifications,
   unreadNotificationsCount,
   unreadDmsCount,
-  ownerPendingCount,
   onToggleDesktopPanel,
   onToggleMembers,
   onOpenMobileDrawer,
@@ -143,28 +140,6 @@ export function Navbar({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {isOwnerUser ? (
-            <motion.button
-              type="button"
-              whileTap={{scale: 0.96}}
-              onClick={() => onNavigate({kind: 'owner'})}
-              title="Owner Hub"
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition-all ${
-                route.kind === 'owner'
-                  ? 'border-[#FFB800]/75 bg-[#FFB800]/20 text-amber-800 shadow-[0_0_18px_-6px_rgba(245,158,11,0.65)] dark:text-[#FFB800]'
-                  : 'border-[#FFB800]/35 bg-[#FFB800]/10 text-amber-700 hover:border-[#FFB800]/60 hover:bg-[#FFB800]/18 dark:text-amber-300'
-              }`}
-            >
-              <Crown className="h-3.5 w-3.5 text-[#FFB800]" aria-hidden="true" />
-              <span className="hidden sm:inline aftloz-owner-rainbow">Owner</span>
-              {ownerPendingCount > 0 ? (
-                <span className="rounded-full bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
-                  {ownerPendingCount > 99 ? '99+' : ownerPendingCount}
-                </span>
-              ) : null}
-            </motion.button>
-          ) : null}
-
           <NotificationBell
             isSignedIn={isSignedIn}
             notifications={notifications}

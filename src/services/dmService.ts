@@ -5,6 +5,7 @@ import type {
   AuthProviderType,
   ConversationThread,
   DirectMessageRecord,
+  KlipyMediaType,
   ProfileSummary,
 } from '../types/database';
 import {friendService} from './friendService';
@@ -262,22 +263,64 @@ export const dmService = {
     recipientId: string,
     recipientProvider: AuthProviderType,
     rawBody: string,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
+    } | null,
   ): Promise<DirectMessageRecord> {
-    const validated = dmMessageSchema.parse({body: rawBody});
+    const validated = dmMessageSchema.parse({
+      body: rawBody,
+      mediaUrl: media?.url ?? null,
+      mediaType: media?.type ?? null,
+    });
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase
+    const payload: {
+      sender_id: string;
+      sender_provider: AuthProviderType;
+      recipient_id: string;
+      recipient_provider: AuthProviderType;
+      body: string;
+      is_read: boolean;
+      media_url?: string;
+      media_type?: KlipyMediaType;
+    } = {
+      sender_id: senderId,
+      sender_provider: senderProvider,
+      recipient_id: recipientId,
+      recipient_provider: recipientProvider,
+      body: validated.body,
+      is_read: false,
+      ...(media?.url ? {media_url: media.url, media_type: media.type} : {}),
+    };
+
+    let {data, error} = await supabase
       .from('direct_messages')
-      .insert({
-        sender_id: senderId,
-        sender_provider: senderProvider,
-        recipient_id: recipientId,
-        recipient_provider: recipientProvider,
-        body: validated.body,
-        is_read: false,
-      })
+      .insert(payload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error)) {
+      if (media?.url && !validated.body) {
+        throw new Error(
+          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to enable GIFs & stickers in DMs.',
+        );
+      }
+      const fallback = await supabase
+        .from('direct_messages')
+        .insert({
+          sender_id: senderId,
+          sender_provider: senderProvider,
+          recipient_id: recipientId,
+          recipient_provider: recipientProvider,
+          body: validated.body,
+          is_read: false,
+        })
+        .select()
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) {

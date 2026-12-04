@@ -1,4 +1,4 @@
-import {Crown, MessageSquare, Send, Trash2} from 'lucide-react';
+import {Crown, MessageSquare, Send, Trash2, X} from 'lucide-react';
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
@@ -8,7 +8,10 @@ import {
   getDailyChatDayKey,
   getDailyChatResetCountdown,
 } from '../../services/communityService';
+import {klipyAnalytics} from '../../services/klipyService';
 import type {AuthProviderType, Profile, ShoutboxMessage} from '../../types/database';
+import {KlipyPicker, type SelectedKlipyMedia} from '../interactions/KlipyPicker';
+import {RichMediaAttachment} from '../interactions/RichMediaAttachment';
 import {UserAvatar} from '../layout/UserAvatar';
 
 interface LobbyChatPanelProps {
@@ -37,6 +40,8 @@ export function LobbyChatPanel({
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [showKlipyPicker, setShowKlipyPicker] = useState(false);
+  const [attachedMedia, setAttachedMedia] = useState<SelectedKlipyMedia | null>(null);
   const [dayKey, setDayKey] = useState(() => getDailyChatDayKey());
   const [resetLabel, setResetLabel] = useState(
     () => getDailyChatResetCountdown().label,
@@ -97,20 +102,29 @@ export function LobbyChatPanel({
       return;
     }
     const clean = input.trim();
-    if (!clean || sending) return;
+    const pendingMedia = attachedMedia;
+    if ((!clean && !pendingMedia) || sending) return;
 
     setSending(true);
+    setShowKlipyPicker(false);
     setInput('');
+    setAttachedMedia(null);
     try {
       await communityService.sendShoutboxMessage({
         userId,
         provider,
         body: clean,
+        mediaUrl: pendingMedia?.url ?? null,
+        mediaType: pendingMedia?.type ?? null,
+      });
+      klipyAnalytics.trackEngagement('lobby_chat', {
+        hasMedia: Boolean(pendingMedia?.url),
       });
       const fresh = await communityService.fetchShoutboxMessages(50);
       setMessages(fresh);
     } catch (err) {
       setInput(clean);
+      setAttachedMedia(pendingMedia);
       showError('Could not send message', err);
     } finally {
       setSending(false);
@@ -219,9 +233,16 @@ export function LobbyChatPanel({
                       {formatRelativeTime(msg.created_at)}
                     </span>
                   </div>
-                  <p className="break-words text-xs leading-snug text-zinc-700 dark:text-zinc-300">
-                    {msg.body}
-                  </p>
+                  {msg.body ? (
+                    <p className="break-words text-xs leading-snug text-zinc-700 dark:text-zinc-300">
+                      {msg.body}
+                    </p>
+                  ) : null}
+                  <RichMediaAttachment
+                    mediaUrl={msg.media_url}
+                    mediaType={msg.media_type}
+                    compact
+                  />
                 </div>
                 {canDelete ? (
                   <button
@@ -243,33 +264,68 @@ export function LobbyChatPanel({
         onSubmit={handleSend}
         className={
           isSidebar
-            ? 'flex shrink-0 items-center gap-2 border-t border-zinc-200/80 p-3 dark:border-white/[0.07]'
-            : 'mt-3 flex items-center gap-2 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]'
+            ? 'shrink-0 space-y-2 border-t border-zinc-200/80 p-3 dark:border-white/[0.07]'
+            : 'mt-3 space-y-2 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]'
         }
       >
-        <input
-          type="text"
-          maxLength={240}
-          value={input}
-          disabled={isTimedOut || sending}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={
-            isTimedOut
-              ? 'You are timed out'
-              : isSignedIn
-                ? 'Message lobby...'
-                : 'Sign in to chat'
-          }
-          className="min-h-[38px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
-        />
-        <button
-          type="submit"
-          disabled={isTimedOut || sending || !input.trim()}
-          aria-label="Send lobby message"
-          className="aftloz-accent-bg flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl disabled:opacity-45"
-        >
-          <Send className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        {attachedMedia ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+            <div className="flex min-w-0 items-center gap-2">
+              <img
+                src={attachedMedia.url}
+                alt={attachedMedia.title}
+                referrerPolicy="no-referrer"
+                className="h-8 w-8 shrink-0 rounded-lg object-cover"
+              />
+              <span className="truncate text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                {attachedMedia.title}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAttachedMedia(null)}
+              aria-label="Remove attachment"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-2">
+          <KlipyPicker
+            isOpen={showKlipyPicker}
+            customerId={userId}
+            align={isSidebar ? 'right' : 'left'}
+            compactButton
+            onToggle={() => setShowKlipyPicker((prev) => !prev)}
+            onClose={() => setShowKlipyPicker(false)}
+            onSelectMedia={(media) => setAttachedMedia(media)}
+          />
+          <input
+            type="text"
+            maxLength={240}
+            value={input}
+            disabled={isTimedOut || sending}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={
+              isTimedOut
+                ? 'You are timed out'
+                : isSignedIn
+                  ? 'Message lobby...'
+                  : 'Sign in to chat'
+            }
+            className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+          />
+          <button
+            type="submit"
+            disabled={isTimedOut || sending || (!input.trim() && !attachedMedia)}
+            aria-label="Send lobby message"
+            className="aftloz-accent-bg flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl disabled:opacity-45"
+          >
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </form>
     </div>
   );

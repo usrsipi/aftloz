@@ -12,6 +12,7 @@ import {buildPathForRoute, parsePathname, type AppRoute} from './lib/routing';
 import {isSupabaseConfigured} from './lib/supabase';
 import {TradezPage} from './pages/TradezPage';
 import {authService, isProfileSuspended} from './services/authService';
+import {klipyAnalytics} from './services/klipyService';
 import type {Profile} from './types/database';
 
 function AFTLOZShell() {
@@ -51,6 +52,22 @@ function AFTLOZShell() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  useEffect(() => {
+    klipyAnalytics.initKlipy(session?.user?.id ?? null);
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    const viewName =
+      route.kind === 'public-profile'
+        ? `profile:${route.username}`
+        : route.kind === 'tradez'
+          ? `feed:${route.mediaTab ?? 'all'}`
+          : route.kind === 'trades'
+            ? `trades:${route.initialSubTab ?? 'trades'}`
+            : route.kind;
+    klipyAnalytics.trackPageView(viewName);
+  }, [route]);
 
   useEffect(() => {
     if (route.kind === 'profile' && profile?.username) {

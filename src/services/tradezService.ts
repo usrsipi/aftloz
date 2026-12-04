@@ -8,6 +8,7 @@ import {
   type AuthProviderType,
   type CommentWithProfile,
   type CooldownStatus,
+  type KlipyMediaType,
   type MediaType,
   type Profile,
   type Reaction,
@@ -254,6 +255,8 @@ interface RawCommentRow {
   provider?: string | null;
   parent_id?: string | null;
   body: string;
+  media_url?: string | null;
+  media_type?: KlipyMediaType | null;
   created_at: string;
   profile?: ProfileSummary | ProfileSummary[] | null;
   profiles?: ProfileSummary | ProfileSummary[] | null;
@@ -331,6 +334,8 @@ function mapCommentRow(
     parent_id: parsedParentId,
     reply_to_username: replyToUsername,
     body: cleanBody,
+    media_url: row.media_url ?? null,
+    media_type: row.media_type ?? null,
     created_at: row.created_at,
     profile,
   };
@@ -1228,8 +1233,16 @@ export const tradezService = {
       mediaType: MediaType;
       isOwnerActor?: boolean;
     },
+    media?: {
+      url: string;
+      type: KlipyMediaType;
+    } | null,
   ): Promise<CommentWithProfile> {
-    const validated = commentSchema.parse({body: rawBody});
+    const validated = commentSchema.parse({
+      body: rawBody,
+      mediaUrl: media?.url ?? null,
+      mediaType: media?.type ?? null,
+    });
     const supabase = getSupabaseClient();
 
     const selectWithProvider = `
@@ -1278,20 +1291,16 @@ export const tradezService = {
       provider: AuthProviderType;
       body: string;
       parent_id?: string;
-    } = replyTarget
-      ? {
-          track_id: trackId,
-          user_id: userId,
-          provider,
-          parent_id: replyTarget.parentId,
-          body: validated.body,
-        }
-      : {
-          track_id: trackId,
-          user_id: userId,
-          provider,
-          body: validated.body,
-        };
+      media_url?: string;
+      media_type?: KlipyMediaType;
+    } = {
+      track_id: trackId,
+      user_id: userId,
+      provider,
+      body: validated.body,
+      ...(replyTarget ? {parent_id: replyTarget.parentId} : {}),
+      ...(media?.url ? {media_url: media.url, media_type: media.type} : {}),
+    };
 
     let {data, error} = await supabase
       .from('comments')
@@ -1320,6 +1329,11 @@ export const tradezService = {
     }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      if (media?.url && !validated.body) {
+        throw new Error(
+          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to enable GIF/sticker comments.',
+        );
+      }
       const legacyBody = replyTarget
         ? `[reply:${replyTarget.parentId}:${replyTarget.username}] ${validated.body}`
         : validated.body;
@@ -1346,7 +1360,10 @@ export const tradezService = {
       mapped.reply_to_username = replyTarget.username;
     }
 
-    const preview = validated.body.slice(0, 120);
+    const preview = (
+      validated.body ||
+      (media?.type === 'sticker' ? 'Sent a sticker' : media ? 'Sent a GIF' : '')
+    ).slice(0, 120);
 
     if (replyTarget?.recipientId && replyTarget.recipientProvider) {
       await notificationService.createNotification({

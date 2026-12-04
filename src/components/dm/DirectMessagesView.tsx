@@ -9,6 +9,7 @@ import {
   Send,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -22,6 +23,7 @@ import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {dmMessageSchema} from '../../lib/validation';
 import {dmService, isMessageVisibleToUser} from '../../services/dmService';
+import {klipyAnalytics} from '../../services/klipyService';
 import {buildMemberKey} from '../../services/memberService';
 import type {
   AuthProviderType,
@@ -29,6 +31,8 @@ import type {
   DirectMessageRecord,
   ProfileSummary,
 } from '../../types/database';
+import {KlipyPicker, type SelectedKlipyMedia} from '../interactions/KlipyPicker';
+import {RichMediaAttachment} from '../interactions/RichMediaAttachment';
 import {ErrorBoundary} from '../layout/ErrorBoundary';
 import {UserAvatar} from '../layout/UserAvatar';
 
@@ -68,6 +72,8 @@ function DirectMessagesInner({
 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [showKlipyPicker, setShowKlipyPicker] = useState(false);
+  const [attachedMedia, setAttachedMedia] = useState<SelectedKlipyMedia | null>(null);
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
   const [confirmDeleteThread, setConfirmDeleteThread] = useState(false);
   const [deletingThread, setDeletingThread] = useState(false);
@@ -354,7 +360,12 @@ function DirectMessagesInner({
     e.preventDefault();
     if (!activePartner?.id || sending) return;
 
-    const parsed = dmMessageSchema.safeParse({body: draft});
+    const pendingMedia = attachedMedia;
+    const parsed = dmMessageSchema.safeParse({
+      body: draft,
+      mediaUrl: pendingMedia?.url ?? null,
+      mediaType: pendingMedia?.type ?? null,
+    });
     if (!parsed.success) {
       showError(
         'Invalid message',
@@ -365,6 +376,7 @@ function DirectMessagesInner({
 
     const partnerProv = (activePartner.provider ?? 'google') as AuthProviderType;
     setSending(true);
+    setShowKlipyPicker(false);
     try {
       const created = await dmService.sendMessage(
         userId,
@@ -372,11 +384,16 @@ function DirectMessagesInner({
         activePartner.id,
         partnerProv,
         parsed.data.body,
+        pendingMedia ? {url: pendingMedia.url, type: pendingMedia.type} : null,
       );
+      klipyAnalytics.trackEngagement('direct_message', {
+        hasMedia: Boolean(pendingMedia?.url),
+      });
       setMessages((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [...prev, created],
       );
       setDraft('');
+      setAttachedMedia(null);
       void refreshConversations();
     } catch (err) {
       showError('Could not send DM', err);
@@ -485,7 +502,14 @@ function DirectMessagesInner({
           </div>
           <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
             {thread.lastMessage
-              ? `${sentByMe ? 'You: ' : ''}${thread.lastMessage.body}`
+              ? `${sentByMe ? 'You: ' : ''}${
+                  thread.lastMessage.body ||
+                  (thread.lastMessage.media_type === 'sticker'
+                    ? 'Sent a sticker'
+                    : thread.lastMessage.media_url
+                      ? 'Sent a GIF'
+                      : '')
+                }`
               : 'Tap to start chat'}
           </p>
         </div>
@@ -746,7 +770,12 @@ function DirectMessagesInner({
                                 }`
                           }`}
                         >
-                          {msg.body}
+                          {msg.body ? <div>{msg.body}</div> : null}
+                          <RichMediaAttachment
+                            mediaUrl={msg.media_url}
+                            mediaType={msg.media_type}
+                            compact
+                          />
                         </div>
 
                         {mine ? (
@@ -806,33 +835,67 @@ function DirectMessagesInner({
 
             <form
               onSubmit={handleSend}
-              className="flex shrink-0 items-center gap-2 border-t border-zinc-200 p-3 dark:border-[#1f2432]"
+              className="shrink-0 space-y-2 border-t border-zinc-200 p-3 dark:border-[#1f2432]"
             >
-              <label htmlFor="dm-view-input" className="sr-only">
-                Message
-              </label>
-              <input
-                ref={inputRef}
-                id="dm-view-input"
-                type="text"
-                maxLength={1000}
-                value={draft}
-                onChange={(e) => handleDraftChange(e.target.value)}
-                placeholder={`Message @${activePartner.username ?? 'member'}...`}
-                className="min-h-[44px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              />
-              <button
-                type="submit"
-                disabled={sending || draft.trim().length === 0}
-                aria-label="Send message"
-                className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
-              >
-                {sending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </button>
+              {attachedMedia ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <img
+                      src={attachedMedia.url}
+                      alt={attachedMedia.title}
+                      referrerPolicy="no-referrer"
+                      className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                    />
+                    <span className="truncate text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                      {attachedMedia.type === 'sticker' ? 'Sticker' : 'GIF'}:{' '}
+                      {attachedMedia.title}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAttachedMedia(null)}
+                    aria-label="Remove attachment"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-900 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+
+              <div className="flex items-center gap-2">
+                <KlipyPicker
+                  isOpen={showKlipyPicker}
+                  customerId={userId}
+                  onToggle={() => setShowKlipyPicker((prev) => !prev)}
+                  onClose={() => setShowKlipyPicker(false)}
+                  onSelectMedia={(media) => setAttachedMedia(media)}
+                />
+                <label htmlFor="dm-view-input" className="sr-only">
+                  Message
+                </label>
+                <input
+                  ref={inputRef}
+                  id="dm-view-input"
+                  type="text"
+                  maxLength={1000}
+                  value={draft}
+                  onChange={(e) => handleDraftChange(e.target.value)}
+                  placeholder={`Message @${activePartner.username ?? 'member'}...`}
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+                <button
+                  type="submit"
+                  disabled={sending || (draft.trim().length === 0 && !attachedMedia)}
+                  aria-label="Send message"
+                  className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+                >
+                  {sending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </form>
           </>
         ) : (

@@ -18,12 +18,12 @@ import {
   type FormEvent,
 } from 'react';
 import {useToast} from '../../context/ToastContext';
-import {formatAudioTime, formatFileSize} from '../../lib/formatters';
+import {formatFileSize} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {
   AUDIO_EXTENSION_REGEX,
   buildAutoTitleFromFilename,
-  MIN_FULL_MEDIA_SECONDS,
+  MAX_SNIPPET_SECONDS,
   tradeOfferSchema,
   VIDEO_EXTENSION_REGEX,
 } from '../../lib/validation';
@@ -158,22 +158,6 @@ export function TradeOfferModal({
 
   if (!isOpen || !targetTrack || !userId || !provider) return null;
 
-  const startBackgroundFullAudioUpload = async (
-    file: File,
-    epoch: number,
-  ): Promise<CloudinaryUploadResult | null> => {
-    try {
-      const signed = await uploadService.fetchSignedUploadPayload();
-      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
-      if (uploadEpochRef.current === epoch) {
-        setFullAsset(uploaded);
-      }
-      return uploaded;
-    } catch {
-      return null;
-    }
-  };
-
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -201,36 +185,36 @@ export function TradeOfferModal({
     try {
       await uploadService.verifyFileReadable(file);
       const localDur = await uploadService.extractDurationSeconds(file, detected);
-      if (localDur !== null && localDur < MIN_FULL_MEDIA_SECONDS) {
-        showError(
-          'Full track too short',
-          `Full tracks must be at least ${MIN_FULL_MEDIA_SECONDS}s (${formatAudioTime(localDur)} detected) before selecting a 15s–20s offer snippet.`,
-        );
-        if (fileInputRef.current) fileInputRef.current.value = '';
-        return;
-      }
 
       uploadEpochRef.current += 1;
-      const epoch = uploadEpochRef.current;
       setUploadMediaType(detected);
       setFullDuration(localDur);
       setFullAsset(null);
       setTrimmedAsset(null);
+      fullUploadPromiseRef.current = null;
       if (!uploadTitle.trim()) {
         setUploadTitle(buildAutoTitleFromFilename(file.name));
       }
 
-      if (detected === 'audio') {
-        fullUploadPromiseRef.current = startBackgroundFullAudioUpload(file, epoch);
-        setCropAudioFile(file);
-        setCropAudioDur(localDur);
-        setCropVideoFile(null);
-      } else {
-        fullUploadPromiseRef.current = null;
-        setCropVideoFile(file);
-        setCropVideoDur(localDur);
-        setCropAudioFile(null);
+      const needsTrim = localDur !== null && localDur > MAX_SNIPPET_SECONDS + 0.5;
+      if (needsTrim) {
+        if (detected === 'audio') {
+          setCropAudioFile(file);
+          setCropAudioDur(localDur);
+          setCropVideoFile(null);
+        } else {
+          setCropVideoFile(file);
+          setCropVideoDur(localDur);
+          setCropAudioFile(null);
+        }
+        return;
       }
+
+      // Short demo (<=20s) ready directly for Step 1 preview
+      setCropAudioFile(null);
+      setCropVideoFile(null);
+      setUploadFile(file);
+      setSnippetDuration(localDur);
     } catch (err) {
       showError('Could not read file', err);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -251,9 +235,7 @@ export function TradeOfferModal({
 
     let offeredTrackId: string | null = null;
     let offeredAudioUrl: string | null = null;
-    let fullMediaUrl: string | null = null;
-    let fullCloudinaryPublicId: string | null = null;
-    let fullDurationSeconds: number | null = null;
+    let offeredDurationSeconds: number | null = null;
     let offeredTitle = '';
     let offeredMediaType: MediaType = 'audio';
 
@@ -267,9 +249,10 @@ export function TradeOfferModal({
       offeredAudioUrl = chosen.audio_url;
       offeredTitle = chosen.title;
       offeredMediaType = chosen.media_type;
+      offeredDurationSeconds = chosen.duration_seconds;
     } else if (mode === 'upload') {
       if (!uploadFile && !trimmedAsset) {
-        showError('Select a file', 'Pick your full track (0:30+) and trim a 15–20s snippet.');
+        showError('Select a file', 'Pick a short demo or trim a 15–20s sample.');
         return;
       }
       offeredTitle =
@@ -294,24 +277,13 @@ export function TradeOfferModal({
     setSubmitting(true);
     try {
       if (mode === 'upload') {
-        if (uploadMediaType === 'video') {
-          if (!trimmedAsset || !fullAsset) {
-            throw new Error('Finish selecting your 15–20s video snippet first.');
-          }
+        if (uploadMediaType === 'video' && trimmedAsset) {
           offeredAudioUrl = trimmedAsset.secure_url;
-          fullMediaUrl = fullAsset.secure_url;
-          fullCloudinaryPublicId = fullAsset.public_id;
-          fullDurationSeconds = fullDuration ?? fullAsset.duration ?? null;
+          offeredDurationSeconds = snippetDuration ?? trimmedAsset.duration ?? null;
         } else if (uploadFile) {
           setUploadProgress(10);
-          upsertProgressToast(toastId, 'Uploading 15–20s snippet...', 'Signing upload', 10);
-          const [signed, resolvedFull] = await Promise.all([
-            uploadService.fetchSignedUploadPayload(),
-            fullAsset
-              ? Promise.resolve(fullAsset)
-              : (fullUploadPromiseRef.current ??
-                startBackgroundFullAudioUpload(uploadFile, uploadEpochRef.current)),
-          ]);
+          upsertProgressToast(toastId, 'Uploading demo offer...', 'Signing upload', 10);
+          const signed = await uploadService.fetchSignedUploadPayload();
           const uploadedSnippet = await uploadService.uploadMediaToCloudinary(
             uploadFile,
             signed,
@@ -319,18 +291,18 @@ export function TradeOfferModal({
               setUploadProgress(pct);
               upsertProgressToast(
                 toastId,
-                'Uploading 15–20s snippet...',
+                'Uploading demo offer...',
                 `${pct}% uploaded`,
                 pct,
               );
             },
           );
           offeredAudioUrl = uploadedSnippet.secure_url;
-          if (resolvedFull) {
-            fullMediaUrl = resolvedFull.secure_url;
-            fullCloudinaryPublicId = resolvedFull.public_id;
-            fullDurationSeconds = fullDuration ?? resolvedFull.duration ?? null;
-          }
+          offeredDurationSeconds =
+            snippetDuration ??
+            (typeof uploadedSnippet.duration === 'number'
+              ? Math.round(uploadedSnippet.duration * 10) / 10
+              : null);
           if (toastId) dismissToast(toastId);
         }
       }
@@ -350,9 +322,7 @@ export function TradeOfferModal({
         targetMediaType: targetTrack.media_type,
         offeredTrackId,
         offeredAudioUrl,
-        fullMediaUrl,
-        fullCloudinaryPublicId,
-        fullDurationSeconds,
+        offeredDurationSeconds,
         offeredTitle: parsed.data.offeredTitle,
         offeredMediaType,
         isOwnerActor,
@@ -524,8 +494,8 @@ export function TradeOfferModal({
                   Open a private trade room
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                  When accepted, enter a shared room to preview 15–20s snippets, approve
-                  2/2, and unlock both full-length tracks automatically.
+                  Preview short demos (Step 1), upload full tracks (Step 2), verify 5s
+                  slices (Step 3), then unlock downloads mutually.
                 </p>
               </div>
             ) : mode === 'library' ? (
@@ -620,8 +590,7 @@ export function TradeOfferModal({
                         <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
                           <ShieldCheck className="h-3.5 w-3.5" />
                           <span>
-                            {snippetDuration ? `${Math.round(snippetDuration)}s snippet` : 'Snippet'} ready ·
-                            Full track sealed ({formatFileSize(uploadFile.size)})
+                            {snippetDuration ? `${Math.round(snippetDuration)}s demo` : 'Demo'} ready ({formatFileSize(uploadFile.size)})
                           </span>
                         </p>
                       </>
@@ -629,10 +598,10 @@ export function TradeOfferModal({
                       <>
                         <UploadCloud className="aftloz-accent-text h-5 w-5" />
                         <p className="mt-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                          Pick full audio or video (min 0:30 · max 35 MB)
+                          Pick audio or video demo (≤20s or trim longer · max 35 MB)
                         </p>
                         <p className="text-[11px] text-zinc-500">
-                          You&apos;ll select a 15–20s preview snippet. Full file unlocks on 2/2 agreement.
+                          Short demos work right away. Full tracks are uploaded later in Step 2.
                         </p>
                       </>
                     )}

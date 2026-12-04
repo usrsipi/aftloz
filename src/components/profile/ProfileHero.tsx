@@ -8,10 +8,12 @@ import {
   ExternalLink,
   FileAudio,
   Flame,
+  Handshake,
   Loader2,
   MessageCircle,
   Radio,
   ShieldAlert,
+  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -603,44 +605,132 @@ export function ProfileHero({
           </div>
         </div>
 
-        {/* Icon-first profile statistics */}
-        <div className="mt-3 grid grid-cols-3 gap-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]">
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
-            <div className="aftloz-accent-text flex items-center gap-2">
-              <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Total Demos
-              </span>
-            </div>
-            <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">
-              {stats.totalPosts}
-            </p>
-          </div>
+        {/* Icon-first profile statistics — Ultimate Owner Sovereign Showcase */}
+        {profile.is_owner === true ? (
+          <div className="aftloz-owner-aura aftloz-owner-aura-box mt-4">
+            <div className="rounded-[14px] bg-[#0B0A0E] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-amber-500/20 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="aftloz-owner-aura shrink-0">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#110F16]">
+                      <Crown
+                        className="h-4 w-4 fill-amber-400/35 text-amber-300"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="aftloz-owner-rainbow font-display text-sm font-black uppercase tracking-[0.14em]">
+                        King of Kings
+                      </span>
+                      <Sparkles
+                        className="h-3.5 w-3.5 text-amber-300"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p className="text-[11px] font-semibold text-zinc-400">
+                      Sovereign Creator Stats
+                    </p>
+                  </div>
+                </div>
 
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
-            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-              <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Audio / Video
-              </span>
-            </div>
-            <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">
-              {stats.audioCount} / {stats.videoCount}
-            </p>
-          </div>
+                <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                  <Crown className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                  <span>Lv.{rank.level} · {rank.title}</span>
+                </span>
+              </div>
 
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
-            <div className="flex items-center gap-2 text-rose-500 dark:text-[#FF4D5A]">
-              <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Reactions
-              </span>
+              <div className="mt-3.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-amber-500/25 bg-[#121017]/90 p-3 shadow-[inset_0_1px_0_rgba(251,191,36,0.08)]">
+                  <div className="flex items-center gap-2 text-amber-300">
+                    <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+                      Total Demos
+                    </span>
+                  </div>
+                  <p className="aftloz-owner-rainbow mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+                    {stats.totalPosts}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-amber-500/25 bg-[#121017]/90 p-3 shadow-[inset_0_1px_0_rgba(251,191,36,0.08)]">
+                  <div className="flex items-center gap-2 text-amber-300">
+                    <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+                      Audio / Video
+                    </span>
+                  </div>
+                  <p className="aftloz-owner-rainbow mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+                    {stats.audioCount} / {stats.videoCount}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-amber-500/25 bg-[#121017]/90 p-3 shadow-[inset_0_1px_0_rgba(251,191,36,0.08)]">
+                  <div className="flex items-center gap-2 text-rose-400">
+                    <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+                      Reactions
+                    </span>
+                  </div>
+                  <p className="aftloz-owner-rainbow mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+                    {stats.reactionTotal}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-amber-500/25 bg-[#121017]/90 p-3 shadow-[inset_0_1px_0_rgba(251,191,36,0.08)]">
+                  <div className="flex items-center gap-2 text-emerald-300">
+                    <Handshake className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+                      Completed Trades
+                    </span>
+                  </div>
+                  <p className="aftloz-owner-rainbow mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+                    {profile.successful_trades_count ?? 0}
+                  </p>
+                </div>
+              </div>
             </div>
-            <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">
-              {stats.reactionTotal}
-            </p>
           </div>
-        </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-3 gap-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]">
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+              <div className="aftloz-accent-text flex items-center gap-2">
+                <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Total Demos
+                </span>
+              </div>
+              <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">
+                {stats.totalPosts}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Audio / Video
+                </span>
+              </div>
+              <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">
+                {stats.audioCount} / {stats.videoCount}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+              <div className="flex items-center gap-2 text-rose-500 dark:text-[#FF4D5A]">
+                <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Reactions
+                </span>
+              </div>
+              <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900 dark:text-white">
+                {stats.reactionTotal}
+              </p>
+            </div>
+          </div>
+        )}
 
         <TradeAchievements
           stats={achievementStats}

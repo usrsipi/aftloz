@@ -51,6 +51,7 @@ import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
 import {friendService} from '../services/friendService';
 import {genreService} from '../services/genreService';
+import {klipyAnalytics} from '../services/klipyService';
 import {buildMemberKey, memberService} from '../services/memberService';
 import {
   countUnreadGroupedNotifications,
@@ -67,6 +68,7 @@ import {
   type AuthProviderType,
   type CommentWithProfile,
   type FeedViewMode,
+  type KlipyMediaType,
   type MediaType,
   type MemberProfile,
   type NotificationRecord,
@@ -411,6 +413,7 @@ export function TradezPage({
         return;
       }
       toggleReaction(trackId, emoji);
+      klipyAnalytics.trackEngagement('reaction', {trackId, emoji});
       if (!user || !profile || !activeProvider) return;
       if (achievementTimerRef.current !== null) {
         window.clearTimeout(achievementTimerRef.current);
@@ -603,6 +606,7 @@ export function TradezPage({
   const handleSelectMediaFilter = useCallback(
     (tab: FeedMediaFilter) => {
       setActiveMediaTab(tab);
+      klipyAnalytics.trackPageView(`feed:${tab}`);
       onNavigate({kind: 'tradez', mediaTab: tab});
     },
     [onNavigate],
@@ -1228,6 +1232,10 @@ export function TradezPage({
       recipientId?: string;
       recipientProvider?: AuthProviderType;
     } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
+    } | null,
   ) => {
     if (!user || !profile || !activeProvider) {
       openSignInModal('Sign in with Discord or Google to comment.');
@@ -1248,6 +1256,8 @@ export function TradezPage({
       parent_id: replyTarget?.parentId ?? null,
       reply_to_username: replyTarget?.username ?? null,
       body,
+      media_url: media?.url ?? null,
+      media_type: media?.type ?? null,
       created_at: new Date().toISOString(),
       profile: {
         id: profile.id,
@@ -1282,7 +1292,12 @@ export function TradezPage({
               isOwnerActor: profile.is_owner === true,
             }
           : undefined,
+        media,
       );
+      klipyAnalytics.trackEngagement('comment', {
+        trackId,
+        hasMedia: Boolean(media?.url),
+      });
 
       const finalComment: CommentWithProfile = {
         ...created,
@@ -1483,7 +1498,6 @@ export function TradezPage({
           notifications={userNotifications}
           unreadNotificationsCount={unreadNotificationsCount}
           unreadDmsCount={unreadDmsCount}
-          ownerPendingCount={ownerPendingCount}
           onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
           onToggleMembers={() => setMembersOpen((prev) => !prev)}
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
@@ -1621,6 +1635,7 @@ export function TradezPage({
                     initialRoomId={initialTradeRoomId}
                     onClearInitialRoomId={() => setInitialTradeRoomId(null)}
                     onTradeCompleted={() => {
+                      klipyAnalytics.trackEngagement('trade_completed');
                       if (user) {
                         void authService
                           .getProfile(user)

@@ -28,15 +28,15 @@ import {
   type FormEvent,
 } from 'react';
 import {useToast} from '../../context/ToastContext';
-import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
+import {formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {
   AUDIO_EXTENSION_REGEX,
-  MIN_FULL_MEDIA_SECONDS,
+  MAX_SNIPPET_SECONDS,
   VIDEO_EXTENSION_REGEX,
   buildAutoTitleFromFilename,
 } from '../../lib/validation';
-import {tradeService} from '../../services/tradeService';
+import {resolveTradeRoomStage, tradeService} from '../../services/tradeService';
 import {uploadService} from '../../services/uploadService';
 import {
   DEFAULT_GENRES,
@@ -470,21 +470,6 @@ export function TradesView({
     }
   };
 
-  const startBountyBackgroundFullAudioUpload = async (
-    file: File,
-    epoch: number,
-  ): Promise<CloudinaryUploadResult | null> => {
-    try {
-      const signed = await uploadService.fetchSignedUploadPayload();
-      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
-      if (bountyEpochRef.current === epoch) {
-        setOfferingFullAsset(uploaded);
-      }
-      return uploaded;
-    } catch {
-      return null;
-    }
-  };
 
   const handleOfferingFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -510,17 +495,9 @@ export function TradesView({
     try {
       await uploadService.verifyFileReadable(file);
       const dur = await uploadService.extractDurationSeconds(file, detected);
-      if (dur !== null && dur < MIN_FULL_MEDIA_SECONDS) {
-        showError(
-          'Full track too short',
-          `Offered full tracks must be at least ${MIN_FULL_MEDIA_SECONDS}s (${formatAudioTime(dur)} detected) before trimming a 15–20s snippet.`,
-        );
-        if (offeringInputRef.current) offeringInputRef.current.value = '';
-        return;
-      }
 
       bountyEpochRef.current += 1;
-      const epoch = bountyEpochRef.current;
+      bountyFullUploadPromiseRef.current = null;
       setOfferingMediaType(detected);
       setOfferingFullDuration(dur);
       setOfferingFullAsset(null);
@@ -529,20 +506,25 @@ export function TradesView({
         setOfferingTitle(buildAutoTitleFromFilename(file.name));
       }
 
-      if (detected === 'audio') {
-        bountyFullUploadPromiseRef.current = startBountyBackgroundFullAudioUpload(
-          file,
-          epoch,
-        );
-        setBountyCropAudioFile(file);
-        setBountyCropAudioDur(dur);
-        setBountyCropVideoFile(null);
-      } else {
-        bountyFullUploadPromiseRef.current = null;
-        setBountyCropVideoFile(file);
-        setBountyCropVideoDur(dur);
-        setBountyCropAudioFile(null);
+      const needsTrim = dur !== null && dur > MAX_SNIPPET_SECONDS + 0.5;
+      if (needsTrim) {
+        if (detected === 'audio') {
+          setBountyCropAudioFile(file);
+          setBountyCropAudioDur(dur);
+          setBountyCropVideoFile(null);
+        } else {
+          setBountyCropVideoFile(file);
+          setBountyCropVideoDur(dur);
+          setBountyCropAudioFile(null);
+        }
+        return;
       }
+
+      // Short demo (<=20s) attaches cleanly
+      setBountyCropAudioFile(null);
+      setBountyCropVideoFile(null);
+      setOfferingSnippetFile(file);
+      setOfferingSnippetDuration(dur);
     } catch (err) {
       showError('Could not read file', err);
       if (offeringInputRef.current) offeringInputRef.current.value = '';
@@ -579,31 +561,20 @@ export function TradesView({
         lookingForMediaUrl = uploaded.secure_url;
       }
 
-      if (offeringMediaType === 'video' && offeringVideoTrimmedAsset && offeringFullAsset) {
+      if (offeringMediaType === 'video' && offeringVideoTrimmedAsset) {
         offeringMediaUrl = offeringVideoTrimmedAsset.secure_url;
-        offeringFullMediaUrl = offeringFullAsset.secure_url;
-        offeringFullCloudinaryPublicId = offeringFullAsset.public_id;
+        if (offeringFullAsset) {
+          offeringFullMediaUrl = offeringFullAsset.secure_url;
+          offeringFullCloudinaryPublicId = offeringFullAsset.public_id;
+        }
       } else if (offeringSnippetFile) {
-        upsertProgressToast(toastId, 'Uploading offering snippet...', 'Uploading snippet', 55);
-        const [signed, fullRes] = await Promise.all([
-          uploadService.fetchSignedUploadPayload(),
-          offeringFullAsset
-            ? Promise.resolve(offeringFullAsset)
-            : (bountyFullUploadPromiseRef.current ??
-              startBountyBackgroundFullAudioUpload(
-                offeringSnippetFile,
-                bountyEpochRef.current,
-              )),
-        ]);
+        upsertProgressToast(toastId, 'Uploading offering demo...', 'Uploading snippet', 55);
+        const signed = await uploadService.fetchSignedUploadPayload();
         const uploadedSnippet = await uploadService.uploadMediaToCloudinary(
           offeringSnippetFile,
           signed,
         );
         offeringMediaUrl = uploadedSnippet.secure_url;
-        if (fullRes) {
-          offeringFullMediaUrl = fullRes.secure_url;
-          offeringFullCloudinaryPublicId = fullRes.public_id;
-        }
       }
 
       if (toastId) dismissToast(toastId);
@@ -728,17 +699,7 @@ export function TradesView({
         room.requester_provider === provider,
     );
     const partner = amRequester ? room.ownerProfile : room.requesterProfile;
-    const stage =
-      room.stage ??
-      (room.status === 'completed'
-        ? 'revealed'
-        : room.status === 'cancelled'
-          ? 'cancelled'
-          : room.requester_lock_in &&
-              room.owner_lock_in &&
-              Boolean(room.accepted_offer_id)
-            ? 'vault'
-            : 'sampling');
+    const stage = resolveTradeRoomStage(room);
     const countdownInfo = getCountdownInfo(room.expires_at, nowMs);
     const demoTitle =
       room.targetTrack?.title ??
@@ -773,14 +734,20 @@ export function TradesView({
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : stage === 'cancelled' || room.status === 'cancelled'
                       ? 'border-[#FF4D5A]/40 bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                      : 'aftloz-accent-soft'
+                      : stage === 'verify'
+                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                        : 'aftloz-accent-soft'
                 }`}
               >
                 {stage === 'revealed' || room.status === 'completed'
                   ? 'Full Tracks Unlocked'
                   : stage === 'cancelled' || room.status === 'cancelled'
                     ? 'Ended'
-                    : `Sampling · ${room.attempts_used}/10`}
+                    : stage === 'verify'
+                      ? 'Step 3 · Verify Vault'
+                      : stage === 'vault'
+                        ? 'Step 2 · Upload Full Tracks'
+                        : `Step 1 · Sampling (${room.attempts_used}/10)`}
               </span>
               {countdownInfo ? (
                 <span
@@ -1201,7 +1168,7 @@ export function TradesView({
                           <>
                             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
                             <span className="truncate">
-                              Optional Track (0:30+ · 15–20s snippet)
+                              Optional Short Demo (&le;20s, or trim longer)
                             </span>
                           </>
                         )}

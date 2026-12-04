@@ -22,7 +22,6 @@ import {COVER_THEMES, getCoverThemeOption} from '../../lib/coverThemes';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 import {
   MAX_SNIPPET_SECONDS,
-  MIN_FULL_MEDIA_SECONDS,
   MIN_SNIPPET_SECONDS,
   buildAutoTitleFromFilename,
   genreNameSchema,
@@ -102,7 +101,6 @@ export function DropMediaModal({
   const progressToastIdRef = useRef<string | null>(null);
   const uploadEpochRef = useRef(0);
   const bgUploadPromiseRef = useRef<Promise<CloudinaryUploadResult> | null>(null);
-  const bgFullUploadPromiseRef = useRef<Promise<CloudinaryUploadResult> | null>(null);
   const lastAutoTitleRef = useRef<string>('');
 
   const [mediaType, setMediaType] = useState<MediaType>(defaultMediaType);
@@ -116,9 +114,8 @@ export function DropMediaModal({
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [fullOriginalFile, setFullOriginalFile] = useState<File | null>(null);
-  const [fullDurationSeconds, setFullDurationSeconds] = useState<number | null>(null);
-  const [fullUploadedAsset, setFullUploadedAsset] = useState<CloudinaryUploadResult | null>(null);
+  const [trimSourceFile, setTrimSourceFile] = useState<File | null>(null);
+  const [trimSourceDuration, setTrimSourceDuration] = useState<number | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const [detectedDuration, setDetectedDuration] = useState<number | null>(null);
   const [cropSourceFile, setCropSourceFile] = useState<File | null>(null);
@@ -175,11 +172,9 @@ export function DropMediaModal({
   const clearSelectedFile = () => {
     uploadEpochRef.current += 1;
     bgUploadPromiseRef.current = null;
-    bgFullUploadPromiseRef.current = null;
     setSelectedFile(null);
-    setFullOriginalFile(null);
-    setFullDurationSeconds(null);
-    setFullUploadedAsset(null);
+    setTrimSourceFile(null);
+    setTrimSourceDuration(null);
     setDetectedDuration(null);
     setCropSourceFile(null);
     setCropSourceDuration(null);
@@ -339,30 +334,6 @@ export function DropMediaModal({
     }
   };
 
-  const uploadFullOriginalToVault = async (
-    file: File,
-    epoch: number,
-  ): Promise<CloudinaryUploadResult> => {
-    await uploadService.verifyFileReadable(file);
-    if (uploadEpochRef.current !== epoch) {
-      throw new Error('Upload cancelled.');
-    }
-    await uploadService.ensureFreshAuthToken();
-    if (uploadEpochRef.current !== epoch) {
-      throw new Error('Upload cancelled.');
-    }
-    const signed = await uploadService.fetchSignedUploadPayload();
-    if (uploadEpochRef.current !== epoch) {
-      throw new Error('Upload cancelled.');
-    }
-    const result = await uploadService.uploadMediaToCloudinary(file, signed);
-    if (uploadEpochRef.current !== epoch) {
-      throw new Error('Upload cancelled.');
-    }
-    setFullUploadedAsset(result);
-    return result;
-  };
-
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     setFormError(null);
     setFailedStep(null);
@@ -394,21 +365,8 @@ export function DropMediaModal({
         dur = null;
       }
 
-      if (dur !== null && dur < MIN_FULL_MEDIA_SECONDS) {
-        clearSelectedFile();
-        const shortMsg = `${
-          mediaType === 'video' ? 'Video' : 'Track'
-        } is ${formatAudioTime(dur)}. Full tracks must be at least ${formatAudioTime(MIN_FULL_MEDIA_SECONDS)} so your ${MIN_SNIPPET_SECONDS}–${MAX_SNIPPET_SECONDS}s feed snippet & trade vault stay separate.`;
-        setFormError(shortMsg);
-        setFailedStep('checking');
-        showError('Track too short', shortMsg);
-        return;
-      }
-
       clearSelectedFile();
       const nextEpoch = uploadEpochRef.current;
-      setFullOriginalFile(file);
-      setFullDurationSeconds(dur);
 
       const autoTitle = buildAutoTitleFromFilename(file.name);
       if (autoTitle) {
@@ -422,16 +380,30 @@ export function DropMediaModal({
         });
       }
 
-      if (mediaType === 'audio') {
-        setCropSourceFile(file);
-        setCropSourceDuration(dur);
-        const fullPromise = uploadFullOriginalToVault(file, nextEpoch);
-        bgFullUploadPromiseRef.current = fullPromise;
-        void fullPromise.catch(() => undefined);
-      } else {
-        setVideoTrimFile(file);
-        setVideoTrimDuration(dur);
+      const needsTrim = dur !== null && dur > MAX_SNIPPET_SECONDS + 0.5;
+      if (needsTrim) {
+        setTrimSourceFile(file);
+        setTrimSourceDuration(dur);
+        if (mediaType === 'audio') {
+          setCropSourceFile(file);
+          setCropSourceDuration(dur);
+        } else {
+          setVideoTrimFile(file);
+          setVideoTrimDuration(dur);
+        }
+        return;
       }
+
+      // Short demo (<=20s): upload directly to feed without forcing 30s+ vault upload
+      setSelectedFile(file);
+      setDetectedDuration(dur);
+      if (mediaType === 'video') {
+        setVideoPreviewUrl(URL.createObjectURL(file));
+      }
+      setBgUploadState('uploading');
+      const promise = startUploadPipeline(file, nextEpoch);
+      bgUploadPromiseRef.current = promise;
+      void promise.catch(() => undefined);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Could not read selected file.';
@@ -538,7 +510,7 @@ export function DropMediaModal({
       setIsPublishing(true);
       progressToastIdRef.current = upsertProgressToast(
         null,
-        uploadedAsset ? 'Publishing demo...' : 'Uploading snippet & full track...',
+        uploadedAsset ? 'Publishing demo...' : 'Uploading demo...',
         parsedForm.data.title,
         uploadedAsset ? 96 : Math.max(15, uploadProgress),
       );
@@ -572,20 +544,6 @@ export function DropMediaModal({
         }
       }
 
-      let resolvedFullAsset = fullUploadedAsset;
-      if (!resolvedFullAsset && fullOriginalFile) {
-        if (bgFullUploadPromiseRef.current) {
-          resolvedFullAsset = await bgFullUploadPromiseRef.current.catch(async () =>
-            uploadFullOriginalToVault(fullOriginalFile, uploadEpochRef.current),
-          );
-        } else {
-          resolvedFullAsset = await uploadFullOriginalToVault(
-            fullOriginalFile,
-            uploadEpochRef.current,
-          );
-        }
-      }
-
       setActiveStep('saving');
       setUploadProgress(98);
       progressToastIdRef.current = upsertProgressToast(
@@ -601,12 +559,6 @@ export function DropMediaModal({
           ? Math.round(cloudinaryResult.duration * 10) / 10
           : detectedDuration;
 
-      const resolvedFullDur =
-        typeof resolvedFullAsset?.duration === 'number' &&
-        Number.isFinite(resolvedFullAsset.duration)
-          ? Math.round(resolvedFullAsset.duration * 10) / 10
-          : fullDurationSeconds;
-
       const createdTrack = await tradezService.createTrack({
         userId,
         provider,
@@ -620,9 +572,6 @@ export function DropMediaModal({
         mediaType: parsedForm.data.mediaType,
         coverUrl,
         coverTheme,
-        fullAudioUrl: resolvedFullAsset?.secure_url ?? null,
-        fullCloudinaryPublicId: resolvedFullAsset?.public_id ?? null,
-        fullDurationSeconds: resolvedFullDur,
       });
 
       if (pendingGenreRequest) {
@@ -707,7 +656,7 @@ export function DropMediaModal({
               Drop a Demo
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Min 0:30 full track · choose a {MIN_SNIPPET_SECONDS}–{MAX_SNIPPET_SECONDS}s feed snippet · full file stays private for trades.
+              Short demos only (up to {MAX_SNIPPET_SECONDS}s — longer files can be trimmed). Full tracks are shared later in trades.
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -847,7 +796,7 @@ export function DropMediaModal({
                 setVideoTrimDuration(null);
               }
             }}
-            onConfirmTrim={({fullUrl, trimmedUrl, publicId, bytes, durationSeconds, originalFilename}) => {
+            onConfirmTrim={({trimmedUrl, publicId, bytes, durationSeconds, originalFilename}) => {
               const sourceVid = videoTrimFile;
               setVideoTrimFile(null);
               setVideoTrimDuration(null);
@@ -859,12 +808,6 @@ export function DropMediaModal({
                 public_id: publicId,
                 bytes,
                 duration: durationSeconds,
-              });
-              setFullUploadedAsset({
-                secure_url: fullUrl,
-                public_id: publicId,
-                bytes,
-                duration: fullDurationSeconds,
               });
               setBgUploadState('ready');
               setUploadProgress(96);
@@ -981,28 +924,28 @@ export function DropMediaModal({
                   </span>
                   <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                     {mediaType === 'video'
-                      ? `.mp4, .mov, .webm, .m4v · Min 0:30 full track (${MIN_SNIPPET_SECONDS}–${MAX_SNIPPET_SECONDS}s snippet) · 35 MB`
-                      : `.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Min 0:30 full track (${MIN_SNIPPET_SECONDS}–${MAX_SNIPPET_SECONDS}s snippet) · 35 MB`}
+                      ? `.mp4, .mov, .webm, .m4v · Short demo up to ${MAX_SNIPPET_SECONDS}s (trim if longer) · 35 MB`
+                      : `.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Short demo up to ${MAX_SNIPPET_SECONDS}s (trim if longer) · 35 MB`}
                   </span>
                 </>
               )}
             </label>
 
-            {fullOriginalFile && selectedFile ? (
+            {trimSourceFile && selectedFile ? (
               <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                 <span className="truncate">
-                  {MIN_SNIPPET_SECONDS}–{MAX_SNIPPET_SECONDS}s snippet ready · full file archived for trades
+                  {MIN_SNIPPET_SECONDS}–{MAX_SNIPPET_SECONDS}s short demo ready
                 </span>
                 <button
                   type="button"
                   disabled={isPublishing}
                   onClick={() => {
                     if (mediaType === 'video') {
-                      setVideoTrimFile(fullOriginalFile);
-                      setVideoTrimDuration(fullDurationSeconds);
+                      setVideoTrimFile(trimSourceFile);
+                      setVideoTrimDuration(trimSourceDuration);
                     } else {
-                      setCropSourceFile(fullOriginalFile);
-                      setCropSourceDuration(fullDurationSeconds);
+                      setCropSourceFile(trimSourceFile);
+                      setCropSourceDuration(trimSourceDuration);
                     }
                   }}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"

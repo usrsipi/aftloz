@@ -27,6 +27,7 @@ import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
   type FeedViewMode,
+  type KlipyMediaType,
   type ReactionEmoji,
   type TrackWithDetails,
 } from '../../types/database';
@@ -55,6 +56,10 @@ interface TrackCardProps {
       username: string;
       recipientId?: string;
       recipientProvider?: AuthProviderType;
+    } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;

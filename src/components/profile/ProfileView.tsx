@@ -14,6 +14,7 @@ import {uploadService} from '../../services/uploadService';
 import type {
   AuthProviderType,
   FriendshipRecord,
+  KlipyMediaType,
   Profile,
   ProfileSummary,
   ReactionEmoji,
@@ -45,6 +46,10 @@ interface ProfileViewProps {
       username: string;
       recipientId?: string;
       recipientProvider?: AuthProviderType;
+    } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
@@ -537,7 +542,6 @@ export function ProfileView({
         currentProvider={currentProvider}
         audioCount={stats.audioCount}
         videoCount={stats.videoCount}
-        completedTradesCount={profile.successful_trades_count ?? 0}
         friendships={friendships}
         loadingFriendships={loadingFriendships}
         onAcceptFriendship={async (fid, reqId, reqProv) => {

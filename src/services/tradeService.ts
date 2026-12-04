@@ -12,6 +12,7 @@ import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
   type CrewSummary,
+  type KlipyMediaType,
   type MediaType,
   type MediaVaultEntityType,
   type MediaVaultRecord,
@@ -27,6 +28,7 @@ import {
 } from '../types/database';
 import {crewService} from './crewService';
 import {notificationService} from './notificationService';
+import {uploadService} from './uploadService';
 
 function isMissingTableError(err: {code?: string; message?: string} | null): boolean {
   if (!err) return false;
@@ -229,6 +231,7 @@ function buildFallbackProfile(id: string, provider: AuthProviderType): ProfileSu
 export function resolveTradeRoomStage(room: TradeRoomRecord): TradeRoomStage {
   if (room.status === 'cancelled' || room.stage === 'cancelled') return 'cancelled';
   if (room.status === 'completed' || room.stage === 'revealed') return 'revealed';
+  if (room.stage === 'verify') return 'verify';
   if (
     room.stage === 'vault' ||
     (room.requester_lock_in && room.owner_lock_in && Boolean(room.accepted_offer_id))
@@ -251,6 +254,7 @@ function sealTradeRoomForViewer(
   const ownerReady = Boolean(room.owner_full_track_url?.trim());
   const requesterReady = Boolean(room.requester_full_track_url?.trim());
   const isRevealed = stage === 'revealed' || room.status === 'completed';
+  const isVerify = stage === 'verify';
 
   const viewerIsOwner =
     Boolean(viewerId && viewerProvider) &&
@@ -260,6 +264,7 @@ function sealTradeRoomForViewer(
     Boolean(viewerId && viewerProvider) &&
     room.requester_id === viewerId &&
     room.requester_provider === viewerProvider;
+  const viewerIsParticipant = viewerIsOwner || viewerIsRequester;
 
   return {
     ...room,
@@ -267,9 +272,13 @@ function sealTradeRoomForViewer(
     owner_vault_ready: ownerReady,
     requester_vault_ready: requesterReady,
     owner_full_track_url:
-      isRevealed || viewerIsOwner ? (room.owner_full_track_url ?? null) : null,
+      isRevealed || (isVerify && viewerIsParticipant) || viewerIsOwner
+        ? (room.owner_full_track_url ?? null)
+        : null,
     requester_full_track_url:
-      isRevealed || viewerIsRequester ? (room.requester_full_track_url ?? null) : null,
+      isRevealed || (isVerify && viewerIsParticipant) || viewerIsRequester
+        ? (room.requester_full_track_url ?? null)
+        : null,
   };
 }
 
@@ -614,6 +623,7 @@ export const tradeService = {
     targetMediaType?: MediaType;
     offeredTrackId?: string | null;
     offeredAudioUrl?: string | null;
+    offeredDurationSeconds?: number | null;
     fullMediaUrl?: string | null;
     fullCloudinaryPublicId?: string | null;
     fullDurationSeconds?: number | null;
@@ -655,6 +665,7 @@ export const tradeService = {
       offered_audio_url: hasMediaUrl ? params.offeredAudioUrl : null,
       offered_title: finalOfferedTitle,
       offered_media_type: params.offeredMediaType ?? 'audio',
+      duration_seconds: params.offeredDurationSeconds ?? null,
       message: validated.message,
       status: 'pending',
     };
@@ -672,6 +683,7 @@ export const tradeService = {
         );
       }
       const legacyPayload = {...insertPayload};
+      delete legacyPayload.duration_seconds;
       delete legacyPayload.offered_media_type;
       delete legacyPayload.target_bounty_id;
       const retry = await supabase
@@ -830,7 +842,7 @@ export const tradeService = {
         roomId = (newRoom as {id: string}).id;
 
         if (params.offer.offered_audio_url && isSafeHttpUrl(params.offer.offered_audio_url)) {
-          const {data: insertedRoomOffer} = await supabase
+          let {data: insertedRoomOffer, error: offerCopyErr} = await supabase
             .from('trade_room_offers')
             .insert({
               room_id: roomId,
@@ -840,10 +852,29 @@ export const tradeService = {
               title: params.offer.offered_title || 'Initial Offer',
               media_url: params.offer.offered_audio_url,
               media_type: params.offer.offered_media_type ?? 'audio',
+              duration_seconds: params.offer.duration_seconds ?? null,
               status: 'pending',
             })
             .select('id')
             .single();
+
+          if (offerCopyErr && isMissingColumnError(offerCopyErr)) {
+            const retryCopy = await supabase
+              .from('trade_room_offers')
+              .insert({
+                room_id: roomId,
+                sender_id: params.offer.sender_id,
+                sender_provider: params.offer.sender_provider,
+                attempt_number: 1,
+                title: params.offer.offered_title || 'Initial Offer',
+                media_url: params.offer.offered_audio_url,
+                media_type: params.offer.offered_media_type ?? 'audio',
+                status: 'pending',
+              })
+              .select('id')
+              .single();
+            insertedRoomOffer = retryCopy.data;
+          }
 
           if (insertedRoomOffer?.id) {
             await supabase
@@ -1085,6 +1116,245 @@ export const tradeService = {
     return updated;
   },
 
+  async uploadRoomVaultTrack(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+    file: File;
+    mediaType: MediaType;
+    title: string;
+    durationSeconds: number;
+    onProgress?: (percent: number) => void;
+  }): Promise<TradeRoomRecord> {
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('You are not a participant in this trade.');
+    }
+
+    const currentStage = resolveTradeRoomStage(params.room);
+    if (currentStage !== 'vault') {
+      throw new Error('This trade is not currently in Step 2 (Full-Track Vault).');
+    }
+
+    const cleanDuration = Math.round(params.durationSeconds * 10) / 10;
+    if (!Number.isFinite(cleanDuration) || cleanDuration <= 0) {
+      throw new Error('Could not detect a valid duration for this file.');
+    }
+
+    const acceptedOffer =
+      params.room.offers.find((o) => o.id === params.room.accepted_offer_id) ??
+      params.room.offers.find((o) => o.status === 'accepted') ??
+      null;
+
+    const sampleDuration = isOwner
+      ? Number(
+          params.room.owner_sample_duration_seconds ??
+            params.room.targetTrack?.duration_seconds ??
+            0,
+        )
+      : Number(
+          params.room.requester_sample_duration_seconds ??
+            acceptedOffer?.duration_seconds ??
+            0,
+        );
+
+    if (sampleDuration > 0 && cleanDuration <= sampleDuration) {
+      throw new Error(
+        `Full track (${cleanDuration.toFixed(1)}s) must be strictly longer than your Step 1 demo (${sampleDuration.toFixed(1)}s).`,
+      );
+    }
+
+    const cleanTitle =
+      params.title.trim().slice(0, 120) ||
+      (isOwner ? 'Owner Full Track' : 'Partner Full Track');
+
+    const signed = await uploadService.fetchSignedUploadPayload();
+    const uploaded = await uploadService.uploadMediaToCloudinary(
+      params.file,
+      signed,
+      params.onProgress,
+    );
+
+    const supabase = getSupabaseClient();
+    const patch: Record<string, unknown> = isOwner
+      ? {
+          owner_full_track_url: uploaded.secure_url,
+          owner_full_title: cleanTitle,
+          owner_full_media_type: params.mediaType,
+          owner_vault_duration_seconds: cleanDuration,
+        }
+      : {
+          requester_full_track_url: uploaded.secure_url,
+          requester_full_title: cleanTitle,
+          requester_full_media_type: params.mediaType,
+          requester_vault_duration_seconds: cleanDuration,
+        };
+
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update(patch)
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error) {
+      if (isMissingColumnError(error)) {
+        throw new Error(
+          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql in Supabase SQL Editor to enable Step 2 Full-Track Vault uploads.',
+        );
+      }
+      throw new Error(error.message || 'Could not upload full track to Vault.');
+    }
+
+    return data as TradeRoomRecord;
+  },
+
+  async confirmVerifyVaultTrack(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+    confirm: boolean;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomRecord> {
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('You are not a participant in this trade.');
+    }
+
+    if (resolveTradeRoomStage(params.room) !== 'verify') {
+      throw new Error('Verify Vault confirmation is only available in Step 3.');
+    }
+
+    const patch: Record<string, unknown> = isOwner
+      ? {owner_verify_confirm: params.confirm}
+      : {requester_verify_confirm: params.confirm};
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update(patch)
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error) {
+      if (isMissingColumnError(error)) {
+        throw new Error(
+          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql in Supabase SQL Editor to confirm Verify Vault.',
+        );
+      }
+      throw new Error(error.message || 'Could not confirm full track verification.');
+    }
+
+    const updated = data as TradeRoomRecord;
+    if (updated.status === 'completed' || updated.stage === 'revealed') {
+      const otherId = isRequester ? params.room.owner_id : params.room.requester_id;
+      const otherProvider = isRequester
+        ? params.room.owner_provider
+        : params.room.requester_provider;
+
+      await notificationService.createNotification({
+        recipientId: otherId,
+        recipientProvider: otherProvider,
+        actorId: params.userId,
+        actorProvider: params.provider,
+        type: 'trade_duel_completed',
+        trackId: params.room.target_track_id ?? null,
+        isOwnerActor: params.isOwnerActor,
+        dedupKey: `trade_duel_completed:${params.room.id}:${otherId}`,
+        metadata: {
+          tradeRoomId: params.room.id,
+          trackTitle:
+            params.room.targetTrack?.title ??
+            params.room.targetBounty?.offering_title ??
+            params.room.targetBounty?.looking_for ??
+            'demo',
+        },
+      });
+    }
+
+    return updated;
+  },
+
+  async reportFakeVerifyVaultTrack(params: {
+    room: TradeRoomWithDetails;
+    userId: string;
+    provider: AuthProviderType;
+    reason?: string | null;
+  }): Promise<TradeRoomRecord> {
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+
+    if (!isRequester && !isOwner) {
+      throw new Error('Only trade participants can report or cancel this trade.');
+    }
+
+    const cleanReason =
+      params.reason?.trim().slice(0, 300) ||
+      'Flagged as mismatched or fake during Verify Vault.';
+
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .update({
+        status: 'cancelled',
+        stage: 'cancelled',
+        requester_cancel: true,
+        owner_cancel: true,
+        requester_lock_in: false,
+        owner_lock_in: false,
+        owner_verify_confirm: false,
+        requester_verify_confirm: false,
+        verify_report_reason: cleanReason,
+        verify_reported_by: params.userId,
+      })
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from('trade_rooms')
+        .update({
+          status: 'cancelled',
+          stage: 'cancelled',
+          requester_cancel: true,
+          owner_cancel: true,
+          requester_lock_in: false,
+          owner_lock_in: false,
+        })
+        .eq('id', params.room.id)
+        .select()
+        .single();
+      if (retry.error) {
+        throw new Error(retry.error.message || 'Could not cancel trade.');
+      }
+      return retry.data as TradeRoomRecord;
+    }
+
+    if (error) {
+      throw new Error(error.message || 'Could not cancel trade.');
+    }
+
+    return data as TradeRoomRecord;
+  },
+
   async toggleRoomCancel(params: {
     room: TradeRoomWithDetails;
     userId: string;
@@ -1199,20 +1469,53 @@ export const tradeService = {
     senderId: string;
     senderProvider: AuthProviderType;
     body: string;
+    mediaUrl?: string | null;
+    mediaType?: KlipyMediaType | null;
   }): Promise<TradeRoomMessageRecord> {
-    const validated = tradeRoomMessageSchema.parse({body: params.body});
+    const validated = tradeRoomMessageSchema.parse({
+      body: params.body,
+      mediaUrl: params.mediaUrl ?? null,
+      mediaType: params.mediaType ?? null,
+    });
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase
+    const payload: Record<string, unknown> = {
+      room_id: params.roomId,
+      sender_id: params.senderId,
+      sender_provider: params.senderProvider,
+      body: validated.body,
+    };
+
+    if (validated.mediaUrl && validated.mediaType) {
+      payload.media_url = validated.mediaUrl;
+      payload.media_type = validated.mediaType;
+    }
+
+    let {data, error} = await supabase
       .from('trade_room_messages')
-      .insert({
-        room_id: params.roomId,
-        sender_id: params.senderId,
-        sender_provider: params.senderProvider,
-        body: validated.body,
-      })
+      .insert(payload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error) && (validated.mediaUrl || validated.mediaType)) {
+      if (!validated.body) {
+        throw new Error(
+          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to send GIFs and Stickers in trade chat.',
+        );
+      }
+      const fallback = await supabase
+        .from('trade_room_messages')
+        .insert({
+          room_id: params.roomId,
+          sender_id: params.senderId,
+          sender_provider: params.senderProvider,
+          body: validated.body,
+        })
+        .select()
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       throw new Error(error.message || 'Could not send trade chat message.');

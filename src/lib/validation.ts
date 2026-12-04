@@ -394,21 +394,44 @@ export const trackFormSchema = z.object({
   }),
 });
 
-export const commentSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, 'Write a message before posting.')
-    .max(500, 'Comment cannot exceed 500 characters.'),
-});
+function createBodyOrMediaSchema(maxLen: number, emptyMessage: string, tooLongMessage: string) {
+  return z
+    .object({
+      body: z.string().trim().max(maxLen, tooLongMessage).optional().default(''),
+      mediaUrl: z.string().trim().max(1000).nullable().optional(),
+      mediaType: z.enum(['gif', 'sticker']).nullable().optional(),
+    })
+    .superRefine((val, ctx) => {
+      const hasBody = val.body.length >= 1;
+      const hasMedia = Boolean(val.mediaUrl && isSafeHttpUrl(val.mediaUrl) && val.mediaType);
+      if (!hasBody && !hasMedia) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: emptyMessage,
+          path: ['body'],
+        });
+      }
+      if (val.mediaUrl && !isSafeHttpUrl(val.mediaUrl)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Invalid media attachment URL.',
+          path: ['mediaUrl'],
+        });
+      }
+    });
+}
 
-export const dmMessageSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, 'Write a message before sending.')
-    .max(1000, 'Message cannot exceed 1000 characters.'),
-});
+export const commentSchema = createBodyOrMediaSchema(
+  500,
+  'Write a message or attach a GIF/sticker before posting.',
+  'Comment cannot exceed 500 characters.',
+);
+
+export const dmMessageSchema = createBodyOrMediaSchema(
+  1000,
+  'Write a message or attach a GIF/sticker before sending.',
+  'Message cannot exceed 1000 characters.',
+);
 
 export const crewRequestSchema = z.object({
   crewName: z
@@ -478,13 +501,11 @@ export const tradeRoomOfferSchema = z.object({
     .max(120, 'Demo title cannot exceed 120 characters.'),
 });
 
-export const tradeRoomMessageSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, 'Write a message before sending.')
-    .max(1000, 'Message cannot exceed 1000 characters.'),
-});
+export const tradeRoomMessageSchema = createBodyOrMediaSchema(
+  1000,
+  'Write a message or attach a GIF/sticker before sending.',
+  'Message cannot exceed 1000 characters.',
+);
 
 export const siteRequestSchema = z.object({
   category: z.enum(['idea', 'bug']),
@@ -506,13 +527,11 @@ export const moderationActionSchema = z.object({
     .transform((val) => (val && val.length > 0 ? val : null)),
 });
 
-export const shoutboxMessageSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, 'Write a message first.')
-    .max(300, 'Shoutbox message cannot exceed 300 characters.'),
-});
+export const shoutboxMessageSchema = createBodyOrMediaSchema(
+  300,
+  'Write a message or attach a GIF/sticker first.',
+  'Shoutbox message cannot exceed 300 characters.',
+);
 
 export const tradeBountySchema = z.object({
   lookingFor: z

@@ -311,6 +311,14 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
   animation: ownerAuraSpin 6s linear infinite;
 }
 
+.aftloz-owner-aura.aftloz-owner-aura-box {
+  border-radius: 1rem;
+  padding: 1.5px;
+  box-shadow:
+    0 0 28px -8px rgba(245, 158, 11, 0.48),
+    0 0 54px -18px rgba(239, 68, 68, 0.3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aftloz-founder-notif::after {
     animation: none;

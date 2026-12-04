@@ -4,10 +4,12 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {useDebouncedReactions} from '../../hooks/useDebouncedReactions';
 import {authService} from '../../services/authService';
+import {klipyAnalytics} from '../../services/klipyService';
 import {tradezService} from '../../services/tradezService';
 import type {
   AuthProviderType,
   CommentWithProfile,
+  KlipyMediaType,
   Profile,
   ProfileSummary,
   TrackWithDetails,
@@ -197,6 +199,10 @@ export function PublicProfileView({
       recipientId?: string;
       recipientProvider?: AuthProviderType;
     } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
+    } | null,
   ) => {
     if (!currentUser || !currentProvider) {
       onRequireSignIn?.('Sign in with Discord or Google to comment.');
@@ -213,6 +219,8 @@ export function PublicProfileView({
       parent_id: replyTarget?.parentId ?? null,
       reply_to_username: replyTarget?.username ?? null,
       body,
+      media_url: media?.url ?? null,
+      media_type: media?.type ?? null,
       created_at: new Date().toISOString(),
       profile: {
         id: currentUser.id,
@@ -247,7 +255,12 @@ export function PublicProfileView({
               isOwnerActor: currentProfile?.is_owner === true,
             }
           : undefined,
+        media,
       );
+      klipyAnalytics.trackEngagement('comment', {
+        trackId,
+        hasMedia: Boolean(media?.url),
+      });
       const finalComment: CommentWithProfile = {
         ...created,
         profile: created.profile ?? optimisticComment.profile,

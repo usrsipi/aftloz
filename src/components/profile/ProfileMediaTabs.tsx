@@ -1,5 +1,4 @@
 import {
-  ArrowLeftRight,
   Check,
   Clock,
   FileAudio,
@@ -14,6 +13,7 @@ import {getDisplayName} from '../../lib/profileDisplay';
 import type {
   AuthProviderType,
   FriendshipRecord,
+  KlipyMediaType,
   MediaType,
   ProfileSummary,
   ReactionEmoji,
@@ -22,10 +22,9 @@ import type {
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {SlidingTabPill} from '../layout/MotionPrimitives';
 import {UserAvatar} from '../layout/UserAvatar';
-import {TradesView} from '../trades/TradesView';
 import {TrackCard} from '../tradez/TrackCard';
 
-type ProfileTab = MediaType | 'trades' | 'friends';
+type ProfileTab = MediaType | 'friends';
 
 interface ProfileMediaTabsProps {
   username: string | null;
@@ -37,7 +36,6 @@ interface ProfileMediaTabsProps {
   currentProvider: AuthProviderType | null;
   audioCount: number;
   videoCount: number;
-  completedTradesCount?: number | null;
   friendships?: FriendshipRecord[];
   loadingFriendships?: boolean;
   onAcceptFriendship?: (
@@ -56,6 +54,10 @@ interface ProfileMediaTabsProps {
       username: string;
       recipientId?: string;
       recipientProvider?: AuthProviderType;
+    } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
@@ -77,7 +79,6 @@ export function ProfileMediaTabs({
   currentProvider,
   audioCount,
   videoCount,
-  completedTradesCount = 0,
   friendships = [],
   loadingFriendships = false,
   onAcceptFriendship,
@@ -101,7 +102,7 @@ export function ProfileMediaTabs({
 
   const displayedTracks = useMemo(
     () =>
-      showcaseTab === 'friends' || showcaseTab === 'trades'
+      showcaseTab === 'friends'
         ? []
         : tracks.filter((t) => t.media_type === showcaseTab),
     [tracks, showcaseTab],
@@ -163,7 +164,7 @@ export function ProfileMediaTabs({
         role="tablist"
         aria-label="Profile media categories"
         className={`aftloz-card grid gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] ${
-          isOwnProfile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'
+          isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'
         }`}
       >
         <button
@@ -215,75 +216,40 @@ export function ProfileMediaTabs({
         </button>
 
         {isOwnProfile ? (
-          <>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={showcaseTab === 'trades'}
-              onClick={() => setShowcaseTab('trades')}
-              className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors whitespace-nowrap sm:gap-2 sm:px-3 sm:text-sm ${
-                showcaseTab === 'trades'
-                  ? 'text-zinc-900 dark:text-white'
-                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              {showcaseTab === 'trades' ? (
-                <SlidingTabPill
-                  layoutId="profile-media-tab"
-                  className="rounded-xl bg-white shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)]"
-                />
-              ) : null}
-              <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
-                <ArrowLeftRight className="aftloz-accent-text h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Trades</span>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showcaseTab === 'friends'}
+            onClick={() => setShowcaseTab('friends')}
+            className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors whitespace-nowrap sm:gap-2 sm:px-3 sm:text-sm ${
+              showcaseTab === 'friends'
+                ? 'text-zinc-900 dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            }`}
+          >
+            {showcaseTab === 'friends' ? (
+              <SlidingTabPill
+                layoutId="profile-media-tab"
+                className="rounded-xl bg-white shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[var(--aftloz-bg)]"
+              />
+            ) : null}
+            <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
+              <Users className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Friends</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-70">
+                ({acceptedFriends.length})
               </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={showcaseTab === 'friends'}
-              onClick={() => setShowcaseTab('friends')}
-              className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors whitespace-nowrap sm:gap-2 sm:px-3 sm:text-sm ${
-                showcaseTab === 'friends'
-                  ? 'text-zinc-900 dark:text-white'
-                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              {showcaseTab === 'friends' ? (
-                <SlidingTabPill
-                  layoutId="profile-media-tab"
-                  className="rounded-xl bg-white shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[var(--aftloz-bg)]"
-                />
-              ) : null}
-              <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
-                <Users className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <span>Friends</span>
-                <span className="font-mono text-[11px] tabular-nums opacity-70">
-                  ({acceptedFriends.length})
+              {incomingRequests.length > 0 ? (
+                <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                  {incomingRequests.length}
                 </span>
-                {incomingRequests.length > 0 ? (
-                  <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
-                    {incomingRequests.length}
-                  </span>
-                ) : null}
-              </span>
-            </button>
-          </>
+              ) : null}
+            </span>
+          </button>
         ) : null}
       </div>
 
-      {showcaseTab === 'trades' && isOwnProfile ? (
-        <TradesView
-          embedded
-          userId={currentUserId}
-          provider={currentProvider}
-          isOwnerActor={isOwner}
-          completedTradesCount={completedTradesCount ?? 0}
-          onNavigateToProfile={(u) => onNavigateToProfile?.(u)}
-          onOpenSignIn={(r) => onRequireSignIn?.(r)}
-        />
-      ) : showcaseTab === 'friends' && isOwnProfile ? (
+      {showcaseTab === 'friends' && isOwnProfile ? (
         <div className="space-y-4">
           {loadingFriendships ? (
             <div className="aftloz-card animate-pulse rounded-2xl border border-zinc-200/80 p-6 dark:border-white/[0.08]">

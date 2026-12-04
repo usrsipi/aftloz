@@ -5,6 +5,7 @@ import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/pr
 import type {AuthProviderType, CommentWithProfile} from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {RichMediaAttachment} from './RichMediaAttachment';
 
 interface CommentItemProps {
   comment: CommentWithProfile;
@@ -167,9 +168,17 @@ export function CommentItem({
           </p>
         ) : null}
 
-        <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">
-          {comment.body}
-        </p>
+        {comment.body ? (
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">
+            {comment.body}
+          </p>
+        ) : null}
+
+        <RichMediaAttachment
+          mediaUrl={comment.media_url}
+          mediaType={comment.media_type}
+          compact
+        />
 
         {!isTimedOut ? (
           <div className="mt-1.5 flex items-center gap-2">
