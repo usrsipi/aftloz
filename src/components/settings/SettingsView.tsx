@@ -183,7 +183,7 @@ export function SettingsView({
       {/* Theme Studio (5 Themes) */}
       <section
         aria-labelledby="settings-appearance-heading"
-        className="rounded-2xl border border-zinc-200/80 bg-white p-5 sm:p-6 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
       >
         <div className="flex items-center gap-2.5">
           <div className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl border">
@@ -197,7 +197,7 @@ export function SettingsView({
               Theme Studio
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              5 sound-system palettes — switches instantly across surfaces & players.
+              5 sound-system palettes — switches instantly across surfaces &amp; players.
             </p>
           </div>
         </div>
@@ -207,9 +207,11 @@ export function SettingsView({
             const active = theme === opt.id;
             const ModeIcon = opt.isDark ? Moon : Sun;
             return (
-              <button
+              <motion.button
                 key={opt.id}
                 type="button"
+                whileHover={prefersReducedMotion ? undefined : {y: -2}}
+                whileTap={prefersReducedMotion ? undefined : {scale: 0.98}}
                 onClick={() => {
                   setTheme(opt.id);
                   showSuccess('Theme updated', opt.label);
@@ -219,14 +221,14 @@ export function SettingsView({
                   active
                     ? {
                         borderColor: opt.accentHex,
-                        boxShadow: `0 0 24px -12px ${opt.accentHex}`,
+                        boxShadow: `0 0 26px -12px ${opt.accentHex}`,
                       }
                     : undefined
                 }
-                className={`group flex min-h-[104px] flex-col justify-between rounded-2xl border p-3.5 text-left transition-all ${
+                className={`group flex min-h-[106px] flex-col justify-between rounded-2xl border p-3.5 text-left transition-colors ${
                   active
-                    ? 'bg-zinc-50 dark:bg-[#0d111a]'
-                    : 'border-zinc-200 bg-zinc-50/70 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:hover:border-zinc-700'
+                    ? 'bg-zinc-50 dark:bg-[var(--aftloz-bg)]'
+                    : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]/60 dark:hover:border-white/[0.16]'
                 }`}
               >
                 {/* Live Mini Preview Bar */}
@@ -253,7 +255,9 @@ export function SettingsView({
                   </div>
 
                   {active ? (
-                    <span
+                    <motion.span
+                      layoutId="settings-theme-check"
+                      transition={{type: 'spring', stiffness: 450, damping: 28}}
                       className="flex h-5 w-5 items-center justify-center rounded-full"
                       style={{
                         backgroundColor: opt.accentHex,
@@ -261,7 +265,7 @@ export function SettingsView({
                       }}
                     >
                       <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
-                    </span>
+                    </motion.span>
                   ) : (
                     <ModeIcon
                       className="h-4 w-4 text-zinc-400 dark:text-zinc-500"
@@ -278,7 +282,7 @@ export function SettingsView({
                     {opt.subtitle}
                   </p>
                 </div>
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -287,7 +291,7 @@ export function SettingsView({
       {/* Account Identity */}
       <section
         aria-labelledby="settings-account-heading"
-        className="rounded-2xl border border-zinc-200/80 bg-white p-5 sm:p-6 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -330,7 +334,7 @@ export function SettingsView({
                     setAccountError(null);
                   }}
                   placeholder="Optional public name"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                   Shown on posts &amp; profile without changing @{profile.username ?? 'handle'}.
@@ -347,8 +351,8 @@ export function SettingsView({
                 <div
                   className={`mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border bg-zinc-50 dark:bg-[var(--aftloz-bg)] ${
                     cooldownInfo.isLocked
-                      ? 'border-zinc-200 opacity-70 dark:border-zinc-800'
-                      : 'border-zinc-200 focus-within:border-[#00F0FF] dark:border-zinc-800'
+                      ? 'border-zinc-200 opacity-70 dark:border-white/[0.08]'
+                      : 'border-zinc-200/80 focus-within:border-[var(--aftloz-accent)] dark:border-white/[0.08]'
                   }`}
                 >
                   <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>

@@ -15,6 +15,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {COVER_THEMES, getCoverThemeOption} from '../../lib/coverThemes';
@@ -53,13 +54,12 @@ interface DropMediaModalProps {
   onTrackCreated: (createdTrack: Track) => Promise<void> | void;
 }
 
-type DiagnosticStep = 'checking' | 'auth' | 'signing' | 'uploading' | 'saving';
+type DiagnosticStep = 'checking' | 'preparing' | 'uploading' | 'saving';
 type BackgroundUploadState = 'idle' | 'uploading' | 'ready' | 'error';
 
 const STEP_ORDER: DiagnosticStep[] = [
   'checking',
-  'auth',
-  'signing',
+  'preparing',
   'uploading',
   'saving',
 ];
@@ -74,15 +74,13 @@ function formatCooldown(totalSeconds: number): string {
 function getStepLabel(step: DiagnosticStep, uploadPercent: number): string {
   switch (step) {
     case 'checking':
-      return '1. File Check';
-    case 'auth':
-      return '2. Auth Token';
-    case 'signing':
-      return '3. Edge Signature';
+      return 'Checking';
+    case 'preparing':
+      return 'Preparing';
     case 'uploading':
-      return `4. Cloudinary (${uploadPercent}%)`;
+      return `Uploading (${uploadPercent}%)`;
     case 'saving':
-      return '5. Database Save';
+      return 'Publishing';
   }
 }
 
@@ -264,8 +262,8 @@ export function DropMediaModal({
         throw new Error('Upload cancelled.');
       }
 
-      step = 'auth';
-      setActiveStep('auth');
+      step = 'preparing';
+      setActiveStep('preparing');
       setUploadProgress(12);
       await uploadService.ensureFreshAuthToken();
 
@@ -273,8 +271,6 @@ export function DropMediaModal({
         throw new Error('Upload cancelled.');
       }
 
-      step = 'signing';
-      setActiveStep('signing');
       setUploadProgress(18);
       const signed = await uploadService.fetchSignedUploadPayload();
 
@@ -296,7 +292,7 @@ export function DropMediaModal({
           if (progressToastIdRef.current) {
             progressToastIdRef.current = upsertProgressToast(
               progressToastIdRef.current,
-              `4. Uploading (${percent}%)...`,
+              `Uploading (${percent}%)...`,
               file.name,
               clamped,
             );
@@ -330,8 +326,7 @@ export function DropMediaModal({
           err instanceof Error
             ? err.message
             : 'Network error while uploading. Please try again.';
-        const fileMeta = ` [file: ${file.name || 'unnamed'} | mime: ${file.type || 'none'} | ${file.size} bytes]`;
-        setFormError(`[${getStepLabel(step, uploadProgress)}] ${rawMsg}${fileMeta}`);
+        setFormError(rawMsg);
       }
       throw err;
     }
@@ -457,7 +452,7 @@ export function DropMediaModal({
           mediaType === 'video'
             ? 'Pick a video file first (.mp4, .mov, .webm, or .m4v).'
             : 'Pick an audio file first (.mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus).';
-        setFormError(`[1. File Check] ${msg}`);
+        setFormError(msg);
         setFailedStep('checking');
         showError('File required', msg);
         return;
@@ -471,7 +466,7 @@ export function DropMediaModal({
         if (!parsedCustom.success) {
           const msg =
             parsedCustom.error.issues[0]?.message ?? 'Enter a valid genre name.';
-          setFormError(`[1. File Check] ${msg}`);
+          setFormError(msg);
           setFailedStep('checking');
           showError('Invalid genre', msg);
           return;
@@ -494,7 +489,7 @@ export function DropMediaModal({
       if (!parsedForm.success) {
         const msg =
           parsedForm.error.issues[0]?.message ?? 'Please check the form fields.';
-        setFormError(`[1. File Check] ${msg}`);
+        setFormError(msg);
         setFailedStep('checking');
         showError('Check your demo details', msg);
         return;
@@ -508,7 +503,7 @@ export function DropMediaModal({
         const capMsg = `${
           mediaType === 'video' ? 'Video' : 'Audio'
         } is ${formatAudioTime(detectedDuration)}. Max duration is 1:00.`;
-        setFormError(`[1. File Check] ${capMsg}`);
+        setFormError(capMsg);
         setFailedStep('checking');
         showError('Duration limit exceeded', capMsg);
         return;
@@ -517,7 +512,7 @@ export function DropMediaModal({
       setIsPublishing(true);
       progressToastIdRef.current = upsertProgressToast(
         null,
-        uploadedAsset ? '5. Publishing demo...' : '4. Uploading to Cloudinary...',
+        uploadedAsset ? 'Publishing demo...' : 'Uploading media...',
         parsedForm.data.title,
         uploadedAsset ? 96 : Math.max(15, uploadProgress),
       );
@@ -531,7 +526,7 @@ export function DropMediaModal({
         const msg = `Cooldown: posted 3 times in 5m — ready in ${formatCooldown(
           freshCooldown.remainingSeconds,
         )}.`;
-        setFormError(`[1. File Check] ${msg}`);
+        setFormError(msg);
         setFailedStep('checking');
         showError('Upload cooldown active', msg);
         return;
@@ -555,7 +550,7 @@ export function DropMediaModal({
       setUploadProgress(98);
       progressToastIdRef.current = upsertProgressToast(
         progressToastIdRef.current,
-        '5. Saving demo...',
+        'Publishing demo...',
         parsedForm.data.title,
         98,
       );
@@ -625,7 +620,7 @@ export function DropMediaModal({
           ? err.message
           : 'Network error while publishing. Please try again.';
       setFailedStep((prev) => prev ?? 'saving');
-      setFormError((prev) => prev ?? `[5. Database Save] ${rawMsg}`);
+      setFormError((prev) => prev ?? rawMsg);
       showError('Upload failed', rawMsg);
     } finally {
       if (progressToastIdRef.current) {
@@ -646,7 +641,12 @@ export function DropMediaModal({
       aria-modal="true"
       aria-labelledby="drop-track-title"
     >
-      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <motion.div
+        initial={{opacity: 0, y: 18, scale: 0.97}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        transition={{type: 'spring', stiffness: 360, damping: 28}}
+        className="aftloz-card max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-white/[0.1]"
+      >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
 
         <div className="flex items-center justify-between gap-4">
@@ -717,21 +717,33 @@ export function DropMediaModal({
         ) : null}
 
         <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[var(--aftloz-bg)]">
-          {(['audio', 'video'] as const).map((type) => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => handleMediaTypeChange(type)}
-              disabled={isPublishing}
-              className={`min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-bold transition-colors ${
-                mediaType === type
-                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#19202e] dark:text-white'
-                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-              }`}
-            >
-              {type === 'audio' ? 'Audio Demos' : 'Video Demos'}
-            </button>
-          ))}
+          {(['audio', 'video'] as const).map((type) => {
+            const active = mediaType === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => handleMediaTypeChange(type)}
+                disabled={isPublishing}
+                className={`relative min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-bold transition-colors ${
+                  active
+                    ? 'text-zinc-900 dark:text-white'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                }`}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId="drop-media-type-pill"
+                    transition={{type: 'spring', stiffness: 440, damping: 32}}
+                    className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-sm dark:bg-[#19202e]"
+                  />
+                ) : null}
+                <span className="relative z-10">
+                  {type === 'audio' ? 'Audio Demos' : 'Video Demos'}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {cropSourceFile ? (
@@ -1180,16 +1192,16 @@ export function DropMediaModal({
             </span>
           </label>
 
-          {/* 5-Step Upload Diagnostics */}
+          {/* Clean Upload Progress Strip */}
           {bgUploadState === 'uploading' || isPublishing || failedStep ? (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-bg)]">
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {STEP_ORDER.map((step, idx) => {
                   const isFailed = failedStep === step;
                   const isDone =
                     !isFailed &&
                     ((activeStepIdx > idx && !failedStep) ||
-                      (bgUploadState === 'ready' && idx <= 3) ||
+                      (bgUploadState === 'ready' && idx <= 2) ||
                       (failedStep && STEP_ORDER.indexOf(failedStep) > idx));
                   const isCurrent =
                     (bgUploadState === 'uploading' || isPublishing) && activeStep === step;
@@ -1197,14 +1209,14 @@ export function DropMediaModal({
                   return (
                     <div
                       key={step}
-                      className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
+                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${
                         isFailed
                           ? 'border-[#FF4D5A]/60 bg-[#FF4D5A]/15 text-[#FF4D5A]'
                           : isDone
                             ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                             : isCurrent
                               ? 'aftloz-accent-soft'
-                              : 'border-zinc-200 bg-white text-zinc-400 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-500'
+                              : 'border-zinc-200 bg-white text-zinc-400 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-500'
                       }`}
                     >
                       {isFailed ? (
@@ -1291,7 +1303,7 @@ export function DropMediaModal({
           </div>
         </form>
         )}
-      </div>
+      </motion.div>
 
       {isPublishing ? (
         <div
@@ -1299,10 +1311,10 @@ export function DropMediaModal({
           aria-live="polite"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] bg-[#0f131d] p-6 text-white shadow-[0_0_50px_-10px_var(--aftloz-glow)]">
+          <div className="aftloz-glass w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] bg-[#0f131d]/95 p-6 text-white shadow-[0_0_50px_-10px_var(--aftloz-glow)]">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="aftloz-accent-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+                <span className="aftloz-accent-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border">
                   <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
                 </span>
                 <div>
@@ -1312,7 +1324,7 @@ export function DropMediaModal({
                       : 'Publishing to AFTLOZ...'}
                   </p>
                   <p className="mt-0.5 text-xs text-zinc-400">
-                    Keep this tab open until complete
+                    Almost live...
                   </p>
                 </div>
               </div>
@@ -1321,7 +1333,7 @@ export function DropMediaModal({
               </span>
             </div>
 
-            <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
               <div
                 className="aftloz-accent-bg h-full rounded-full transition-[width] duration-150"
                 style={{width: `${uploadProgress}%`}}

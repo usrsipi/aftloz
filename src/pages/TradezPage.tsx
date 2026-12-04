@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Tag,
 } from 'lucide-react';
+import {AnimatePresence, motion} from 'motion/react';
 import {
   lazy,
   Suspense,
@@ -1440,7 +1441,21 @@ export function TradezPage({
       onModerateUser={(target) => setModerationTarget(target)}
       onRequireSignIn={openSignInModal}
     >
-      <div className="h-dvh overflow-hidden flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
+      <div className="relative h-dvh overflow-hidden flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
+        {/* Ambient Studio Atmosphere */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div
+            className="absolute -left-28 -top-32 h-[420px] w-[420px] rounded-full opacity-25 blur-[110px]"
+            style={{background: 'var(--aftloz-accent)'}}
+          />
+          <div
+            className="absolute -bottom-36 right-[-6%] h-[380px] w-[380px] rounded-full opacity-15 blur-[120px]"
+            style={{background: 'var(--aftloz-secondary)'}}
+          />
+        </div>
         <Navbar
           user={user}
           profile={profile}
@@ -1498,8 +1513,8 @@ export function TradezPage({
           />
 
           <main
-            className={`min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 ${
-              activeTrackId ? 'pb-36 md:pb-24' : 'pb-20 md:pb-5'
+            className={`relative z-10 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 ${
+              activeTrackId ? 'pb-40 md:pb-28' : 'pb-22 md:pb-6'
             }`}
           >
             {timeoutInfo.timedOut ? (
@@ -1533,6 +1548,14 @@ export function TradezPage({
               resetKey={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
               onResetRoute={() => onNavigate({kind: 'home'})}
             >
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${route.kind}:${route.kind === 'public-profile' ? route.username : ''}`}
+                  initial={{opacity: 0, y: 8}}
+                  animate={{opacity: 1, y: 0}}
+                  exit={{opacity: 0, y: -6}}
+                  transition={{duration: 0.18, ease: [0.22, 1, 0.36, 1]}}
+                >
               {route.kind === 'home' ? (
                 <HomeView
                   isSignedIn={Boolean(user)}
@@ -1720,7 +1743,7 @@ export function TradezPage({
                       <div
                         role="tablist"
                         aria-label="Media type filter"
-                        className="inline-flex min-h-[38px] items-center rounded-xl border border-zinc-200/80 bg-white p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+                        className="aftloz-card inline-flex min-h-[40px] items-center rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
                       >
                         {(
                           [
@@ -1728,22 +1751,32 @@ export function TradezPage({
                             {id: 'audio', label: 'Audio'},
                             {id: 'video', label: 'Video'},
                           ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={activeMediaTab === opt.id}
-                            onClick={() => handleSelectMediaFilter(opt.id)}
-                            className={`min-h-[30px] rounded-lg px-3 text-xs font-bold transition-colors ${
-                              activeMediaTab === opt.id
-                                ? 'aftloz-accent-bg shadow-sm'
-                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
+                        ).map((opt) => {
+                          const active = activeMediaTab === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => handleSelectMediaFilter(opt.id)}
+                              className={`relative min-h-[30px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
+                                active
+                                  ? 'text-[var(--aftloz-accent-contrast)]'
+                                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                              }`}
+                            >
+                              {active ? (
+                                <motion.span
+                                  layoutId="feed-media-tab"
+                                  transition={{type: 'spring', stiffness: 440, damping: 32}}
+                                  className="aftloz-accent-bg pointer-events-none absolute inset-0 rounded-lg shadow-sm"
+                                />
+                              ) : null}
+                              <span className="relative z-10">{opt.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -1759,7 +1792,7 @@ export function TradezPage({
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search title, genre, @handle..."
                           aria-label="Search title, genre, or handle"
-                          className="min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                          className="aftloz-card min-h-[42px] w-full rounded-xl border border-zinc-200/80 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                         />
                       </div>
 
@@ -1768,10 +1801,10 @@ export function TradezPage({
                         onClick={() => setAutoPlayNext(!autoPlayNext)}
                         aria-pressed={autoPlayNext}
                         title="Radio Mode: auto-play next track"
-                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                        className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all ${
                           autoPlayNext
-                            ? 'aftloz-accent-soft'
-                            : 'border-zinc-200/80 bg-white text-zinc-600 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white'
+                            ? 'aftloz-accent-soft shadow-[0_0_16px_-6px_var(--aftloz-glow)]'
+                            : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white'
                         }`}
                       >
                         <Radio className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1781,50 +1814,42 @@ export function TradezPage({
                       <div
                         role="group"
                         aria-label="Feed view layout"
-                        className="inline-flex min-h-[44px] items-center rounded-xl border border-zinc-200/80 bg-white p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+                        className="aftloz-card inline-flex min-h-[42px] items-center rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
                       >
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('list')}
-                          aria-label="List view"
-                          aria-pressed={viewMode === 'list'}
-                          title="List view"
-                          className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
-                            viewMode === 'list'
-                              ? 'aftloz-accent-soft'
-                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                          }`}
-                        >
-                          <List className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('grid')}
-                          aria-label="Grid view"
-                          aria-pressed={viewMode === 'grid'}
-                          title="Grid view"
-                          className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
-                            viewMode === 'grid'
-                              ? 'aftloz-accent-soft'
-                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                          }`}
-                        >
-                          <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('compact')}
-                          aria-label="Compact view"
-                          aria-pressed={viewMode === 'compact'}
-                          title="Compact view"
-                          className={`flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg transition-colors ${
-                            viewMode === 'compact'
-                              ? 'aftloz-accent-soft'
-                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                          }`}
-                        >
-                          <Rows3 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                        {(
+                          [
+                            {id: 'list', label: 'List view', icon: List},
+                            {id: 'grid', label: 'Grid view', icon: LayoutGrid},
+                            {id: 'compact', label: 'Compact view', icon: Rows3},
+                          ] as const
+                        ).map((mode) => {
+                          const Icon = mode.icon;
+                          const active = viewMode === mode.id;
+                          return (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              onClick={() => setViewMode(mode.id)}
+                              aria-label={mode.label}
+                              aria-pressed={active}
+                              title={mode.label}
+                              className={`relative flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg transition-colors ${
+                                active
+                                  ? 'aftloz-accent-text'
+                                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                              }`}
+                            >
+                              {active ? (
+                                <motion.span
+                                  layoutId="feed-view-mode"
+                                  transition={{type: 'spring', stiffness: 440, damping: 32}}
+                                  className="aftloz-accent-soft pointer-events-none absolute inset-0 rounded-lg border"
+                                />
+                              ) : null}
+                              <Icon className="relative z-10 h-4 w-4" aria-hidden="true" />
+                            </button>
+                          );
+                        })}
                       </div>
 
                       <button
@@ -1832,7 +1857,7 @@ export function TradezPage({
                         onClick={() => void loadFeed(activeMediaTab, true)}
                         disabled={refreshing}
                         aria-label="Refresh feed"
-                        className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
+                        className="aftloz-touch aftloz-card flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                       >
                         <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                       </button>
@@ -1845,10 +1870,10 @@ export function TradezPage({
                       type="button"
                       onClick={() => setGenresOpen((prev) => !prev)}
                       aria-expanded={genresOpen}
-                      className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+                      className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-all ${
                         selectedGenre !== 'all' || genresOpen
-                          ? 'aftloz-accent-soft'
-                          : 'border-zinc-200/80 bg-white text-zinc-700 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+                          ? 'aftloz-accent-soft shadow-[0_0_16px_-6px_var(--aftloz-glow)]'
+                          : 'aftloz-card border-zinc-200/80 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:text-zinc-200'
                       }`}
                     >
                       <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1857,7 +1882,7 @@ export function TradezPage({
                         {selectedGenre === 'all' ? 'All' : selectedGenre}
                       </span>
                       <ChevronDown
-                        className={`h-3.5 w-3.5 transition-transform ${
+                        className={`h-3.5 w-3.5 transition-transform duration-200 ${
                           genresOpen ? 'rotate-180' : ''
                         }`}
                         aria-hidden="true"
@@ -1874,8 +1899,15 @@ export function TradezPage({
                       </button>
                     ) : null}
 
-                    {genresOpen ? (
-                      <div className="absolute left-0 top-full z-30 mt-2 w-full max-w-md rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xl dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+                    <AnimatePresence>
+                      {genresOpen ? (
+                        <motion.div
+                          initial={{opacity: 0, y: -6, scale: 0.98}}
+                          animate={{opacity: 1, y: 0, scale: 1}}
+                          exit={{opacity: 0, y: -6, scale: 0.98}}
+                          transition={{duration: 0.16, ease: [0.22, 1, 0.36, 1]}}
+                          className="aftloz-glass absolute left-0 top-full z-30 mt-2 w-full max-w-md rounded-2xl border border-zinc-200/80 bg-white/95 p-4 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]/95"
+                        >
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
@@ -1964,8 +1996,9 @@ export function TradezPage({
                             </button>
                           </div>
                         </form>
-                      </div>
-                    ) : null}
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
                   </div>
 
                   <AudioTradezList
@@ -1998,6 +2031,8 @@ export function TradezPage({
                   />
                 </section>
               )}
+                </motion.div>
+              </AnimatePresence>
             </ErrorBoundary>
           </main>
 

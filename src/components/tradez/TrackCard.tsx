@@ -12,10 +12,12 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
+import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
@@ -30,6 +32,7 @@ import {
 } from '../../types/database';
 import {CommentSection} from '../interactions/CommentSection';
 import {ReactionBar} from '../interactions/ReactionBar';
+import {EqualizerBars} from '../layout/MotionPrimitives';
 import {UserAvatar} from '../layout/UserAvatar';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
 import {WaveformPlayer} from './WaveformPlayer';
@@ -117,7 +120,7 @@ function CompactAudioPlayButton({
     <>
       <audio
         ref={audioRef}
-        src={audioUrl}
+        src={optimizeAudioStreamUrl(audioUrl)}
         preload="metadata"
         onPause={() => {
           setPlaying(false);
@@ -168,9 +171,10 @@ export function TrackCard({
   onNavigateToProfile,
   onRequireSignIn,
 }: TrackCardProps) {
-  const {activeTrackId} = useAudioPlayer();
+  const {activeTrackId, isPlaying} = useAudioPlayer();
   const popover = useProfilePopover();
   const {showError} = useToast();
+  const isPlayingLive = activeTrackId === track.id && isPlaying;
 
   const [commentsExpanded, setCommentsExpanded] = useState(autoExpandComments);
   const [compactVideoOpen, setCompactVideoOpen] = useState(false);
@@ -309,14 +313,17 @@ export function TrackCard({
 
   if (viewMode === 'compact') {
     return (
-      <article
+      <motion.article
         id={`track-${track.id}`}
-        className={`rounded-xl border bg-white px-3.5 py-2.5 transition-all dark:bg-[var(--aftloz-surface)] ${
+        initial={{opacity: 0, y: 8}}
+        animate={{opacity: 1, y: 0}}
+        transition={{duration: 0.2, ease: [0.22, 1, 0.36, 1]}}
+        className={`aftloz-card rounded-xl border px-3.5 py-2.5 transition-all ${
           isHighlighted
             ? 'border-amber-400 ring-2 ring-amber-400/30'
             : isPlayingHere
-              ? 'border-[var(--aftloz-accent)] border-l-2 border-l-[var(--aftloz-accent)] shadow-[0_0_22px_-10px_var(--aftloz-glow)]'
-              : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.14]'
+              ? 'border-[var(--aftloz-accent)] border-l-2 border-l-[var(--aftloz-accent)] shadow-[0_0_24px_-10px_var(--aftloz-glow)]'
+              : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.15]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -534,23 +541,26 @@ export function TrackCard({
             />
           </div>
         ) : null}
-      </article>
+      </motion.article>
     );
   }
 
   return (
-    <article
+    <motion.article
       id={`track-${track.id}`}
-      className={`rounded-2xl border bg-white transition-all duration-150 dark:bg-[var(--aftloz-surface)] ${
+      initial={{opacity: 0, y: 12}}
+      animate={{opacity: 1, y: 0}}
+      transition={{duration: 0.24, ease: [0.22, 1, 0.36, 1]}}
+      className={`aftloz-card rounded-2xl border transition-all duration-150 ${
         viewMode === 'grid' ? 'flex flex-col justify-between p-4' : 'p-4 sm:p-5'
       } ${
         isHighlighted
           ? 'border-amber-400 ring-2 ring-amber-400/35 shadow-[0_0_32px_-10px_rgba(245,158,11,0.45)]'
           : isPlayingHere
-            ? 'border-[var(--aftloz-accent)] border-l-2 border-l-[var(--aftloz-accent)] shadow-[0_0_28px_-10px_var(--aftloz-glow)]'
+            ? 'border-[var(--aftloz-accent)] shadow-[0_0_32px_-10px_var(--aftloz-glow)]'
             : isVipFounder
-              ? 'border-amber-500/35 shadow-[0_0_24px_-14px_rgba(245,158,11,0.3)]'
-              : 'border-zinc-200/80 dark:border-white/[0.06]'
+              ? 'border-amber-500/35 shadow-[0_0_26px_-14px_rgba(245,158,11,0.32)]'
+              : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.14]'
       }`}
     >
       <div>
@@ -736,10 +746,10 @@ export function TrackCard({
         </div>
 
         {/* Cover Artwork + Title & Notes */}
-        <div className="mt-3 flex items-start gap-3.5">
+        <div className="mt-3.5 flex items-start gap-3.5">
           {safeCoverUrl || track.cover_theme ? (
             <div
-              className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all ${
+              className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all ${
                 isPlayingHere
                   ? 'border-[var(--aftloz-accent)] ring-2 ring-[var(--aftloz-accent)]/55'
                   : 'border-white/10'
@@ -747,8 +757,8 @@ export function TrackCard({
               style={{
                 background: safeCoverUrl ? undefined : coverThemeMeta.gradient,
                 boxShadow: isPlayingHere
-                  ? `0 0 22px -4px var(--aftloz-glow)`
-                  : `0 0 18px -5px ${coverThemeMeta.glow}`,
+                  ? `0 0 24px -4px var(--aftloz-glow)`
+                  : `0 6px 20px -6px ${coverThemeMeta.glow}`,
               }}
             >
               {safeCoverUrl ? (
@@ -761,21 +771,24 @@ export function TrackCard({
                 <Film className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
               ) : (
                 <Disc3
-                  className={`h-5 w-5 ${isPlayingHere ? 'animate-spin' : ''}`}
-                  style={{color: coverThemeMeta.accentText}}
+                  className={`h-6 w-6 ${isPlayingLive ? 'animate-spin' : ''}`}
+                  style={{color: coverThemeMeta.accentText, animationDuration: '4s'}}
                 />
               )}
             </div>
           ) : null}
 
           <div className="min-w-0 flex-1">
-            <h2
-              className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
-                viewMode === 'grid' ? 'text-base' : 'text-lg'
-              }`}
-            >
-              {track.title}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2
+                className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
+                  viewMode === 'grid' ? 'text-base' : 'text-lg'
+                }`}
+              >
+                {track.title}
+              </h2>
+              {isPlayingLive ? <EqualizerBars playing className="shrink-0" /> : null}
+            </div>
 
             {track.description ? (
               <p
@@ -890,6 +903,6 @@ export function TrackCard({
           />
         ) : null}
       </div>
-    </article>
+    </motion.article>
   );
 }

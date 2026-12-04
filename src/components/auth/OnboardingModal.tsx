@@ -8,6 +8,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
+import {motion, useReducedMotion} from 'motion/react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {displayNameSchema, isSafeHttpUrl, usernameSchema} from '../../lib/validation';
@@ -32,6 +33,7 @@ export function OnboardingModal({
   onComplete,
   onSignOut,
 }: OnboardingModalProps) {
+  const prefersReducedMotion = useReducedMotion();
   const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const identity = authService.getAuthIdentity(user);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
@@ -220,7 +222,12 @@ export function OnboardingModal({
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8 dark:bg-[var(--aftloz-bg)]">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:shadow-[0_0_50px_-15px_var(--aftloz-glow)]">
+      <motion.div
+        initial={prefersReducedMotion ? false : {opacity: 0, y: 14, scale: 0.98}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        transition={{type: 'spring', stiffness: 360, damping: 28}}
+        className="aftloz-card w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200/80 shadow-2xl dark:border-white/[0.09] dark:shadow-[0_0_55px_-16px_var(--aftloz-glow)]"
+      >
         {/* Live Profile Preview Banner */}
         <div className="relative z-0 h-28 w-full overflow-hidden bg-zinc-900 sm:h-32">
           {safeBanner ? (
@@ -285,7 +292,7 @@ export function OnboardingModal({
                   </p>
                   <ProviderBadge provider={identity.provider} />
                   {selectedCrew ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/40 bg-[#00F0FF]/12 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                    <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold">
                       <Users className="h-3 w-3" />
                       {selectedCrew.crew_name}
                     </span>
@@ -312,7 +319,7 @@ export function OnboardingModal({
                   >
                     Unique @handle <span className="text-[#FF4D5A]">*</span>
                   </label>
-                  <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 focus-within:border-[#00F0FF] dark:border-zinc-800 dark:bg-[#090a0f]">
+                  <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50 focus-within:border-[var(--aftloz-accent)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
                     <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
                     <input
                       id="onboarding-username"
@@ -350,7 +357,7 @@ export function OnboardingModal({
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder="DJ Pasifika"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
 
@@ -368,7 +375,7 @@ export function OnboardingModal({
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Your setup, island, or sound..."
-                    className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    className="mt-1.5 w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                   />
                 </div>
 
@@ -407,12 +414,12 @@ export function OnboardingModal({
                   </div>
 
                   {loadingCrews ? (
-                    <div className="mt-2 flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-[#090a0f]">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#00F0FF]" />
+                    <div className="mt-2 flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+                      <Loader2 className="aftloz-accent-text h-4 w-4 animate-spin" />
                       <span>Loading approved crews...</span>
                     </div>
                   ) : crews.length === 0 ? (
-                    <div className="mt-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-400">
+                    <div className="mt-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 text-xs text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400">
                       No approved crews yet — you can join or submit one later in Community Crew.
                     </div>
                   ) : (
@@ -426,8 +433,8 @@ export function OnboardingModal({
                             onClick={() => setSelectedCrewId(active ? null : crew.id)}
                             className={`flex min-h-[48px] items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-all ${
                               active
-                                ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-zinc-900 dark:text-white'
-                                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:border-zinc-700'
+                                ? 'aftloz-accent-soft text-zinc-900 dark:text-white'
+                                : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300 dark:hover:border-white/[0.16]'
                             }`}
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
@@ -452,7 +459,7 @@ export function OnboardingModal({
                               </div>
                             </div>
                             {active ? (
-                              <Check className="h-4 w-4 shrink-0 text-[#00F0FF]" />
+                              <Check className="aftloz-accent-text h-4 w-4 shrink-0" />
                             ) : null}
                           </button>
                         );
@@ -491,7 +498,7 @@ export function OnboardingModal({
             )}
           </form>
 
-          <div className="mt-4 border-t border-zinc-200 pt-3 text-center dark:border-zinc-800">
+          <div className="mt-4 border-t border-zinc-200/80 pt-3 text-center dark:border-white/[0.08]">
             <button
               type="button"
               onClick={onSignOut}
@@ -501,7 +508,7 @@ export function OnboardingModal({
             </button>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       <BannerCropperModal
         isOpen={Boolean(cropperFile)}

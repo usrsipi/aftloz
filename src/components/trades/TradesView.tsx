@@ -14,10 +14,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
+import {SlidingTabPill} from '../layout/MotionPrimitives';
 import {tradeService} from '../../services/tradeService';
 import {tradezService} from '../../services/tradezService';
 import {
@@ -71,6 +73,7 @@ export function TradesView({
   onOpenSignIn,
   embedded = false,
 }: TradesViewProps) {
+  const prefersReducedMotion = useReducedMotion();
   const {showError, showSuccess} = useToast();
   const [subTab, setSubTab] = useState<TradesSubTab>(initialSubTab ?? 'trades');
   const [offers, setOffers] = useState<TradeOfferWithDetails[]>([]);
@@ -445,9 +448,11 @@ export function TradesView({
             : 'sampling');
 
     return (
-      <article
+      <motion.article
         key={room.id}
-        className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200/80 bg-white p-4 sm:flex-row sm:items-center sm:p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        whileHover={prefersReducedMotion ? undefined : {y: -1}}
+        transition={{duration: 0.16}}
+        className="aftloz-card flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200/80 p-4 transition-colors hover:border-zinc-300 sm:flex-row sm:items-center sm:p-5 dark:border-white/[0.08] dark:hover:border-white/[0.14]"
       >
         <div className="flex min-w-0 items-center gap-3">
           <UserAvatar
@@ -479,12 +484,12 @@ export function TradesView({
                   : stage === 'cancelled' || room.status === 'cancelled'
                     ? 'Ended'
                     : stage === 'vault'
-                      ? 'Stage 2 · Vault'
-                      : `Stage 1 · ${room.attempts_used}/10`}
+                      ? 'Vault Ready'
+                      : `Preview · ${room.attempts_used}/10`}
               </span>
             </div>
             <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">
-              Target:{' '}
+              Demo:{' '}
               <span className="font-bold">{room.targetTrack?.title ?? 'Demo'}</span>
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
@@ -495,10 +500,11 @@ export function TradesView({
           </div>
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={prefersReducedMotion ? undefined : {scale: 0.96}}
           onClick={() => void handleOpenRoomById(room.id)}
-          className="aftloz-accent-bg inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
+          className="aftloz-accent-bg inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold shadow-sm hover:brightness-110"
         >
           <ArrowLeftRight className="h-4 w-4" />
           <span>
@@ -510,8 +516,8 @@ export function TradesView({
                   : 'Open Trade'
                 : 'View & Download'}
           </span>
-        </button>
-      </article>
+        </motion.button>
+      </motion.article>
     );
   };
 
@@ -521,17 +527,17 @@ export function TradesView({
       className={embedded ? 'space-y-4' : 'mx-auto max-w-5xl space-y-5'}
     >
       {!embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+        <div className="aftloz-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 p-5 dark:border-white/[0.08]">
           <div className="flex items-center gap-3">
             <div className="aftloz-accent-soft flex h-11 w-11 items-center justify-center rounded-xl border">
               <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="font-display text-xl font-extrabold text-zinc-900 dark:text-white">
+              <h1 className="font-display text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                 Trades &amp; Want List
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Active swaps, trade requests, Want List bounties, and your full-track vault.
+                Active swaps, requests, Want List bounties, and unlocked tracks.
               </p>
             </div>
           </div>
@@ -541,99 +547,82 @@ export function TradesView({
       <div
         role="tablist"
         aria-label="Trade categories"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card grid grid-cols-3 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 sm:grid-cols-5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'trades'}
-          onClick={() => setSubTab('trades')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'trades'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)] dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
-          <span>Active</span>
-          {activeTrades.length > 0 ? (
-            <span className="aftloz-accent-bg rounded-md px-1.5 py-0.5 font-mono text-[10px] font-extrabold">
-              {activeTrades.length}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'bounties'}
-          onClick={() => setSubTab('bounties')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'bounties'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)] dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <ListMusic className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span>Want List</span>
-          {bounties.length > 0 ? (
-            <span className="rounded-md bg-zinc-200 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-zinc-800 dark:bg-white/[0.1] dark:text-zinc-200">
-              {bounties.length}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'incoming'}
-          onClick={() => setSubTab('incoming')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'incoming'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-amber-500/40 dark:bg-[var(--aftloz-bg)] dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Inbox className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span>Incoming</span>
-          {incomingOffers.length > 0 ? (
-            <span className="rounded-md bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#0a090b]">
-              {incomingOffers.length}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'sent'}
-          onClick={() => setSubTab('sent')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'sent'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-white/[0.14] dark:bg-[var(--aftloz-bg)] dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Send className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-          <span>Sent{sentOffers.length > 0 ? ` (${sentOffers.length})` : ''}</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'finished'}
-          onClick={() => setSubTab('finished')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'finished'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/40 dark:bg-[var(--aftloz-bg)] dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Handshake className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-          <span>
-            Finished{finishedTrades.length > 0 ? ` (${finishedTrades.length})` : ''}
-          </span>
-        </button>
+        {(
+          [
+            {
+              id: 'trades' as const,
+              label: 'Active',
+              icon: <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />,
+              badge: activeTrades.length > 0 ? activeTrades.length : null,
+              badgeClass: 'aftloz-accent-bg',
+            },
+            {
+              id: 'bounties' as const,
+              label: 'Want List',
+              icon: <ListMusic className="h-3.5 w-3.5 shrink-0 text-amber-400" />,
+              badge: bounties.length > 0 ? bounties.length : null,
+              badgeClass:
+                'bg-zinc-200 text-zinc-800 dark:bg-white/[0.1] dark:text-zinc-200',
+            },
+            {
+              id: 'incoming' as const,
+              label: 'Incoming',
+              icon: <Inbox className="h-3.5 w-3.5 shrink-0 text-amber-400" />,
+              badge: incomingOffers.length > 0 ? incomingOffers.length : null,
+              badgeClass: 'bg-amber-400 text-[#0a090b]',
+            },
+            {
+              id: 'sent' as const,
+              label: `Sent${sentOffers.length > 0 ? ` (${sentOffers.length})` : ''}`,
+              icon: <Send className="h-3.5 w-3.5 shrink-0 text-zinc-400" />,
+              badge: null,
+              badgeClass: '',
+            },
+            {
+              id: 'finished' as const,
+              label: `Finished${finishedTrades.length > 0 ? ` (${finishedTrades.length})` : ''}`,
+              icon: <Handshake className="h-3.5 w-3.5 shrink-0 text-emerald-500" />,
+              badge: null,
+              badgeClass: '',
+            },
+          ] as const
+        ).map((tab) => {
+          const selected = subTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setSubTab(tab.id)}
+              className={`relative flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                selected
+                  ? 'text-zinc-900 dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              {selected ? (
+                <SlidingTabPill
+                  layoutId={embedded ? 'trades-subtab-embedded' : 'trades-subtab-page'}
+                  className="rounded-xl bg-white shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)]"
+                />
+              ) : null}
+              <span className="relative z-10 flex items-center gap-1.5">
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.badge !== null ? (
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-extrabold ${tab.badgeClass}`}
+                  >
+                    {tab.badge}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
@@ -675,7 +664,7 @@ export function TradesView({
             </div>
 
             {otherActiveTrades.length === 0 && activeTrades.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+              <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   No active trades right now
                 </p>
@@ -692,7 +681,7 @@ export function TradesView({
         </div>
       ) : subTab === 'bounties' ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+          <div className="aftloz-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
             <div>
               <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
                 Trade Want List
@@ -724,7 +713,7 @@ export function TradesView({
           {showBountyForm && userId && provider ? (
             <form
               onSubmit={handleCreateBounty}
-              className="space-y-3 rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+              className="aftloz-card space-y-3 rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]"
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -814,7 +803,7 @@ export function TradesView({
           ) : null}
 
           {bounties.length === 0 ? (
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
               <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                 Want List is empty
               </p>
@@ -836,7 +825,7 @@ export function TradesView({
                 return (
                   <article
                     key={bounty.id}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+                    className="aftloz-card flex flex-col justify-between gap-3 rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
@@ -921,7 +910,7 @@ export function TradesView({
           )}
         </div>
       ) : !userId || !provider ? (
-        <section className="mx-auto max-w-xl rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+        <section className="aftloz-card mx-auto max-w-xl rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
           <div className="aftloz-accent-soft mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border">
             <ArrowLeftRight className="h-6 w-6" aria-hidden="true" />
           </div>
@@ -929,7 +918,7 @@ export function TradesView({
             Sign in to view your Trade Inbox
           </h2>
           <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Accept requests, send demos, and unlock full-length swaps in the Vault.
+            Accept requests, swap demos, and unlock full-length tracks.
           </p>
           <button
             type="button"
@@ -942,12 +931,12 @@ export function TradesView({
         </section>
       ) : subTab === 'finished' ? (
         finishedTrades.length === 0 ? (
-          <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+          <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
             <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
               No finished trades yet
             </p>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Completed and ended trades appear here until they auto-expire.
+              Completed and ended trades appear here until they expire.
             </p>
           </div>
         ) : (
@@ -960,7 +949,7 @@ export function TradesView({
           const displayed = subTab === 'incoming' ? incomingOffers : sentOffers;
           if (displayed.length === 0) {
             return (
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+              <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   {subTab === 'incoming'
                     ? 'No incoming trade requests'
@@ -988,7 +977,7 @@ export function TradesView({
                 return (
                   <article
                     key={offer.id}
-                    className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+                    className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <button

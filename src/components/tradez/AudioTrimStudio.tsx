@@ -19,7 +19,7 @@ import {
   MAX_TRIM_SECONDS,
   MIN_TRIM_SECONDS,
   decodeAudioForTrim,
-  sliceAndEncodeWav,
+  sliceAndEncodeAudio,
   type DecodedAudioForTrim,
 } from '../../lib/audioTrimmer';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
@@ -69,6 +69,7 @@ export function AudioTrimStudio({
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [playheadSec, setPlayheadSec] = useState<number | null>(null);
   const [encoding, setEncoding] = useState(false);
+  const [encodeProgress, setEncodeProgress] = useState(0);
   const [encodeError, setEncodeError] = useState<string | null>(null);
 
   const stopPreview = useCallback(() => {
@@ -264,12 +265,14 @@ export function AudioTrimStudio({
     stopPreview();
     setEncodeError(null);
     setEncoding(true);
+    setEncodeProgress(5);
     try {
-      const res = await sliceAndEncodeWav(
+      const res = await sliceAndEncodeAudio(
         decoded.buffer,
         startSec,
         endSec,
         file.name,
+        (pct) => setEncodeProgress(pct),
       );
       onConfirmTrim(res.file, res.durationSeconds, file.name);
     } catch (err) {
@@ -278,6 +281,7 @@ export function AudioTrimStudio({
       );
     } finally {
       setEncoding(false);
+      setEncodeProgress(0);
     }
   };
 
@@ -291,14 +295,14 @@ export function AudioTrimStudio({
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="rounded-2xl border border-[#FFB800]/45 bg-[#FFB800]/10 p-3.5">
+      <div className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] p-3.5">
         <div className="flex items-start gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFB800]/20 text-amber-700 dark:text-[#FFB800]">
+          <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
             <Scissors className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
-              Crop Audio Clip (10s – 1:00)
+              Trim Audio Clip (10s – 1:00)
             </p>
             <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-zinc-300">
               {file.name} · {formatFileSize(file.size)} ·{' '}
@@ -562,7 +566,7 @@ export function AudioTrimStudio({
               {encoding ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Slicing Cut...</span>
+                  <span>Preparing stereo audio... {encodeProgress}%</span>
                 </>
               ) : (
                 <>

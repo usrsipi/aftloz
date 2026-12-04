@@ -18,6 +18,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import {motion, useReducedMotion} from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -28,6 +29,7 @@ import {
   type FormEvent,
 } from 'react';
 import {useToast} from '../../context/ToastContext';
+import {SlidingTabPill} from '../layout/MotionPrimitives';
 import {formatFileSize} from '../../lib/formatters';
 import {crewRequestSchema, isSafeHttpUrl} from '../../lib/validation';
 import {communityService} from '../../services/communityService';
@@ -89,6 +91,7 @@ export function CrewsView({
   onOpenSignIn,
   onOpenOwnerHub,
 }: CrewsViewProps) {
+  const prefersReducedMotion = useReducedMotion();
   const {showError, showSuccess} = useToast();
   const isOwner = profile?.is_owner === true;
 
@@ -483,26 +486,34 @@ export function CrewsView({
       <div
         role="tablist"
         aria-label="Community Crew sections"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
           role="tab"
           aria-selected={subTab === 'roster'}
           onClick={() => setSubTab('roster')}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
+          className={`relative flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
             subTab === 'roster'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+              ? 'text-zinc-900 dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <ShieldCheck className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
-          <span>Crew Roster</span>
-          {approvedCrews.length > 0 ? (
-            <span className="font-mono text-[11px] tabular-nums opacity-70">
-              ({approvedCrews.length})
-            </span>
+          {subTab === 'roster' ? (
+            <SlidingTabPill
+              layoutId="crews-subtab"
+              className="rounded-xl bg-white shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)]"
+            />
           ) : null}
+          <span className="relative z-10 flex items-center gap-2">
+            <ShieldCheck className="aftloz-accent-text h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Crew Roster</span>
+            {approvedCrews.length > 0 ? (
+              <span className="font-mono text-[11px] tabular-nums opacity-70">
+                ({approvedCrews.length})
+              </span>
+            ) : null}
+          </span>
         </button>
 
         <button
@@ -510,14 +521,22 @@ export function CrewsView({
           role="tab"
           aria-selected={subTab === 'request'}
           onClick={() => setSubTab('request')}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
+          className={`relative flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
             subTab === 'request'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/45 dark:bg-[#090a0f] dark:text-white'
+              ? 'text-zinc-900 dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <ShieldPlus className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-          <span>Request a Crew</span>
+          {subTab === 'request' ? (
+            <SlidingTabPill
+              layoutId="crews-subtab"
+              className="rounded-xl bg-white shadow-sm dark:border dark:border-amber-500/45 dark:bg-[var(--aftloz-bg)]"
+            />
+          ) : null}
+          <span className="relative z-10 flex items-center gap-2">
+            <ShieldPlus className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+            <span>Request a Crew</span>
+          </span>
         </button>
       </div>
 
@@ -540,47 +559,42 @@ export function CrewsView({
               <div
                 role="group"
                 aria-label="Crew view layout"
-                className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                className="aftloz-card inline-flex gap-0.5 rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
               >
-                <button
-                  type="button"
-                  onClick={() => setCrewViewMode('grid')}
-                  aria-pressed={crewViewMode === 'grid'}
-                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                    crewViewMode === 'grid'
-                      ? 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Grid</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCrewViewMode('list')}
-                  aria-pressed={crewViewMode === 'list'}
-                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                    crewViewMode === 'list'
-                      ? 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>List</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCrewViewMode('compact')}
-                  aria-pressed={crewViewMode === 'compact'}
-                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
-                    crewViewMode === 'compact'
-                      ? 'bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Compact</span>
-                </button>
+                {(
+                  [
+                    {id: 'grid' as const, label: 'Grid', icon: LayoutGrid},
+                    {id: 'list' as const, label: 'List', icon: List},
+                    {id: 'compact' as const, label: 'Compact', icon: Rows3},
+                  ] as const
+                ).map((mode) => {
+                  const active = crewViewMode === mode.id;
+                  const ModeIcon = mode.icon;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setCrewViewMode(mode.id)}
+                      aria-pressed={active}
+                      className={`relative inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors ${
+                        active
+                          ? 'text-zinc-900 dark:text-[var(--aftloz-accent)]'
+                          : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {active ? (
+                        <SlidingTabPill
+                          layoutId="crews-view-mode"
+                          className="aftloz-accent-soft border"
+                        />
+                      ) : null}
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        <ModeIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{mode.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : null}
@@ -590,12 +604,12 @@ export function CrewsView({
               {[1, 2].map((i) => (
                 <div
                   key={i}
-                  className="h-44 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+                  className="aftloz-card h-44 animate-pulse rounded-2xl border border-zinc-200/80 dark:border-white/[0.08]"
                 />
               ))}
             </div>
           ) : loadError ? (
-            <div className="rounded-2xl border border-[#FF4D5A]/40 bg-white p-6 text-center dark:bg-[var(--aftloz-surface)]">
+            <div className="aftloz-card rounded-2xl border border-[#FF4D5A]/40 p-6 text-center">
               <p className="text-sm font-bold text-zinc-900 dark:text-white">
                 Could not load crews
               </p>
@@ -604,8 +618,8 @@ export function CrewsView({
               </p>
             </div>
           ) : approvedCrews.length === 0 ? (
-            <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-              <ShieldCheck className="mx-auto h-9 w-9 text-[#00F0FF]" aria-hidden="true" />
+            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
+              <ShieldCheck className="aftloz-accent-text mx-auto h-9 w-9" aria-hidden="true" />
               <h2 className="mt-3 font-display text-lg font-extrabold text-zinc-900 dark:text-white">
                 No crews listed yet
               </h2>
@@ -615,7 +629,7 @@ export function CrewsView({
               <button
                 type="button"
                 onClick={() => setSubTab('request')}
-                className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#FFB800] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                className="aftloz-accent-bg mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
               >
                 <ShieldPlus className="h-4 w-4" aria-hidden="true" />
                 <span>Request a Crew</span>
@@ -643,12 +657,13 @@ export function CrewsView({
 
                 if (crewViewMode === 'compact') {
                   return (
-                    <article
+                    <motion.article
                       key={crew.id}
-                      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white px-3.5 py-2.5 dark:bg-[var(--aftloz-surface)] ${
+                      whileHover={prefersReducedMotion ? undefined : {y: -1}}
+                      className={`aftloz-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
                         isJoined
-                          ? 'border-[#00F0FF]/55 ring-1 ring-[#00F0FF]/20'
-                          : 'border-zinc-200 dark:border-[#1f2432]'
+                          ? 'border-[var(--aftloz-accent-border)] ring-1 ring-[var(--aftloz-accent-border)]'
+                          : 'border-zinc-200/80 dark:border-white/[0.08]'
                       }`}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -656,7 +671,7 @@ export function CrewsView({
                           <img
                             src={logoSrc}
                             alt={`${crew.crew_name} logo`}
-                            className="h-10 w-10 shrink-0 rounded-lg border border-zinc-200 object-cover dark:border-zinc-700"
+                            className="h-10 w-10 shrink-0 rounded-lg border border-zinc-200 object-cover dark:border-white/[0.1]"
                           />
                         ) : (
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#FFB800]/40 bg-[#FFB800]/10 text-[#FFB800]">
@@ -677,7 +692,7 @@ export function CrewsView({
                             </span>
                             {locationText ? (
                               <span className="hidden items-center gap-1 text-[11px] text-zinc-500 sm:inline-flex dark:text-zinc-400">
-                                <MapPin className="h-3 w-3 text-[#00F0FF]" />
+                                <MapPin className="aftloz-accent-text h-3 w-3" />
                                 {locationText}
                               </span>
                             ) : null}
@@ -693,8 +708,8 @@ export function CrewsView({
                           </span>
                         ) : null}
                         {memberCount > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
-                            <Users className="h-3 w-3 text-[#00F0FF]" />
+                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300">
+                            <Users className="aftloz-accent-text h-3 w-3" />
                             {memberCount}
                           </span>
                         ) : null}
@@ -706,7 +721,7 @@ export function CrewsView({
                           className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
                             isJoined
                               ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:text-emerald-300'
-                              : 'bg-[#00F0FF] text-[#05080d] hover:brightness-110'
+                              : 'aftloz-accent-bg hover:brightness-110'
                           }`}
                         >
                           {isBusyJoin ? (
@@ -730,17 +745,19 @@ export function CrewsView({
                           </button>
                         ) : null}
                       </div>
-                    </article>
+                    </motion.article>
                   );
                 }
 
                 return (
-                  <article
+                  <motion.article
                     key={crew.id}
-                    className={`flex flex-col justify-between rounded-2xl border bg-white p-5 dark:bg-[var(--aftloz-surface)] ${
+                    whileHover={prefersReducedMotion ? undefined : {y: -2}}
+                    transition={{duration: 0.16}}
+                    className={`aftloz-card flex flex-col justify-between rounded-2xl border p-5 ${
                       isJoined
-                        ? 'border-[#00F0FF]/55 ring-1 ring-[#00F0FF]/20'
-                        : 'border-zinc-200 dark:border-[#1f2432]'
+                        ? 'border-[var(--aftloz-accent-border)] ring-1 ring-[var(--aftloz-accent-border)]'
+                        : 'border-zinc-200/80 dark:border-white/[0.08]'
                     }`}
                   >
                     <div>
@@ -794,8 +811,8 @@ export function CrewsView({
                           </span>
                         ) : null}
                         {memberCount > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-300">
-                            <Users className="h-3 w-3 text-[#00F0FF]" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300">
+                            <Users className="aftloz-accent-text h-3 w-3" aria-hidden="true" />
                             <span>
                               {memberCount} {memberCount === 1 ? 'member' : 'members'}
                             </span>
@@ -809,7 +826,7 @@ export function CrewsView({
                           className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
                             isJoined
                               ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:text-emerald-300'
-                              : 'bg-[#00F0FF] text-[#05080d] hover:brightness-110'
+                              : 'aftloz-accent-bg hover:brightness-110'
                           }`}
                         >
                           {isBusyJoin ? (
@@ -880,7 +897,7 @@ export function CrewsView({
                         </button>
                       )}
                     </div>
-                  </article>
+                  </motion.article>
                 );
               })}
             </div>
@@ -891,7 +908,7 @@ export function CrewsView({
       {/* Tab 2: Request a Crew Form (Image Logo Only, Optional Location) */}
       {subTab === 'request' ? (
         !userId || !provider ? (
-          <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
             <ShieldPlus className="mx-auto h-9 w-9 text-[#FFB800]" aria-hidden="true" />
             <h2 className="mt-3 font-display text-lg font-extrabold text-zinc-900 dark:text-white">
               Sign in to Request a Crew
@@ -904,7 +921,7 @@ export function CrewsView({
               onClick={() =>
                 onOpenSignIn('Sign in with Discord or Google to submit a crew request.')
               }
-              className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+              className="aftloz-accent-bg mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>Sign In</span>
@@ -913,7 +930,7 @@ export function CrewsView({
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+            className="aftloz-card space-y-4 rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
           >
             <div>
               <h2 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
@@ -1171,28 +1188,28 @@ export function CrewsView({
           aria-live="polite"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#FFB800]/55 bg-[#0f131d] p-6 text-white shadow-2xl">
+          <div className="aftloz-glass w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-surface)]/95 p-6 text-zinc-900 shadow-2xl dark:text-white">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFB800]/15 text-[#FFB800]">
+                <span className="aftloz-accent-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border">
                   <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-display text-sm font-extrabold text-white">
+                  <p className="font-display text-sm font-extrabold">
                     {uploadStage || 'Uploading crew logo...'}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                     Uploading to AFTLOZ
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-lg font-extrabold tabular-nums text-[#FFB800]">
+              <span className="aftloz-accent-text font-mono text-lg font-extrabold tabular-nums">
                 {uploadPercent}%
               </span>
             </div>
-            <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#FFB800] to-[#00F0FF] transition-[width] duration-150"
+                className="h-full rounded-full bg-[var(--aftloz-accent)] transition-[width] duration-150"
                 style={{width: `${uploadPercent}%`}}
               />
             </div>

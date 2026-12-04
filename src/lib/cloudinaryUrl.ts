@@ -70,3 +70,21 @@ export function buildAttachmentDownloadUrl(
     return rawUrl;
   }
 }
+
+/**
+ * Optimizes heavy lossless Cloudinary audio uploads (.wav/.flac/.aiff) into a
+ * crisp 192kbps MP3 stream for instant mobile playback, without affecting Vault downloads.
+ */
+export function optimizeAudioStreamUrl(rawUrl: string): string {
+  if (!rawUrl || !rawUrl.includes('res.cloudinary.com') || !rawUrl.includes('/upload/')) {
+    return rawUrl;
+  }
+  const isLossless = /\.(wav|flac|aif|aiff)(\?.*)?$/i.test(rawUrl);
+  if (!isLossless) return rawUrl;
+
+  const [prefix, rest] = rawUrl.split('/upload/');
+  if (!rest || rest.startsWith('f_')) return rawUrl;
+
+  const mp3Rest = rest.replace(/\.(wav|flac|aif|aiff)(\?.*)?$/i, '.mp3$2');
+  return `${prefix}/upload/f_mp3,br_192k/${mp3Rest}`;
+}

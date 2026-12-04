@@ -32,6 +32,7 @@ import type {
   NotificationRecord,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
+import {SlidingTabPill} from '../layout/MotionPrimitives';
 import {UserAvatar} from '../layout/UserAvatar';
 
 type NotificationsPageTab =
@@ -401,8 +402,8 @@ export function NotificationsView({
   if (!isSignedIn) {
     return (
       <section aria-label="Notifications" className="mx-auto max-w-3xl">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-          <Bell className="mx-auto h-9 w-9 text-[#00F0FF]" aria-hidden="true" />
+        <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
+          <Bell className="aftloz-accent-text mx-auto h-9 w-9" aria-hidden="true" />
           <h1 className="mt-3 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
             Sign in for Notifications
           </h1>
@@ -414,7 +415,7 @@ export function NotificationsView({
             onClick={() =>
               onOpenSignIn('Sign in with Discord or Google to view notifications.')
             }
-            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+            className="aftloz-accent-bg mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
             <span>Sign In</span>
@@ -479,7 +480,7 @@ export function NotificationsView({
               type="button"
               disabled={markingAll}
               onClick={() => void handleMarkAll()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-cyan-700 hover:border-[#00F0FF]/50 disabled:opacity-50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-[#00F0FF]"
+              className="aftloz-card aftloz-accent-text inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-bold hover:border-[var(--aftloz-accent-border)] disabled:opacity-50 dark:border-white/[0.08]"
             >
               <CheckCheck className="h-4 w-4" aria-hidden="true" />
               <span>Mark all read</span>
@@ -510,7 +511,7 @@ export function NotificationsView({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteAll(true)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                className="aftloz-card inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-bold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-white/[0.08] dark:text-zinc-300"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 <span>Delete All</span>
@@ -524,7 +525,7 @@ export function NotificationsView({
       <div
         role="tablist"
         aria-label="Notification categories"
-        className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card flex items-center gap-1 overflow-x-auto rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
       >
         {PAGE_TABS.map((tab) => {
           const selected = activeTab === tab.id;
@@ -536,18 +537,26 @@ export function NotificationsView({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 selected
-                  ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/40 dark:bg-[#090a0f] dark:text-white'
+                  ? 'text-zinc-900 dark:text-white'
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
-              <span>{tab.label}</span>
-              {tabUnread > 0 ? (
-                <span className="rounded-md bg-[#FF4D5A]/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#FF4D5A]">
-                  {tabUnread}
-                </span>
+              {selected ? (
+                <SlidingTabPill
+                  layoutId="notif-filter-tab"
+                  className="rounded-xl bg-white shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)]"
+                />
               ) : null}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                <span>{tab.label}</span>
+                {tabUnread > 0 ? (
+                  <span className="rounded-md bg-[#FF4D5A]/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#FF4D5A]">
+                    {tabUnread}
+                  </span>
+                ) : null}
+              </span>
             </button>
           );
         })}
@@ -555,7 +564,7 @@ export function NotificationsView({
 
       {/* Notifications List */}
       {displayItems.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-10 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+        <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-10 text-center dark:border-white/[0.08]">
           <Bell className="mx-auto h-8 w-8 text-zinc-400" aria-hidden="true" />
           <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
             Nothing here right now
@@ -565,7 +574,7 @@ export function NotificationsView({
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:divide-zinc-800/80">
+        <div className="aftloz-card overflow-hidden rounded-2xl border border-zinc-200/80 divide-y divide-zinc-100 dark:border-white/[0.08] dark:divide-white/[0.06]">
           {displayItems.map((entry) => {
             if (entry.kind === 'reaction_group' && entry.items.length > 1) {
               const {headline, subline} = describeReactionGroup(entry);
@@ -582,7 +591,7 @@ export function NotificationsView({
                     entry.hasOwnerActor
                       ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
                       : entry.hasUnread
-                        ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                        ? 'bg-[var(--aftloz-accent-soft)]/50'
                         : 'opacity-90'
                   }
                 >
@@ -626,7 +635,7 @@ export function NotificationsView({
                             className={`h-2 w-2 rounded-full ${
                               entry.hasOwnerActor
                                 ? 'bg-[#FFB800]'
-                                : 'bg-[#00F0FF]'
+                                : 'bg-[var(--aftloz-accent)]'
                             }`}
                           />
                         ) : null}
@@ -649,7 +658,7 @@ export function NotificationsView({
                   </div>
 
                   {isExpanded ? (
-                    <div className="border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-3 dark:border-zinc-800 dark:bg-[#0b0e16]">
+                    <div className="border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
                       <div className="space-y-2">
                         {entry.items.map((child) => {
                           const childName = getDisplayName(child.actorProfile, '@member');
@@ -658,7 +667,7 @@ export function NotificationsView({
                           return (
                             <div
                               key={child.id}
-                              className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+                              className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-zinc-200/60 dark:hover:bg-white/[0.05]"
                             >
                               <button
                                 type="button"
@@ -697,12 +706,12 @@ export function NotificationsView({
                         })}
                       </div>
 
-                      <div className="mt-2.5 flex items-center justify-between border-t border-zinc-200/60 pt-2 dark:border-zinc-800">
+                      <div className="mt-2.5 flex items-center justify-between border-t border-zinc-200/60 pt-2 dark:border-white/[0.06]">
                         {entry.unreadIds.length > 0 ? (
                           <button
                             type="button"
                             onClick={() => void onMarkManyRead(entry.unreadIds)}
-                            className="text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                            className="aftloz-accent-text text-xs font-semibold hover:underline"
                           >
                             Mark group read
                           </button>
@@ -717,7 +726,7 @@ export function NotificationsView({
                             }
                             onSelectNotification(entry.items[0]);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#00F0FF] px-3 py-1.5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+                          className="aftloz-accent-bg inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-extrabold hover:brightness-110"
                         >
                           <span>View demo</span>
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -746,8 +755,8 @@ export function NotificationsView({
                   isFounderVip
                     ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50'
                     : !n.is_read
-                      ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
-                      : 'opacity-85 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
+                      ? 'bg-[var(--aftloz-accent-soft)]/50'
+                      : 'opacity-85 hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
                 }`}
               >
                 <button

@@ -278,14 +278,14 @@ export function VideoTrimStudio({
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="rounded-2xl border border-[#FFB800]/45 bg-[#FFB800]/10 p-3.5">
+      <div className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] p-3.5">
         <div className="flex items-start gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFB800]/20 text-amber-700 dark:text-[#FFB800]">
+          <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
             <Film className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
-              CapCut Video Trim Studio (5s – 1:00)
+              Trim Video Clip (5s – 1:00)
             </p>
             <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-zinc-300">
               {file.name} · {formatFileSize(file.size)} ·{' '}

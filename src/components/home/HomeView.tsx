@@ -10,9 +10,11 @@ import {
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useToast} from '../../context/ToastContext';
+import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
@@ -29,6 +31,7 @@ import type {
 } from '../../types/database';
 import {LobbyChatPanel} from '../community/LobbyChatPanel';
 import {AftlozLogo} from '../layout/AftlozLogo';
+import {EqualizerBars} from '../layout/MotionPrimitives';
 import {LeaderboardSkeleton} from '../layout/SkeletonLoaders';
 
 interface HomeViewProps {
@@ -47,9 +50,11 @@ interface HomeViewProps {
 
 function HomeTrendingCard({
   track,
+  index,
   onJumpToTrack,
 }: {
   track: TrackWithDetails;
+  index: number;
   onJumpToTrack: (trackId: string) => void;
 }) {
   const {
@@ -100,6 +105,10 @@ function HomeTrendingCard({
 
   const isActive = activeTrackId === track.id;
   const isPlayingHere = isActive && isPlaying;
+  const optimizedAudioUrl = useMemo(
+    () => optimizeAudioStreamUrl(track.audio_url),
+    [track.audio_url],
+  );
 
   const handleTogglePlay = async () => {
     const el = audioRef.current;
@@ -119,16 +128,20 @@ function HomeTrendingCard({
   };
 
   return (
-    <div
-      className={`group flex items-center gap-3.5 rounded-xl border p-3 transition-all duration-150 ${
+    <motion.div
+      initial={{opacity: 0, y: 10}}
+      animate={{opacity: 1, y: 0}}
+      transition={{duration: 0.24, delay: index * 0.05, ease: [0.22, 1, 0.36, 1]}}
+      whileHover={{y: -2}}
+      className={`group flex items-center gap-3.5 rounded-2xl border p-3 transition-colors duration-150 ${
         isActive
-          ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)]/25 shadow-[0_0_24px_-10px_var(--aftloz-glow)]'
-          : 'border-zinc-200/75 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]/80 dark:hover:border-white/[0.14]'
+          ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)]/30 shadow-[0_0_26px_-10px_var(--aftloz-glow)]'
+          : 'border-zinc-200/80 bg-zinc-50/80 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/80 dark:hover:border-white/[0.16]'
       }`}
     >
       <audio
         ref={audioRef}
-        src={track.audio_url}
+        src={optimizedAudioUrl}
         preload="metadata"
         onPause={() => notifyPaused(track.id)}
         onEnded={() => handleTrackEnded(track.id)}
@@ -136,26 +149,35 @@ function HomeTrendingCard({
       />
 
       {/* Instant-play artwork trigger */}
-      <button
+      <motion.button
         type="button"
+        whileTap={{scale: 0.93}}
         onClick={() => void handleTogglePlay()}
         aria-label={isPlayingHere ? `Pause ${track.title}` : `Play ${track.title}`}
-        className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all active:scale-95 ${
+        className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all ${
           isActive
             ? 'border-[var(--aftloz-accent)] ring-2 ring-[var(--aftloz-accent)]/40'
-            : 'border-white/15 hover:border-[var(--aftloz-accent-border)]'
+            : 'border-white/15 group-hover:border-[var(--aftloz-accent-border)]'
         }`}
-        style={safeCover ? undefined : {background: themeOpt.gradient}}
+        style={
+          safeCover
+            ? undefined
+            : {
+                background: themeOpt.gradient,
+                boxShadow: `0 6px 20px -6px ${themeOpt.glow}`,
+              }
+        }
       >
         {safeCover ? (
           <img
             src={safeCover}
             alt=""
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
           <Disc3
-            className={`h-6 w-6 text-white/90 ${isPlayingHere ? 'animate-spin' : ''}`}
+            className={`h-6 w-6 text-white/95 ${isPlayingHere ? 'animate-spin' : ''}`}
+            style={{animationDuration: '4s'}}
             aria-hidden="true"
           />
         )}
@@ -172,7 +194,7 @@ function HomeTrendingCard({
             <Play className="ml-0.5 h-5 w-5 fill-current text-white" aria-hidden="true" />
           )}
         </span>
-      </button>
+      </motion.button>
 
       {/* Track title + artist -> jumps to feed post */}
       <button
@@ -180,15 +202,18 @@ function HomeTrendingCard({
         onClick={() => onJumpToTrack(track.id)}
         className="min-w-0 flex-1 text-left"
       >
-        <p
-          className={`truncate text-sm font-extrabold transition-colors ${
-            isActive
-              ? 'text-[var(--aftloz-accent)]'
-              : 'text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white'
-          }`}
-        >
-          {track.title}
-        </p>
+        <div className="flex items-center gap-2">
+          <p
+            className={`truncate text-sm font-extrabold transition-colors ${
+              isActive
+                ? 'text-[var(--aftloz-accent)]'
+                : 'text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white'
+            }`}
+          >
+            {track.title}
+          </p>
+          {isPlayingHere ? <EqualizerBars playing className="shrink-0" /> : null}
+        </div>
         <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
           {authorName} · {track.genre}
         </p>
@@ -199,7 +224,7 @@ function HomeTrendingCard({
           🔥 {fires}
         </span>
       ) : null}
-    </div>
+    </motion.div>
   );
 }
 
@@ -279,34 +304,45 @@ export function HomeView({
 
   return (
     <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-5">
-      {/* Compact Hero Strip (no duplicate Sign In / Drop Demo CTAs) */}
-      <div className="relative overflow-hidden rounded-2xl border border-zinc-200/75 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+      {/* Studio Showcase Hero */}
+      <motion.div
+        initial={{opacity: 0, y: 10}}
+        animate={{opacity: 1, y: 0}}
+        transition={{duration: 0.28, ease: [0.22, 1, 0.36, 1]}}
+        className="aftloz-card relative overflow-hidden rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
+      >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-[radial-gradient(circle,var(--aftloz-accent-soft)_0%,transparent_70%)] blur-2xl"
+          className="pointer-events-none -right-12 -top-16 absolute h-56 w-56 rounded-full opacity-35 blur-3xl"
+          style={{background: 'var(--aftloz-accent)'}}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none -bottom-16 left-1/3 absolute h-40 w-40 rounded-full opacity-20 blur-3xl"
+          style={{background: 'var(--aftloz-secondary)'}}
         />
 
-        <div className="relative z-10 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-200/75 bg-zinc-50 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
+        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border border-zinc-200/80 bg-zinc-50 shadow-sm dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
               <AftlozLogo size="md" showWordmark={false} />
             </div>
             <div>
               <span className="aftloz-accent-text font-mono text-[10px] font-extrabold uppercase tracking-[0.22em]">
-                AFTLOZ LIVE
+                AFTLOZ STUDIO
               </span>
-              <h1 className="font-display text-lg font-extrabold tracking-tight text-zinc-900 sm:text-xl dark:text-white">
+              <h1 className="font-display text-xl font-extrabold tracking-tight text-zinc-900 sm:text-2xl dark:text-white">
                 All For The Love Of Zounds
               </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Click any cover to preview instantly, trade tracks, or drop into Lobby Chat.
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                Preview demos in stereo, trade exclusive tracks, and hang in Lobby Chat.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {isSignedIn && profile && myRank ? (
-              <div className="flex items-center gap-3 rounded-xl border border-zinc-200/75 bg-zinc-50 px-3 py-1.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
+              <div className="flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-3.5 py-2 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]/90">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-600 dark:text-amber-400">
                   <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                   <span className="font-mono tabular-nums">
@@ -314,14 +350,14 @@ export function HomeView({
                   </span>
                 </div>
                 <span className="h-4 w-px bg-zinc-200 dark:bg-white/10" />
-                <div className="min-w-[96px]">
+                <div className="min-w-[100px]">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                     <span className="text-zinc-800 dark:text-zinc-100">{myRank.title}</span>
                     <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
                       {myRank.points}pt
                     </span>
                   </div>
-                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
                     <div
                       className="h-full rounded-full bg-[var(--aftloz-accent)] transition-all"
                       style={{width: `${myRank.progressPct}%`}}
@@ -331,29 +367,31 @@ export function HomeView({
               </div>
             ) : null}
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{y: -1}}
+              whileTap={{scale: 0.96}}
               onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
-              className="aftloz-accent-bg inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold shadow-md transition-all hover:brightness-110 active:scale-[0.98]"
+              className="aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4.5 text-xs font-extrabold shadow-[0_8px_24px_-6px_var(--aftloz-glow)] transition-all hover:brightness-110"
             >
               <Music2 className="h-4 w-4" aria-hidden="true" />
               <span>Open Live Feed</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            </motion.button>
           </div>
         </div>
-      </div>
+      </motion.div>
 
-      {/* 2-Tier Grid: Tier 1 Focus (Trending Demos + Lobby Chat) & Compact Secondary Lists */}
+      {/* 2-Tier Studio Bento */}
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left 8 Cols */}
         <div className="space-y-5 lg:col-span-8">
-          {/* Tier 1: Trending Audio Demos with Instant Play */}
-          <div className="rounded-2xl border border-zinc-200/75 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+          {/* Trending Audio Demos with Instant Play */}
+          <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Flame className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
                   Trending Demos
                 </h2>
               </div>
@@ -372,10 +410,11 @@ export function HomeView({
               </p>
             ) : (
               <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-                {trendingDemos.map((track) => (
+                {trendingDemos.map((track, idx) => (
                   <HomeTrendingCard
                     key={track.id}
                     track={track}
+                    index={idx}
                     onJumpToTrack={onJumpToTrack}
                   />
                 ))}
@@ -383,14 +422,14 @@ export function HomeView({
             )}
           </div>
 
-          {/* Tier 2: Compact Scannable Lists for Rig Clips & Live Trades */}
+          {/* Rig Clips & Live Trades */}
           <div className="grid gap-5 md:grid-cols-2">
             {/* Recent Rig Videos */}
-            <div className="rounded-2xl border border-zinc-200/75 bg-white p-4 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
               <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2">
                   <Film className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                  <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+                  <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
                     Recent Rig Clips
                   </h2>
                 </div>
@@ -414,7 +453,7 @@ export function HomeView({
                       key={vid.id}
                       type="button"
                       onClick={() => onJumpToTrack(vid.id)}
-                      className="group flex w-full items-center gap-2.5 py-2 text-left transition-colors"
+                      className="group flex w-full items-center gap-2.5 py-2.5 text-left transition-colors"
                     >
                       <Film
                         className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-[var(--aftloz-accent)]"
@@ -433,11 +472,11 @@ export function HomeView({
             </div>
 
             {/* Live Trades */}
-            <div className="rounded-2xl border border-zinc-200/75 bg-white p-4 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
               <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2">
                   <ArrowLeftRight className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                  <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+                  <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
                     Live Trades
                   </h2>
                 </div>
@@ -461,7 +500,7 @@ export function HomeView({
                       key={trade.id}
                       type="button"
                       onClick={() => onOpenTrade(trade.id)}
-                      className="group flex w-full items-center justify-between gap-2 py-2 text-left"
+                      className="group flex w-full items-center justify-between gap-2 py-2.5 text-left"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-emerald-400 dark:text-zinc-100">
@@ -472,7 +511,7 @@ export function HomeView({
                           {trade.targetTrack?.title ?? 'Track Swap'}
                         </p>
                       </div>
-                      <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-500 dark:text-emerald-300">
+                      <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-500 transition-transform group-hover:translate-x-0.5 dark:text-emerald-300">
                         Open →
                       </span>
                     </button>
@@ -483,7 +522,7 @@ export function HomeView({
           </div>
         </div>
 
-        {/* Right 4 Cols: Tier 1 Lobby Chat + Compact Top Crews */}
+        {/* Right 4 Cols: Lobby Chat + Top Crews */}
         <div className="space-y-5 lg:col-span-4">
           <LobbyChatPanel
             isSignedIn={isSignedIn}
@@ -496,11 +535,11 @@ export function HomeView({
             onNavigateToProfile={onNavigateToProfile}
           />
 
-          <div className="rounded-2xl border border-zinc-200/75 bg-white p-4 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+          <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
             <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
               <div className="flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
                   Top Crews
                 </h2>
               </div>
@@ -528,7 +567,7 @@ export function HomeView({
                     key={crew.crewId}
                     type="button"
                     onClick={() => onNavigate({kind: 'crews'})}
-                    className="group flex w-full items-center gap-2.5 py-2 text-left"
+                    className="group flex w-full items-center gap-2.5 py-2.5 text-left"
                   >
                     <span
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-extrabold ${

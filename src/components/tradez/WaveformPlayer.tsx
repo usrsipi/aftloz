@@ -7,13 +7,16 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useTheme} from '../../context/ThemeContext';
+import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
 import {isSafeHttpUrl} from '../../lib/validation';
+import {EqualizerBars} from '../layout/MotionPrimitives';
 
 interface WaveformPlayerProps {
   trackId: string;
@@ -67,7 +70,7 @@ export function WaveformPlayer({
   );
   const [audioError, setAudioError] = useState<string | null>(null);
 
-  const safeUrl = isSafeHttpUrl(audioUrl) ? audioUrl : '';
+  const safeUrl = isSafeHttpUrl(audioUrl) ? optimizeAudioStreamUrl(audioUrl) : '';
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -397,8 +400,9 @@ export function WaveformPlayer({
       />
 
       <div className="flex items-center gap-2.5 sm:gap-3">
-        <button
+        <motion.button
           type="button"
+          whileTap={{scale: 0.92}}
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${trackTitle}` : `Play ${trackTitle}`}
           style={
@@ -409,9 +413,9 @@ export function WaveformPlayer({
                 }
               : undefined
           }
-          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${
             isPlaying
-              ? 'shadow-md hover:brightness-110'
+              ? 'shadow-[0_6px_18px_-4px_var(--aftloz-glow)] hover:brightness-110'
               : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-[#19202e] dark:text-zinc-100 dark:hover:bg-[#232c3f]'
           }`}
         >
@@ -420,7 +424,7 @@ export function WaveformPlayer({
           ) : (
             <Play className="ml-0.5 h-4 w-4 fill-current" />
           )}
-        </button>
+        </motion.button>
 
         <div className="min-w-0 flex-1">
           {!fallbackMode ? (
@@ -469,7 +473,8 @@ export function WaveformPlayer({
           )}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+            <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              {isPlaying ? <EqualizerBars playing className="shrink-0" /> : null}
               <span className="text-zinc-800 dark:text-zinc-200">
                 {formatAudioTime(currentTime)}
               </span>
@@ -477,7 +482,7 @@ export function WaveformPlayer({
               <span>{formatAudioTime(effectiveDuration)}</span>
               {maxPreviewSeconds ? (
                 <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-500">
-                  {maxPreviewSeconds}s Blind Preview
+                  {maxPreviewSeconds}s Preview
                 </span>
               ) : null}
             </div>

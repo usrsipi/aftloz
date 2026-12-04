@@ -8,8 +8,10 @@ import {
   MessageCircle,
   Music2,
   PanelLeft,
+  Plus,
   Users,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import type {AppRoute} from '../../lib/routing';
 import type {AuthProviderType, NotificationRecord, Profile} from '../../types/database';
 import {NotificationBell} from '../notifications/NotificationBell';
@@ -89,16 +91,33 @@ export function Navbar({
               ? 'profile'
               : 'other';
 
+  const mobileTabs = [
+    {id: 'home' as const, label: 'Home', icon: Home, onClick: () => onNavigate({kind: 'home'})},
+    {
+      id: 'feed' as const,
+      label: 'Feed',
+      icon: Music2,
+      onClick: () => onNavigate({kind: 'tradez', mediaTab: 'all'}),
+    },
+    {
+      id: 'trades' as const,
+      label: 'Trades',
+      icon: ArrowLeftRight,
+      onClick: () => onNavigate({kind: 'trades', initialSubTab: 'trades'}),
+    },
+    {id: 'crews' as const, label: 'Crews', icon: Users, onClick: () => onNavigate({kind: 'crews'})},
+  ];
+
   return (
     <>
-      {/* Compact Top Header */}
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/90 px-3 backdrop-blur-xl sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/90">
+      {/* Sleek Frosted Top Bar */}
+      <header className="aftloz-glass sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/85 px-3 sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/80">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenMobileDrawer}
             aria-label="Open navigation menu"
-            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 md:hidden dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-zinc-100 md:hidden dark:text-zinc-200 dark:hover:bg-white/[0.06]"
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -108,30 +127,32 @@ export function Navbar({
             onClick={onToggleDesktopPanel}
             aria-label={desktopPanelOpen ? 'Collapse sidebar' : 'Expand sidebar'}
             title={desktopPanelOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            className="hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            className="hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
           >
             <PanelLeft className="h-4 w-4" />
           </button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{scale: 0.97}}
             onClick={() => onNavigate({kind: 'home'})}
-            className="flex items-center text-zinc-900 dark:text-white"
+            className="flex items-center text-zinc-900 transition-opacity hover:opacity-90 dark:text-white"
           >
             <AftlozLogo size="sm" showWordmark />
-          </button>
+          </motion.button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {isVipFounder ? (
-            <button
+            <motion.button
               type="button"
+              whileTap={{scale: 0.96}}
               onClick={() => onNavigate({kind: 'owner'})}
               title="Owner Hub"
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition-colors ${
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition-all ${
                 route.kind === 'owner'
-                  ? 'border-[#FFB800]/75 bg-[#FFB800]/20 text-amber-800 dark:text-[#FFB800]'
-                  : 'border-[#FFB800]/40 bg-[#FFB800]/10 text-amber-700 hover:bg-[#FFB800]/20 dark:text-amber-300'
+                  ? 'border-[#FFB800]/75 bg-[#FFB800]/20 text-amber-800 shadow-[0_0_18px_-6px_rgba(245,158,11,0.65)] dark:text-[#FFB800]'
+                  : 'border-[#FFB800]/35 bg-[#FFB800]/10 text-amber-700 hover:border-[#FFB800]/60 hover:bg-[#FFB800]/18 dark:text-amber-300'
               }`}
             >
               <Crown className="h-3.5 w-3.5 text-[#FFB800]" aria-hidden="true" />
@@ -141,7 +162,7 @@ export function Navbar({
                   {ownerPendingCount > 99 ? '99+' : ownerPendingCount}
                 </span>
               ) : null}
-            </button>
+            </motion.button>
           ) : null}
 
           <NotificationBell
@@ -161,8 +182,9 @@ export function Navbar({
             }
           />
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{scale: 0.95}}
             onClick={() => {
               if (!isSignedIn) {
                 onOpenSignIn('Sign in with Discord or Google to send direct messages.');
@@ -171,10 +193,10 @@ export function Navbar({
               onOpenDMs();
             }}
             aria-label={`Direct Messages${unreadDmsCount > 0 ? ` (${unreadDmsCount} unread)` : ''}`}
-            className={`relative flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border transition-colors ${
+            className={`relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border transition-all ${
               route.kind === 'messages'
-                ? 'aftloz-accent-soft'
-                : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+                ? 'aftloz-accent-soft shadow-[0_0_14px_-4px_var(--aftloz-glow)]'
+                : 'border-zinc-200/80 bg-white/70 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.16]'
             }`}
           >
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -183,17 +205,18 @@ export function Navbar({
                 {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
               </span>
             ) : null}
-          </button>
+          </motion.button>
 
           {/* Members / Lobby Toggle Button */}
-          <button
+          <motion.button
             type="button"
+            whileTap={{scale: 0.95}}
             onClick={onToggleMembers}
             aria-label={membersOpen ? 'Hide members & lobby' : 'Show members & lobby'}
             title="Members & Lobby"
-            className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
+            className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-all ${
               membersOpen
-                ? 'aftloz-accent-soft'
+                ? 'aftloz-accent-soft shadow-[0_0_14px_-4px_var(--aftloz-glow)]'
                 : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
             }`}
           >
@@ -201,25 +224,30 @@ export function Navbar({
             {onlineCount > 0 ? (
               <span className="font-mono text-[11px] tabular-nums">{onlineCount}</span>
             ) : null}
-          </button>
+          </motion.button>
 
           {isSignedIn ? (
-            <button
+            <motion.button
               type="button"
+              whileHover={{y: -1}}
+              whileTap={{scale: 0.96}}
               onClick={onOpenDrop}
-              className="aftloz-accent-bg flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-md transition-all hover:brightness-110 active:scale-[0.98]"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-[0_6px_18px_-6px_var(--aftloz-glow)] transition-all hover:brightness-110"
             >
-              <span>+ Drop Demo</span>
-            </button>
+              <Plus className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
+              <span>Drop Demo</span>
+            </motion.button>
           ) : (
-            <button
+            <motion.button
               type="button"
+              whileHover={{y: -1}}
+              whileTap={{scale: 0.96}}
               onClick={() => onOpenSignIn()}
-              className="aftloz-accent-bg flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-md transition-all hover:brightness-110 active:scale-[0.98]"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-[0_6px_18px_-6px_var(--aftloz-glow)] transition-all hover:brightness-110"
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign In</span>
-            </button>
+            </motion.button>
           )}
 
           {isSignedIn && profile ? (
@@ -227,7 +255,7 @@ export function Navbar({
               type="button"
               onClick={onOpenProfile}
               aria-label="Open profile"
-              className="ml-1 flex items-center rounded-full ring-2 ring-transparent transition-all hover:ring-amber-500/50"
+              className="ml-0.5 flex items-center rounded-full ring-2 ring-transparent transition-all hover:ring-[var(--aftloz-accent)]/60"
             >
               <UserAvatar
                 username={profile.username}
@@ -243,70 +271,52 @@ export function Navbar({
       {/* Mobile Bottom Navigation Bar (< md) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200/80 bg-white/95 backdrop-blur-xl md:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-rail)]/95"
+        className="aftloz-glass fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200/80 bg-white/90 md:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-rail)]/90"
       >
         <div className="grid h-16 grid-cols-5 items-center px-1">
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'home'})}
-            className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
-              activeMobileTab === 'home'
-                ? 'aftloz-accent-text'
-                : 'text-zinc-500 dark:text-zinc-400'
-            }`}
-          >
-            <Home className="h-5 w-5" aria-hidden="true" />
-            <span>Home</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
-            className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
-              activeMobileTab === 'feed'
-                ? 'aftloz-accent-text'
-                : 'text-zinc-500 dark:text-zinc-400'
-            }`}
-          >
-            <Music2 className="h-5 w-5" aria-hidden="true" />
-            <span>Feed</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
-            className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
-              activeMobileTab === 'trades'
-                ? 'aftloz-accent-text'
-                : 'text-zinc-500 dark:text-zinc-400'
-            }`}
-          >
-            <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
-            <span>Trades</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate({kind: 'crews'})}
-            className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
-              activeMobileTab === 'crews'
-                ? 'text-amber-500'
-                : 'text-zinc-500 dark:text-zinc-400'
-            }`}
-          >
-            <Users className="h-5 w-5" aria-hidden="true" />
-            <span>Crews</span>
-          </button>
+          {mobileTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeMobileTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={tab.onClick}
+                className={`relative flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
+                  active
+                    ? 'aftloz-accent-text'
+                    : 'text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId="mobile-nav-indicator"
+                    transition={{type: 'spring', stiffness: 450, damping: 32}}
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)] shadow-[0_0_8px_var(--aftloz-glow)]"
+                  />
+                ) : null}
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
 
           <button
             type="button"
             onClick={onOpenProfile}
-            className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
+            className={`relative flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
               activeMobileTab === 'profile'
                 ? 'aftloz-accent-text'
                 : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
+            {activeMobileTab === 'profile' ? (
+              <motion.span
+                layoutId="mobile-nav-indicator"
+                transition={{type: 'spring', stiffness: 450, damping: 32}}
+                className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)] shadow-[0_0_8px_var(--aftloz-glow)]"
+              />
+            ) : null}
             <UserAvatar
               username={profile?.username}
               avatarUrl={profile?.avatar_url}
