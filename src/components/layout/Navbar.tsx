@@ -76,7 +76,7 @@ export function Navbar({
   onSelectNotification,
 }: NavbarProps) {
   const isSignedIn = Boolean(user);
-  const isVipFounder = profile?.is_owner === true;
+  const isOwnerUser = profile?.is_owner === true;
 
   const activeMobileTab =
     route.kind === 'home'
@@ -143,7 +143,7 @@ export function Navbar({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {isVipFounder ? (
+          {isOwnerUser ? (
             <motion.button
               type="button"
               whileTap={{scale: 0.96}}
@@ -156,7 +156,7 @@ export function Navbar({
               }`}
             >
               <Crown className="h-3.5 w-3.5 text-[#FFB800]" aria-hidden="true" />
-              <span className="hidden sm:inline">Owner</span>
+              <span className="hidden sm:inline aftloz-owner-rainbow">Owner</span>
               {ownerPendingCount > 0 ? (
                 <span className="rounded-full bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
                   {ownerPendingCount > 99 ? '99+' : ownerPendingCount}
@@ -261,7 +261,7 @@ export function Navbar({
                 username={profile.username}
                 avatarUrl={profile.avatar_url}
                 size="sm"
-                isOwner={isVipFounder}
+                isOwner={isOwnerUser}
               />
             </button>
           ) : null}
@@ -321,7 +321,7 @@ export function Navbar({
               username={profile?.username}
               avatarUrl={profile?.avatar_url}
               size="xs"
-              isOwner={isVipFounder}
+              isOwner={isOwnerUser}
             />
             <span>Profile</span>
           </button>

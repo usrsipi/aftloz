@@ -537,6 +537,7 @@ export function ProfileView({
         currentProvider={currentProvider}
         audioCount={stats.audioCount}
         videoCount={stats.videoCount}
+        completedTradesCount={profile.successful_trades_count ?? 0}
         friendships={friendships}
         loadingFriendships={loadingFriendships}
         onAcceptFriendship={async (fid, reqId, reqProv) => {

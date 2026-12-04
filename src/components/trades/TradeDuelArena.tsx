@@ -6,14 +6,13 @@ import {
   Clock,
   Download,
   Eye,
-  EyeOff,
   FileAudio,
   FileVideo,
   Handshake,
   Loader2,
-  Lock,
   MessageCircle,
   RefreshCw,
+  Scissors,
   Send,
   Share2,
   ShieldCheck,
@@ -34,15 +33,14 @@ import {
 } from 'react';
 import {useTheme} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
-import {formatFileSize, formatRelativeTime} from '../../lib/formatters';
+import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {playRewardSound} from '../../lib/rewardSound';
 import {canConnectRealtime, getSupabaseClient} from '../../lib/supabase';
 import {
   AUDIO_EXTENSION_REGEX,
   buildAutoTitleFromFilename,
-  MAX_AUDIO_DURATION_SECONDS,
-  MAX_VIDEO_DURATION_SECONDS,
+  MIN_FULL_MEDIA_SECONDS,
   VIDEO_EXTENSION_REGEX,
 } from '../../lib/validation';
 import {genreService} from '../../services/genreService';
@@ -53,6 +51,7 @@ import {
   DEFAULT_GENRES,
   UNDETERMINED_GENRE,
   type AuthProviderType,
+  type CloudinaryUploadResult,
   type MediaType,
   type ProfileSummary,
   type TrackWithDetails,
@@ -62,8 +61,10 @@ import {
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {AudioTrimStudio} from '../tradez/AudioTrimStudio';
 import {SuggestGenreModal} from '../tradez/SuggestGenreModal';
 import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
+import {VideoTrimStudio} from '../tradez/VideoTrimStudio';
 import {WaveformPlayer} from '../tradez/WaveformPlayer';
 
 interface TradeDuelArenaProps {
@@ -87,19 +88,25 @@ const QUICK_CHAT_CHIPS = [
   'Send Another',
 ] as const;
 
-function formatCountdown(expiresAtIso: string | null, nowMs: number): string | null {
+function formatCountdown(
+  expiresAtIso: string | null,
+  nowMs: number,
+): {label: string; urgency: 'critical' | 'warning' | 'normal'} | null {
   if (!expiresAtIso) return null;
   const diffMs = new Date(expiresAtIso).getTime() - nowMs;
   if (!Number.isFinite(diffMs)) return null;
-  if (diffMs <= 0) return 'Expiring shortly';
+  if (diffMs <= 0) return {label: 'Expiring shortly', urgency: 'critical'};
   const totalSec = Math.floor(diffMs / 1000);
   const hrs = Math.floor(totalSec / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
   const secs = totalSec % 60;
-  if (hrs > 0) {
-    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
-  }
-  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  const label =
+    hrs > 0
+      ? `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`
+      : `${mins}m ${String(secs).padStart(2, '0')}s`;
+  const urgency =
+    totalSec < 60 ? 'critical' : totalSec < 300 ? 'warning' : 'normal';
+  return {label, urgency};
 }
 
 function detectMediaType(file: File): MediaType | null {
@@ -152,7 +159,7 @@ export function TradeDuelArena({
   >([]);
   const [copiedTradeLink, setCopiedTradeLink] = useState(false);
 
-  // Stage 1: Demo Sampling state
+  // Single-upload escrow state for counter-offers (0:30+ full + 15-20s snippet)
   const [offerSource, setOfferSource] = useState<'upload' | 'library'>('upload');
   const [myDemos, setMyDemos] = useState<TrackWithDetails[]>([]);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
@@ -161,15 +168,16 @@ export function TradeDuelArena({
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadMediaType, setUploadMediaType] = useState<MediaType>('audio');
   const [uploadTitle, setUploadTitle] = useState('');
+  const [snippetDuration, setSnippetDuration] = useState<number | null>(null);
+  const [fullDuration, setFullDuration] = useState<number | null>(null);
+  const [fullAsset, setFullAsset] = useState<CloudinaryUploadResult | null>(null);
+  const [trimmedAsset, setTrimmedAsset] = useState<CloudinaryUploadResult | null>(null);
+  const [cropAudioFile, setCropAudioFile] = useState<File | null>(null);
+  const [cropAudioDur, setCropAudioDur] = useState<number | null>(null);
+  const [cropVideoFile, setCropVideoFile] = useState<File | null>(null);
+  const [cropVideoDur, setCropVideoDur] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [submittingOffer, setSubmittingOffer] = useState(false);
-
-  // Stage 2: Sealed Full-Track Vault state (NO 1:00 duration limit)
-  const [vaultFile, setVaultFile] = useState<File | null>(null);
-  const [vaultMediaType, setVaultMediaType] = useState<MediaType>('audio');
-  const [vaultTitle, setVaultTitle] = useState('');
-  const [vaultProgress, setVaultProgress] = useState<number | null>(null);
-  const [submittingVault, setSubmittingVault] = useState(false);
 
   const [reviewingOfferId, setReviewingOfferId] = useState<string | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
@@ -187,7 +195,10 @@ export function TradeDuelArena({
     useState<TrackWithDetails | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const vaultFileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadEpochRef = useRef(0);
+  const fullUploadPromiseRef = useRef<Promise<CloudinaryUploadResult | null> | null>(
+    null,
+  );
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const broadcastChannelRef = useRef<ReturnType<
     ReturnType<typeof getSupabaseClient>['channel']
@@ -380,23 +391,34 @@ export function TradeDuelArena({
   const myLockedIn = isRequester ? room.requester_lock_in : room.owner_lock_in;
   const partnerLockedIn = isRequester ? room.owner_lock_in : room.requester_lock_in;
 
-  const myVaultReady = isPostOwner
-    ? Boolean(room.owner_vault_ready ?? room.owner_full_track_url)
-    : Boolean(room.requester_vault_ready ?? room.requester_full_track_url);
-  const partnerVaultReady = isPostOwner
-    ? Boolean(room.requester_vault_ready ?? room.requester_full_track_url)
-    : Boolean(room.owner_vault_ready ?? room.owner_full_track_url);
-  const partnerProfile = isPostOwner ? room.requesterProfile : room.ownerProfile;
-
   const unreadMobileChat = Math.max(0, displayMessages.length - seenMessageCount);
   const isTargetUndetermined =
+    Boolean(room.targetTrack) &&
     (room.targetTrack?.genre ?? UNDETERMINED_GENRE) === UNDETERMINED_GENRE;
 
-  const ownerFullUrl = room.owner_full_track_url || room.targetTrack?.audio_url || '';
+  const targetDisplayTitle =
+    room.targetTrack?.title ??
+    room.targetBounty?.offering_title ??
+    room.targetBounty?.offering_summary ??
+    room.targetBounty?.looking_for ??
+    'Target Demo';
+  const targetPreviewUrl =
+    room.targetTrack?.audio_url ??
+    room.targetBounty?.offering_media_url ??
+    room.targetBounty?.looking_for_media_url ??
+    '';
+  const targetPreviewMediaType: MediaType =
+    room.targetTrack?.media_type ??
+    room.targetBounty?.offering_media_type ??
+    room.targetBounty?.looking_for_media_type ??
+    'audio';
+  const targetGenre = room.targetTrack?.genre ?? room.targetBounty?.genre ?? null;
+
+  const ownerFullUrl = room.owner_full_track_url || targetPreviewUrl || '';
   const ownerFullTitle =
-    room.owner_full_title || room.targetTrack?.title || 'Owner Full Track';
+    room.owner_full_title || targetDisplayTitle || 'Owner Full Track';
   const ownerFullMediaType: MediaType =
-    room.owner_full_media_type ?? room.targetTrack?.media_type ?? 'audio';
+    room.owner_full_media_type ?? targetPreviewMediaType;
 
   const requesterFullUrl =
     room.requester_full_track_url || acceptedOffer?.media_url || '';
@@ -404,9 +426,6 @@ export function TradeDuelArena({
     room.requester_full_title || acceptedOffer?.title || 'Partner Full Track';
   const requesterFullMediaType: MediaType =
     room.requester_full_media_type ?? acceptedOffer?.media_type ?? 'audio';
-
-  const previewCapSeconds =
-    room.is_mystery_trade && isSampling ? 10 : undefined;
 
   const handleShareTrade = async () => {
     const shareUrl = `${window.location.origin}/?trade=${room.id}`;
@@ -447,37 +466,40 @@ export function TradeDuelArena({
     });
   };
 
-  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const detected = detectMediaType(file);
-    if (!detected) {
-      showError(
-        'Unsupported format',
-        'Pick an audio (.mp3, .m4a, .wav, .aac, .ogg) or video (.mp4, .mov, .webm) file.',
-      );
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
+  const resetOfferUploadState = () => {
+    uploadEpochRef.current += 1;
+    fullUploadPromiseRef.current = null;
+    setUploadFile(null);
+    setUploadTitle('');
+    setSnippetDuration(null);
+    setFullDuration(null);
+    setFullAsset(null);
+    setTrimmedAsset(null);
+    setCropAudioFile(null);
+    setCropAudioDur(null);
+    setCropVideoFile(null);
+    setCropVideoDur(null);
+    setUploadProgress(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
-    const validation =
-      detected === 'video'
-        ? uploadService.validateVideoFile(file)
-        : uploadService.validateAudioFile(file);
-    if (!validation.valid) {
-      showError('Invalid file', validation.error);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-
-    setUploadMediaType(detected);
-    setUploadFile(file);
-    if (!uploadTitle.trim()) {
-      setUploadTitle(buildAutoTitleFromFilename(file.name));
+  const startBackgroundFullAudioUpload = async (
+    file: File,
+    epoch: number,
+  ): Promise<CloudinaryUploadResult | null> => {
+    try {
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
+      if (uploadEpochRef.current === epoch) {
+        setFullAsset(uploaded);
+      }
+      return uploaded;
+    } catch {
+      return null;
     }
   };
 
-  const handleVaultFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const detected = detectMediaType(file);
@@ -486,7 +508,7 @@ export function TradeDuelArena({
         'Unsupported format',
         'Pick an audio (.mp3, .m4a, .wav, .aac, .ogg) or video (.mp4, .mov, .webm) file.',
       );
-      if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
@@ -496,14 +518,46 @@ export function TradeDuelArena({
         : uploadService.validateAudioFile(file);
     if (!validation.valid) {
       showError('Invalid file', validation.error);
-      if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    setVaultMediaType(detected);
-    setVaultFile(file);
-    if (!vaultTitle.trim()) {
-      setVaultTitle(buildAutoTitleFromFilename(file.name));
+    try {
+      await uploadService.verifyFileReadable(file);
+      const localDur = await uploadService.extractDurationSeconds(file, detected);
+      if (localDur !== null && localDur < MIN_FULL_MEDIA_SECONDS) {
+        showError(
+          'Full track too short',
+          `Full tracks must be at least ${MIN_FULL_MEDIA_SECONDS}s (${formatAudioTime(localDur)} detected) before selecting a 15–20s offer snippet.`,
+        );
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+
+      uploadEpochRef.current += 1;
+      const epoch = uploadEpochRef.current;
+      setUploadMediaType(detected);
+      setFullDuration(localDur);
+      setFullAsset(null);
+      setTrimmedAsset(null);
+      if (!uploadTitle.trim()) {
+        setUploadTitle(buildAutoTitleFromFilename(file.name));
+      }
+
+      if (detected === 'audio') {
+        fullUploadPromiseRef.current = startBackgroundFullAudioUpload(file, epoch);
+        setCropAudioFile(file);
+        setCropAudioDur(localDur);
+        setCropVideoFile(null);
+      } else {
+        fullUploadPromiseRef.current = null;
+        setCropVideoFile(file);
+        setCropVideoDur(localDur);
+        setCropAudioFile(null);
+      }
+    } catch (err) {
+      showError('Could not read file', err);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -529,6 +583,9 @@ export function TradeDuelArena({
     try {
       let mediaUrl = '';
       let publicId: string | null = null;
+      let fullMediaUrl: string | null = null;
+      let fullCloudinaryPublicId: string | null = null;
+      let fullDurationSeconds: number | null = null;
       let mediaType: MediaType = 'audio';
       let title = '';
       let durationSeconds: number | null = null;
@@ -543,26 +600,46 @@ export function TradeDuelArena({
         mediaType = chosen.media_type;
         title = chosen.title;
         durationSeconds = chosen.duration_seconds;
+        const vault = await tradeService.fetchOwnMediaVaultEntry(
+          'track',
+          chosen.id,
+          userId,
+          provider,
+        );
+        if (vault) {
+          fullMediaUrl = vault.full_media_url;
+          fullCloudinaryPublicId = vault.cloudinary_public_id ?? null;
+          fullDurationSeconds = vault.duration_seconds ?? null;
+        }
+      } else if (uploadMediaType === 'video') {
+        if (!trimmedAsset || !fullAsset) {
+          throw new Error('Finish selecting your 15–20s video snippet first.');
+        }
+        mediaUrl = trimmedAsset.secure_url;
+        publicId = trimmedAsset.public_id;
+        fullMediaUrl = fullAsset.secure_url;
+        fullCloudinaryPublicId = fullAsset.public_id;
+        fullDurationSeconds = fullDuration ?? fullAsset.duration ?? null;
+        mediaType = 'video';
+        title =
+          uploadTitle.trim() ||
+          (uploadFile ? buildAutoTitleFromFilename(uploadFile.name) : '') ||
+          'Demo Offer';
+        durationSeconds = snippetDuration ?? trimmedAsset.duration ?? null;
       } else {
         if (!uploadFile) {
-          throw new Error('Choose an audio or video file first.');
-        }
-        await uploadService.verifyFileReadable(uploadFile);
-        const localDur = await uploadService.extractDurationSeconds(
-          uploadFile,
-          uploadMediaType,
-        );
-        const maxDur =
-          uploadMediaType === 'video'
-            ? MAX_VIDEO_DURATION_SECONDS
-            : MAX_AUDIO_DURATION_SECONDS;
-        if (localDur !== null && localDur > maxDur + 0.5) {
-          throw new Error('Stage 1 demo snippets must be 1:00 or shorter.');
+          throw new Error('Choose a full audio or video track (0:30+) first.');
         }
 
-        setUploadProgress(5);
-        upsertProgressToast(toastId, 'Uploading demo offer...', 'Signing upload', 5);
-        const signed = await uploadService.fetchSignedUploadPayload();
+        setUploadProgress(10);
+        upsertProgressToast(toastId, 'Uploading 15–20s snippet...', 'Signing upload', 10);
+        const [signed, resolvedFull] = await Promise.all([
+          uploadService.fetchSignedUploadPayload(),
+          fullAsset
+            ? Promise.resolve(fullAsset)
+            : (fullUploadPromiseRef.current ??
+              startBackgroundFullAudioUpload(uploadFile, uploadEpochRef.current)),
+        ]);
         const uploaded = await uploadService.uploadMediaToCloudinary(
           uploadFile,
           signed,
@@ -570,30 +647,30 @@ export function TradeDuelArena({
             setUploadProgress(pct);
             upsertProgressToast(
               toastId,
-              'Uploading demo offer...',
+              'Uploading 15–20s snippet...',
               `${pct}% uploaded`,
               pct,
             );
           },
         );
-        if (
-          typeof uploaded.duration === 'number' &&
-          uploaded.duration > maxDur + 0.5
-        ) {
-          throw new Error('Stage 1 demo snippet exceeds the 1:00 maximum duration.');
-        }
 
         mediaUrl = uploaded.secure_url;
         publicId = uploaded.public_id;
+        if (resolvedFull) {
+          fullMediaUrl = resolvedFull.secure_url;
+          fullCloudinaryPublicId = resolvedFull.public_id;
+          fullDurationSeconds = fullDuration ?? resolvedFull.duration ?? null;
+        }
         mediaType = uploadMediaType;
         title =
           uploadTitle.trim() ||
           buildAutoTitleFromFilename(uploadFile.name) ||
           'Demo Offer';
         durationSeconds =
-          typeof uploaded.duration === 'number'
+          snippetDuration ??
+          (typeof uploaded.duration === 'number'
             ? Math.round(uploaded.duration * 10) / 10
-            : localDur;
+            : null);
         if (toastId) dismissToast(toastId);
       }
 
@@ -603,20 +680,20 @@ export function TradeDuelArena({
         senderProvider: provider,
         ownerId: room.owner_id,
         ownerProvider: room.owner_provider,
-        targetTrackId: room.target_track_id,
-        targetTrackTitle: room.targetTrack?.title ?? 'Demo',
+        targetTrackId: room.target_track_id ?? null,
+        targetTrackTitle: targetDisplayTitle,
         title,
         mediaUrl,
         cloudinaryPublicId: publicId,
+        fullMediaUrl,
+        fullCloudinaryPublicId,
+        fullDurationSeconds,
         mediaType,
         durationSeconds,
         isOwnerActor,
       });
 
-      setUploadFile(null);
-      setUploadTitle('');
-      setUploadProgress(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      resetOfferUploadState();
       showSuccess(
         'Demo offer submitted!',
         `Offer ${room.attempts_used + 1} / ${MAX_TRADE_OFFERS} sent.`,
@@ -628,87 +705,6 @@ export function TradeDuelArena({
     } finally {
       setSubmittingOffer(false);
       setUploadProgress(null);
-    }
-  };
-
-  const handleSubmitVaultFullTrack = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!userId || !provider || !isParticipant || submittingVault || !isVault) return;
-    if (isTimedOut && !isOwnerActor) {
-      showError('Timed out', 'You are currently muted.');
-      return;
-    }
-    if (!vaultFile) {
-      showError('Select your full track', 'Choose an audio or video file (up to 35 MB).');
-      return;
-    }
-
-    const toastId = 'duel-vault-upload';
-    setSubmittingVault(true);
-    try {
-      await uploadService.verifyFileReadable(vaultFile);
-      setVaultProgress(5);
-      upsertProgressToast(toastId, 'Uploading full track to Vault...', 'Signing upload', 5);
-      const signed = await uploadService.fetchSignedUploadPayload();
-      const uploaded = await uploadService.uploadMediaToCloudinary(
-        vaultFile,
-        signed,
-        (pct) => {
-          setVaultProgress(pct);
-          upsertProgressToast(
-            toastId,
-            'Uploading full track to Vault...',
-            `${pct}% uploaded`,
-            pct,
-          );
-        },
-      );
-      dismissToast(toastId);
-
-      const finalTitle =
-        vaultTitle.trim() ||
-        buildAutoTitleFromFilename(vaultFile.name) ||
-        'Full Track';
-
-      const updated = await tradeService.submitVaultFullTrack({
-        room,
-        userId,
-        provider,
-        title: finalTitle,
-        mediaUrl: uploaded.secure_url,
-        mediaType: vaultMediaType,
-        isOwnerActor,
-      });
-
-      setVaultFile(null);
-      setVaultTitle('');
-      setVaultProgress(null);
-      if (vaultFileInputRef.current) vaultFileInputRef.current.value = '';
-
-      if (updated.status === 'completed' || updated.stage === 'revealed') {
-        if (!notifiedCompletedRef.current) {
-          notifiedCompletedRef.current = true;
-          playRewardSound('trade');
-        }
-        showSuccess(
-          'TRADE COMPLETED — FULL TRACKS UNLOCKED!',
-          'Both full-length tracks are ready below. Room closes in 2 minutes.',
-        );
-        onTradeCompleted?.();
-      } else {
-        showSuccess(
-          'Full track locked in Vault!',
-          'Waiting for your partner to upload theirs before both reveal.',
-        );
-      }
-
-      await refreshRoom();
-    } catch (err) {
-      dismissToast(toastId);
-      showError('Vault upload failed', err);
-    } finally {
-      setSubmittingVault(false);
-      setVaultProgress(null);
     }
   };
 
@@ -732,15 +728,15 @@ export function TradeDuelArena({
         reviewerProvider: provider,
         requesterId: room.requester_id,
         requesterProvider: room.requester_provider,
-        targetTrackId: room.target_track_id,
-        targetTrackTitle: room.targetTrack?.title ?? 'Demo',
+        targetTrackId: room.target_track_id ?? null,
+        targetTrackTitle: targetDisplayTitle,
         offerTitle,
         isOwnerActor,
       });
       showSuccess(
         decision === 'accepted' ? 'Demo selected!' : 'Demo rejected',
         decision === 'accepted'
-          ? 'Both sides can now click Like Demo ✓ to unlock Stage 2.'
+          ? 'Both sides can now click Like Demo ✓ to unlock both full tracks.'
           : undefined,
       );
       await refreshRoom();
@@ -766,14 +762,20 @@ export function TradeDuelArena({
         lockIn: !myLockedIn,
         isOwnerActor,
       });
-      const movedToVault =
-        updated.stage === 'vault' ||
+      const unlocked =
+        updated.status === 'completed' ||
+        updated.stage === 'revealed' ||
         (updated.requester_lock_in && updated.owner_lock_in);
-      if (movedToVault) {
+      if (unlocked) {
+        if (!notifiedCompletedRef.current) {
+          notifiedCompletedRef.current = true;
+          playRewardSound('trade');
+        }
         showSuccess(
-          'Stage 2 Unlocked — Full-Track Vault Open!',
-          'Upload your full-length track privately. Both reveal together.',
+          'TRADE COMPLETED — FULL TRACKS UNLOCKED!',
+          'Both full-length tracks are ready below.',
         );
+        onTradeCompleted?.();
       } else {
         showSuccess(!myLockedIn ? 'Demo Liked!' : 'Approval removed');
       }
@@ -954,12 +956,6 @@ export function TradeDuelArena({
                 {getDisplayName(room.requesterProfile)} ↔{' '}
                 {getDisplayName(room.ownerProfile)}
               </h2>
-              {room.is_mystery_trade ? (
-                <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                  <EyeOff className="h-2.5 w-2.5" />
-                  <span>10s</span>
-                </span>
-              ) : null}
               {!isParticipant ? (
                 <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300">
                   <Eye className="h-2.5 w-2.5" />
@@ -976,9 +972,24 @@ export function TradeDuelArena({
           className="flex items-center gap-1.5 sm:gap-2"
         >
           {[
-            {num: '1', label: 'Sample Offer', active: isSampling, done: isVault || isRevealed},
-            {num: '2', label: 'Accepted', active: isVault, done: isRevealed},
-            {num: '3', label: 'Full-Track Vault Unlocked', active: false, done: isRevealed},
+            {
+              num: '1',
+              label: 'Sample Offer',
+              active: isSampling && !(room.requester_lock_in && room.owner_lock_in),
+              done: isVault || isRevealed,
+            },
+            {
+              num: '2',
+              label: 'Approved (2/2)',
+              active: isVault || (isSampling && Boolean(room.accepted_offer_id)),
+              done: isRevealed,
+            },
+            {
+              num: '3',
+              label: 'Full-Track Vault Unlocked',
+              active: false,
+              done: isRevealed,
+            },
           ].map((step, idx) => (
             <li key={step.num} className="flex items-center gap-1.5 sm:gap-2">
               {idx > 0 ? (
@@ -1019,9 +1030,17 @@ export function TradeDuelArena({
 
         <div className="flex items-center gap-2">
           {countdown ? (
-            <span className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400">
-              <Clock className="h-3 w-3 text-amber-500" />
-              <span>{countdown}</span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11px] font-bold tabular-nums ${
+                countdown.urgency === 'critical'
+                  ? 'animate-pulse border-red-500/45 bg-red-500/15 text-red-400'
+                  : countdown.urgency === 'warning'
+                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-400'
+                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400'
+              }`}
+            >
+              <Clock className="h-3 w-3" />
+              <span>{countdown.label}</span>
             </span>
           ) : null}
 
@@ -1095,7 +1114,7 @@ export function TradeDuelArena({
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
                   Sealed files were never revealed.
-                  {countdown ? ` Room closes in ${countdown}.` : ''}
+                  {countdown ? ` Room closes in ${countdown.label}.` : ''}
                 </p>
               </div>
             ) : null}
@@ -1277,157 +1296,32 @@ export function TradeDuelArena({
               </div>
             ) : null}
 
-            {/* Stage 2: Sealed Full-Track Vault */}
+            {/* Legacy Stage 2 fallback notice (only for pre-migration vault rooms) */}
             {isVault ? (
-              <div className="rounded-2xl border border-amber-500/30 bg-white p-4 dark:bg-[#0B0A0E]">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-amber-400" />
-                    <h3 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                      Full-Track Vault
-                    </h3>
-                  </div>
-                  <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                    35 MB max · unlocks together
-                  </span>
-                </div>
-
-                <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
-                  <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-amber-500/20 dark:bg-[var(--aftloz-surface)]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-bold text-zinc-900 dark:text-white">
-                        {getDisplayName(room.ownerProfile)}
-                      </span>
-                      <span
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
-                          room.owner_vault_ready
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                            : 'bg-zinc-200/70 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
-                        }`}
-                      >
-                        {room.owner_vault_ready ? 'Sealed 🔒' : 'Waiting'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-red-500/20 dark:bg-[var(--aftloz-surface)]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-bold text-zinc-900 dark:text-white">
-                        {getDisplayName(room.requesterProfile)}
-                      </span>
-                      <span
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
-                          room.requester_vault_ready
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                            : 'bg-zinc-200/70 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
-                        }`}
-                      >
-                        {room.requester_vault_ready ? 'Sealed 🔒' : 'Waiting'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
+              <div className="rounded-2xl border border-amber-500/30 bg-white p-5 text-center dark:bg-[#0B0A0E]">
+                <ShieldCheck className="mx-auto h-6 w-6 text-amber-400" />
+                <h3 className="mt-2 font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                  Full-Track Vault Unlocking
+                </h3>
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  Both creators have approved 2/2. Run migration 012 or refresh once both
+                  sealed tracks are ready.
+                </p>
                 {isParticipant ? (
-                  <form
-                    onSubmit={handleSubmitVaultFullTrack}
-                    className="mt-3.5 space-y-2.5 border-t border-zinc-200/80 pt-3.5 dark:border-white/[0.07]"
+                  <button
+                    type="button"
+                    disabled={endBusy}
+                    onClick={() => void handleEndTradeNow()}
+                    className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-bold text-zinc-600 transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                   >
-                    <input
-                      ref={vaultFileInputRef}
-                      id={`duel-vault-file-${room.id}`}
-                      type="file"
-                      accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
-                      onChange={handleVaultFileSelect}
-                      disabled={submittingVault}
-                      className="sr-only"
-                    />
-                    <label
-                      htmlFor={`duel-vault-file-${room.id}`}
-                      className="flex min-h-[74px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 text-center transition-colors hover:border-amber-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)]"
-                    >
-                      <UploadCloud className="aftloz-accent-text h-4 w-4" />
-                      {vaultFile ? (
-                        <p className="mt-1 max-w-full truncate text-xs font-bold text-zinc-900 dark:text-white">
-                          {vaultFile.name} ({formatFileSize(vaultFile.size)})
-                        </p>
-                      ) : (
-                        <p className="mt-1 text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                          Pick full audio or video (35 MB max)
-                        </p>
-                      )}
-                    </label>
-
-                    <input
-                      type="text"
-                      maxLength={120}
-                      value={vaultTitle}
-                      onChange={(e) => setVaultTitle(e.target.value)}
-                      placeholder="Full track title..."
-                      className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
-                    />
-
-                    {vaultProgress !== null ? (
-                      <div className="aftloz-accent-soft rounded-xl border p-2">
-                        <div className="flex items-center justify-between text-[11px] font-bold">
-                          <span>Uploading...</span>
-                          <span className="font-mono tabular-nums">{vaultProgress}%</span>
-                        </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                          <div
-                            className="aftloz-accent-bg h-full transition-[width] duration-150"
-                            style={{width: `${vaultProgress}%`}}
-                          />
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="submit"
-                        disabled={submittingVault || !vaultFile || (isTimedOut && !isOwnerActor)}
-                        className="aftloz-accent-bg flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
-                      >
-                        {submittingVault ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Lock className="h-4 w-4" />
-                        )}
-                        <span>
-                          {submittingVault
-                            ? 'Sealing...'
-                            : myVaultReady
-                              ? 'Replace Sealed Track'
-                              : 'Lock in Vault'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={endBusy}
-                        onClick={() => void handleEndTradeNow()}
-                        className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-bold text-zinc-600 transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
-                      >
-                        {endBusy ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <XCircle className="h-4 w-4" />
-                        )}
-                        <span>End Trade</span>
-                      </button>
-                    </div>
-
-                    {myVaultReady && !partnerVaultReady ? (
-                      <p className="text-center text-[11px] font-semibold text-amber-500 dark:text-amber-300">
-                        Waiting for {getDisplayName(partnerProfile)}...
-                      </p>
-                    ) : null}
-                  </form>
-                ) : (
-                  <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                    Creators are sealing their full-length tracks inside the Vault.
-                  </p>
-                )}
+                    {endBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <XCircle className="h-4 w-4" />
+                    )}
+                    <span>End Trade</span>
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
@@ -1485,20 +1379,20 @@ export function TradeDuelArena({
                   <div className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        {room.targetTrack?.media_type === 'video' ? (
+                        {targetPreviewMediaType === 'video' ? (
                           <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                         ) : (
                           <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                         )}
                         <p className="truncate text-xs font-extrabold text-zinc-900 dark:text-white">
-                          {room.targetTrack?.title ?? 'Target Demo'}
+                          {targetDisplayTitle}
                         </p>
                       </div>
 
                       <div className="flex items-center gap-1">
-                        {room.targetTrack?.genre ? (
+                        {targetGenre ? (
                           <span className="rounded-md border border-zinc-200/80 bg-white px-1.5 py-0.5 text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-[#0B0A0E] dark:text-zinc-300">
-                            {room.targetTrack.genre}
+                            {targetGenre}
                           </span>
                         ) : null}
                         {isTargetUndetermined && room.targetTrack && userId && provider ? (
@@ -1514,28 +1408,30 @@ export function TradeDuelArena({
                       </div>
                     </div>
 
-                    {room.targetTrack?.audio_url ? (
+                    {targetPreviewUrl ? (
                       <div className="mt-2.5">
-                        {room.targetTrack.media_type === 'video' ? (
+                        {targetPreviewMediaType === 'video' ? (
                           <VideoSnippetPlayer
-                            trackId={room.targetTrack.id}
-                            videoUrl={room.targetTrack.audio_url}
+                            trackId={room.targetTrack?.id ?? `bounty-${room.id}`}
+                            videoUrl={targetPreviewUrl}
                             initialDurationSeconds={null}
-                            title={room.targetTrack.title}
-                            maxPreviewSeconds={previewCapSeconds}
+                            title={targetDisplayTitle}
                           />
                         ) : (
                           <WaveformPlayer
-                            trackId={room.targetTrack.id}
-                            audioUrl={room.targetTrack.audio_url}
+                            trackId={room.targetTrack?.id ?? `bounty-${room.id}`}
+                            audioUrl={targetPreviewUrl}
                             initialDurationSeconds={null}
-                            trackTitle={room.targetTrack.title}
-                            maxPreviewSeconds={previewCapSeconds}
+                            trackTitle={targetDisplayTitle}
                           />
                         )}
                       </div>
                     ) : (
-                      <p className="mt-2 text-xs text-zinc-500">Demo unavailable.</p>
+                      <p className="mt-2 text-xs text-zinc-500">
+                        {room.targetBounty
+                          ? `Want List: ${room.targetBounty.looking_for}`
+                          : 'Demo unavailable.'}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1675,7 +1571,6 @@ export function TradeDuelArena({
                                   videoUrl={offer.media_url}
                                   initialDurationSeconds={null}
                                   title={offer.title}
-                                  maxPreviewSeconds={previewCapSeconds}
                                 />
                               ) : (
                                 <WaveformPlayer
@@ -1683,7 +1578,6 @@ export function TradeDuelArena({
                                   audioUrl={offer.media_url}
                                   initialDurationSeconds={null}
                                   trackTitle={offer.title}
-                                  maxPreviewSeconds={previewCapSeconds}
                                 />
                               )}
                             </div>
@@ -1734,11 +1628,73 @@ export function TradeDuelArena({
                     )}
                   </div>
 
-                  {/* Requester Compact Offer Uploader */}
+                  {/* Requester Compact Offer Uploader (0:30+ single upload + 15-20s snippet) */}
                   {isRequester && isSampling ? (
                     room.attempts_used >= MAX_TRADE_OFFERS ? (
                       <div className="mt-3 rounded-xl border border-red-500/35 bg-red-500/10 p-2.5 text-center text-xs font-bold text-red-400">
                         {MAX_TRADE_OFFERS} / {MAX_TRADE_OFFERS} offers used
+                      </div>
+                    ) : cropAudioFile ? (
+                      <div className="mt-3 border-t border-zinc-200/80 pt-3 dark:border-white/[0.07]">
+                        <AudioTrimStudio
+                          file={cropAudioFile}
+                          fallbackDuration={cropAudioDur}
+                          headingLabel="Select 15s – 20s Offer Snippet"
+                          onCancel={() => {
+                            resetOfferUploadState();
+                          }}
+                          onConfirmTrim={(trimmedFile, durSec, origName) => {
+                            setCropAudioFile(null);
+                            setCropAudioDur(null);
+                            setUploadFile(trimmedFile);
+                            setSnippetDuration(durSec);
+                            if (!uploadTitle.trim()) {
+                              setUploadTitle(buildAutoTitleFromFilename(origName));
+                            }
+                          }}
+                        />
+                      </div>
+                    ) : cropVideoFile ? (
+                      <div className="mt-3 border-t border-zinc-200/80 pt-3 dark:border-white/[0.07]">
+                        <VideoTrimStudio
+                          file={cropVideoFile}
+                          fallbackDuration={cropVideoDur}
+                          headingLabel="Select 15s – 20s Offer Snippet"
+                          onCancel={() => {
+                            resetOfferUploadState();
+                          }}
+                          onConfirmTrim={({
+                            fullUrl,
+                            trimmedUrl,
+                            publicId,
+                            bytes,
+                            durationSeconds,
+                            originalFilename,
+                          }) => {
+                            const sourceVid = cropVideoFile;
+                            setCropVideoFile(null);
+                            setCropVideoDur(null);
+                            setUploadFile(sourceVid);
+                            setSnippetDuration(durationSeconds);
+                            setFullAsset({
+                              secure_url: fullUrl,
+                              public_id: publicId,
+                              bytes,
+                              duration: fullDuration ?? undefined,
+                            });
+                            setTrimmedAsset({
+                              secure_url: trimmedUrl,
+                              public_id: publicId,
+                              bytes,
+                              duration: durationSeconds,
+                            });
+                            if (!uploadTitle.trim()) {
+                              setUploadTitle(
+                                buildAutoTitleFromFilename(originalFilename),
+                              );
+                            }
+                          }}
+                        />
                       </div>
                     ) : (
                       <form
@@ -1782,7 +1738,7 @@ export function TradeDuelArena({
                               id={`duel-offer-file-${room.id}`}
                               type="file"
                               accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
-                              onChange={handleFileSelect}
+                              onChange={(e) => void handleFileSelect(e)}
                               disabled={submittingOffer}
                               className="sr-only"
                             />
@@ -1790,12 +1746,25 @@ export function TradeDuelArena({
                               htmlFor={`duel-offer-file-${room.id}`}
                               className="flex min-h-[54px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 text-center transition-colors hover:border-amber-500/60 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]"
                             >
-                              <UploadCloud className="aftloz-accent-text h-4 w-4 shrink-0" />
-                              <span className="truncate text-xs font-bold text-zinc-700 dark:text-zinc-200">
-                                {uploadFile
-                                  ? `${uploadFile.name} (${formatFileSize(uploadFile.size)})`
-                                  : 'Pick 1:00 demo (max 35 MB)'}
-                              </span>
+                              {uploadFile ? (
+                                <>
+                                  <Scissors className="aftloz-accent-text h-4 w-4 shrink-0" />
+                                  <span className="truncate text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                                    {uploadFile.name} ·{' '}
+                                    {snippetDuration
+                                      ? `${Math.round(snippetDuration)}s snippet`
+                                      : 'Snippet'}{' '}
+                                    + Vault ({formatFileSize(uploadFile.size)})
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <UploadCloud className="aftloz-accent-text h-4 w-4 shrink-0" />
+                                  <span className="truncate text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                                    Pick full track (0:30+ · 15–20s snippet)
+                                  </span>
+                                </>
+                              )}
                             </label>
 
                             <input
@@ -1863,7 +1832,7 @@ export function TradeDuelArena({
                           disabled={
                             submittingOffer ||
                             (isTimedOut && !isOwnerActor) ||
-                            (offerSource === 'upload' && !uploadFile) ||
+                            (offerSource === 'upload' && !uploadFile && !trimmedAsset) ||
                             (offerSource === 'library' && !selectedLibraryId)
                           }
                           className="aftloz-accent-bg flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"

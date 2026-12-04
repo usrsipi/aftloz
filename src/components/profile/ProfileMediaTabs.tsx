@@ -37,6 +37,7 @@ interface ProfileMediaTabsProps {
   currentProvider: AuthProviderType | null;
   audioCount: number;
   videoCount: number;
+  completedTradesCount?: number | null;
   friendships?: FriendshipRecord[];
   loadingFriendships?: boolean;
   onAcceptFriendship?: (
@@ -76,6 +77,7 @@ export function ProfileMediaTabs({
   currentProvider,
   audioCount,
   videoCount,
+  completedTradesCount = 0,
   friendships = [],
   loadingFriendships = false,
   onAcceptFriendship,
@@ -277,6 +279,7 @@ export function ProfileMediaTabs({
           userId={currentUserId}
           provider={currentProvider}
           isOwnerActor={isOwner}
+          completedTradesCount={completedTradesCount ?? 0}
           onNavigateToProfile={(u) => onNavigateToProfile?.(u)}
           onOpenSignIn={(r) => onRequireSignIn?.(r)}
         />

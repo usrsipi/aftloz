@@ -77,78 +77,52 @@ function CompactAudioPlayButton({
 }) {
   const {
     activeTrackId,
-    registerAudio,
+    isPlaying,
     requestPlay,
-    notifyPaused,
-    handleTrackEnded,
+    togglePlayPause,
+    updateTrackMeta,
   } = useAudioPlayer();
-  const {showError} = useToast();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
+
+  const optimizedUrl = useMemo(() => optimizeAudioStreamUrl(audioUrl), [audioUrl]);
+  const fullMeta = useMemo<ActiveTrackMeta>(
+    () => ({
+      ...meta,
+      audioUrl: optimizedUrl,
+    }),
+    [meta, optimizedUrl],
+  );
 
   useEffect(() => {
-    const el = audioRef.current;
-    registerAudio(trackId, el, meta);
-    return () => {
-      registerAudio(trackId, null);
-    };
-  }, [trackId, registerAudio, meta]);
+    updateTrackMeta(trackId, fullMeta);
+  }, [trackId, fullMeta, updateTrackMeta]);
 
-  const isActive = activeTrackId === trackId && playing;
+  const isActive = activeTrackId === trackId && isPlaying;
 
-  const togglePlay = async () => {
-    const el = audioRef.current;
-    if (!el) return;
-    if (!el.paused) {
-      el.pause();
-      notifyPaused(trackId);
-      setPlaying(false);
+  const togglePlay = () => {
+    if (activeTrackId === trackId) {
+      togglePlayPause();
       return;
     }
-    requestPlay(trackId, meta);
-    try {
-      await el.play();
-      setPlaying(true);
-    } catch {
-      notifyPaused(trackId);
-      setPlaying(false);
-      showError('Playback failed', 'Could not stream this audio.');
-    }
+    requestPlay(trackId, fullMeta);
   };
 
   return (
-    <>
-      <audio
-        ref={audioRef}
-        src={optimizeAudioStreamUrl(audioUrl)}
-        preload="metadata"
-        onPause={() => {
-          setPlaying(false);
-          notifyPaused(trackId);
-        }}
-        onEnded={() => {
-          setPlaying(false);
-          handleTrackEnded(trackId);
-        }}
-        className="hidden"
-      />
-      <button
-        type="button"
-        onClick={() => void togglePlay()}
-        aria-label={isActive ? 'Pause demo' : 'Play demo'}
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 ${
-          isActive
-            ? 'aftloz-accent-bg shadow-md ring-2 ring-[var(--aftloz-accent)]/40'
-            : 'border border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100'
-        }`}
-      >
-        {isActive ? (
-          <Pause className="h-4 w-4 fill-current" />
-        ) : (
-          <Play className="ml-0.5 h-4 w-4 fill-current" />
-        )}
-      </button>
-    </>
+    <button
+      type="button"
+      onClick={togglePlay}
+      aria-label={isActive ? 'Pause demo' : 'Play demo'}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 ${
+        isActive
+          ? 'aftloz-accent-bg shadow-md ring-2 ring-[var(--aftloz-accent)]/40'
+          : 'border border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100'
+      }`}
+    >
+      {isActive ? (
+        <Pause className="h-4 w-4 fill-current" />
+      ) : (
+        <Play className="ml-0.5 h-4 w-4 fill-current" />
+      )}
+    </button>
   );
 }
 
@@ -258,6 +232,8 @@ export function TrackCard({
       title: track.title,
       author: displayName,
       mediaType: track.media_type,
+      audioUrl:
+        track.media_type === 'audio' ? optimizeAudioStreamUrl(track.audio_url) : undefined,
       coverUrl: safeCoverUrl,
       coverTheme: track.cover_theme ?? coverThemeMeta.id,
       durationSeconds: track.duration_seconds,
@@ -266,6 +242,7 @@ export function TrackCard({
       track.id,
       track.title,
       track.media_type,
+      track.audio_url,
       track.cover_theme,
       track.duration_seconds,
       displayName,
@@ -392,9 +369,11 @@ export function TrackCard({
                       rankRingClass={authorRank.ringClass}
                       size="xs"
                     />
-                    <span className="truncate">{displayName}</span>
+                    <span className={`truncate ${isVipFounder ? 'aftloz-owner-rainbow' : ''}`}>
+                      {displayName}
+                    </span>
                     {isVipFounder ? (
-                      <Crown className="h-3 w-3 text-amber-400" aria-label="Founder" />
+                      <Crown className="h-3 w-3 text-amber-400" aria-label="Owner" />
                     ) : null}
                   </button>
                 ) : (
@@ -603,11 +582,13 @@ export function TrackCard({
                       : 'text-zinc-900 hover:text-[var(--aftloz-accent)] dark:text-zinc-100'
                   }`}
                 >
-                  <span className="truncate">{displayName}</span>
+                  <span className={`truncate ${isVipFounder ? 'aftloz-owner-rainbow' : ''}`}>
+                    {displayName}
+                  </span>
                   {isVipFounder ? (
                     <Crown
                       className="h-3 w-3 shrink-0 text-amber-400"
-                      aria-label="Founder"
+                      aria-label="Owner"
                     />
                   ) : null}
                 </button>
@@ -618,8 +599,8 @@ export function TrackCard({
               )}
 
               {isVipFounder ? (
-                <span className="hidden sm:inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                  FOUNDER
+                <span className="aftloz-owner-badge-rainbow hidden sm:inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-800 dark:text-amber-300">
+                  Owner
                 </span>
               ) : authorRank.level > 1 ? (
                 <span

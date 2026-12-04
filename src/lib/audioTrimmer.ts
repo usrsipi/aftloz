@@ -1,7 +1,7 @@
 import {Mp3Encoder} from '@breezystack/lamejs';
 
-export const MIN_TRIM_SECONDS = 10;
-export const MAX_TRIM_SECONDS = 60;
+export const MIN_TRIM_SECONDS = 15;
+export const MAX_TRIM_SECONDS = 20;
 const TARGET_SAMPLE_RATE = 44100;
 const TARGET_MP3_KBPS = 192;
 
@@ -80,7 +80,7 @@ export async function decodeAudioForTrim(
     throw new Error(
       detail.includes('supported')
         ? detail
-        : 'Could not open this audio file for trimming on your device. Try an MP3 or M4A under 1:00.',
+        : 'Could not open this audio file for trimming on your device. Try an MP3, WAV, or M4A file.',
     );
   } finally {
     await ctx.close().catch(() => undefined);

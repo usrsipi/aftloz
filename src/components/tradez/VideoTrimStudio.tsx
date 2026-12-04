@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  Check,
   ChevronLeft,
   ChevronRight,
   Film,
@@ -18,14 +17,15 @@ import {
 import {useTheme} from '../../context/ThemeContext';
 import {applyVideoTrimTransform} from '../../lib/cloudinaryUrl';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
-import {MAX_VIDEO_DURATION_SECONDS} from '../../lib/validation';
+import {MAX_SNIPPET_SECONDS, MIN_SNIPPET_SECONDS} from '../../lib/validation';
 import {uploadService} from '../../services/uploadService';
 
 interface VideoTrimStudioProps {
   file: File;
   fallbackDuration: number | null;
-  allowKeepOriginal?: boolean;
+  headingLabel?: string;
   onConfirmTrim: (result: {
+    fullUrl: string;
     trimmedUrl: string;
     publicId: string;
     bytes: number;
@@ -37,12 +37,10 @@ interface VideoTrimStudioProps {
 
 type DragTarget = 'start' | 'end' | 'window' | null;
 
-const MIN_VIDEO_TRIM_SECONDS = 5;
-
 export function VideoTrimStudio({
   file,
   fallbackDuration,
-  allowKeepOriginal = false,
+  headingLabel = `Select ${MIN_SNIPPET_SECONDS}s – ${MAX_SNIPPET_SECONDS}s Feed Snippet`,
   onConfirmTrim,
   onCancel,
 }: VideoTrimStudioProps) {
@@ -67,7 +65,7 @@ export function VideoTrimStudio({
   );
   const [startSec, setStartSec] = useState(0);
   const [endSec, setEndSec] = useState(
-    Math.min(MAX_VIDEO_DURATION_SECONDS, fallbackDuration && fallbackDuration > 0 ? fallbackDuration : 60),
+    Math.min(MAX_SNIPPET_SECONDS, fallbackDuration && fallbackDuration > 0 ? fallbackDuration : 60),
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadSec, setPlayheadSec] = useState(0);
@@ -83,7 +81,7 @@ export function VideoTrimStudio({
     };
   }, [file]);
 
-  const minClip = Math.min(MIN_VIDEO_TRIM_SECONDS, Math.max(1, duration));
+  const minClip = Math.min(MIN_SNIPPET_SECONDS, Math.max(1, duration));
   const clipLength = Math.max(0, endSec - startSec);
 
   const seekVideoTo = (sec: number) => {
@@ -102,7 +100,7 @@ export function VideoTrimStudio({
       const rounded = Math.round(raw * 10) / 10;
       setDuration(rounded);
       setStartSec(0);
-      setEndSec(Math.min(MAX_VIDEO_DURATION_SECONDS, rounded));
+      setEndSec(Math.min(MAX_SNIPPET_SECONDS, rounded));
       setPlayheadSec(0);
     }
   };
@@ -139,7 +137,7 @@ export function VideoTrimStudio({
 
   const applyStartDelta = (delta: number) => {
     const next = Math.max(
-      Math.max(0, endSec - MAX_VIDEO_DURATION_SECONDS),
+      Math.max(0, endSec - MAX_SNIPPET_SECONDS),
       Math.min(Math.max(0, endSec - minClip), Number((startSec + delta).toFixed(1))),
     );
     setStartSec(next);
@@ -149,7 +147,7 @@ export function VideoTrimStudio({
   const applyEndDelta = (delta: number) => {
     const next = Math.max(
       Math.min(duration, startSec + minClip),
-      Math.min(Math.min(duration, startSec + MAX_VIDEO_DURATION_SECONDS), Number((endSec + delta).toFixed(1))),
+      Math.min(Math.min(duration, startSec + MAX_SNIPPET_SECONDS), Number((endSec + delta).toFixed(1))),
     );
     setEndSec(next);
     seekVideoTo(Math.max(startSec, next - 1.5));
@@ -188,7 +186,7 @@ export function VideoTrimStudio({
     const deltaSec = ((e.clientX - state.originClientX) / width) * duration;
 
     if (state.target === 'start') {
-      const minStart = Math.max(0, state.originEnd - MAX_VIDEO_DURATION_SECONDS);
+      const minStart = Math.max(0, state.originEnd - MAX_SNIPPET_SECONDS);
       const maxStart = Math.max(0, state.originEnd - minClip);
       const next = Number(
         Math.max(minStart, Math.min(maxStart, state.originStart + deltaSec)).toFixed(1),
@@ -197,7 +195,7 @@ export function VideoTrimStudio({
       seekVideoTo(next);
     } else if (state.target === 'end') {
       const minEnd = Math.min(duration, state.originStart + minClip);
-      const maxEnd = Math.min(duration, state.originStart + MAX_VIDEO_DURATION_SECONDS);
+      const maxEnd = Math.min(duration, state.originStart + MAX_SNIPPET_SECONDS);
       const next = Number(
         Math.max(minEnd, Math.min(maxEnd, state.originEnd + deltaSec)).toFixed(1),
       );
@@ -255,6 +253,7 @@ export function VideoTrimStudio({
       const trimmedUrl = applyVideoTrimTransform(uploaded.secure_url, startSec, endSec);
       setUploadPercent(100);
       onConfirmTrim({
+        fullUrl: uploaded.secure_url,
         trimmedUrl,
         publicId: uploaded.public_id,
         bytes: uploaded.bytes ?? file.size,
@@ -285,7 +284,7 @@ export function VideoTrimStudio({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
-              Trim Video Clip (5s – 1:00)
+              {headingLabel}
             </p>
             <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-zinc-300">
               {file.name} · {formatFileSize(file.size)} ·{' '}
@@ -469,7 +468,7 @@ export function VideoTrimStudio({
               {formatAudioTime(clipLength)}
             </p>
             <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-              Max 1:00
+              {MIN_SNIPPET_SECONDS}s – {MAX_SNIPPET_SECONDS}s
             </p>
           </div>
 
@@ -534,7 +533,7 @@ export function VideoTrimStudio({
           disabled={uploading}
           className="min-h-[44px] rounded-xl px-4 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
         >
-          {allowKeepOriginal ? 'Back' : 'Pick Different File'}
+          Pick Different File
         </button>
         <button
           type="button"
@@ -553,12 +552,8 @@ export function VideoTrimStudio({
             </>
           ) : (
             <>
-              {allowKeepOriginal ? (
-                <Check className="h-4 w-4" />
-              ) : (
-                <Scissors className="h-4 w-4" />
-              )}
-              <span>Apply &amp; Upload Clip</span>
+              <Scissors className="h-4 w-4" />
+              <span>Save Snippet &amp; Upload</span>
             </>
           )}
         </button>

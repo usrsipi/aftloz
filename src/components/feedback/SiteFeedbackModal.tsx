@@ -20,10 +20,11 @@ import {formatFileSize} from '../../lib/formatters';
 import {
   ALLOWED_IMAGE_EXTENSIONS,
   ALLOWED_IMAGE_MIME_TYPES,
-  MAX_VIDEO_DURATION_SECONDS,
   siteRequestSchema,
   VIDEO_EXTENSION_REGEX,
 } from '../../lib/validation';
+
+const MAX_FEEDBACK_VIDEO_SECONDS = 60;
 import {siteFeedbackService} from '../../services/siteFeedbackService';
 import {uploadService} from '../../services/uploadService';
 import type {
@@ -178,7 +179,7 @@ export function SiteFeedbackModal({
             attachmentFile,
             'video',
           );
-          if (localDur !== null && localDur > MAX_VIDEO_DURATION_SECONDS + 0.5) {
+          if (localDur !== null && localDur > MAX_FEEDBACK_VIDEO_SECONDS + 0.5) {
             throw new Error('Screen recordings must be 1:00 or shorter.');
           }
         }
@@ -197,7 +198,7 @@ export function SiteFeedbackModal({
         if (
           attachmentType === 'video' &&
           typeof uploaded.duration === 'number' &&
-          uploaded.duration > MAX_VIDEO_DURATION_SECONDS + 0.5
+          uploaded.duration > MAX_FEEDBACK_VIDEO_SECONDS + 0.5
         ) {
           throw new Error('Screen recording exceeds the 1:00 maximum duration.');
         }

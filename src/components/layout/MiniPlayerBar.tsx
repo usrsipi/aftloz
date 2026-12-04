@@ -3,6 +3,7 @@ import {
   Pause,
   Play,
   Radio,
+  Repeat,
   SkipBack,
   SkipForward,
   Volume2,
@@ -27,12 +28,14 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
     activeTrackId,
     activeTrackMeta,
     isPlaying,
+    isLooping,
     currentTime,
     duration,
     defaultVolume,
     autoPlayNext,
     setDefaultVolume,
     setAutoPlayNext,
+    toggleLoop,
     seekTo,
     togglePlayPause,
     playNext,
@@ -157,8 +160,23 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 </button>
               </div>
 
-              {/* Radio Auto-Play & Volume */}
+              {/* Repeat Loop, Radio Auto-Play & Volume */}
               <div className="hidden items-center gap-2 sm:flex">
+                <button
+                  type="button"
+                  onClick={toggleLoop}
+                  aria-pressed={isLooping}
+                  aria-label={isLooping ? 'Disable loop' : 'Loop track'}
+                  title={isLooping ? 'Loop ON' : 'Loop OFF'}
+                  className={`flex min-h-[32px] min-w-[32px] items-center justify-center rounded-xl border transition-colors ${
+                    isLooping
+                      ? 'aftloz-accent-soft'
+                      : 'border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-400 dark:hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setAutoPlayNext(!autoPlayNext)}

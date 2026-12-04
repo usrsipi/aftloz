@@ -391,12 +391,12 @@ export interface TradeOfferRecord {
   sender_provider: AuthProviderType;
   recipient_id: string;
   recipient_provider: AuthProviderType;
-  target_track_id: string;
+  target_track_id: string | null;
+  target_bounty_id?: string | null;
   offered_track_id: string | null;
   offered_audio_url: string | null;
   offered_title: string;
   offered_media_type?: MediaType;
-  is_mystery_trade?: boolean;
   message: string | null;
   status: TradeOfferStatus;
   reviewed_at: string | null;
@@ -407,6 +407,7 @@ export interface TradeOfferWithDetails extends TradeOfferRecord {
   senderProfile: ProfileSummary | null;
   recipientProfile: ProfileSummary | null;
   roomId?: string | null;
+  targetBounty?: TradeBountyRecord | null;
   targetTrack: {
     id: string;
     title: string;
@@ -426,14 +427,14 @@ export type TradeRoomOfferStatus = 'pending' | 'accepted' | 'rejected';
 export interface TradeRoomRecord {
   id: string;
   trade_offer_id: string | null;
-  target_track_id: string;
+  target_track_id: string | null;
+  target_bounty_id?: string | null;
   requester_id: string;
   requester_provider: AuthProviderType;
   owner_id: string;
   owner_provider: AuthProviderType;
   status: TradeRoomStatus;
   stage?: TradeRoomStage;
-  is_mystery_trade?: boolean;
   attempts_used: number;
   accepted_offer_id: string | null;
   requester_lock_in: boolean;
@@ -448,6 +449,25 @@ export interface TradeRoomRecord {
   requester_full_media_type?: MediaType | null;
   completed_at: string | null;
   expires_at: string | null;
+  created_at: string;
+}
+
+export type MediaVaultEntityType =
+  | 'track'
+  | 'trade_offer'
+  | 'trade_room_offer'
+  | 'bounty_offering';
+
+export interface MediaVaultRecord {
+  id: string;
+  owner_id: string;
+  owner_provider: AuthProviderType;
+  entity_type: MediaVaultEntityType;
+  entity_id: string;
+  full_media_url: string;
+  cloudinary_public_id?: string | null;
+  media_type: MediaType;
+  duration_seconds?: number | null;
   created_at: string;
 }
 
@@ -482,6 +502,7 @@ export interface TradeRoomWithDetails extends TradeRoomRecord {
   requester_vault_ready: boolean;
   requesterProfile: ProfileSummary | null;
   ownerProfile: ProfileSummary | null;
+  targetBounty?: TradeBountyRecord | null;
   targetTrack: {
     id: string;
     title: string;
@@ -526,8 +547,13 @@ export interface TradeBountyRecord {
   user_id: string;
   provider: AuthProviderType;
   looking_for: string;
+  looking_for_media_url?: string | null;
+  looking_for_media_type?: MediaType | null;
   offering_summary: string;
   offering_track_id: string | null;
+  offering_media_url?: string | null;
+  offering_media_type?: MediaType | null;
+  offering_title?: string | null;
   genre: string;
   status: 'open' | 'fulfilled';
   created_at: string;
@@ -537,7 +563,7 @@ export interface TradeBountyRecord {
     title: string;
     audio_url: string;
     media_type: MediaType;
-} | null;
+  } | null;
 }
 
 export interface CrewLeaderboardEntry {
@@ -566,6 +592,19 @@ export type DisplayNotificationItem =
       trackId: string;
       trackTitle: string;
       mediaType: MediaType;
+      hasUnread: boolean;
+      hasOwnerActor: boolean;
+      ownerActorProfile: ProfileSummary | null;
+      unreadIds: string[];
+      allIds: string[];
+      latestCreatedAt: string;
+      items: NotificationRecord[];
+    }
+  | {
+      kind: 'activity_group';
+      id: string;
+      groupType: 'comment' | 'reply' | 'trade_duel_offer';
+      targetTitle: string;
       hasUnread: boolean;
       hasOwnerActor: boolean;
       ownerActorProfile: ProfileSummary | null;

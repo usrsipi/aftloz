@@ -418,12 +418,61 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
   animation: aftlozBassBounce 460ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes aftlozOwnerRainbowShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.aftloz-owner-rainbow {
+  background: linear-gradient(
+    90deg,
+    #f59e0b,
+    #ef4444,
+    #ec4899,
+    #a855f7,
+    #38bdf8,
+    #34d399,
+    #fbbf24
+  );
+  background-size: 240% 240%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: aftlozOwnerRainbowShift 5.5s ease-in-out infinite;
+}
+
+.aftloz-owner-badge-rainbow {
+  background: linear-gradient(
+    115deg,
+    rgba(245, 158, 11, 0.2),
+    rgba(236, 72, 153, 0.18),
+    rgba(56, 189, 248, 0.2),
+    rgba(52, 211, 153, 0.18)
+  );
+  background-size: 220% 220%;
+  border-color: rgba(251, 191, 36, 0.55);
+  animation: aftlozOwnerRainbowShift 6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aftloz-unlock-pop,
   .aftloz-chat-enter,
   .aftloz-shimmer::after,
   .aftloz-float-emoji,
-  .aftloz-bass-bounce {
+  .aftloz-bass-bounce,
+  .aftloz-owner-rainbow,
+  .aftloz-owner-badge-rainbow {
     animation: none;
+  }
+  .aftloz-owner-rainbow {
+    background-position: 0% 50%;
   }
 }

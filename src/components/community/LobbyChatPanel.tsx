@@ -201,12 +201,19 @@ export function LobbyChatPanel({
                     <button
                       type="button"
                       onClick={() => senderHandle && onNavigateToProfile(senderHandle)}
-                      className="truncate text-[11px] font-bold text-zinc-900 hover:underline dark:text-white"
+                      className={`truncate text-[11px] font-bold hover:underline ${
+                        msg.profile?.is_owner
+                          ? 'aftloz-owner-rainbow font-extrabold'
+                          : 'text-zinc-900 dark:text-white'
+                      }`}
                     >
                       {getDisplayName(msg.profile, 'Member')}
                     </button>
                     {msg.profile?.is_owner ? (
-                      <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+                      <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-0.5 rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">
+                        <Crown className="h-2.5 w-2.5 text-amber-300" aria-hidden="true" />
+                        <span>Owner</span>
+                      </span>
                     ) : null}
                     <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
                       {formatRelativeTime(msg.created_at)}

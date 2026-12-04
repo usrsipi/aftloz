@@ -26,7 +26,8 @@ function isMissingColumnError(err: {code?: string; message?: string} | null): bo
     err.code === 'PGRST204' ||
     msg.includes('is_owner_actor') ||
     msg.includes('display_name') ||
-    msg.includes('discord_accent_color')
+    msg.includes('discord_accent_color') ||
+    msg.includes('dedup_key')
   );
 }
 
@@ -80,6 +81,7 @@ export const notificationService = {
     commentId?: string | null;
     friendshipId?: string | null;
     isOwnerActor?: boolean;
+    dedupKey?: string | null;
     metadata?: NotificationMetadata;
   }): Promise<void> {
     if (
@@ -109,17 +111,23 @@ export const notificationService = {
         is_read: false,
       };
 
-      let {error} = await supabase.from('notifications').insert({
+      const withOptionalCols: Record<string, unknown> = {
         ...baseRow,
         is_owner_actor: Boolean(params.isOwnerActor),
-      });
+      };
+      if (params.dedupKey) {
+        withOptionalCols.dedup_key = params.dedupKey;
+      }
+
+      let {error} = await supabase.from('notifications').insert(withOptionalCols);
 
       if (error && isMissingColumnError(error)) {
         const retry = await supabase.from('notifications').insert(baseRow);
         error = retry.error;
       }
 
-      if (error && !isMissingTableError(error)) {
+      // Unique unread dedup_key violation (23505) is intentional deduplication
+      if (error && error.code !== '23505' && !isMissingTableError(error)) {
         apiLogger.warn('Notifications', 'Could not insert notification', {
           message: error.message,
         });
@@ -341,6 +349,10 @@ export function groupNotifications(
     string,
     Extract<DisplayNotificationItem, {kind: 'reaction_group'}>
   >();
+  const activityGroups = new Map<
+    string,
+    Extract<DisplayNotificationItem, {kind: 'activity_group'}>
+  >();
 
   for (const n of notifications) {
     if (n.type === 'reaction' && n.track_id) {
@@ -377,6 +389,51 @@ export function groupNotifications(
         items: [n],
       };
       reactionGroupsByTrack.set(n.track_id, group);
+      result.push(group);
+      continue;
+    }
+
+    if (
+      (n.type === 'comment' && n.track_id) ||
+      (n.type === 'reply' && n.track_id) ||
+      (n.type === 'trade_duel_offer' && n.metadata?.tradeRoomId)
+    ) {
+      const targetKey =
+        n.type === 'trade_duel_offer'
+          ? `trade_duel_offer:${n.metadata.tradeRoomId}`
+          : `${n.type}:${n.track_id}`;
+      const ownerActor = isOwnerNotification(n);
+      const existing = activityGroups.get(targetKey);
+      if (existing) {
+        existing.items.push(n);
+        existing.allIds.push(n.id);
+        if (!n.is_read) {
+          existing.hasUnread = true;
+          existing.unreadIds.push(n.id);
+        }
+        if (ownerActor) {
+          existing.hasOwnerActor = true;
+          if (!existing.ownerActorProfile) {
+            existing.ownerActorProfile = n.actorProfile;
+          }
+        }
+        continue;
+      }
+
+      const group: Extract<DisplayNotificationItem, {kind: 'activity_group'}> = {
+        kind: 'activity_group',
+        id: `activity-group:${targetKey}`,
+        groupType: n.type,
+        targetTitle: n.metadata?.trackTitle ?? 'your demo',
+        hasUnread: !n.is_read,
+        hasOwnerActor: ownerActor,
+        ownerActorProfile: ownerActor ? n.actorProfile : null,
+        unreadIds: n.is_read ? [] : [n.id],
+        allIds: [n.id],
+        latestCreatedAt: n.created_at,
+        items: [n],
+      };
+      activityGroups.set(targetKey, group);
       result.push(group);
       continue;
     }

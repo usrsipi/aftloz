@@ -123,30 +123,30 @@ function describeNotification(n: NotificationRecord): {
     case 'reaction':
       return {
         headline: isOwnerActor
-          ? `Founder ${actor} noticed ${title}!`
+          ? `Owner ${actor} noticed ${title}!`
           : `${actor} reacted ${n.metadata?.emoji ?? ''} to ${title}`,
         subline: isOwnerActor
           ? `Reacted ${n.metadata?.emoji ?? '🔥'} to your post`
           : undefined,
-        badgeLabel: isOwnerActor ? 'Founder' : undefined,
+        badgeLabel: isOwnerActor ? 'Owner' : undefined,
         badgeTone: isOwnerActor ? 'gold' : 'cyan',
       };
     case 'comment':
       return {
         headline: isOwnerActor
-          ? `Founder ${actor} commented on ${title}!`
+          ? `Owner ${actor} commented on ${title}!`
           : `${actor} commented on ${title}`,
         subline: n.metadata?.preview,
-        badgeLabel: isOwnerActor ? 'Founder · Post Comment' : 'Post Comment',
+        badgeLabel: isOwnerActor ? 'Owner · Post Comment' : 'Post Comment',
         badgeTone: isOwnerActor ? 'gold' : 'cyan',
       };
     case 'reply':
       return {
         headline: isOwnerActor
-          ? `Founder ${actor} replied to your comment!`
+          ? `Owner ${actor} replied to your comment!`
           : `${actor} replied to your comment`,
         subline: n.metadata?.preview,
-        badgeLabel: isOwnerActor ? 'Founder · Comment Reply' : 'Comment Reply',
+        badgeLabel: isOwnerActor ? 'Owner · Comment Reply' : 'Comment Reply',
         badgeTone: isOwnerActor ? 'gold' : 'violet',
       };
     case 'friend_request':
@@ -253,7 +253,7 @@ function describeNotification(n: NotificationRecord): {
     case 'trade_accepted':
       return {
         headline: `${actor} accepted your offer for ${title}!`,
-        subline: 'Like Demo in the trade room to unlock the Vault.',
+        subline: 'Lock In Demo in the trade room to unlock both full tracks.',
         badgeLabel: 'Offer Accepted',
         badgeTone: 'green',
       };
@@ -286,7 +286,7 @@ function getBadgeStyle(
 ): string {
   switch (tone) {
     case 'gold':
-      return 'border-[#FFB800]/65 bg-[#FFB800]/20 text-amber-900 dark:text-[#FFB800]';
+      return 'aftloz-owner-badge-rainbow text-amber-900 dark:text-amber-300';
     case 'green':
       return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
     case 'red':
@@ -323,15 +323,15 @@ function describeReactionGroup(
   const titleText = `"${group.trackTitle}"`;
 
   if (group.hasOwnerActor && group.ownerActorProfile) {
-    const ownerName = getDisplayName(group.ownerActorProfile, '@founder');
+    const ownerName = getDisplayName(group.ownerActorProfile, '@owner');
     if (uniqueActors.size === 1) {
       return {
-        headline: `Founder ${ownerName} noticed ${titleText}!`,
+        headline: `Owner ${ownerName} noticed ${titleText}!`,
         subline: `Reacted ${emojiSummary} · ${group.items.length} reactions`,
       };
     }
     return {
-      headline: `Founder ${ownerName} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
+      headline: `Owner ${ownerName} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
       subline: `On ${titleText} · Tap to expand`,
     };
   }
@@ -347,6 +347,55 @@ function describeReactionGroup(
   return {
     headline: `${group.items.length} reactions ${emojiSummary} on ${titleText}`,
     subline: `${uniqueActors.size} people · Tap to expand`,
+  };
+}
+
+function describeActivityGroup(
+  group: Extract<DisplayNotificationItem, {kind: 'activity_group'}>,
+): {headline: string; subline: string; actionLabel: string} {
+  const uniqueActors = new Map<string, string>();
+  for (const item of group.items) {
+    const key = `${item.actor_id}:${item.actor_provider}`;
+    if (!uniqueActors.has(key)) {
+      uniqueActors.set(key, getDisplayName(item.actorProfile, '@member'));
+    }
+  }
+
+  const titleText = `"${group.targetTitle}"`;
+  const noun =
+    group.groupType === 'comment'
+      ? 'comments'
+      : group.groupType === 'reply'
+        ? 'replies'
+        : 'trade offers';
+  const actionLabel =
+    group.groupType === 'trade_duel_offer' ? 'Open trade' : 'View drop';
+
+  if (group.hasOwnerActor && group.ownerActorProfile) {
+    const ownerName = getDisplayName(group.ownerActorProfile, '@owner');
+    return {
+      headline:
+        uniqueActors.size === 1
+          ? `Owner ${ownerName} sent ${group.items.length} ${noun} on ${titleText}`
+          : `Owner ${ownerName} + ${uniqueActors.size - 1} others (${group.items.length} ${noun})`,
+      subline: `On ${titleText} · Tap to expand`,
+      actionLabel,
+    };
+  }
+
+  if (uniqueActors.size === 1) {
+    const soleActor = Array.from(uniqueActors.values())[0];
+    return {
+      headline: `${soleActor} sent ${group.items.length} ${noun} on ${titleText}`,
+      subline: 'Tap to expand',
+      actionLabel,
+    };
+  }
+
+  return {
+    headline: `${group.items.length} ${noun} on ${titleText}`,
+    subline: `${uniqueActors.size} people · Tap to expand`,
+    actionLabel,
   };
 }
 
@@ -453,7 +502,7 @@ export function NotificationBell({
   };
 
   const handleGroupJumpToDrop = (
-    group: Extract<DisplayNotificationItem, {kind: 'reaction_group'}>,
+    group: Extract<DisplayNotificationItem, {kind: 'reaction_group' | 'activity_group'}>,
   ) => {
     if (group.unreadIds.length > 0) {
       void onMarkManyRead(group.unreadIds);
@@ -672,9 +721,9 @@ export function NotificationBell({
                         />
                         <div className="min-w-0 flex-1">
                           {entry.hasOwnerActor ? (
-                            <span className="mb-1 inline-flex items-center gap-1 rounded-md border border-[#FFB800]/65 bg-[#FFB800]/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-[#FFB800]">
+                            <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-300">
                               <Crown className="h-2.5 w-2.5" aria-hidden="true" />
-                              <span>Founder</span>
+                              <span>Owner</span>
                               <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                             </span>
                           ) : null}
@@ -738,7 +787,7 @@ export function NotificationBell({
                                     {childIsOwner ? (
                                       <Crown
                                         className="h-3 w-3 shrink-0 text-[#FFB800]"
-                                        aria-label="Founder"
+                                        aria-label="Owner"
                                       />
                                     ) : null}
                                     <span>{child.metadata?.emoji ?? ''}</span>
@@ -778,8 +827,169 @@ export function NotificationBell({
                   );
                 }
 
+                if (entry.kind === 'activity_group' && entry.items.length > 1) {
+                  const {headline, subline, actionLabel} = describeActivityGroup(entry);
+                  const isExpanded = expandedGroupIds.has(entry.id);
+                  const leadActor =
+                    entry.hasOwnerActor && entry.ownerActorProfile
+                      ? entry.ownerActorProfile
+                      : entry.items[0].actorProfile;
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`transition-colors ${
+                        entry.hasOwnerActor
+                          ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                          : entry.hasUnread
+                            ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                            : 'opacity-85'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleGroupExpand(entry.id)}
+                        aria-expanded={isExpanded}
+                        className="relative z-10 flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-zinc-50/70 dark:hover:bg-white/[0.03]"
+                      >
+                        <UserAvatar
+                          username={leadActor?.username}
+                          avatarUrl={leadActor?.avatar_url}
+                          isOwner={entry.hasOwnerActor}
+                          size="sm"
+                          className="mt-0.5 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          {entry.hasOwnerActor ? (
+                            <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-300">
+                              <Crown className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Owner</span>
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                            </span>
+                          ) : null}
+                          <p
+                            className={`text-xs leading-snug ${
+                              entry.hasUnread || entry.hasOwnerActor
+                                ? 'font-bold text-zinc-900 dark:text-white'
+                                : 'font-medium text-zinc-600 dark:text-zinc-300'
+                            }`}
+                          >
+                            {headline}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {subline}
+                          </p>
+                          <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                            {formatRelativeTime(entry.latestCreatedAt)}
+                          </p>
+                        </div>
+
+                        <div className="mt-1 flex shrink-0 items-center gap-1.5">
+                          {entry.hasUnread ? (
+                            <span
+                              aria-label="Unread"
+                              className={`h-2 w-2 rounded-full ${
+                                entry.hasOwnerActor
+                                  ? 'bg-[#FFB800] shadow-[0_0_8px_rgba(255,184,0,0.9)]'
+                                  : 'bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]'
+                              }`}
+                            />
+                          ) : null}
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4 text-zinc-400" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 text-zinc-400" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isExpanded ? (
+                        <div className="relative z-10 border-t border-zinc-200/70 bg-zinc-50/80 px-4 py-2.5 dark:border-zinc-800 dark:bg-[#0b0e16]">
+                          <div className="space-y-2">
+                            {entry.items.map((child) => {
+                              const childIsOwner = isOwnerNotification(child);
+                              const detail =
+                                child.metadata?.preview ??
+                                (child.metadata?.offeredTitle
+                                  ? `Offered "${child.metadata.offeredTitle}"`
+                                  : '');
+                              return (
+                                <button
+                                  key={child.id}
+                                  type="button"
+                                  onClick={() => handleItemClick(child)}
+                                  className="flex w-full items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+                                >
+                                  <span className="flex min-w-0 items-start gap-2">
+                                    <UserAvatar
+                                      username={child.actorProfile?.username}
+                                      avatarUrl={child.actorProfile?.avatar_url}
+                                      isOwner={childIsOwner}
+                                      size="xs"
+                                      className="mt-0.5 shrink-0"
+                                    />
+                                    <span className="min-w-0">
+                                      <span className="flex items-center gap-1">
+                                        <span
+                                          className={`truncate font-semibold ${
+                                            childIsOwner
+                                              ? 'aftloz-owner-rainbow'
+                                              : 'text-zinc-800 dark:text-zinc-200'
+                                          }`}
+                                        >
+                                          {getDisplayName(child.actorProfile, '@member')}
+                                        </span>
+                                        {childIsOwner ? (
+                                          <Crown
+                                            className="h-3 w-3 shrink-0 text-[#FFB800]"
+                                            aria-label="Owner"
+                                          />
+                                        ) : null}
+                                      </span>
+                                      {detail ? (
+                                        <span className="mt-0.5 block line-clamp-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                                          {detail}
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </span>
+                                  <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                                    {formatRelativeTime(child.created_at)}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="mt-2.5 flex items-center justify-between border-t border-zinc-200/60 pt-2 dark:border-zinc-800">
+                            {entry.unreadIds.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => void onMarkManyRead(entry.unreadIds)}
+                                className="text-[11px] font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                              >
+                                Mark group read
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-zinc-400">Read</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleGroupJumpToDrop(entry)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#00F0FF] px-2.5 py-1 text-[11px] font-extrabold text-[#05080d] hover:brightness-110"
+                            >
+                              <span>{actionLabel}</span>
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                }
+
                 const n =
-                  entry.kind === 'reaction_group'
+                  entry.kind === 'reaction_group' || entry.kind === 'activity_group'
                     ? entry.items[0]
                     : entry.notification;
                 const {headline, subline, badgeLabel, badgeTone} =

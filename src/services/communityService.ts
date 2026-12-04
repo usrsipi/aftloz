@@ -10,15 +10,6 @@ import type {
 } from '../types/database';
 import {crewService} from './crewService';
 
-export interface LiveTickerEvent {
-  id: string;
-  kind: 'drop' | 'trade' | 'crew';
-  text: string;
-  createdAt: string;
-  trackId?: string;
-  roomId?: string;
-}
-
 function isMissingTableError(err: {code?: string; message?: string} | null): boolean {
   if (!err) return false;
   return (
@@ -285,86 +276,5 @@ export const communityService = {
       })
       .sort((a, b) => b.points - a.points || b.memberCount - a.memberCount)
       .slice(0, limit);
-  },
-
-  async fetchLiveTickerEvents(): Promise<LiveTickerEvent[]> {
-    const supabase = getSupabaseClient();
-    const [tracksRes, roomsRes, crewsRes] = await Promise.all([
-      supabase
-        .from('tracks')
-        .select('id, title, media_type, genre, created_at, profiles(username, display_name)')
-        .eq('is_hidden', false)
-        .order('created_at', {ascending: false})
-        .limit(8),
-      supabase
-        .from('trade_rooms')
-        .select('id, status, stage, created_at, completed_at')
-        .order('created_at', {ascending: false})
-        .limit(5),
-      supabase
-        .from('crew_requests')
-        .select('id, crew_name, crew_type, reviewed_at, created_at')
-        .eq('status', 'approved')
-        .order('created_at', {ascending: false})
-        .limit(4),
-    ]);
-
-    const events: LiveTickerEvent[] = [];
-
-    for (const t of (tracksRes.data as Array<{
-      id: string;
-      title: string;
-      media_type?: string | null;
-      genre?: string | null;
-      created_at: string;
-      profiles?: {username?: string | null; display_name?: string | null} | Array<{username?: string | null; display_name?: string | null}> | null;
-    }> | null) ?? []) {
-      const prof = Array.isArray(t.profiles) ? t.profiles[0] : t.profiles;
-      const who = prof?.display_name || (prof?.username ? `@${prof.username}` : 'Producer');
-      events.push({
-        id: `drop-${t.id}`,
-        kind: 'drop',
-        text: `${who} dropped "${t.title}" (${t.media_type === 'video' ? 'Rig Clip' : t.genre || 'Demo'})`,
-        createdAt: t.created_at,
-        trackId: t.id,
-      });
-    }
-
-    for (const r of (roomsRes.data as Array<{
-      id: string;
-      status: string;
-      stage?: string | null;
-      created_at: string;
-      completed_at?: string | null;
-    }> | null) ?? []) {
-      events.push({
-        id: `trade-${r.id}`,
-        kind: 'trade',
-        text:
-          r.status === 'completed' || r.stage === 'revealed'
-            ? 'Track trade completed & unlocked'
-            : 'Live track trade in progress',
-        createdAt: r.completed_at || r.created_at,
-        roomId: r.id,
-      });
-    }
-
-    for (const c of (crewsRes.data as Array<{
-      id: string;
-      crew_name: string;
-      reviewed_at?: string | null;
-      created_at: string;
-    }> | null) ?? []) {
-      events.push({
-        id: `crew-${c.id}`,
-        kind: 'crew',
-        text: `${c.crew_name} Crew active on AFTLOZ`,
-        createdAt: c.reviewed_at || c.created_at,
-      });
-    }
-
-    return events
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 12);
   },
 };

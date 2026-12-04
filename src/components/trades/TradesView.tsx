@@ -10,29 +10,50 @@ import {
   Loader2,
   LogIn,
   Plus,
+  Scissors,
   Send,
+  ShieldCheck,
   Trash2,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
-import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {useToast} from '../../context/ToastContext';
-import {formatRelativeTime} from '../../lib/formatters';
+import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {SlidingTabPill} from '../layout/MotionPrimitives';
+import {
+  AUDIO_EXTENSION_REGEX,
+  MIN_FULL_MEDIA_SECONDS,
+  VIDEO_EXTENSION_REGEX,
+  buildAutoTitleFromFilename,
+} from '../../lib/validation';
 import {tradeService} from '../../services/tradeService';
-import {tradezService} from '../../services/tradezService';
+import {uploadService} from '../../services/uploadService';
 import {
   DEFAULT_GENRES,
   UNDETERMINED_GENRE,
   type AuthProviderType,
+  type CloudinaryUploadResult,
+  type MediaType,
   type TrackWithDetails,
   type TradeBountyRecord,
   type TradeOfferWithDetails,
   type TradeRoomWithDetails,
 } from '../../types/database';
+import {SlidingTabPill} from '../layout/MotionPrimitives';
 import {UserAvatar} from '../layout/UserAvatar';
+import {AudioTrimStudio} from '../tradez/AudioTrimStudio';
 import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
+import {VideoTrimStudio} from '../tradez/VideoTrimStudio';
 import {WaveformPlayer} from '../tradez/WaveformPlayer';
 import {TradeDuelArena} from './TradeDuelArena';
 import {TradeOfferModal} from './TradeOfferModal';
@@ -42,6 +63,7 @@ interface TradesViewProps {
   provider: AuthProviderType | null;
   isOwnerActor?: boolean;
   isTimedOut?: boolean;
+  completedTradesCount?: number;
   approvedGenres?: string[];
   initialSubTab?: 'trades' | 'bounties';
   initialRoomId?: string | null;
@@ -52,18 +74,52 @@ interface TradesViewProps {
   embedded?: boolean;
 }
 
-type TradesSubTab =
-  | 'trades'
-  | 'bounties'
-  | 'incoming'
-  | 'sent'
-  | 'finished';
+type TradesSubTab = 'trades' | 'bounties' | 'incoming' | 'sent' | 'finished';
+
+const MAX_LOOKING_FOR_PREVIEW_SECONDS = 60;
+
+function detectMediaType(file: File): MediaType | null {
+  const mime = (file.type ?? '').trim().toLowerCase();
+  const name = (file.name ?? '').trim();
+  if (VIDEO_EXTENSION_REGEX.test(name) || mime.startsWith('video/')) {
+    if (/\.m4a$/i.test(name)) return 'audio';
+    return 'video';
+  }
+  if (AUDIO_EXTENSION_REGEX.test(name) || mime.startsWith('audio/')) {
+    return 'audio';
+  }
+  return null;
+}
+
+function getCountdownInfo(
+  expiresAtIso: string | null,
+  nowMs: number,
+): {label: string; urgency: 'critical' | 'warning' | 'normal'} | null {
+  if (!expiresAtIso) return null;
+  const diffMs = new Date(expiresAtIso).getTime() - nowMs;
+  if (!Number.isFinite(diffMs)) return null;
+  if (diffMs <= 0) {
+    return {label: 'Closing...', urgency: 'critical'};
+  }
+  const totalSec = Math.floor(diffMs / 1000);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const label =
+    hrs > 0
+      ? `${hrs}h ${String(mins).padStart(2, '0')}m`
+      : `${mins}m ${String(secs).padStart(2, '0')}s`;
+  const urgency =
+    totalSec < 60 ? 'critical' : totalSec < 300 ? 'warning' : 'normal';
+  return {label, urgency};
+}
 
 export function TradesView({
   userId,
   provider,
   isOwnerActor = false,
   isTimedOut = false,
+  completedTradesCount,
   approvedGenres = [...DEFAULT_GENRES],
   initialSubTab,
   initialRoomId = null,
@@ -74,27 +130,55 @@ export function TradesView({
   embedded = false,
 }: TradesViewProps) {
   const prefersReducedMotion = useReducedMotion();
-  const {showError, showSuccess} = useToast();
+  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const [subTab, setSubTab] = useState<TradesSubTab>(initialSubTab ?? 'trades');
   const [offers, setOffers] = useState<TradeOfferWithDetails[]>([]);
   const [rooms, setRooms] = useState<TradeRoomWithDetails[]>([]);
   const [publicTrades, setPublicTrades] = useState<TradeRoomWithDetails[]>([]);
   const [bounties, setBounties] = useState<TradeBountyRecord[]>([]);
-  const [myTracks, setMyTracks] = useState<TrackWithDetails[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [activeRoomId, setActiveRoomId] = useState<string | null>(initialRoomId);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Bounty form state
+  // Two-sided Want List form state
   const [showBountyForm, setShowBountyForm] = useState(false);
   const [lookingFor, setLookingFor] = useState('');
+  const [lookingFile, setLookingFile] = useState<File | null>(null);
+  const [lookingMediaType, setLookingMediaType] = useState<MediaType>('audio');
   const [offeringSummary, setOfferingSummary] = useState('');
   const [bountyGenre, setBountyGenre] = useState<string>(UNDETERMINED_GENRE);
-  const [bountyTrackId, setBountyTrackId] = useState<string>('');
   const [postingBounty, setPostingBounty] = useState(false);
-  const [bountyOfferTarget, setBountyOfferTarget] =
-    useState<TrackWithDetails | null>(null);
+
+  // Offering snippet + vault upload state for Want List
+  const [offeringSnippetFile, setOfferingSnippetFile] = useState<File | null>(null);
+  const [offeringMediaType, setOfferingMediaType] = useState<MediaType>('audio');
+  const [offeringTitle, setOfferingTitle] = useState('');
+  const [offeringSnippetDuration, setOfferingSnippetDuration] = useState<number | null>(
+    null,
+  );
+  const [offeringFullDuration, setOfferingFullDuration] = useState<number | null>(null);
+  const [offeringFullAsset, setOfferingFullAsset] =
+    useState<CloudinaryUploadResult | null>(null);
+  const [offeringVideoTrimmedAsset, setOfferingVideoTrimmedAsset] =
+    useState<CloudinaryUploadResult | null>(null);
+  const [bountyCropAudioFile, setBountyCropAudioFile] = useState<File | null>(null);
+  const [bountyCropAudioDur, setBountyCropAudioDur] = useState<number | null>(null);
+  const [bountyCropVideoFile, setBountyCropVideoFile] = useState<File | null>(null);
+  const [bountyCropVideoDur, setBountyCropVideoDur] = useState<number | null>(null);
+
+  const lookingInputRef = useRef<HTMLInputElement | null>(null);
+  const offeringInputRef = useRef<HTMLInputElement | null>(null);
+  const bountyEpochRef = useRef(0);
+  const bountyFullUploadPromiseRef = useRef<Promise<CloudinaryUploadResult | null> | null>(
+    null,
+  );
+
+  const [bountyOfferTarget, setBountyOfferTarget] = useState<{
+    track: TrackWithDetails;
+    bountyId: string;
+  } | null>(null);
 
   useEffect(() => {
     if (initialSubTab) {
@@ -106,13 +190,7 @@ export function TradesView({
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const [
-          publicList,
-          bountyList,
-          offerList,
-          roomList,
-          ownTrackList,
-        ] = await Promise.all([
+        const [publicList, bountyList, offerList, roomList] = await Promise.all([
           tradeService.fetchPublicDuels(12).catch(() => []),
           tradeService.fetchBounties().catch(() => []),
           userId && provider
@@ -121,18 +199,12 @@ export function TradesView({
           userId && provider
             ? tradeService.fetchTradeRoomsForUser(userId, provider)
             : Promise.resolve([]),
-          userId && provider
-            ? tradezService
-                .fetchUserTracks(userId, userId, provider, provider)
-                .catch(() => [])
-            : Promise.resolve([]),
         ]);
 
         setPublicTrades(publicList);
         setBounties(bountyList);
         setOffers(offerList);
         setRooms(roomList);
-        setMyTracks(ownTrackList);
       } catch (err) {
         if (!silent) showError('Could not load trades', err);
       } finally {
@@ -149,6 +221,22 @@ export function TradesView({
   useEffect(() => {
     void loadTrades(false);
   }, [loadTrades]);
+
+  // 1s live countdown tick for any rooms with expires_at
+  const hasTimedRooms = useMemo(
+    () =>
+      rooms.some((r) => Boolean(r.expires_at)) ||
+      publicTrades.some((r) => Boolean(r.expires_at)),
+    [rooms, publicTrades],
+  );
+
+  useEffect(() => {
+    if (!hasTimedRooms) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasTimedRooms]);
 
   useEffect(() => {
     if (initialRoomId) {
@@ -207,6 +295,13 @@ export function TradesView({
     [rooms],
   );
 
+  const resolvedCompletedCount = useMemo(() => {
+    if (typeof completedTradesCount === 'number' && completedTradesCount >= 0) {
+      return completedTradesCount;
+    }
+    return finishedTrades.filter((r) => r.status === 'completed').length;
+  }, [completedTradesCount, finishedTrades]);
+
   const incomingOffers = useMemo(
     () =>
       offers.filter(
@@ -229,7 +324,6 @@ export function TradesView({
     [offers, userId, provider],
   );
 
-  // Default cleanly to incoming if signed in with pending requests and no active trades yet (unless explicit initialSubTab)
   useEffect(() => {
     if (
       !initialSubTab &&
@@ -251,6 +345,24 @@ export function TradesView({
         : null,
     [rooms, publicTrades, activeRoomId],
   );
+
+  const resetBountyMedia = () => {
+    bountyEpochRef.current += 1;
+    bountyFullUploadPromiseRef.current = null;
+    setLookingFile(null);
+    setOfferingSnippetFile(null);
+    setOfferingTitle('');
+    setOfferingSnippetDuration(null);
+    setOfferingFullDuration(null);
+    setOfferingFullAsset(null);
+    setOfferingVideoTrimmedAsset(null);
+    setBountyCropAudioFile(null);
+    setBountyCropAudioDur(null);
+    setBountyCropVideoFile(null);
+    setBountyCropVideoDur(null);
+    if (lookingInputRef.current) lookingInputRef.current.value = '';
+    if (offeringInputRef.current) offeringInputRef.current.value = '';
+  };
 
   const handleOpenRoomById = async (roomId: string) => {
     setActiveRoomId(roomId);
@@ -318,6 +430,125 @@ export function TradesView({
     }
   };
 
+  const handleLookingFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const detected = detectMediaType(file);
+    if (!detected) {
+      showError(
+        'Unsupported format',
+        'Pick an audio (.mp3, .m4a, .wav, .aac, .ogg) or video (.mp4, .mov, .webm) clip.',
+      );
+      if (lookingInputRef.current) lookingInputRef.current.value = '';
+      return;
+    }
+    const validation =
+      detected === 'video'
+        ? uploadService.validateVideoFile(file)
+        : uploadService.validateAudioFile(file);
+    if (!validation.valid) {
+      showError('Invalid file', validation.error);
+      if (lookingInputRef.current) lookingInputRef.current.value = '';
+      return;
+    }
+    try {
+      await uploadService.verifyFileReadable(file);
+      const dur = await uploadService.extractDurationSeconds(file, detected);
+      if (dur !== null && dur > MAX_LOOKING_FOR_PREVIEW_SECONDS + 0.5) {
+        showError(
+          'Preview clip too long',
+          'Reference clips for Looking For should be 60 seconds or shorter.',
+        );
+        if (lookingInputRef.current) lookingInputRef.current.value = '';
+        return;
+      }
+      setLookingMediaType(detected);
+      setLookingFile(file);
+    } catch (err) {
+      showError('Could not read clip', err);
+      if (lookingInputRef.current) lookingInputRef.current.value = '';
+    }
+  };
+
+  const startBountyBackgroundFullAudioUpload = async (
+    file: File,
+    epoch: number,
+  ): Promise<CloudinaryUploadResult | null> => {
+    try {
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
+      if (bountyEpochRef.current === epoch) {
+        setOfferingFullAsset(uploaded);
+      }
+      return uploaded;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleOfferingFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const detected = detectMediaType(file);
+    if (!detected) {
+      showError(
+        'Unsupported format',
+        'Pick an audio (.mp3, .m4a, .wav, .aac, .ogg) or video (.mp4, .mov, .webm) track.',
+      );
+      if (offeringInputRef.current) offeringInputRef.current.value = '';
+      return;
+    }
+    const validation =
+      detected === 'video'
+        ? uploadService.validateVideoFile(file)
+        : uploadService.validateAudioFile(file);
+    if (!validation.valid) {
+      showError('Invalid file', validation.error);
+      if (offeringInputRef.current) offeringInputRef.current.value = '';
+      return;
+    }
+    try {
+      await uploadService.verifyFileReadable(file);
+      const dur = await uploadService.extractDurationSeconds(file, detected);
+      if (dur !== null && dur < MIN_FULL_MEDIA_SECONDS) {
+        showError(
+          'Full track too short',
+          `Offered full tracks must be at least ${MIN_FULL_MEDIA_SECONDS}s (${formatAudioTime(dur)} detected) before trimming a 15–20s snippet.`,
+        );
+        if (offeringInputRef.current) offeringInputRef.current.value = '';
+        return;
+      }
+
+      bountyEpochRef.current += 1;
+      const epoch = bountyEpochRef.current;
+      setOfferingMediaType(detected);
+      setOfferingFullDuration(dur);
+      setOfferingFullAsset(null);
+      setOfferingVideoTrimmedAsset(null);
+      if (!offeringTitle.trim()) {
+        setOfferingTitle(buildAutoTitleFromFilename(file.name));
+      }
+
+      if (detected === 'audio') {
+        bountyFullUploadPromiseRef.current = startBountyBackgroundFullAudioUpload(
+          file,
+          epoch,
+        );
+        setBountyCropAudioFile(file);
+        setBountyCropAudioDur(dur);
+        setBountyCropVideoFile(null);
+      } else {
+        bountyFullUploadPromiseRef.current = null;
+        setBountyCropVideoFile(file);
+        setBountyCropVideoDur(dur);
+        setBountyCropAudioFile(null);
+      }
+    } catch (err) {
+      showError('Could not read file', err);
+      if (offeringInputRef.current) offeringInputRef.current.value = '';
+    }
+  };
+
   const handleCreateBounty = async (e: FormEvent) => {
     e.preventDefault();
     if (!userId || !provider) {
@@ -330,23 +561,78 @@ export function TradesView({
     }
     if (postingBounty) return;
 
+    const toastId =
+      lookingFile || offeringSnippetFile || offeringVideoTrimmedAsset
+        ? 'wantlist-upload'
+        : null;
     setPostingBounty(true);
     try {
+      let lookingForMediaUrl: string | null = null;
+      let offeringMediaUrl: string | null = null;
+      let offeringFullMediaUrl: string | null = null;
+      let offeringFullCloudinaryPublicId: string | null = null;
+
+      if (lookingFile) {
+        upsertProgressToast(toastId, 'Uploading Want List clip...', 'Uploading preview', 15);
+        const signed = await uploadService.fetchSignedUploadPayload();
+        const uploaded = await uploadService.uploadMediaToCloudinary(lookingFile, signed);
+        lookingForMediaUrl = uploaded.secure_url;
+      }
+
+      if (offeringMediaType === 'video' && offeringVideoTrimmedAsset && offeringFullAsset) {
+        offeringMediaUrl = offeringVideoTrimmedAsset.secure_url;
+        offeringFullMediaUrl = offeringFullAsset.secure_url;
+        offeringFullCloudinaryPublicId = offeringFullAsset.public_id;
+      } else if (offeringSnippetFile) {
+        upsertProgressToast(toastId, 'Uploading offering snippet...', 'Uploading snippet', 55);
+        const [signed, fullRes] = await Promise.all([
+          uploadService.fetchSignedUploadPayload(),
+          offeringFullAsset
+            ? Promise.resolve(offeringFullAsset)
+            : (bountyFullUploadPromiseRef.current ??
+              startBountyBackgroundFullAudioUpload(
+                offeringSnippetFile,
+                bountyEpochRef.current,
+              )),
+        ]);
+        const uploadedSnippet = await uploadService.uploadMediaToCloudinary(
+          offeringSnippetFile,
+          signed,
+        );
+        offeringMediaUrl = uploadedSnippet.secure_url;
+        if (fullRes) {
+          offeringFullMediaUrl = fullRes.secure_url;
+          offeringFullCloudinaryPublicId = fullRes.public_id;
+        }
+      }
+
+      if (toastId) dismissToast(toastId);
+
       await tradeService.createBounty({
         userId,
         provider,
         lookingFor,
+        lookingForMediaUrl,
+        lookingForMediaType: lookingForMediaUrl ? lookingMediaType : null,
         offeringSummary,
-        offeringTrackId: bountyTrackId || null,
+        offeringTrackId: null,
+        offeringMediaUrl,
+        offeringMediaType: offeringMediaUrl ? offeringMediaType : null,
+        offeringTitle: offeringTitle.trim() || null,
+        offeringFullMediaUrl,
+        offeringFullCloudinaryPublicId,
+        offeringFullDurationSeconds: offeringFullDuration,
         genre: bountyGenre,
       });
+
       setLookingFor('');
       setOfferingSummary('');
-      setBountyTrackId('');
+      resetBountyMedia();
       setShowBountyForm(false);
       showSuccess('Posted to Want List');
       await loadTrades(true);
     } catch (err) {
+      if (toastId) dismissToast(toastId);
       showError('Could not post bounty', err);
     } finally {
       setPostingBounty(false);
@@ -375,31 +661,38 @@ export function TradesView({
       showError('Timed out', 'You are currently muted.');
       return;
     }
-    if (!bounty.offeringTrack) {
-      if (bounty.profile?.username) {
-        onNavigateToProfile(bounty.profile.username);
-      }
-      return;
-    }
+    const targetTitle =
+      bounty.offeringTrack?.title ??
+      bounty.offering_title ??
+      `Want List: ${bounty.looking_for}`;
+    const targetUrl =
+      bounty.offeringTrack?.audio_url ??
+      bounty.offering_media_url ??
+      bounty.looking_for_media_url ??
+      '';
+    const targetMediaType =
+      bounty.offeringTrack?.media_type ?? bounty.offering_media_type ?? 'audio';
+
     setBountyOfferTarget({
-      id: bounty.offeringTrack.id,
-      user_id: bounty.user_id,
-      provider: bounty.provider,
-      title: bounty.offeringTrack.title,
-      description: `Want List: ${bounty.looking_for}`,
-      genre: bounty.genre || UNDETERMINED_GENRE,
-      audio_url: bounty.offeringTrack.audio_url,
-      cloudinary_public_id: '',
-      duration_seconds: null,
-      file_size_bytes: null,
-      media_type: bounty.offeringTrack.media_type,
-      is_hidden: false,
-      created_at: bounty.created_at,
-      profile: bounty.profile
-        ? {...bounty.profile, bio: null}
-        : null,
-      reactions: [],
-      comments: [],
+      bountyId: bounty.id,
+      track: {
+        id: bounty.offeringTrack?.id ?? '',
+        user_id: bounty.user_id,
+        provider: bounty.provider,
+        title: targetTitle,
+        description: `Want List: ${bounty.looking_for}`,
+        genre: bounty.genre || UNDETERMINED_GENRE,
+        audio_url: targetUrl,
+        cloudinary_public_id: '',
+        duration_seconds: null,
+        file_size_bytes: null,
+        media_type: targetMediaType,
+        is_hidden: false,
+        created_at: bounty.created_at,
+        profile: bounty.profile ? {...bounty.profile, bio: null} : null,
+        reactions: [],
+        comments: [],
+      },
     });
   };
 
@@ -446,6 +739,12 @@ export function TradesView({
               Boolean(room.accepted_offer_id)
             ? 'vault'
             : 'sampling');
+    const countdownInfo = getCountdownInfo(room.expires_at, nowMs);
+    const demoTitle =
+      room.targetTrack?.title ??
+      room.targetBounty?.offering_title ??
+      room.targetBounty?.looking_for ??
+      'Demo';
 
     return (
       <motion.article
@@ -474,28 +773,35 @@ export function TradesView({
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : stage === 'cancelled' || room.status === 'cancelled'
                       ? 'border-[#FF4D5A]/40 bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                      : stage === 'vault'
-                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                        : 'aftloz-accent-soft'
+                      : 'aftloz-accent-soft'
                 }`}
               >
                 {stage === 'revealed' || room.status === 'completed'
                   ? 'Full Tracks Unlocked'
                   : stage === 'cancelled' || room.status === 'cancelled'
                     ? 'Ended'
-                    : stage === 'vault'
-                      ? 'Vault Ready'
-                      : `Preview · ${room.attempts_used}/10`}
+                    : `Sampling · ${room.attempts_used}/10`}
               </span>
+              {countdownInfo ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    countdownInfo.urgency === 'critical'
+                      ? 'animate-pulse border-red-500/45 bg-red-500/15 text-red-400'
+                      : countdownInfo.urgency === 'warning'
+                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-400'
+                        : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400'
+                  }`}
+                >
+                  <Clock className="h-2.5 w-2.5" />
+                  <span>{countdownInfo.label}</span>
+                </span>
+              ) : null}
             </div>
             <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">
-              Demo:{' '}
-              <span className="font-bold">{room.targetTrack?.title ?? 'Demo'}</span>
+              Demo: <span className="font-bold">{demoTitle}</span>
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-              {room.expires_at
-                ? `Closes ${formatRelativeTime(room.expires_at)}`
-                : `Opened ${formatRelativeTime(room.created_at)}`}
+              Opened {formatRelativeTime(room.created_at)}
             </p>
           </div>
         </div>
@@ -511,9 +817,7 @@ export function TradesView({
             {isOtherTrade
               ? 'View Trade'
               : room.status === 'active'
-                ? stage === 'vault'
-                  ? 'Open Vault'
-                  : 'Open Trade'
+                ? 'Open Trade'
                 : 'View & Download'}
           </span>
         </motion.button>
@@ -537,7 +841,19 @@ export function TradesView({
                 Trades &amp; Want List
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Active swaps, requests, Want List bounties, and unlocked tracks.
+                Single-upload escrow swaps, Want List bounties, and unlocked full tracks.
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2">
+            <Handshake className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Completed Trades
+              </p>
+              <p className="font-mono text-sm font-extrabold tabular-nums text-emerald-600 dark:text-emerald-300">
+                {resolvedCompletedCount}
               </p>
             </div>
           </div>
@@ -669,7 +985,7 @@ export function TradesView({
                   No active trades right now
                 </p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Hit Trade on any demo in the feed to send a trade request.
+                  Hit Trade on any demo or Want List item to send a trade request.
                 </p>
               </div>
             ) : otherActiveTrades.length === 0 ? null : (
@@ -687,7 +1003,8 @@ export function TradesView({
                 Trade Want List
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Post what sound or stem you&apos;re hunting and what you&apos;ll swap.
+                Post what sound or stem you&apos;re looking for and optionally attach a
+                snippet of what you&apos;ll swap.
               </p>
             </div>
             <button
@@ -711,95 +1028,241 @@ export function TradesView({
           </div>
 
           {showBountyForm && userId && provider ? (
-            <form
-              onSubmit={handleCreateBounty}
-              className="aftloz-card space-y-3 rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]"
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                    Looking For
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={160}
-                    value={lookingFor}
-                    onChange={(e) => setLookingFor(e.target.value)}
-                    placeholder="e.g. 2014 Deck snare or heavy 808 stem..."
-                    className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                    Offering in Return
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={160}
-                    value={offeringSummary}
-                    onChange={(e) => setOfferingSummary(e.target.value)}
-                    placeholder="e.g. Custom siren pack or unreleased ID..."
-                    className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
-                  />
-                </div>
+            bountyCropAudioFile ? (
+              <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
+                <AudioTrimStudio
+                  file={bountyCropAudioFile}
+                  fallbackDuration={bountyCropAudioDur}
+                  headingLabel="Select 15s – 20s Offering Snippet"
+                  onCancel={() => {
+                    bountyEpochRef.current += 1;
+                    bountyFullUploadPromiseRef.current = null;
+                    setBountyCropAudioFile(null);
+                    setBountyCropAudioDur(null);
+                    setOfferingSnippetFile(null);
+                    setOfferingFullAsset(null);
+                    if (offeringInputRef.current) offeringInputRef.current.value = '';
+                  }}
+                  onConfirmTrim={(trimmedFile, durSec, origName) => {
+                    setBountyCropAudioFile(null);
+                    setBountyCropAudioDur(null);
+                    setOfferingSnippetFile(trimmedFile);
+                    setOfferingSnippetDuration(durSec);
+                    if (!offeringTitle.trim()) {
+                      setOfferingTitle(buildAutoTitleFromFilename(origName));
+                    }
+                  }}
+                />
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                    Genre
-                  </label>
-                  <select
-                    value={bountyGenre}
-                    onChange={(e) => setBountyGenre(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
-                  >
-                    <option value={UNDETERMINED_GENRE}>{UNDETERMINED_GENRE}</option>
-                    {approvedGenres.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                    Attach Demo for 1-Click Trade{' '}
-                    <span className="font-normal text-zinc-400">(optional)</span>
-                  </label>
-                  <select
-                    value={bountyTrackId}
-                    onChange={(e) => setBountyTrackId(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
-                  >
-                    <option value="">No attached demo</option>
-                    {myTracks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title} ({t.genre})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            ) : bountyCropVideoFile ? (
+              <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
+                <VideoTrimStudio
+                  file={bountyCropVideoFile}
+                  fallbackDuration={bountyCropVideoDur}
+                  headingLabel="Select 15s – 20s Offering Snippet"
+                  onCancel={() => {
+                    bountyEpochRef.current += 1;
+                    bountyFullUploadPromiseRef.current = null;
+                    setBountyCropVideoFile(null);
+                    setBountyCropVideoDur(null);
+                    setOfferingFullAsset(null);
+                    setOfferingVideoTrimmedAsset(null);
+                    if (offeringInputRef.current) offeringInputRef.current.value = '';
+                  }}
+                  onConfirmTrim={({
+                    fullUrl,
+                    trimmedUrl,
+                    publicId,
+                    bytes,
+                    durationSeconds,
+                    originalFilename,
+                  }) => {
+                    setBountyCropVideoFile(null);
+                    setBountyCropVideoDur(null);
+                    setOfferingSnippetDuration(durationSeconds);
+                    setOfferingFullAsset({
+                      secure_url: fullUrl,
+                      public_id: publicId,
+                      bytes,
+                      duration: offeringFullDuration ?? undefined,
+                    });
+                    setOfferingVideoTrimmedAsset({
+                      secure_url: trimmedUrl,
+                      public_id: publicId,
+                      bytes,
+                      duration: durationSeconds,
+                    });
+                    if (!offeringTitle.trim()) {
+                      setOfferingTitle(buildAutoTitleFromFilename(originalFilename));
+                    }
+                  }}
+                />
               </div>
-
-              <button
-                type="submit"
-                disabled={postingBounty}
-                className="aftloz-accent-bg inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+            ) : (
+              <form
+                onSubmit={handleCreateBounty}
+                className="aftloz-card space-y-4 rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]"
               >
-                {postingBounty ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" />
-                )}
-                <span>Post Want List Bounty</span>
-              </button>
-            </form>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {/* Side 1: Looking For + optional reference preview */}
+                  <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                      1. Looking For
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={160}
+                      value={lookingFor}
+                      onChange={(e) => setLookingFor(e.target.value)}
+                      placeholder="e.g. 2014 Deck snare or heavy 808 stem..."
+                      className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
+                    />
+
+                    <input
+                      ref={lookingInputRef}
+                      id="bounty-looking-media"
+                      type="file"
+                      accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                      onChange={(e) => void handleLookingFileChange(e)}
+                      disabled={postingBounty}
+                      className="sr-only"
+                    />
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="bounty-looking-media"
+                        className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                      >
+                        <UploadCloud className="h-3.5 w-3.5 text-amber-400" />
+                        <span className="truncate">
+                          {lookingFile
+                            ? `${lookingFile.name} (${formatFileSize(lookingFile.size)})`
+                            : 'Optional Reference Clip (<=60s)'}
+                        </span>
+                      </label>
+                      {lookingFile ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLookingFile(null);
+                            if (lookingInputRef.current) lookingInputRef.current.value = '';
+                          }}
+                          className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:text-red-400 dark:border-white/[0.08]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Side 2: Offering in Return + optional full track w/ 15-20s snippet */}
+                  <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      2. Offering in Return
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={160}
+                      value={offeringSummary}
+                      onChange={(e) => setOfferingSummary(e.target.value)}
+                      placeholder="e.g. Custom siren pack or unreleased ID..."
+                      className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
+                    />
+
+                    <input
+                      ref={offeringInputRef}
+                      id="bounty-offering-media"
+                      type="file"
+                      accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                      onChange={(e) => void handleOfferingFileChange(e)}
+                      disabled={postingBounty}
+                      className="sr-only"
+                    />
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="bounty-offering-media"
+                        className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-emerald-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                      >
+                        {offeringSnippetFile || offeringVideoTrimmedAsset ? (
+                          <>
+                            <Scissors className="h-3.5 w-3.5 text-emerald-400" />
+                            <span className="truncate text-emerald-600 dark:text-emerald-300">
+                              {offeringTitle || 'Offering'} ·{' '}
+                              {offeringSnippetDuration
+                                ? `${Math.round(offeringSnippetDuration)}s snippet`
+                                : '15–20s'}{' '}
+                              + Vault
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                            <span className="truncate">
+                              Optional Track (0:30+ · 15–20s snippet)
+                            </span>
+                          </>
+                        )}
+                      </label>
+                      {offeringSnippetFile || offeringVideoTrimmedAsset ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            bountyEpochRef.current += 1;
+                            bountyFullUploadPromiseRef.current = null;
+                            setOfferingSnippetFile(null);
+                            setOfferingFullAsset(null);
+                            setOfferingVideoTrimmedAsset(null);
+                            setOfferingTitle('');
+                            if (offeringInputRef.current) {
+                              offeringInputRef.current.value = '';
+                            }
+                          }}
+                          className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:text-red-400 dark:border-white/[0.08]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="min-w-[200px] flex-1 sm:max-w-xs">
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                      Genre
+                    </label>
+                    <select
+                      value={bountyGenre}
+                      onChange={(e) => setBountyGenre(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+                    >
+                      <option value={UNDETERMINED_GENRE}>{UNDETERMINED_GENRE}</option>
+                      {approvedGenres.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={postingBounty}
+                    className="aftloz-accent-bg inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                  >
+                    {postingBounty ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    <span>Post Want List Bounty</span>
+                  </button>
+                </div>
+              </form>
+            )
           ) : null}
 
           {bounties.length === 0 ? (
@@ -821,6 +1284,12 @@ export function TradesView({
                     bounty.provider === provider,
                 );
                 const canDelete = isOwn || isOwnerActor;
+                const offerPreviewUrl =
+                  bounty.offering_media_url ?? bounty.offeringTrack?.audio_url ?? null;
+                const offerPreviewType =
+                  bounty.offering_media_type ??
+                  bounty.offeringTrack?.media_type ??
+                  'audio';
 
                 return (
                   <article
@@ -871,7 +1340,7 @@ export function TradesView({
                         </div>
                       </div>
 
-                      <div className="mt-3 space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                      <div className="mt-3 space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
                         <div>
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
                             Looking For
@@ -879,14 +1348,57 @@ export function TradesView({
                           <p className="text-xs font-bold text-zinc-900 dark:text-white">
                             {bounty.looking_for}
                           </p>
+                          {bounty.looking_for_media_url ? (
+                            <div className="mt-2">
+                              {bounty.looking_for_media_type === 'video' ? (
+                                <VideoSnippetPlayer
+                                  trackId={`bounty-look-${bounty.id}`}
+                                  videoUrl={bounty.looking_for_media_url}
+                                  initialDurationSeconds={null}
+                                  title={bounty.looking_for}
+                                />
+                              ) : (
+                                <WaveformPlayer
+                                  trackId={`bounty-look-${bounty.id}`}
+                                  audioUrl={bounty.looking_for_media_url}
+                                  initialDurationSeconds={null}
+                                  trackTitle={bounty.looking_for}
+                                />
+                              )}
+                            </div>
+                          ) : null}
                         </div>
-                        <div className="border-t border-zinc-200/70 pt-2 dark:border-white/[0.06]">
+
+                        <div className="border-t border-zinc-200/70 pt-2.5 dark:border-white/[0.06]">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            Offering
+                            Offering in Return
                           </span>
                           <p className="text-xs text-zinc-700 dark:text-zinc-300">
                             {bounty.offering_summary}
                           </p>
+                          {offerPreviewUrl ? (
+                            <div className="mt-2">
+                              {offerPreviewType === 'video' ? (
+                                <VideoSnippetPlayer
+                                  trackId={`bounty-off-${bounty.id}`}
+                                  videoUrl={offerPreviewUrl}
+                                  initialDurationSeconds={null}
+                                  title={
+                                    bounty.offering_title ?? bounty.offering_summary
+                                  }
+                                />
+                              ) : (
+                                <WaveformPlayer
+                                  trackId={`bounty-off-${bounty.id}`}
+                                  audioUrl={offerPreviewUrl}
+                                  initialDurationSeconds={null}
+                                  trackTitle={
+                                    bounty.offering_title ?? bounty.offering_summary
+                                  }
+                                />
+                              )}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -898,9 +1410,7 @@ export function TradesView({
                         className="aftloz-accent-bg flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold hover:brightness-110"
                       >
                         <ArrowLeftRight className="h-3.5 w-3.5" />
-                        <span>
-                          {bounty.offeringTrack ? 'Offer Trade' : 'View Creator'}
-                        </span>
+                        <span>Offer Trade</span>
                       </button>
                     ) : null}
                   </article>
@@ -918,7 +1428,7 @@ export function TradesView({
             Sign in to view your Trade Inbox
           </h2>
           <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Accept requests, swap demos, and unlock full-length tracks.
+            Accept requests, swap 15–20s snippets, and unlock full-length tracks.
           </p>
           <button
             type="button"
@@ -956,7 +1466,7 @@ export function TradesView({
                     : 'No pending sent requests'}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Hit Trade on any demo in the feed to send a trade request.
+                  Hit Trade on any demo or Want List item to send a trade request.
                 </p>
               </div>
             );
@@ -973,6 +1483,15 @@ export function TradesView({
                 const otherUsername = otherProfile?.username;
                 const busy = busyId === offer.id;
                 const hasAttachedMedia = Boolean(offer.offered_audio_url);
+                const targetTitle =
+                  offer.targetTrack?.title ??
+                  offer.targetBounty?.offering_title ??
+                  offer.targetBounty?.looking_for ??
+                  'Demo';
+                const targetMediaType =
+                  offer.targetTrack?.media_type ??
+                  offer.targetBounty?.offering_media_type ??
+                  'audio';
 
                 return (
                   <article
@@ -1081,31 +1600,25 @@ export function TradesView({
                           Requested Demo
                         </p>
                         <div className="mt-0.5 flex items-center gap-1.5">
-                          {offer.targetTrack?.media_type === 'video' ? (
+                          {targetMediaType === 'video' ? (
                             <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                           ) : (
                             <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
                           <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                            {offer.targetTrack?.title ?? 'Demo'}
+                            {targetTitle}
                           </p>
                         </div>
                         <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                           <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                           <span>
                             {offer.status === 'pending'
-                              ? 'Full tracks exchange inside the Stage 2 Vault.'
+                              ? 'Mutual acceptance unlocks both full tracks instantly.'
                               : 'Request declined.'}
                           </span>
                         </div>
                       </div>
                     </div>
-
-                    {offer.message ? (
-                      <p className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 text-xs text-zinc-700 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300">
-                        {offer.message}
-                      </p>
-                    ) : null}
 
                     {isIncoming && offer.status === 'pending' ? (
                       <div className="mt-4 flex flex-wrap gap-2">
@@ -1140,7 +1653,8 @@ export function TradesView({
       {userId && provider && bountyOfferTarget ? (
         <TradeOfferModal
           isOpen={Boolean(bountyOfferTarget)}
-          targetTrack={bountyOfferTarget}
+          targetTrack={bountyOfferTarget.track}
+          targetBountyId={bountyOfferTarget.bountyId}
           userId={userId}
           provider={provider}
           isOwnerActor={isOwnerActor}

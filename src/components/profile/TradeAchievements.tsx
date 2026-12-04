@@ -86,7 +86,10 @@ export function TradeAchievements({
               className="h-3.5 w-3.5 text-[var(--aftloz-accent)]"
               aria-hidden="true"
             />
-            <span>{resolvedStats.successful_trades_count} Trades</span>
+            <span>
+              {resolvedStats.successful_trades_count} Completed{' '}
+              {resolvedStats.successful_trades_count === 1 ? 'Trade' : 'Trades'}
+            </span>
           </div>
           <span className="rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-cyan-800 dark:text-[var(--aftloz-accent)]">
             {unlockedCount} / {totalCount} Badges
@@ -143,7 +146,7 @@ export function TradeAchievements({
                   {unlockedCount} / {totalCount} Unlocked
                 </span>
                 <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-zinc-800 dark:bg-[var(--aftloz-surface)] dark:text-zinc-300">
-                  {resolvedStats.successful_trades_count}{' '}
+                  {resolvedStats.successful_trades_count} Completed{' '}
                   {resolvedStats.successful_trades_count === 1 ? 'Trade' : 'Trades'}
                 </span>
               </div>

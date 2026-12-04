@@ -8,7 +8,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {motion} from 'motion/react';
-import {useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useTheme} from '../../context/ThemeContext';
@@ -26,7 +26,6 @@ interface WaveformPlayerProps {
   authorName?: string;
   coverUrl?: string | null;
   coverTheme?: string | null;
-  maxPreviewSeconds?: number;
 }
 
 export function WaveformPlayer({
@@ -37,40 +36,54 @@ export function WaveformPlayer({
   authorName = 'AFTLOZ Artist',
   coverUrl = null,
   coverTheme = null,
-  maxPreviewSeconds,
 }: WaveformPlayerProps) {
   const {
     activeTrackId,
+    isPlaying: globalIsPlaying,
+    isLooping,
+    currentTime: globalCurrentTime,
+    duration: globalDuration,
     defaultVolume,
-    registerAudio,
+    setDefaultVolume,
+    toggleLoop,
     updateTrackMeta,
     requestPlay,
-    notifyPaused,
-    handleTrackEnded,
+    togglePlayPause,
+    seekTo,
   } = useAudioPlayer();
   const {isDarkSurface, activeThemeMeta} = useTheme();
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const waveformRef = useRef<HTMLDivElement | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const gainNodeRef = useRef<GainNode | null>(null);
+  const prevNonZeroVolRef = useRef<number>(defaultVolume > 0 ? defaultVolume : 0.85);
 
   const [isVisible, setIsVisible] = useState(false);
   const [waveformReady, setWaveformReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isLooping, setIsLooping] = useState(false);
-  const [localVolume, setLocalVolume] = useState<number>(defaultVolume);
-  const [muted, setMuted] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState<number>(
+  const [localDuration, setLocalDuration] = useState<number>(
     initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
   );
   const [audioError, setAudioError] = useState<string | null>(null);
 
   const safeUrl = isSafeHttpUrl(audioUrl) ? optimizeAudioStreamUrl(audioUrl) : '';
+  const isActive = activeTrackId === trackId;
+  const isPlaying = isActive && globalIsPlaying;
+  const currentTime = isActive ? globalCurrentTime : 0;
+  const effectiveDuration =
+    isActive && globalDuration > 0
+      ? globalDuration
+      : localDuration > 0
+        ? localDuration
+        : initialDurationSeconds && initialDurationSeconds > 0
+          ? initialDurationSeconds
+          : 0;
+
+  useEffect(() => {
+    if (defaultVolume > 0) {
+      prevNonZeroVolRef.current = defaultVolume;
+    }
+  }, [defaultVolume]);
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -78,92 +91,36 @@ export function WaveformPlayer({
       title: trackTitle,
       author: authorName,
       mediaType: 'audio',
+      audioUrl: safeUrl,
       coverUrl,
       coverTheme,
-      durationSeconds: duration > 0 ? duration : initialDurationSeconds,
+      durationSeconds: effectiveDuration > 0 ? effectiveDuration : initialDurationSeconds,
     }),
-    [trackId, trackTitle, authorName, coverUrl, coverTheme, duration, initialDurationSeconds],
-  );
-
-  const applyVolume = useCallback(
-    (vol: number, isMuted: boolean) => {
-      const el = audioRef.current;
-      if (!el) return;
-      const effective = isMuted ? 0 : Math.min(1, Math.max(0, vol));
-      el.muted = isMuted;
-
-      try {
-        el.volume = effective;
-      } catch {
-        // Ignore read-only volume assignment errors on iOS
-      }
-
-      const nativeIgnored =
-        effective < 0.99 && Math.abs(el.volume - effective) > 0.05;
-
-      if (nativeIgnored && !gainNodeRef.current && typeof window !== 'undefined') {
-        try {
-          const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as {webkitAudioContext?: typeof AudioContext})
-              .webkitAudioContext;
-          if (AudioCtx) {
-            const ctx = new AudioCtx();
-            const source = ctx.createMediaElementSource(el);
-            const gain = ctx.createGain();
-            gain.gain.value = effective;
-            source.connect(gain);
-            gain.connect(ctx.destination);
-            audioCtxRef.current = ctx;
-            gainNodeRef.current = gain;
-          }
-        } catch {
-          // Graceful fallback
-        }
-      }
-
-      if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = effective;
-        if (audioCtxRef.current?.state === 'suspended') {
-          void audioCtxRef.current.resume().catch(() => undefined);
-        }
-      }
-    },
-    [],
+    [
+      trackId,
+      trackTitle,
+      authorName,
+      safeUrl,
+      coverUrl,
+      coverTheme,
+      effectiveDuration,
+      initialDurationSeconds,
+    ],
   );
 
   useEffect(() => {
-    registerAudio(trackId, audioRef.current, trackMeta);
-    return () => {
-      registerAudio(trackId, null);
-      if (audioCtxRef.current) {
-        void audioCtxRef.current.close().catch(() => undefined);
-        audioCtxRef.current = null;
-        gainNodeRef.current = null;
-      }
-    };
-  }, [trackId, registerAudio, trackMeta]);
-
-  useEffect(() => {
+    if (!safeUrl) return;
     updateTrackMeta(trackId, trackMeta);
-  }, [trackId, trackMeta, updateTrackMeta]);
-
-  useEffect(() => {
-    setLocalVolume(defaultVolume);
-  }, [defaultVolume]);
-
-  useEffect(() => {
-    applyVolume(localVolume, muted);
-  }, [localVolume, muted, applyVolume]);
-
-  useEffect(() => {
-    if (activeTrackId !== trackId && isPlaying) {
-      setIsPlaying(false);
-    }
-  }, [activeTrackId, trackId, isPlaying]);
+  }, [trackId, safeUrl, trackMeta, updateTrackMeta]);
 
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
+
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+
+  const trackMetaRef = useRef(trackMeta);
+  trackMetaRef.current = trackMeta;
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -189,13 +146,12 @@ export function WaveformPlayer({
   useEffect(() => {
     if (!isVisible || !safeUrl || fallbackMode) return;
     const container = waveformRef.current;
-    const audioEl = audioRef.current;
-    if (!container || !audioEl) return;
+    if (!container) return;
 
     let destroyed = false;
     const ws = WaveSurfer.create({
       container,
-      media: audioEl,
+      url: safeUrl,
       waveColor: isDarkSurface ? '#475569' : '#CBD5E1',
       progressColor: activeThemeMeta.accentHex,
       cursorColor: activeThemeMeta.secondaryHex,
@@ -213,9 +169,30 @@ export function WaveformPlayer({
 
     ws.on('ready', (wsDuration) => {
       if (destroyed) return;
+      try {
+        ws.setMuted(true);
+      } catch {
+        // Ignore if muted setter is unavailable
+      }
       setWaveformReady(true);
       if (Number.isFinite(wsDuration) && wsDuration > 0) {
-        setDuration(wsDuration);
+        setLocalDuration(wsDuration);
+      }
+      if (isActiveRef.current && globalCurrentTime > 0) {
+        try {
+          ws.setTime(globalCurrentTime);
+        } catch {
+          // Ignore sync failure
+        }
+      }
+    });
+
+    ws.on('interaction', (newTime) => {
+      if (destroyed || !Number.isFinite(newTime)) return;
+      if (isActiveRef.current) {
+        seekTo(newTime);
+      } else {
+        requestPlay(trackId, trackMetaRef.current, newTime);
       }
     });
 
@@ -245,45 +222,39 @@ export function WaveformPlayer({
     });
   }, [isDarkSurface, activeThemeMeta.accentHex, activeThemeMeta.secondaryHex]);
 
-  const handleTogglePlay = async () => {
-    const el = audioRef.current;
-    if (!el || !safeUrl) {
+  useEffect(() => {
+    const ws = wavesurferRef.current;
+    if (!ws || !waveformReady) return;
+    const targetTime = isActive ? currentTime : 0;
+    try {
+      if (Math.abs(ws.getCurrentTime() - targetTime) > 0.2) {
+        ws.setTime(targetTime);
+      }
+    } catch {
+      // Safe fallback
+    }
+  }, [isActive, currentTime, waveformReady]);
+
+  const handleTogglePlay = () => {
+    if (!safeUrl) {
       setAudioError('Invalid audio URL.');
       return;
     }
     setAudioError(null);
-
-    if (el.paused) {
-      if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
-        el.currentTime = 0;
-        setCurrentTime(0);
-      }
-      requestPlay(trackId, trackMeta);
-      applyVolume(localVolume, muted);
-      if (audioCtxRef.current?.state === 'suspended') {
-        void audioCtxRef.current.resume().catch(() => undefined);
-      }
-      try {
-        await el.play();
-        setIsPlaying(true);
-      } catch (err) {
-        apiLogger.error('WaveformPlayer', 'Playback failed', err, {trackId});
-        setIsPlaying(false);
-        notifyPaused(trackId);
-        setAudioError('Could not stream this audio track.');
-      }
+    if (isActive) {
+      togglePlayPause();
     } else {
-      el.pause();
-      setIsPlaying(false);
-      notifyPaused(trackId);
+      requestPlay(trackId, trackMeta);
     }
   };
 
   const handleSeekToStart = () => {
-    const el = audioRef.current;
-    if (!el) return;
-    el.currentTime = 0;
-    setCurrentTime(0);
+    if (!safeUrl) return;
+    if (isActive) {
+      seekTo(0);
+    } else {
+      requestPlay(trackId, trackMeta, 0);
+    }
     try {
       wavesurferRef.current?.setTime(0);
     } catch {
@@ -292,28 +263,28 @@ export function WaveformPlayer({
   };
 
   const handleFallbackSeek = (e: ChangeEvent<HTMLInputElement>) => {
-    const el = audioRef.current;
     const rawTarget = Number(e.target.value);
-    if (!el || !Number.isFinite(rawTarget)) return;
-    const targetTime = maxPreviewSeconds ? Math.min(maxPreviewSeconds, rawTarget) : rawTarget;
-    el.currentTime = targetTime;
-    setCurrentTime(targetTime);
+    if (!Number.isFinite(rawTarget)) return;
+    if (isActive) {
+      seekTo(rawTarget);
+    } else {
+      requestPlay(trackId, trackMeta, rawTarget);
+    }
   };
 
   const handleVolumeChange = (e: ChangeEvent<HTMLInputElement>) => {
     const next = Number(e.target.value);
     if (!Number.isFinite(next)) return;
-    const clamped = Math.min(1, Math.max(0, next));
-    setLocalVolume(clamped);
-    const nextMuted = clamped === 0;
-    setMuted(nextMuted);
-    applyVolume(clamped, nextMuted);
+    setDefaultVolume(Math.min(1, Math.max(0, next)));
   };
 
-  const effectiveDuration =
-    maxPreviewSeconds && duration > 0
-      ? Math.min(duration, maxPreviewSeconds)
-      : maxPreviewSeconds ?? duration;
+  const handleToggleMute = () => {
+    if (defaultVolume === 0) {
+      setDefaultVolume(prevNonZeroVolRef.current > 0 ? prevNonZeroVolRef.current : 0.75);
+    } else {
+      setDefaultVolume(0);
+    }
+  };
 
   const progressPercent =
     effectiveDuration > 0
@@ -338,67 +309,6 @@ export function WaveformPlayer({
           : 'border-zinc-200 bg-zinc-50 dark:border-white/[0.08] dark:bg-[#0B0A0E]'
       }`}
     >
-      <audio
-        ref={audioRef}
-        src={safeUrl}
-        preload="metadata"
-        crossOrigin="anonymous"
-        onLoadedMetadata={(e) => {
-          const raw = e.currentTarget.duration;
-          if (Number.isFinite(raw) && raw > 0) setDuration(raw);
-          applyVolume(localVolume, muted);
-        }}
-        onTimeUpdate={(e) => {
-          const el = e.currentTarget;
-          if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
-            el.pause();
-            el.currentTime = 0;
-            setCurrentTime(0);
-            setIsPlaying(false);
-            notifyPaused(trackId);
-            return;
-          }
-          setCurrentTime(el.currentTime);
-        }}
-        onPause={() => {
-          setIsPlaying(false);
-          notifyPaused(trackId);
-        }}
-        onPlay={() => {
-          requestPlay(trackId, trackMeta);
-          setIsPlaying(true);
-        }}
-        onEnded={() => {
-          const el = audioRef.current;
-          if (isLooping && el) {
-            el.currentTime = 0;
-            setCurrentTime(0);
-            try {
-              wavesurferRef.current?.setTime(0);
-            } catch {
-              // Ignore
-            }
-            requestPlay(trackId, trackMeta);
-            void el
-              .play()
-              .then(() => setIsPlaying(true))
-              .catch(() => {
-                setIsPlaying(false);
-                notifyPaused(trackId);
-              });
-            return;
-          }
-          setIsPlaying(false);
-          setCurrentTime(0);
-          handleTrackEnded(trackId);
-        }}
-        onError={() => {
-          setIsPlaying(false);
-          notifyPaused(trackId);
-          setAudioError('Audio failed to load.');
-        }}
-      />
-
       <div className="flex items-center gap-2.5 sm:gap-3">
         <motion.button
           type="button"
@@ -480,11 +390,6 @@ export function WaveformPlayer({
               </span>
               <span>/</span>
               <span>{formatAudioTime(effectiveDuration)}</span>
-              {maxPreviewSeconds ? (
-                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-500">
-                  {maxPreviewSeconds}s Preview
-                </span>
-              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -500,7 +405,7 @@ export function WaveformPlayer({
 
               <button
                 type="button"
-                onClick={() => setIsLooping((prev) => !prev)}
+                onClick={toggleLoop}
                 aria-pressed={isLooping}
                 aria-label={isLooping ? `Disable loop for ${trackTitle}` : `Loop ${trackTitle}`}
                 title={isLooping ? 'Loop ON' : 'Loop OFF'}
@@ -516,21 +421,12 @@ export function WaveformPlayer({
               <div className="group/vol relative flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                 <button
                   type="button"
-                  onClick={() => {
-                    const nextMuted = !muted;
-                    setMuted(nextMuted);
-                    if (!nextMuted && localVolume === 0) {
-                      setLocalVolume(0.75);
-                      applyVolume(0.75, false);
-                    } else {
-                      applyVolume(localVolume, nextMuted);
-                    }
-                  }}
-                  aria-label={muted ? 'Unmute track' : 'Mute track'}
-                  title={muted ? 'Unmute' : 'Volume'}
+                  onClick={handleToggleMute}
+                  aria-label={defaultVolume === 0 ? 'Unmute track' : 'Mute track'}
+                  title={defaultVolume === 0 ? 'Unmute' : 'Volume'}
                   className="flex h-7 w-7 items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
                 >
-                  {muted || localVolume === 0 ? (
+                  {defaultVolume === 0 ? (
                     <VolumeX className="h-3.5 w-3.5 text-[#FF4D5A]" aria-hidden="true" />
                   ) : (
                     <Volume2 className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
@@ -542,7 +438,7 @@ export function WaveformPlayer({
                     min={0}
                     max={1}
                     step={0.05}
-                    value={muted ? 0 : localVolume}
+                    value={defaultVolume}
                     onChange={handleVolumeChange}
                     aria-label={`Volume for ${trackTitle}`}
                     style={{accentColor: activeThemeMeta.accentHex}}

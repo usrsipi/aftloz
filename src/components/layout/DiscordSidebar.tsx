@@ -4,7 +4,6 @@ import {
   Bell,
   Crown,
   Home,
-  ListChecks,
   LogIn,
   LogOut,
   MessageCircle,
@@ -26,7 +25,6 @@ export type SidebarChannel =
   | 'home'
   | 'demos'
   | 'trades'
-  | 'bounties'
   | 'crews'
   | 'notifications'
   | 'messages'
@@ -77,9 +75,7 @@ export function DiscordSidebar({
       : route.kind === 'tradez'
         ? 'demos'
         : route.kind === 'trades'
-          ? route.initialSubTab === 'bounties'
-            ? 'bounties'
-            : 'trades'
+          ? 'trades'
           : route.kind === 'crews'
             ? 'crews'
             : route.kind === 'notifications'
@@ -97,7 +93,7 @@ export function DiscordSidebar({
     onCloseMobileDrawer();
   };
 
-  const isVipFounder = profile?.is_owner === true;
+  const isOwnerUser = profile?.is_owner === true;
   const displayName = profile ? getDisplayName(profile, '@member') : '@member';
   const handleTag = profile ? getHandleTag(profile) : null;
 
@@ -225,12 +221,6 @@ export function DiscordSidebar({
               badgeTone: 'accent',
               isMobileDrawer,
             })}
-            {renderNavItem({
-              id: 'bounties',
-              label: 'Want List',
-              icon: ListChecks,
-              isMobileDrawer,
-            })}
           </div>
         </div>
 
@@ -265,12 +255,12 @@ export function DiscordSidebar({
         </div>
 
         {/* Dedicated Owner Hub Section (visible ONLY when is_owner === true) */}
-        {isVipFounder ? (
+        {isOwnerUser ? (
           <>
             <div className="my-3.5 border-t border-[#FFB800]/25" />
             <div className="space-y-1">
               <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-[#FFB800]">
-                Founder Control
+                Owner Control
               </p>
               <button
                 type="button"
@@ -325,15 +315,17 @@ export function DiscordSidebar({
                 username={profile.username}
                 avatarUrl={profile.avatar_url}
                 size="sm"
-                isOwner={isVipFounder}
+                isOwner={isOwnerUser}
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
-                  <span className="truncate">{displayName}</span>
-                  {isVipFounder ? (
+                  <span className={`truncate ${isOwnerUser ? 'aftloz-owner-rainbow font-extrabold' : ''}`}>
+                    {displayName}
+                  </span>
+                  {isOwnerUser ? (
                     <Crown
                       className="h-3 w-3 shrink-0 text-[#FFB800]"
-                      aria-label="Founder"
+                      aria-label="Owner"
                     />
                   ) : null}
                 </span>

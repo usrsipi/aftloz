@@ -1,7 +1,8 @@
-import {Crown, MessageSquare, Users, X} from 'lucide-react';
+import {Crown, MessageSquare, Sparkles, Users, X} from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
 import {useEffect, useMemo, useState} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
+import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isProfileSuspended, isProfileTimedOut} from '../../services/authService';
@@ -43,7 +44,7 @@ export function MemberListSidebar({
   const popover = useProfilePopover();
   const [rightTab, setRightTab] = useState<'members' | 'chat'>('members');
 
-  const {onlineMembers, offlineMembers} = useMemo(() => {
+  const {onlineMembers, offlineMembers, recentlyJoinedMembers} = useMemo(() => {
     const online: MemberProfile[] = [];
     const offline: MemberProfile[] = [];
 
@@ -60,7 +61,19 @@ export function MemberListSidebar({
       else offline.push(m);
     }
 
-    return {onlineMembers: online, offlineMembers: offline};
+    const recent = [...members]
+      .filter((m) => Boolean(m.username))
+      .sort(
+        (a, b) =>
+          new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime(),
+      )
+      .slice(0, 4);
+
+    return {
+      onlineMembers: online,
+      offlineMembers: offline,
+      recentlyJoinedMembers: recent,
+    };
   }, [members, onlineKeys]);
 
   const renderMemberRow = (
@@ -113,7 +126,7 @@ export function MemberListSidebar({
             <span
               className={`truncate text-xs font-bold ${
                 isVip
-                  ? 'text-amber-700 dark:text-amber-400'
+                  ? 'aftloz-owner-rainbow font-extrabold'
                   : 'text-zinc-800 dark:text-zinc-200'
               }`}
             >
@@ -122,7 +135,7 @@ export function MemberListSidebar({
             {isVip ? (
               <Crown
                 className="h-3 w-3 shrink-0 text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.75)]"
-                aria-label="Founder"
+                aria-label="Owner"
               />
             ) : null}
             {suspended ? (
@@ -137,10 +150,10 @@ export function MemberListSidebar({
             <ProviderBadge provider={m.provider} compact className="ml-auto" />
           </div>
           {isVip ? (
-            <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-amber-600/90 dark:text-amber-400/85">
+            <span className="aftloz-owner-rainbow block truncate text-[10px] font-extrabold uppercase tracking-wider">
               {hasDistinctDisplayName(m) && getHandleTag(m)
-                ? `${getHandleTag(m)} · Founder`
-                : 'Founder'}
+                ? `${getHandleTag(m)} · Owner`
+                : 'Owner'}
             </span>
           ) : m.crew?.crew_name ? (
             <span className="aftloz-accent-text block truncate text-[10px] font-medium">
@@ -239,6 +252,52 @@ export function MemberListSidebar({
 
         {rightTab === 'members' ? (
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+            {recentlyJoinedMembers.length > 0 ? (
+              <div>
+                <p className="flex items-center gap-1.5 px-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--aftloz-accent)]">
+                  <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Recently Joined</span>
+                </p>
+                <div className="mt-1.5 space-y-0.5">
+                  {recentlyJoinedMembers.map((m) => {
+                    const isVip = m.is_owner === true;
+                    const key = buildMemberKey(m.id, m.provider);
+                    const isOnline = onlineKeys.has(key);
+                    return (
+                      <button
+                        key={`recent-${key}`}
+                        type="button"
+                        onClick={(e) => {
+                          if (isMobileDrawer) onCloseMobile();
+                          popover?.openPopover(m, isMobileDrawer ? null : e.currentTarget);
+                        }}
+                        className="group flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-zinc-200/70 dark:hover:bg-white/[0.05]"
+                      >
+                        <UserAvatar
+                          username={m.username}
+                          avatarUrl={m.avatar_url}
+                          size="xs"
+                          isOwner={isVip}
+                        />
+                        <span
+                          className={`min-w-0 flex-1 truncate text-[11px] font-bold ${
+                            isVip
+                              ? 'aftloz-owner-rainbow font-extrabold'
+                              : 'text-zinc-800 dark:text-zinc-200'
+                          }`}
+                        >
+                          {getDisplayName(m)}
+                        </span>
+                        <span className="shrink-0 font-mono text-[9px] tabular-nums text-zinc-400">
+                          {isOnline ? 'live' : formatRelativeTime(m.created_at)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             <div>
               <p className="flex items-center gap-1.5 px-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />

@@ -110,7 +110,9 @@ export function CommentItem({
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
-              <span>{commentDisplayName}</span>
+              <span className={isVipFounder ? 'aftloz-owner-rainbow' : undefined}>
+                {commentDisplayName}
+              </span>
               {showHandleInline ? (
                 <span className="font-mono text-[10px] font-normal text-zinc-400">
                   {commentHandle}
@@ -119,7 +121,7 @@ export function CommentItem({
               {isVipFounder ? (
                 <Crown
                   className="h-3 w-3 text-amber-400 drop-shadow-[0_0_5px_rgba(245,158,11,0.8)]"
-                  aria-label="Founder"
+                  aria-label="Owner"
                 />
               ) : null}
             </button>
@@ -138,8 +140,8 @@ export function CommentItem({
           <ProviderBadge provider={comment.profile?.provider ?? comment.provider} compact />
 
           {isVipFounder ? (
-            <span className="inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-amber-300">
-              FOUNDER
+            <span className="aftloz-owner-badge-rainbow inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-amber-300">
+              Owner
             </span>
           ) : null}
 

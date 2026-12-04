@@ -20,7 +20,6 @@ interface VideoSnippetPlayerProps {
   initialDurationSeconds?: number | null;
   title: string;
   authorName?: string;
-  maxPreviewSeconds?: number;
 }
 
 export function VideoSnippetPlayer({
@@ -29,7 +28,6 @@ export function VideoSnippetPlayer({
   initialDurationSeconds = null,
   title,
   authorName = 'AFTLOZ Artist',
-  maxPreviewSeconds,
 }: VideoSnippetPlayerProps) {
   const {
     activeTrackId,
@@ -110,10 +108,6 @@ export function VideoSnippetPlayer({
 
     setVideoError(null);
     if (el.paused) {
-      if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
-        el.currentTime = 0;
-        setCurrentTime(0);
-      }
       requestPlay(trackId, trackMeta);
       try {
         await el.play();
@@ -161,15 +155,11 @@ export function VideoSnippetPlayer({
     const el = videoRef.current;
     const rawTarget = Number(e.target.value);
     if (!el || !Number.isFinite(rawTarget)) return;
-    const targetTime = maxPreviewSeconds ? Math.min(maxPreviewSeconds, rawTarget) : rawTarget;
-    el.currentTime = targetTime;
-    setCurrentTime(targetTime);
+    el.currentTime = rawTarget;
+    setCurrentTime(rawTarget);
   };
 
-  const effectiveDuration =
-    maxPreviewSeconds && duration > 0
-      ? Math.min(duration, maxPreviewSeconds)
-      : maxPreviewSeconds ?? duration;
+  const effectiveDuration = duration;
 
   const progressPercent =
     effectiveDuration > 0
@@ -206,16 +196,7 @@ export function VideoSnippetPlayer({
             if (Number.isFinite(raw) && raw > 0) setDuration(raw);
           }}
           onTimeUpdate={(e) => {
-            const el = e.currentTarget;
-            if (maxPreviewSeconds && el.currentTime >= maxPreviewSeconds) {
-              el.pause();
-              el.currentTime = 0;
-              setCurrentTime(0);
-              setIsPlaying(false);
-              notifyPaused(trackId);
-              return;
-            }
-            setCurrentTime(el.currentTime);
+            setCurrentTime(e.currentTarget.currentTime);
           }}
           onPause={() => {
             setIsPlaying(false);
@@ -249,12 +230,6 @@ export function VideoSnippetPlayer({
               <Play className="ml-0.5 h-6 w-6 fill-current" />
             </span>
           </button>
-        ) : null}
-
-        {maxPreviewSeconds ? (
-          <span className="absolute right-2.5 top-2.5 rounded-lg bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-400 backdrop-blur-md">
-            {maxPreviewSeconds}s Blind Preview
-          </span>
         ) : null}
       </div>
 

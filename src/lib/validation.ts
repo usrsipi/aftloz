@@ -3,8 +3,10 @@ import {ALLOWED_REACTION_EMOJIS} from '../types/database';
 
 export const MAX_MEDIA_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
 export const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB
-export const MAX_VIDEO_DURATION_SECONDS = 60; // 1:00
-export const MAX_AUDIO_DURATION_SECONDS = 60; // 1:00
+export const MIN_FULL_MEDIA_SECONDS = 30; // 0:30 minimum for full-length tracks
+export const MIN_SNIPPET_SECONDS = 15;
+export const MAX_SNIPPET_SECONDS = 20;
+export const DEFAULT_SNIPPET_SECONDS = 20;
 
 export function buildAutoTitleFromFilename(fileName: string): string {
   const withoutExt = fileName.trim().replace(/\.[^/.]+$/, '');

@@ -293,17 +293,23 @@ export function ProfileHero({
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                <h1
+                  className={`truncate font-display text-2xl font-extrabold tracking-tight ${
+                    profile.is_owner === true
+                      ? 'aftloz-owner-rainbow'
+                      : 'text-zinc-900 dark:text-white'
+                  }`}
+                >
                   {getDisplayName(profile)}
                 </h1>
                 <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
                 {profile.is_owner === true ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/60 bg-gradient-to-r from-amber-500/20 to-red-500/10 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_16px_-4px_rgba(245,158,11,0.65)] dark:text-amber-400">
+                  <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1 rounded-lg border px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-800 shadow-[0_0_16px_-4px_rgba(245,158,11,0.55)] dark:text-amber-300">
                     <Crown
                       className="h-3.5 w-3.5 fill-amber-400/35 text-amber-400"
                       aria-hidden="true"
                     />
-                    <span>FOUNDER</span>
+                    <span>Owner</span>
                   </span>
                 ) : null}
                 <span

@@ -206,6 +206,24 @@ export function TradezPage({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
 
+  const savedDesktopSidebarRef = useRef<boolean | null>(null);
+  const prevRouteKindRef = useRef<AppRoute['kind']>(route.kind);
+
+  useEffect(() => {
+    const prevKind = prevRouteKindRef.current;
+    if (route.kind === 'trades' && prevKind !== 'trades') {
+      savedDesktopSidebarRef.current = desktopPanelOpen;
+      setDesktopPanelOpen(false);
+      setMembersOpen(false);
+    } else if (route.kind !== 'trades' && prevKind === 'trades') {
+      if (savedDesktopSidebarRef.current !== null) {
+        setDesktopPanelOpen(savedDesktopSidebarRef.current);
+        savedDesktopSidebarRef.current = null;
+      }
+    }
+    prevRouteKindRef.current = route.kind;
+  }, [route.kind, desktopPanelOpen]);
+
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
 
@@ -599,8 +617,6 @@ export function TradezPage({
         onNavigate({kind: 'tradez', mediaTab: 'all'});
       } else if (channel === 'trades') {
         onNavigate({kind: 'trades', initialSubTab: 'trades'});
-      } else if (channel === 'bounties') {
-        onNavigate({kind: 'trades', initialSubTab: 'bounties'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
       } else if (channel === 'notifications') {
@@ -1563,6 +1579,7 @@ export function TradezPage({
                   provider={activeProvider}
                   profile={profile}
                   tracks={tracks}
+                  members={members}
                   isTimedOut={timeoutInfo.timedOut}
                   onNavigate={onNavigate}
                   onOpenSignIn={openSignInModal}
@@ -1598,6 +1615,7 @@ export function TradezPage({
                     provider={activeProvider}
                     isOwnerActor={profile?.is_owner === true}
                     isTimedOut={timeoutInfo.timedOut}
+                    completedTradesCount={profile?.successful_trades_count ?? 0}
                     approvedGenres={approvedGenres}
                     initialSubTab={route.initialSubTab}
                     initialRoomId={initialTradeRoomId}
@@ -1736,7 +1754,7 @@ export function TradezPage({
                           Live Feed
                         </h1>
                         <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                          Audio &amp; Rig Videos
+                          Audio &amp; Video Demos
                         </p>
                       </div>
 

@@ -8,14 +8,15 @@ import {
   Pause,
   Play,
   ShieldCheck,
+  Sparkles,
   Trophy,
 } from 'lucide-react';
 import {motion} from 'motion/react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
-import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
+import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import type {AppRoute} from '../../lib/routing';
@@ -25,6 +26,7 @@ import {tradeService} from '../../services/tradeService';
 import type {
   AuthProviderType,
   CrewLeaderboardEntry,
+  MemberProfile,
   Profile,
   TrackWithDetails,
   TradeRoomWithDetails,
@@ -33,6 +35,7 @@ import {LobbyChatPanel} from '../community/LobbyChatPanel';
 import {AftlozLogo} from '../layout/AftlozLogo';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 import {LeaderboardSkeleton} from '../layout/SkeletonLoaders';
+import {UserAvatar} from '../layout/UserAvatar';
 
 interface HomeViewProps {
   isSignedIn: boolean;
@@ -40,6 +43,7 @@ interface HomeViewProps {
   provider: AuthProviderType | null;
   profile: Profile | null;
   tracks: TrackWithDetails[];
+  members: MemberProfile[];
   isTimedOut?: boolean;
   onNavigate: (route: AppRoute) => void;
   onOpenSignIn: (reason?: string) => void;
@@ -60,18 +64,19 @@ function HomeTrendingCard({
   const {
     activeTrackId,
     isPlaying,
-    registerAudio,
+    updateTrackMeta,
     requestPlay,
-    notifyPaused,
-    handleTrackEnded,
+    togglePlayPause,
   } = useAudioPlayer();
-  const {showError} = useToast();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const authorName = getDisplayName(track.profile, 'Producer');
   const safeCover = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const themeOpt = getCoverThemeOption(track.cover_theme);
   const fires = track.reactions.find((r) => r.emoji === '🔥')?.count ?? 0;
+  const optimizedAudioUrl = useMemo(
+    () => (isSafeHttpUrl(track.audio_url) ? optimizeAudioStreamUrl(track.audio_url) : ''),
+    [track.audio_url],
+  );
 
   const meta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -79,6 +84,7 @@ function HomeTrendingCard({
       title: track.title,
       author: authorName,
       mediaType: track.media_type,
+      audioUrl: optimizedAudioUrl,
       coverUrl: safeCover,
       coverTheme: track.cover_theme ?? themeOpt.id,
       durationSeconds: track.duration_seconds,
@@ -90,40 +96,26 @@ function HomeTrendingCard({
       track.cover_theme,
       track.duration_seconds,
       authorName,
+      optimizedAudioUrl,
       safeCover,
       themeOpt.id,
     ],
   );
 
   useEffect(() => {
-    const el = audioRef.current;
-    registerAudio(track.id, el, meta);
-    return () => {
-      registerAudio(track.id, null);
-    };
-  }, [track.id, registerAudio, meta]);
+    if (!optimizedAudioUrl) return;
+    updateTrackMeta(track.id, meta);
+  }, [track.id, optimizedAudioUrl, meta, updateTrackMeta]);
 
   const isActive = activeTrackId === track.id;
   const isPlayingHere = isActive && isPlaying;
-  const optimizedAudioUrl = useMemo(
-    () => optimizeAudioStreamUrl(track.audio_url),
-    [track.audio_url],
-  );
 
-  const handleTogglePlay = async () => {
-    const el = audioRef.current;
-    if (!el) return;
-    if (!el.paused) {
-      el.pause();
-      notifyPaused(track.id);
-      return;
-    }
-    requestPlay(track.id, meta);
-    try {
-      await el.play();
-    } catch {
-      notifyPaused(track.id);
-      showError('Playback failed', 'Could not stream this audio.');
+  const handleTogglePlay = () => {
+    if (!optimizedAudioUrl) return;
+    if (isActive) {
+      togglePlayPause();
+    } else {
+      requestPlay(track.id, meta);
     }
   };
 
@@ -139,14 +131,6 @@ function HomeTrendingCard({
           : 'border-zinc-200/80 bg-zinc-50/80 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/80 dark:hover:border-white/[0.16]'
       }`}
     >
-      <audio
-        ref={audioRef}
-        src={optimizedAudioUrl}
-        preload="metadata"
-        onPause={() => notifyPaused(track.id)}
-        onEnded={() => handleTrackEnded(track.id)}
-        className="hidden"
-      />
 
       {/* Instant-play artwork trigger */}
       <motion.button
@@ -234,6 +218,7 @@ export function HomeView({
   provider,
   profile,
   tracks,
+  members,
   isTimedOut = false,
   onNavigate,
   onOpenSignIn,
@@ -280,6 +265,16 @@ export function HomeView({
     () => tracks.filter((t) => t.media_type === 'video').slice(0, 4),
     [tracks],
   );
+
+  const recentlyJoinedMembers = useMemo(() => {
+    return [...members]
+      .filter((m) => Boolean(m.username))
+      .sort(
+        (a, b) =>
+          new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime(),
+      )
+      .slice(0, 5);
+  }, [members]);
 
   const myOwnTracksCount = useMemo(
     () =>
@@ -422,15 +417,15 @@ export function HomeView({
             )}
           </div>
 
-          {/* Rig Clips & Live Trades */}
+          {/* Video Clips & Live Trades */}
           <div className="grid gap-5 md:grid-cols-2">
-            {/* Recent Rig Videos */}
+            {/* Recent Video Clips */}
             <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
               <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2">
                   <Film className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
                   <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                    Recent Rig Clips
+                    Recent Video Clips
                   </h2>
                 </div>
                 <button
@@ -444,7 +439,7 @@ export function HomeView({
 
               {recentVideos.length === 0 ? (
                 <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  No rig video clips uploaded yet.
+                  No video clips uploaded yet.
                 </p>
               ) : (
                 <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
@@ -598,6 +593,57 @@ export function HomeView({
               </div>
             )}
           </div>
+
+          {recentlyJoinedMembers.length > 0 ? (
+            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
+              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
+                  <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
+                    New Members
+                  </h2>
+                </div>
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  Recent
+                </span>
+              </div>
+
+              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
+                {recentlyJoinedMembers.map((member) => {
+                  const isOwnerMember = member.is_owner === true;
+                  return (
+                    <button
+                      key={`${member.id}:${member.provider ?? 'google'}`}
+                      type="button"
+                      onClick={() =>
+                        member.username && onNavigateToProfile(member.username)
+                      }
+                      className="group flex w-full items-center gap-2.5 py-2 text-left"
+                    >
+                      <UserAvatar
+                        username={member.username}
+                        avatarUrl={member.avatar_url}
+                        size="xs"
+                        isOwner={isOwnerMember}
+                      />
+                      <span
+                        className={`min-w-0 flex-1 truncate text-xs font-bold transition-colors group-hover:text-[var(--aftloz-accent)] ${
+                          isOwnerMember
+                            ? 'aftloz-owner-rainbow font-extrabold'
+                            : 'text-zinc-800 dark:text-zinc-100'
+                        }`}
+                      >
+                        {getDisplayName(member)}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                        {formatRelativeTime(member.created_at)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </section>

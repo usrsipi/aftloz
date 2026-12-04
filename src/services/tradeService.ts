@@ -13,6 +13,8 @@ import {
   type AuthProviderType,
   type CrewSummary,
   type MediaType,
+  type MediaVaultEntityType,
+  type MediaVaultRecord,
   type ProfileSummary,
   type TradeBountyRecord,
   type TradeOfferRecord,
@@ -108,7 +110,8 @@ export const downloadAudioFile = downloadMediaFile;
 
 async function fetchProfilesAndTracksMaps(params: {
   userIds: string[];
-  trackIds: string[];
+  trackIds: Array<string | null | undefined>;
+  bountyIds?: Array<string | null | undefined>;
 }): Promise<{
   profileMap: Map<string, ProfileSummary>;
   trackMap: Map<
@@ -122,6 +125,7 @@ async function fetchProfilesAndTracksMaps(params: {
       duration_seconds: number | null;
     }
   >;
+  bountyMap: Map<string, TradeBountyRecord>;
 }> {
   const supabase = getSupabaseClient();
   const profileMap = new Map<string, ProfileSummary>();
@@ -136,11 +140,17 @@ async function fetchProfilesAndTracksMaps(params: {
       duration_seconds: number | null;
     }
   >();
+  const bountyMap = new Map<string, TradeBountyRecord>();
 
   const uniqueUserIds = Array.from(new Set(params.userIds.filter(Boolean)));
-  const uniqueTrackIds = Array.from(new Set(params.trackIds.filter(Boolean)));
+  const uniqueTrackIds = Array.from(
+    new Set(params.trackIds.filter((id): id is string => Boolean(id))),
+  );
+  const uniqueBountyIds = Array.from(
+    new Set((params.bountyIds ?? []).filter((id): id is string => Boolean(id))),
+  );
 
-  const [profilesRes, tracksRes, crewMap] = await Promise.all([
+  const [profilesRes, tracksRes, bountiesRes, crewMap] = await Promise.all([
     uniqueUserIds.length > 0
       ? supabase
           .from('profiles')
@@ -154,6 +164,9 @@ async function fetchProfilesAndTracksMaps(params: {
           .from('tracks')
           .select('id, title, audio_url, media_type, genre, duration_seconds')
           .in('id', uniqueTrackIds)
+      : Promise.resolve({data: [], error: null}),
+    uniqueBountyIds.length > 0
+      ? supabase.from('trade_bounties').select('*').in('id', uniqueBountyIds)
       : Promise.resolve({data: [], error: null}),
     crewService.fetchApprovedCrewsSummaryMap(),
   ]);
@@ -196,7 +209,11 @@ async function fetchProfilesAndTracksMaps(params: {
     });
   }
 
-  return {profileMap, trackMap};
+  for (const b of (bountiesRes.data as TradeBountyRecord[] | null) ?? []) {
+    bountyMap.set(b.id, b);
+  }
+
+  return {profileMap, trackMap, bountyMap};
 }
 
 function buildFallbackProfile(id: string, provider: AuthProviderType): ProfileSummary {
@@ -257,6 +274,64 @@ function sealTradeRoomForViewer(
 }
 
 export const tradeService = {
+  async saveMediaVaultEntry(params: {
+    ownerId: string;
+    ownerProvider: AuthProviderType;
+    entityType: MediaVaultEntityType;
+    entityId: string;
+    fullMediaUrl: string;
+    cloudinaryPublicId?: string | null;
+    mediaType: MediaType;
+    durationSeconds?: number | null;
+  }): Promise<void> {
+    if (!isSafeHttpUrl(params.fullMediaUrl)) return;
+    try {
+      const supabase = getSupabaseClient();
+      const {error} = await supabase.from('media_vault').upsert(
+        {
+          owner_id: params.ownerId,
+          owner_provider: params.ownerProvider,
+          entity_type: params.entityType,
+          entity_id: params.entityId,
+          full_media_url: params.fullMediaUrl,
+          cloudinary_public_id: params.cloudinaryPublicId ?? null,
+          media_type: params.mediaType,
+          duration_seconds: params.durationSeconds ?? null,
+        },
+        {onConflict: 'entity_type,entity_id'},
+      );
+      if (error && !isMissingTableError(error)) {
+        apiLogger.warn('MediaVault', 'Could not save vault entry', {
+          message: error.message,
+        });
+      }
+    } catch {
+      // Non-fatal if migration 012 hasn't been applied yet
+    }
+  },
+
+  async fetchOwnMediaVaultEntry(
+    entityType: MediaVaultEntityType,
+    entityId: string,
+    ownerId: string,
+    ownerProvider: AuthProviderType,
+  ): Promise<MediaVaultRecord | null> {
+    try {
+      const supabase = getSupabaseClient();
+      const {data, error} = await supabase
+        .from('media_vault')
+        .select('*')
+        .eq('entity_type', entityType)
+        .eq('entity_id', entityId)
+        .eq('owner_id', ownerId)
+        .eq('owner_provider', ownerProvider)
+        .maybeSingle();
+      if (error || !data) return null;
+      return data as MediaVaultRecord;
+    } catch {
+      return null;
+    }
+  },
   async fetchTradeRoomTtlMinutes(): Promise<number> {
     try {
       const supabase = getSupabaseClient();
@@ -341,6 +416,7 @@ export const tradeService = {
       fetchProfilesAndTracksMaps({
         userIds: rows.flatMap((r) => [r.sender_id, r.recipient_id]),
         trackIds: rows.map((r) => r.target_track_id),
+        bountyIds: rows.map((r) => r.target_bounty_id),
       }),
       supabase
         .from('trade_rooms')
@@ -366,7 +442,12 @@ export const tradeService = {
       recipientProfile:
         maps.profileMap.get(profileKey(row.recipient_id, row.recipient_provider)) ??
         buildFallbackProfile(row.recipient_id, row.recipient_provider),
-      targetTrack: maps.trackMap.get(row.target_track_id) ?? null,
+      targetTrack: row.target_track_id
+        ? maps.trackMap.get(row.target_track_id) ?? null
+        : null,
+      targetBounty: row.target_bounty_id
+        ? maps.bountyMap.get(row.target_bounty_id) ?? null
+        : null,
     }));
   },
 
@@ -399,6 +480,7 @@ export const tradeService = {
       fetchProfilesAndTracksMaps({
         userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
         trackIds: rooms.map((r) => r.target_track_id),
+        bountyIds: rooms.map((r) => r.target_bounty_id),
       }),
       supabase
         .from('trade_room_offers')
@@ -441,7 +523,12 @@ export const tradeService = {
         ownerProfile:
           maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
           buildFallbackProfile(room.owner_id, room.owner_provider),
-        targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+        targetTrack: room.target_track_id
+          ? maps.trackMap.get(room.target_track_id) ?? null
+          : null,
+        targetBounty: room.target_bounty_id
+          ? maps.bountyMap.get(room.target_bounty_id) ?? null
+          : null,
         offers: offersByRoom.get(room.id) ?? [],
         messages: messagesByRoom.get(room.id) ?? [],
       };
@@ -472,6 +559,7 @@ export const tradeService = {
       fetchProfilesAndTracksMaps({
         userIds: [room.requester_id, room.owner_id],
         trackIds: [room.target_track_id],
+        bountyIds: [room.target_bounty_id],
       }),
       supabase
         .from('trade_room_offers')
@@ -504,7 +592,12 @@ export const tradeService = {
       ownerProfile:
         maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
         buildFallbackProfile(room.owner_id, room.owner_provider),
-      targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+      targetTrack: room.target_track_id
+        ? maps.trackMap.get(room.target_track_id) ?? null
+        : null,
+      targetBounty: room.target_bounty_id
+        ? maps.bountyMap.get(room.target_bounty_id) ?? null
+        : null,
       offers: (offersRes.data as TradeRoomOfferRecord[] | null) ?? [],
       messages,
     };
@@ -515,14 +608,17 @@ export const tradeService = {
     senderProvider: AuthProviderType;
     recipientId: string;
     recipientProvider: AuthProviderType;
-    targetTrackId: string;
+    targetTrackId: string | null;
+    targetBountyId?: string | null;
     targetTrackTitle: string;
     targetMediaType?: MediaType;
     offeredTrackId?: string | null;
     offeredAudioUrl?: string | null;
+    fullMediaUrl?: string | null;
+    fullCloudinaryPublicId?: string | null;
+    fullDurationSeconds?: number | null;
     offeredTitle?: string | null;
     offeredMediaType?: MediaType;
-    isMysteryTrade?: boolean;
     message?: string | null;
     isOwnerActor?: boolean;
   }): Promise<TradeOfferRecord> {
@@ -531,6 +627,10 @@ export const tradeService = {
       params.senderProvider === params.recipientProvider
     ) {
       throw new Error('You cannot send a trade request to your own demo.');
+    }
+
+    if (!params.targetTrackId && !params.targetBountyId) {
+      throw new Error('Missing target demo or Want List item for this trade.');
     }
 
     const hasMediaUrl = Boolean(params.offeredAudioUrl && isSafeHttpUrl(params.offeredAudioUrl));
@@ -549,12 +649,12 @@ export const tradeService = {
       sender_provider: params.senderProvider,
       recipient_id: params.recipientId,
       recipient_provider: params.recipientProvider,
-      target_track_id: params.targetTrackId,
+      target_track_id: params.targetTrackId ?? null,
+      target_bounty_id: params.targetBountyId ?? null,
       offered_track_id: params.offeredTrackId ?? null,
       offered_audio_url: hasMediaUrl ? params.offeredAudioUrl : null,
       offered_title: finalOfferedTitle,
       offered_media_type: params.offeredMediaType ?? 'audio',
-      is_mystery_trade: Boolean(params.isMysteryTrade),
       message: validated.message,
       status: 'pending',
     };
@@ -566,9 +666,14 @@ export const tradeService = {
       .single();
 
     if (error && isMissingColumnError(error)) {
+      if (!params.targetTrackId) {
+        throw new Error(
+          'Run supabase/migrations/012_single_upload_escrow_bounties_dedup.sql in Supabase SQL Editor to enable Want List trades.',
+        );
+      }
       const legacyPayload = {...insertPayload};
       delete legacyPayload.offered_media_type;
-      delete legacyPayload.is_mystery_trade;
+      delete legacyPayload.target_bounty_id;
       const retry = await supabase
         .from('trade_offers')
         .insert(legacyPayload)
@@ -589,14 +694,47 @@ export const tradeService = {
 
     const record = data as TradeOfferRecord;
 
+    let resolvedFullUrl =
+      params.fullMediaUrl && isSafeHttpUrl(params.fullMediaUrl) ? params.fullMediaUrl : null;
+    let resolvedFullPublicId = params.fullCloudinaryPublicId ?? null;
+    let resolvedFullDur = params.fullDurationSeconds ?? null;
+
+    if (!resolvedFullUrl && params.offeredTrackId) {
+      const trackVault = await this.fetchOwnMediaVaultEntry(
+        'track',
+        params.offeredTrackId,
+        params.senderId,
+        params.senderProvider,
+      );
+      if (trackVault) {
+        resolvedFullUrl = trackVault.full_media_url;
+        resolvedFullPublicId = trackVault.cloudinary_public_id ?? null;
+        resolvedFullDur = trackVault.duration_seconds ?? null;
+      }
+    }
+
+    if (resolvedFullUrl) {
+      await this.saveMediaVaultEntry({
+        ownerId: params.senderId,
+        ownerProvider: params.senderProvider,
+        entityType: 'trade_offer',
+        entityId: record.id,
+        fullMediaUrl: resolvedFullUrl,
+        cloudinaryPublicId: resolvedFullPublicId,
+        mediaType: params.offeredMediaType ?? 'audio',
+        durationSeconds: resolvedFullDur,
+      });
+    }
+
     await notificationService.createNotification({
       recipientId: params.recipientId,
       recipientProvider: params.recipientProvider,
       actorId: params.senderId,
       actorProvider: params.senderProvider,
       type: 'trade_offer',
-      trackId: params.targetTrackId,
+      trackId: params.targetTrackId ?? null,
       isOwnerActor: params.isOwnerActor,
+      dedupKey: `trade_offer:${params.targetTrackId ?? params.targetBountyId ?? 'trade'}:${params.senderId}:${params.senderProvider}`,
       metadata: {
         tradeOfferId: record.id,
         trackTitle: params.targetTrackTitle,
@@ -647,31 +785,37 @@ export const tradeService = {
       if (existingRoom?.id) {
         roomId = existingRoom.id;
       } else {
-        const roomPayload: Record<string, unknown> = {
-          trade_offer_id: params.offer.id,
-          target_track_id: params.offer.target_track_id,
-          requester_id: params.offer.sender_id,
-          requester_provider: params.offer.sender_provider,
-          owner_id: params.offer.recipient_id,
-          owner_provider: params.offer.recipient_provider,
-          is_mystery_trade: Boolean(params.offer.is_mystery_trade),
-          status: 'active',
-        };
         let {data: newRoom, error: roomErr} = await supabase
           .from('trade_rooms')
-          .insert(roomPayload)
+          .insert({
+            trade_offer_id: params.offer.id,
+            target_track_id: params.offer.target_track_id ?? null,
+            target_bounty_id: params.offer.target_bounty_id ?? null,
+            requester_id: params.offer.sender_id,
+            requester_provider: params.offer.sender_provider,
+            owner_id: params.offer.recipient_id,
+            owner_provider: params.offer.recipient_provider,
+            status: 'active',
+          })
           .select('id')
           .single();
 
-        if (roomErr && isMissingColumnError(roomErr)) {
-          delete roomPayload.is_mystery_trade;
-          const retryRoom = await supabase
+        if (roomErr && isMissingColumnError(roomErr) && params.offer.target_track_id) {
+          const retry = await supabase
             .from('trade_rooms')
-            .insert(roomPayload)
+            .insert({
+              trade_offer_id: params.offer.id,
+              target_track_id: params.offer.target_track_id,
+              requester_id: params.offer.sender_id,
+              requester_provider: params.offer.sender_provider,
+              owner_id: params.offer.recipient_id,
+              owner_provider: params.offer.recipient_provider,
+              status: 'active',
+            })
             .select('id')
             .single();
-          newRoom = retryRoom.data;
-          roomErr = retryRoom.error;
+          newRoom = retry.data;
+          roomErr = retry.error;
         }
 
         if (roomErr) {
@@ -686,19 +830,38 @@ export const tradeService = {
         roomId = (newRoom as {id: string}).id;
 
         if (params.offer.offered_audio_url && isSafeHttpUrl(params.offer.offered_audio_url)) {
-          await supabase.from('trade_room_offers').insert({
-            room_id: roomId,
-            sender_id: params.offer.sender_id,
-            sender_provider: params.offer.sender_provider,
-            attempt_number: 1,
-            title: params.offer.offered_title || 'Initial Offer',
-            media_url: params.offer.offered_audio_url,
-            media_type: params.offer.offered_media_type ?? 'audio',
-            status: 'pending',
-          });
+          const {data: insertedRoomOffer} = await supabase
+            .from('trade_room_offers')
+            .insert({
+              room_id: roomId,
+              sender_id: params.offer.sender_id,
+              sender_provider: params.offer.sender_provider,
+              attempt_number: 1,
+              title: params.offer.offered_title || 'Initial Offer',
+              media_url: params.offer.offered_audio_url,
+              media_type: params.offer.offered_media_type ?? 'audio',
+              status: 'pending',
+            })
+            .select('id')
+            .single();
+
+          if (insertedRoomOffer?.id) {
+            await supabase
+              .rpc('copy_trade_offer_vault_to_room_offer', {
+                p_trade_offer_id: params.offer.id,
+                p_room_offer_id: insertedRoomOffer.id,
+              })
+              .then(() => undefined, () => undefined);
+          }
         }
       }
     }
+
+    const fallbackTargetTitle =
+      params.offer.targetTrack?.title ??
+      params.offer.targetBounty?.offering_title ??
+      params.offer.targetBounty?.looking_for ??
+      'demo';
 
     await notificationService.createNotification({
       recipientId: params.offer.sender_id,
@@ -706,13 +869,17 @@ export const tradeService = {
       actorId: params.responderId,
       actorProvider: params.responderProvider,
       type: params.status === 'accepted' ? 'trade_duel_started' : 'trade_declined',
-      trackId: params.offer.target_track_id,
+      trackId: params.offer.target_track_id ?? null,
       isOwnerActor: params.isOwnerActor,
+      dedupKey: `${params.status === 'accepted' ? 'trade_duel_started' : 'trade_declined'}:${params.offer.id}`,
       metadata: {
         tradeOfferId: params.offer.id,
         tradeRoomId: roomId ?? undefined,
-        trackTitle: params.offer.targetTrack?.title ?? 'demo',
-        mediaType: params.offer.targetTrack?.media_type ?? 'audio',
+        trackTitle: fallbackTargetTitle,
+        mediaType:
+          params.offer.targetTrack?.media_type ??
+          params.offer.targetBounty?.offering_media_type ??
+          'audio',
         offeredTitle: params.offer.offered_title,
         status: params.status === 'accepted' ? 'approved' : 'rejected',
       },
@@ -730,11 +897,14 @@ export const tradeService = {
     senderProvider: AuthProviderType;
     ownerId: string;
     ownerProvider: AuthProviderType;
-    targetTrackId: string;
+    targetTrackId: string | null;
     targetTrackTitle: string;
     title: string;
     mediaUrl: string;
     cloudinaryPublicId?: string | null;
+    fullMediaUrl?: string | null;
+    fullCloudinaryPublicId?: string | null;
+    fullDurationSeconds?: number | null;
     mediaType: MediaType;
     durationSeconds?: number | null;
     isOwnerActor?: boolean;
@@ -767,14 +937,30 @@ export const tradeService = {
       throw new Error(error.message || 'Could not submit trade offer.');
     }
 
+    const createdOffer = data as TradeRoomOfferRecord;
+
+    if (params.fullMediaUrl && isSafeHttpUrl(params.fullMediaUrl)) {
+      await this.saveMediaVaultEntry({
+        ownerId: params.senderId,
+        ownerProvider: params.senderProvider,
+        entityType: 'trade_room_offer',
+        entityId: createdOffer.id,
+        fullMediaUrl: params.fullMediaUrl,
+        cloudinaryPublicId: params.fullCloudinaryPublicId ?? null,
+        mediaType: params.mediaType,
+        durationSeconds: params.fullDurationSeconds ?? null,
+      });
+    }
+
     await notificationService.createNotification({
       recipientId: params.ownerId,
       recipientProvider: params.ownerProvider,
       actorId: params.senderId,
       actorProvider: params.senderProvider,
       type: 'trade_duel_offer',
-      trackId: params.targetTrackId,
+      trackId: params.targetTrackId ?? null,
       isOwnerActor: params.isOwnerActor,
+      dedupKey: `trade_duel_offer:${params.roomId}:${params.senderId}`,
       metadata: {
         tradeRoomId: params.roomId,
         trackTitle: params.targetTrackTitle,
@@ -783,7 +969,7 @@ export const tradeService = {
       },
     });
 
-    return data as TradeRoomOfferRecord;
+    return createdOffer;
   },
 
   async reviewRoomOffer(params: {
@@ -794,7 +980,7 @@ export const tradeService = {
     reviewerProvider: AuthProviderType;
     requesterId: string;
     requesterProvider: AuthProviderType;
-    targetTrackId: string;
+    targetTrackId: string | null;
     targetTrackTitle: string;
     offerTitle: string;
     isOwnerActor?: boolean;
@@ -818,7 +1004,7 @@ export const tradeService = {
       actorId: params.reviewerId,
       actorProvider: params.reviewerProvider,
       type: params.decision === 'accepted' ? 'trade_accepted' : 'trade_declined',
-      trackId: params.targetTrackId,
+      trackId: params.targetTrackId ?? null,
       isOwnerActor: params.isOwnerActor,
       metadata: {
         tradeRoomId: params.roomId,
@@ -869,67 +1055,6 @@ export const tradeService = {
       throw new Error(error.message || 'Could not update demo approval state.');
     }
 
-    return data as TradeRoomRecord;
-  },
-
-  async submitVaultFullTrack(params: {
-    room: TradeRoomWithDetails;
-    userId: string;
-    provider: AuthProviderType;
-    title: string;
-    mediaUrl: string;
-    mediaType: MediaType;
-    isOwnerActor?: boolean;
-  }): Promise<TradeRoomRecord> {
-    if (!isSafeHttpUrl(params.mediaUrl)) {
-      throw new Error('Upload a valid full-track audio or video file first.');
-    }
-
-    const isRequester =
-      params.room.requester_id === params.userId &&
-      params.room.requester_provider === params.provider;
-    const isOwner =
-      params.room.owner_id === params.userId &&
-      params.room.owner_provider === params.provider;
-
-    if (!isRequester && !isOwner) {
-      throw new Error('You are not a participant in this trade.');
-    }
-
-    const cleanTitle = params.title.trim().slice(0, 120) || 'Full Track';
-    const patch: Record<string, unknown> = isOwner
-      ? {
-          owner_full_track_url: params.mediaUrl,
-          owner_full_title: cleanTitle,
-          owner_full_media_type: params.mediaType,
-        }
-      : {
-          requester_full_track_url: params.mediaUrl,
-          requester_full_title: cleanTitle,
-          requester_full_media_type: params.mediaType,
-        };
-
-    const supabase = getSupabaseClient();
-    const {data, error} = await supabase
-      .from('trade_rooms')
-      .update(patch)
-      .eq('id', params.room.id)
-      .select()
-      .maybeSingle();
-
-    if (error) {
-      if (isMissingColumnError(error)) {
-        throw new Error(
-          'Run supabase/migrations/007_full_trade_reveal_and_rls_fixes.sql in Supabase SQL Editor to enable the Full-Track Vault.',
-        );
-      }
-      throw new Error(error.message || 'Could not lock full track into the vault.');
-    }
-
-    if (!data) {
-      throw new Error('Could not update vault submission.');
-    }
-
     const updated = data as TradeRoomRecord;
     if (updated.status === 'completed' || updated.stage === 'revealed') {
       const otherId = isRequester ? params.room.owner_id : params.room.requester_id;
@@ -943,11 +1068,16 @@ export const tradeService = {
         actorId: params.userId,
         actorProvider: params.provider,
         type: 'trade_duel_completed',
-        trackId: params.room.target_track_id,
+        trackId: params.room.target_track_id ?? null,
         isOwnerActor: params.isOwnerActor,
+        dedupKey: `trade_duel_completed:${params.room.id}:${otherId}`,
         metadata: {
           tradeRoomId: params.room.id,
-          trackTitle: params.room.targetTrack?.title ?? 'demo',
+          trackTitle:
+            params.room.targetTrack?.title ??
+            params.room.targetBounty?.offering_title ??
+            params.room.targetBounty?.looking_for ??
+            'demo',
         },
       });
     }
@@ -1048,11 +1178,15 @@ export const tradeService = {
       actorId: params.senderId,
       actorProvider: params.senderProvider,
       type: 'trade_declined',
-      trackId: params.room.target_track_id,
+      trackId: params.room.target_track_id ?? null,
       isOwnerActor: params.isOwnerActor,
       metadata: {
         tradeRoomId: params.room.id,
-        trackTitle: params.room.targetTrack?.title ?? 'demo',
+        trackTitle:
+          params.room.targetTrack?.title ??
+          params.room.targetBounty?.offering_title ??
+          params.room.targetBounty?.looking_for ??
+          'demo',
         preview: 'Requested another demo in your trade.',
       },
     });
@@ -1111,6 +1245,7 @@ export const tradeService = {
       fetchProfilesAndTracksMaps({
         userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
         trackIds: rooms.map((r) => r.target_track_id),
+        bountyIds: rooms.map((r) => r.target_bounty_id),
       }),
       supabase
         .from('trade_room_offers')
@@ -1136,7 +1271,12 @@ export const tradeService = {
         ownerProfile:
           maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
           buildFallbackProfile(room.owner_id, room.owner_provider),
-        targetTrack: maps.trackMap.get(room.target_track_id) ?? null,
+        targetTrack: room.target_track_id
+          ? maps.trackMap.get(room.target_track_id) ?? null
+          : null,
+        targetBounty: room.target_bounty_id
+          ? maps.bountyMap.get(room.target_bounty_id) ?? null
+          : null,
         offers: offersByRoom.get(room.id) ?? [],
         messages: [],
       };
@@ -1181,8 +1321,16 @@ export const tradeService = {
     userId: string;
     provider: AuthProviderType;
     lookingFor: string;
+    lookingForMediaUrl?: string | null;
+    lookingForMediaType?: MediaType | null;
     offeringSummary: string;
     offeringTrackId?: string | null;
+    offeringMediaUrl?: string | null;
+    offeringMediaType?: MediaType | null;
+    offeringTitle?: string | null;
+    offeringFullMediaUrl?: string | null;
+    offeringFullCloudinaryPublicId?: string | null;
+    offeringFullDurationSeconds?: number | null;
     genre?: string;
   }): Promise<TradeBountyRecord> {
     const validated = tradeBountySchema.parse({
@@ -1192,19 +1340,46 @@ export const tradeService = {
     });
 
     const supabase = getSupabaseClient();
-    const {data, error} = await supabase
+    const basePayload = {
+      user_id: params.userId,
+      provider: params.provider,
+      looking_for: validated.lookingFor,
+      offering_summary: validated.offeringSummary,
+      offering_track_id: params.offeringTrackId ?? null,
+      genre: validated.genre || UNDETERMINED_GENRE,
+      status: 'open',
+    };
+
+    const extendedPayload: Record<string, unknown> = {
+      ...basePayload,
+      looking_for_media_url:
+        params.lookingForMediaUrl && isSafeHttpUrl(params.lookingForMediaUrl)
+          ? params.lookingForMediaUrl
+          : null,
+      looking_for_media_type: params.lookingForMediaType ?? null,
+      offering_media_url:
+        params.offeringMediaUrl && isSafeHttpUrl(params.offeringMediaUrl)
+          ? params.offeringMediaUrl
+          : null,
+      offering_media_type: params.offeringMediaType ?? null,
+      offering_title: params.offeringTitle?.trim().slice(0, 120) || null,
+    };
+
+    let {data, error} = await supabase
       .from('trade_bounties')
-      .insert({
-        user_id: params.userId,
-        provider: params.provider,
-        looking_for: validated.lookingFor,
-        offering_summary: validated.offeringSummary,
-        offering_track_id: params.offeringTrackId ?? null,
-        genre: validated.genre || UNDETERMINED_GENRE,
-        status: 'open',
-      })
+      .insert(extendedPayload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error)) {
+      const legacy = await supabase
+        .from('trade_bounties')
+        .insert(basePayload)
+        .select()
+        .single();
+      data = legacy.data;
+      error = legacy.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) {
@@ -1215,7 +1390,22 @@ export const tradeService = {
       throw new Error(error.message || 'Could not post bounty.');
     }
 
-    return data as TradeBountyRecord;
+    const created = data as TradeBountyRecord;
+
+    if (params.offeringFullMediaUrl && isSafeHttpUrl(params.offeringFullMediaUrl)) {
+      await this.saveMediaVaultEntry({
+        ownerId: params.userId,
+        ownerProvider: params.provider,
+        entityType: 'bounty_offering',
+        entityId: created.id,
+        fullMediaUrl: params.offeringFullMediaUrl,
+        cloudinaryPublicId: params.offeringFullCloudinaryPublicId ?? null,
+        mediaType: params.offeringMediaType ?? 'audio',
+        durationSeconds: params.offeringFullDurationSeconds ?? null,
+      });
+    }
+
+    return created;
   },
 
   async deleteBounty(bountyId: string): Promise<void> {

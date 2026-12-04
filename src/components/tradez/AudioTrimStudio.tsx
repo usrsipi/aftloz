@@ -27,6 +27,7 @@ import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 interface AudioTrimStudioProps {
   file: File;
   fallbackDuration: number | null;
+  headingLabel?: string;
   onConfirmTrim: (
     trimmedFile: File,
     durationSeconds: number,
@@ -40,6 +41,7 @@ type DragTarget = 'start' | 'end' | 'window' | null;
 export function AudioTrimStudio({
   file,
   fallbackDuration,
+  headingLabel = `Select ${MIN_TRIM_SECONDS}s – ${MAX_TRIM_SECONDS}s Feed Snippet`,
   onConfirmTrim,
   onCancel,
 }: AudioTrimStudioProps) {
@@ -302,7 +304,7 @@ export function AudioTrimStudio({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
-              Trim Audio Clip (10s – 1:00)
+              {headingLabel}
             </p>
             <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-zinc-300">
               {file.name} · {formatFileSize(file.size)} ·{' '}
@@ -482,7 +484,7 @@ export function AudioTrimStudio({
                   {formatAudioTime(clipLength)}
                 </p>
                 <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-                  10s – 1:00
+                  {MIN_TRIM_SECONDS}s – {MAX_TRIM_SECONDS}s
                 </p>
               </div>
 

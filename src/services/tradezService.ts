@@ -744,6 +744,9 @@ export const tradezService = {
     mediaType: MediaType;
     coverUrl?: string | null;
     coverTheme?: string | null;
+    fullAudioUrl?: string | null;
+    fullCloudinaryPublicId?: string | null;
+    fullDurationSeconds?: number | null;
   }): Promise<Track> {
     const supabase = getSupabaseClient();
     const normalizedGenre =
@@ -885,7 +888,27 @@ export const tradezService = {
       throw new Error(error.message || 'Could not save drop.');
     }
 
-    return data as Track;
+    const created = data as Track;
+    if (params.fullAudioUrl) {
+      await supabase
+        .from('media_vault')
+        .upsert(
+          {
+            owner_id: params.userId,
+            owner_provider: params.provider,
+            entity_type: 'track',
+            entity_id: created.id,
+            full_media_url: params.fullAudioUrl,
+            cloudinary_public_id: params.fullCloudinaryPublicId ?? null,
+            media_type: params.mediaType,
+            duration_seconds: params.fullDurationSeconds ?? null,
+          },
+          {onConflict: 'entity_type,entity_id'},
+        )
+        .then(() => undefined, () => undefined);
+    }
+
+    return created;
   },
 
   async updateTrack(params: {
@@ -1067,6 +1090,7 @@ export const tradezService = {
         type: 'reaction',
         trackId,
         isOwnerActor: notifyTarget.isOwnerActor,
+        dedupKey: `reaction:${trackId}:${userId}:${validEmoji}`,
         metadata: {
           emoji: validEmoji,
           trackTitle: notifyTarget.trackTitle,
@@ -1176,6 +1200,7 @@ export const tradezService = {
         type: 'reaction',
         trackId,
         isOwnerActor: notifyTarget.isOwnerActor,
+        dedupKey: `reaction:${trackId}:${userId}:${validEmoji}`,
         metadata: {
           emoji: validEmoji,
           trackTitle: notifyTarget.trackTitle,
@@ -1333,6 +1358,7 @@ export const tradezService = {
         trackId,
         commentId: mapped.id,
         isOwnerActor: trackContext?.isOwnerActor,
+        dedupKey: `reply:${trackId}:${replyTarget.parentId}:${userId}`,
         metadata: {
           preview,
           trackTitle: trackContext?.trackTitle,
@@ -1356,6 +1382,7 @@ export const tradezService = {
         trackId,
         commentId: mapped.id,
         isOwnerActor: trackContext.isOwnerActor,
+        dedupKey: `comment:${trackId}:${userId}`,
         metadata: {
           preview,
           trackTitle: trackContext?.trackTitle,

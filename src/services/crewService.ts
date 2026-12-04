@@ -472,6 +472,72 @@ export const crewService = {
     };
   },
 
+  async createCrewDirect(params: {
+    userId: string;
+    provider: AuthProviderType;
+    crewName: string;
+    crewLocation?: string;
+    crewType: CrewType;
+    description: string;
+    logoUrl: string;
+    logoPublicId: string;
+  }): Promise<CrewRequestRecord> {
+    const validated = crewRequestSchema.parse({
+      crewName: params.crewName,
+      crewLocation: params.crewLocation ?? '',
+      crewType: params.crewType,
+      description: params.description,
+    });
+
+    if (!params.logoUrl) {
+      throw new Error('Upload a Crew Logo image.');
+    }
+
+    const supabase = getSupabaseClient();
+    const nowIso = new Date().toISOString();
+    const basePayload = {
+      requester_id: params.userId,
+      requester_provider: params.provider,
+      crew_name: validated.crewName,
+      crew_location: validated.crewLocation,
+      description: validated.description,
+      logo_url: params.logoUrl,
+      logo_public_id: params.logoPublicId,
+      status: 'approved',
+      reviewed_at: nowIso,
+    };
+
+    let {data, error} = await supabase
+      .from('crew_requests')
+      .insert({
+        ...basePayload,
+        crew_type: validated.crewType,
+      })
+      .select()
+      .single();
+
+    if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_type')) {
+      const retry = await supabase
+        .from('crew_requests')
+        .insert(basePayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      throw new Error(error.message || 'Could not create crew.');
+    }
+
+    const created = data as CrewRequestRecord;
+    return {
+      ...created,
+      crew_location: created.crew_location ?? '',
+      crew_type: created.crew_type ?? validated.crewType,
+    };
+  },
+
   async deleteCrewRequests(requestIds: string[]): Promise<void> {
     if (requestIds.length === 0) return;
     const supabase = getSupabaseClient();

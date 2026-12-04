@@ -350,23 +350,27 @@ export function ProfilePreviewPopover() {
             </div>
 
             {isVipOwner ? (
-              <span className="mb-1 inline-flex items-center gap-1 rounded-lg border border-[#FFB800]/60 bg-gradient-to-r from-[#FFB800]/20 to-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 shadow-[0_0_14px_-4px_rgba(255,184,0,0.6)] dark:text-[#FFB800]">
+              <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-800 shadow-[0_0_14px_-4px_rgba(255,184,0,0.55)] dark:text-amber-300">
                 <Crown className="h-3 w-3 fill-[#FFB800]/40 text-[#FFB800]" aria-hidden="true" />
-                <span>FOUNDER</span>
+                <span>Owner</span>
               </span>
             ) : null}
           </div>
 
           <div className="mt-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <p className="truncate font-display text-base font-extrabold text-zinc-900 dark:text-white">
+              <p
+                className={`truncate font-display text-base font-extrabold ${
+                  isVipOwner ? 'aftloz-owner-rainbow' : 'text-zinc-900 dark:text-white'
+                }`}
+              >
                 {getDisplayName(resolvedProfile)}
               </p>
               <ProviderBadge provider={targetProvider} compact />
               {isVipOwner ? (
                 <Crown
                   className="h-4 w-4 shrink-0 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.8)]"
-                  aria-label="Founder"
+                  aria-label="Owner"
                 />
               ) : null}
               {resolvedProfile.crew ? (
