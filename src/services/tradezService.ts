@@ -269,13 +269,46 @@ interface RawTrackRow extends Track {
   comments?: RawCommentRow[];
 }
 
+const LIKE_VARIANTS: ReadonlyArray<string> = ['like', '🔥', '💯', '🎧', '⚡'];
+const DISLIKE_VARIANTS: ReadonlyArray<string> = ['dislike', '😐', '💀', '🤡'];
+
+function normalizeReactionType(rawEmoji: string): ReactionEmoji | null {
+  if (rawEmoji === 'like' || LIKE_VARIANTS.includes(rawEmoji)) {
+    return 'like';
+  }
+  if (rawEmoji === 'dislike' || DISLIKE_VARIANTS.includes(rawEmoji)) {
+    return 'dislike';
+  }
+  return null;
+}
+
 function summarizeReactions(
   rows: Reaction[],
   currentUserId: string | null,
   currentProvider?: AuthProviderType | null,
 ): ReactionCount[] {
+  const seenKeys = new Set<string>();
+  const normalizedRows: Array<{
+    user_id: string;
+    provider?: string | null;
+    kind: ReactionEmoji;
+  }> = [];
+
+  for (const r of rows) {
+    const kind = normalizeReactionType(String(r.emoji));
+    if (!kind) continue;
+    const dedupKey = `${r.user_id}:${r.provider ?? ''}:${kind}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+    normalizedRows.push({
+      user_id: r.user_id,
+      provider: r.provider,
+      kind,
+    });
+  }
+
   return ALLOWED_REACTION_EMOJIS.map((emoji) => {
-    const matching = rows.filter((r) => r.emoji === emoji);
+    const matching = normalizedRows.filter((r) => r.kind === emoji);
     return {
       emoji,
       count: matching.length,
@@ -437,6 +470,67 @@ async function hydrateTracksWithCrews(
   }
 }
 
+async function hydrateCommentLikes(
+  tracks: TrackWithDetails[],
+  currentUserId: string | null,
+  currentProvider?: AuthProviderType | null,
+): Promise<TrackWithDetails[]> {
+  const commentIds: string[] = [];
+  for (const t of tracks) {
+    for (const c of t.comments) {
+      commentIds.push(c.id);
+    }
+  }
+  if (commentIds.length === 0) return tracks;
+
+  try {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('comment_likes')
+      .select('comment_id, user_id, provider')
+      .in('comment_id', commentIds);
+
+    if (error) {
+      return tracks;
+    }
+
+    const rows =
+      (data as Array<{
+        comment_id: string;
+        user_id: string;
+        provider?: string | null;
+      }> | null) ?? [];
+
+    const countByComment = new Map<string, number>();
+    const likedSet = new Set<string>();
+
+    for (const row of rows) {
+      countByComment.set(
+        row.comment_id,
+        (countByComment.get(row.comment_id) ?? 0) + 1,
+      );
+      if (
+        currentUserId &&
+        row.user_id === currentUserId &&
+        (!currentProvider || !row.provider || row.provider === currentProvider)
+      ) {
+        likedSet.add(row.comment_id);
+      }
+    }
+
+    return tracks.map((t) => ({
+      ...t,
+      comments: t.comments.map((c) => ({
+        ...c,
+        likeCount: countByComment.get(c.id) ?? 0,
+        likedByMe: likedSet.has(c.id),
+      })),
+    }));
+  } catch {
+    return tracks;
+  }
+}
+
 export const tradezService = {
   async fetchTracksFeed(
     currentUserId: string | null,
@@ -493,8 +587,13 @@ export const tradezService = {
     }
 
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
-    const mapped = await hydrateTracksWithCrews(
+    const crewHydrated = await hydrateTracksWithCrews(
       rawRows.map((row) => mapTrackRow(row, currentUserId, currentProvider)),
+    );
+    const mapped = await hydrateCommentLikes(
+      crewHydrated,
+      currentUserId,
+      currentProvider,
     );
 
     endTimer();
@@ -572,10 +671,15 @@ export const tradezService = {
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
     const hasMore = rawRows.length > limit;
     const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
-    const mapped = await hydrateTracksWithCrews(
+    const crewHydrated = await hydrateTracksWithCrews(
       pageRows.map((row) =>
         mapTrackRow(row, params.currentUserId, params.currentProvider),
       ),
+    );
+    const mapped = await hydrateCommentLikes(
+      crewHydrated,
+      params.currentUserId,
+      params.currentProvider,
     );
 
     return {
@@ -654,9 +758,10 @@ export const tradezService = {
     }
 
     const rawRows = (data as unknown as RawTrackRow[] | null) ?? [];
-    return hydrateTracksWithCrews(
+    const crewHydrated = await hydrateTracksWithCrews(
       rawRows.map((row) => mapTrackRow(row, viewerUserId, viewerProvider)),
     );
+    return hydrateCommentLikes(crewHydrated, viewerUserId, viewerProvider);
   },
 
   async checkUploadCooldown(
@@ -1031,6 +1136,9 @@ export const tradezService = {
     },
   ): Promise<{added: boolean}> {
     const validEmoji = reactionEmojiSchema.parse(emoji);
+    const sameVariants = validEmoji === 'like' ? LIKE_VARIANTS : DISLIKE_VARIANTS;
+    const oppositeVariants =
+      validEmoji === 'like' ? DISLIKE_VARIANTS : LIKE_VARIANTS;
     const supabase = getSupabaseClient();
 
     let lookup = await supabase
@@ -1039,8 +1147,7 @@ export const tradezService = {
       .eq('track_id', trackId)
       .eq('user_id', userId)
       .eq('provider', provider)
-      .eq('emoji', validEmoji)
-      .maybeSingle();
+      .in('emoji', [...sameVariants]);
 
     const useProvider = !lookup.error || !isMissingProviderColumn(lookup.error);
 
@@ -1050,19 +1157,19 @@ export const tradezService = {
         .select('id')
         .eq('track_id', trackId)
         .eq('user_id', userId)
-        .eq('emoji', validEmoji)
-        .maybeSingle();
+        .in('emoji', [...sameVariants]);
     }
 
     if (lookup.error) {
       throw new Error(lookup.error.message || 'Could not update reaction.');
     }
 
-    if (lookup.data?.id) {
+    if (lookup.data && lookup.data.length > 0) {
+      const ids = lookup.data.map((r) => r.id);
       const {error: deleteError} = await supabase
         .from('reactions')
         .delete()
-        .eq('id', lookup.data.id)
+        .in('id', ids)
         .eq('user_id', userId);
 
       if (deleteError) {
@@ -1070,6 +1177,18 @@ export const tradezService = {
       }
       return {added: false};
     }
+
+    // Clear opposite reaction cleanly for Like/Dislike mutual exclusion
+    let clearOpposite = supabase
+      .from('reactions')
+      .delete()
+      .eq('track_id', trackId)
+      .eq('user_id', userId)
+      .in('emoji', [...oppositeVariants]);
+    if (useProvider) {
+      clearOpposite = clearOpposite.eq('provider', provider);
+    }
+    await clearOpposite;
 
     const payload: {
       track_id: string;
@@ -1122,25 +1241,27 @@ export const tradezService = {
     },
   ): Promise<void> {
     const validEmoji = reactionEmojiSchema.parse(emoji);
+    const sameVariants = validEmoji === 'like' ? LIKE_VARIANTS : DISLIKE_VARIANTS;
+    const oppositeVariants =
+      validEmoji === 'like' ? DISLIKE_VARIANTS : LIKE_VARIANTS;
     const supabase = getSupabaseClient();
 
     if (!shouldExist) {
-      let delQuery = supabase
+      let {error: delError} = await supabase
         .from('reactions')
         .delete()
         .eq('track_id', trackId)
         .eq('user_id', userId)
         .eq('provider', provider)
-        .eq('emoji', validEmoji);
+        .in('emoji', [...sameVariants]);
 
-      let {error: delError} = await delQuery;
       if (delError && isMissingProviderColumn(delError)) {
         const legacy = await supabase
           .from('reactions')
           .delete()
           .eq('track_id', trackId)
           .eq('user_id', userId)
-          .eq('emoji', validEmoji);
+          .in('emoji', [...sameVariants]);
         delError = legacy.error;
       }
 
@@ -1152,30 +1273,40 @@ export const tradezService = {
 
     let lookup = await supabase
       .from('reactions')
-      .select('id')
+      .select('id, emoji')
       .eq('track_id', trackId)
       .eq('user_id', userId)
       .eq('provider', provider)
-      .eq('emoji', validEmoji)
-      .maybeSingle();
+      .in('emoji', [...sameVariants]);
 
     const useProvider = !lookup.error || !isMissingProviderColumn(lookup.error);
     if (!useProvider) {
       lookup = await supabase
         .from('reactions')
-        .select('id')
+        .select('id, emoji')
         .eq('track_id', trackId)
         .eq('user_id', userId)
-        .eq('emoji', validEmoji)
-        .maybeSingle();
+        .in('emoji', [...sameVariants]);
     }
 
     if (lookup.error) {
       throw new Error(lookup.error.message || 'Could not update reaction.');
     }
 
-    if (lookup.data?.id) {
-      // Already reacted in DB — idempotent success
+    // Remove opposite reaction before ensuring active reaction
+    let clearOpposite = supabase
+      .from('reactions')
+      .delete()
+      .eq('track_id', trackId)
+      .eq('user_id', userId)
+      .in('emoji', [...oppositeVariants]);
+    if (useProvider) {
+      clearOpposite = clearOpposite.eq('provider', provider);
+    }
+    await clearOpposite;
+
+    if (lookup.data && lookup.data.length > 0) {
+      // Already reacted with this sentiment in DB — idempotent success
       return;
     }
 
@@ -1441,6 +1572,68 @@ export const tradezService = {
     }
   },
 
+  async toggleCommentLike(params: {
+    commentId: string;
+    trackId: string;
+    userId: string;
+    provider: AuthProviderType;
+    shouldLike: boolean;
+    trackTitle?: string;
+    commentOwnerId?: string;
+    commentOwnerProvider?: AuthProviderType;
+    isOwnerActor?: boolean;
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+
+    if (!params.shouldLike) {
+      const {error} = await supabase
+        .from('comment_likes')
+        .delete()
+        .eq('comment_id', params.commentId)
+        .eq('user_id', params.userId)
+        .eq('provider', params.provider);
+
+      if (error && error.code !== '42P01' && error.code !== 'PGRST205') {
+        throw new Error(error.message || 'Could not remove comment like.');
+      }
+      return;
+    }
+
+    const {error} = await supabase.from('comment_likes').insert({
+      comment_id: params.commentId,
+      track_id: params.trackId,
+      user_id: params.userId,
+      provider: params.provider,
+    });
+
+    if (error) {
+      if (error.code === '23505') return;
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        throw new Error(
+          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql to enable comment likes.',
+        );
+      }
+      throw new Error(error.message || 'Could not like comment.');
+    }
+
+    if (params.commentOwnerId && params.commentOwnerProvider) {
+      await notificationService.createNotification({
+        recipientId: params.commentOwnerId,
+        recipientProvider: params.commentOwnerProvider,
+        actorId: params.userId,
+        actorProvider: params.provider,
+        type: 'comment_like',
+        trackId: params.trackId,
+        commentId: params.commentId,
+        isOwnerActor: params.isOwnerActor,
+        dedupKey: `comment_like:${params.commentId}:${params.userId}`,
+        metadata: {
+          trackTitle: params.trackTitle,
+        },
+      });
+    }
+  },
+
   async fetchTrackById(
     trackId: string,
     currentUserId: string | null,
@@ -1479,7 +1672,12 @@ export const tradezService = {
       currentUserId,
       currentProvider,
     );
-    const [hydrated] = await hydrateTracksWithCrews([mapped]);
+    const crewHydrated = await hydrateTracksWithCrews([mapped]);
+    const [hydrated] = await hydrateCommentLikes(
+      crewHydrated,
+      currentUserId,
+      currentProvider,
+    );
     return hydrated;
   },
 

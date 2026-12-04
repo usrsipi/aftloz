@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  Megaphone,
   Plus,
   Radio,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Search,
   ShieldAlert,
   Tag,
+  X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
@@ -46,6 +48,7 @@ import {playRewardSound} from '../lib/rewardSound';
 import type {AppRoute, FeedMediaFilter} from '../lib/routing';
 import {genreNameSchema, isSafeHttpUrl} from '../lib/validation';
 import {achievementService} from '../services/achievementService';
+import {announcementService} from '../services/announcementService';
 import {authService, isProfileTimedOut} from '../services/authService';
 import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
@@ -74,6 +77,7 @@ import {
   type NotificationRecord,
   type Profile,
   type ProfileSummary,
+  type SiteAnnouncement,
   type Track,
   type TrackWithDetails,
 } from '../types/database';
@@ -241,6 +245,8 @@ export function TradezPage({
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
   const [expandCommentsTrackId, setExpandCommentsTrackId] = useState<string | null>(null);
   const [timeoutNowMs, setTimeoutNowMs] = useState(() => Date.now());
+  const [activeAnnouncement, setActiveAnnouncement] = useState<SiteAnnouncement | null>(null);
+  const [dismissedAnnouncementId, setDismissedAnnouncementId] = useState<string | null>(null);
 
   const tracksRef = useRef<TrackWithDetails[]>([]);
   tracksRef.current = tracks;
@@ -491,19 +497,21 @@ export function TradezPage({
       return;
     }
     try {
-      const [crews, edits, gReqs, gSugs, sReqs] = await Promise.all([
+      const [crews, edits, gReqs, gSugs, sReqs, disputes] = await Promise.all([
         crewService.fetchCrewRequests().catch(() => []),
         crewService.fetchCrewEditRequests().catch(() => []),
         genreService.fetchGenreRequests().catch(() => []),
         genreService.fetchGenreSuggestions().catch(() => []),
         siteFeedbackService.fetchSiteRequests().catch(() => []),
+        tradeService.fetchDisputedTradeRoomsForOwner().catch(() => []),
       ]);
       const pendingTotal =
         crews.filter((c) => c.status === 'pending').length +
         edits.filter((e) => e.status === 'pending').length +
         gReqs.filter((g) => g.status === 'pending').length +
         gSugs.filter((s) => s.status === 'pending').length +
-        sReqs.filter((s) => s.status === 'pending').length;
+        sReqs.filter((s) => s.status === 'pending').length +
+        disputes.length;
       setOwnerRequestsPendingCount(pendingTotal);
     } catch {
       // Non-fatal
@@ -529,6 +537,20 @@ export function TradezPage({
       unsubSite();
     };
   }, [loadApprovedGenres, refreshOwnerPendingCounts]);
+
+  useEffect(() => {
+    const syncAnnouncement = () => {
+      void announcementService
+        .fetchActiveAnnouncement()
+        .then((next) => setActiveAnnouncement(next))
+        .catch(() => undefined);
+    };
+    syncAnnouncement();
+    const unsubAnnouncements = announcementService.subscribeToAnnouncementRealtime(() => {
+      syncAnnouncement();
+    });
+    return unsubAnnouncements;
+  }, []);
 
   useEffect(() => {
     if (!genresOpen) return;
@@ -1137,7 +1159,8 @@ export function TradezPage({
       n.type === 'trade_declined' ||
       n.type === 'trade_duel_started' ||
       n.type === 'trade_duel_offer' ||
-      n.type === 'trade_duel_completed'
+      n.type === 'trade_duel_completed' ||
+      n.type === 'trade_fake_report'
     ) {
       setInitialTradeRoomId(n.metadata?.tradeRoomId ?? null);
       onNavigate({kind: 'trades', initialSubTab: 'trades'});
@@ -1156,7 +1179,11 @@ export function TradezPage({
     }
 
     if (n.track_id) {
-      if (n.type === 'comment' || n.type === 'reply') {
+      if (
+        n.type === 'comment' ||
+        n.type === 'reply' ||
+        n.type === 'comment_like'
+      ) {
         setExpandCommentsTrackId(n.track_id);
       }
       jumpToTrack(
@@ -1351,6 +1378,80 @@ export function TradezPage({
       showError('Could not delete comment', err);
     }
   };
+
+  const handleToggleCommentLike = useCallback(
+    async (trackId: string, commentId: string) => {
+      if (!user || !profile || !activeProvider) {
+        openSignInModal('Sign in with Discord or Google to like comments.');
+        return;
+      }
+      if (timeoutInfo.timedOut) {
+        showError('Timed out', 'You are currently muted.');
+        return;
+      }
+
+      const targetTrack = tracksRef.current.find((t) => t.id === trackId);
+      const targetComment = targetTrack?.comments.find((c) => c.id === commentId);
+      if (!targetTrack || !targetComment) return;
+
+      const nextLiked = !(targetComment.likedByMe ?? false);
+      const prevLiked = Boolean(targetComment.likedByMe);
+      const prevCount = targetComment.likeCount ?? 0;
+
+      // 0ms optimistic state update
+      setTracks((prev) =>
+        prev.map((t) =>
+          t.id !== trackId
+            ? t
+            : {
+                ...t,
+                comments: t.comments.map((c) =>
+                  c.id !== commentId
+                    ? c
+                    : {
+                        ...c,
+                        likedByMe: nextLiked,
+                        likeCount: Math.max(0, (c.likeCount ?? 0) + (nextLiked ? 1 : -1)),
+                      },
+                ),
+              },
+        ),
+      );
+
+      try {
+        await tradezService.toggleCommentLike({
+          commentId,
+          trackId,
+          userId: user.id,
+          provider: activeProvider,
+          shouldLike: nextLiked,
+          trackTitle: targetTrack.title,
+          commentOwnerId: targetComment.user_id,
+          commentOwnerProvider: (targetComment.provider ??
+            targetComment.profile?.provider ??
+            'google') as AuthProviderType,
+          isOwnerActor: profile.is_owner === true,
+        });
+      } catch (err) {
+        setTracks((prev) =>
+          prev.map((t) =>
+            t.id !== trackId
+              ? t
+              : {
+                  ...t,
+                  comments: t.comments.map((c) =>
+                    c.id !== commentId
+                      ? c
+                      : {...c, likedByMe: prevLiked, likeCount: prevCount},
+                  ),
+                },
+          ),
+        );
+        showError('Could not update comment like', err);
+      }
+    },
+    [user, profile, activeProvider, timeoutInfo.timedOut, openSignInModal, showError],
+  );
 
   const handleDeleteTrack = async (trackId: string) => {
     if (!user || !activeProvider) return;
@@ -1547,6 +1648,37 @@ export function TradezPage({
               activeTrackId ? 'pb-40 md:pb-28' : 'pb-22 md:pb-6'
             }`}
           >
+            {activeAnnouncement &&
+            activeAnnouncement.id !== dismissedAnnouncementId ? (
+              <div
+                role="status"
+                className={`mb-4 flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-sm ${
+                  activeAnnouncement.tone === 'rose'
+                    ? 'border-red-500/50 bg-red-500/12 text-red-700 dark:text-red-200'
+                    : activeAnnouncement.tone === 'cyan'
+                      ? 'border-[#00F0FF]/50 bg-[#00F0FF]/12 text-cyan-800 dark:text-cyan-200'
+                      : activeAnnouncement.tone === 'emerald'
+                        ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                        : 'border-amber-500/55 bg-amber-500/12 text-amber-900 dark:text-amber-200'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p className="min-w-0 font-semibold leading-snug">
+                    {activeAnnouncement.message}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
+                  aria-label="Dismiss announcement"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg opacity-75 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+
             {timeoutInfo.timedOut ? (
               <div
                 role="status"
@@ -2047,6 +2179,7 @@ export function TradezPage({
                     viewMode={viewMode}
                     highlightedTrackId={highlightedTrackId}
                     expandCommentsTrackId={expandCommentsTrackId}
+                    allowCommentLikes
                     hasMore={hasMoreByTab[activeMediaTab]}
                     loadingMore={loadingMore}
                     onLoadMore={() => void handleLoadMore()}
@@ -2055,6 +2188,7 @@ export function TradezPage({
                     onToggleReaction={handleToggleReaction}
                     onAddComment={handleAddComment}
                     onDeleteComment={handleDeleteComment}
+                    onToggleCommentLike={handleToggleCommentLike}
                     onEditTrack={handleOpenEditTrack}
                     onDeleteTrack={handleDeleteTrack}
                     onSuggestGenre={handleOpenSuggestGenre}

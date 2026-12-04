@@ -3,13 +3,13 @@ import {
   Crown,
   Disc3,
   Film,
-  Flame,
   MessageSquare,
   MoreHorizontal,
   Pause,
   Pencil,
   Play,
   Tag,
+  ThumbsUp,
   Trash2,
 } from 'lucide-react';
 import {motion} from 'motion/react';
@@ -47,6 +47,7 @@ interface TrackCardProps {
   viewMode?: FeedViewMode;
   isHighlighted?: boolean;
   autoExpandComments?: boolean;
+  allowCommentLikes?: boolean;
   onToggleReaction: (trackId: string, emoji: ReactionEmoji) => Promise<void> | void;
   onAddComment: (
     trackId: string,
@@ -63,6 +64,7 @@ interface TrackCardProps {
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onToggleCommentLike?: (trackId: string, commentId: string) => Promise<void> | void;
   onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
@@ -140,9 +142,11 @@ export function TrackCard({
   viewMode = 'list',
   isHighlighted = false,
   autoExpandComments = false,
+  allowCommentLikes = false,
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onToggleCommentLike,
   onEditTrack,
   onDeleteTrack,
   onSuggestGenre,
@@ -205,8 +209,8 @@ export function TrackCard({
   const genreLabel = track.genre?.trim() || UNDETERMINED_GENRE;
   const isUndeterminedGenre = genreLabel === UNDETERMINED_GENRE;
 
-  const totalReactions = track.reactions.reduce((sum, r) => sum + r.count, 0);
-  const fireReaction = track.reactions.find((r) => r.emoji === '🔥');
+  const likeReaction = track.reactions.find((r) => r.emoji === 'like');
+  const likeCount = likeReaction?.count ?? 0;
   const safeCoverUrl = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const coverThemeMeta = getCoverThemeOption(track.cover_theme);
 
@@ -220,14 +224,14 @@ export function TrackCard({
         calculateMemberPoints({
           dropsCount: 1,
           tradeWinsCount: track.profile?.successful_trades_count ?? 0,
-          fireCount: fireReaction?.count ?? 0,
+          fireCount: likeCount,
           streakDays: track.profile?.streak_days ?? 0,
         }),
       ),
     [
       track.profile?.successful_trades_count,
       track.profile?.streak_days,
-      fireReaction?.count,
+      likeCount,
     ],
   );
 
@@ -400,18 +404,19 @@ export function TrackCard({
                   onRequireSignIn?.('Sign in with Discord or Google to react.');
                   return;
                 }
-                void onToggleReaction(track.id, '🔥');
+                void onToggleReaction(track.id, 'like');
               }}
-              aria-label="Fire reaction"
+              aria-pressed={Boolean(likeReaction?.reactedByMe)}
+              aria-label="Like demo"
               className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-transform duration-150 active:scale-90 disabled:opacity-50 ${
-                fireReaction?.reactedByMe
-                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                likeReaction?.reactedByMe
+                  ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                   : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
               }`}
             >
-              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-              {totalReactions > 0 ? (
-                <span className="font-mono text-[11px] tabular-nums">{totalReactions}</span>
+              <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+              {likeCount > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums">{likeCount}</span>
               ) : null}
             </button>
 
@@ -518,8 +523,10 @@ export function TrackCard({
               currentProvider={currentProvider}
               isOwner={isOwner}
               isTimedOut={isTimedOut}
+              allowCommentLikes={allowCommentLikes}
               onAddComment={onAddComment}
               onDeleteComment={onDeleteComment}
+              onToggleCommentLike={onToggleCommentLike}
               onNavigateToProfile={onNavigateToProfile}
               onRequireSignIn={onRequireSignIn}
             />
@@ -882,8 +889,10 @@ export function TrackCard({
             currentProvider={currentProvider}
             isOwner={isOwner}
             isTimedOut={isTimedOut}
+            allowCommentLikes={allowCommentLikes}
             onAddComment={onAddComment}
             onDeleteComment={onDeleteComment}
+            onToggleCommentLike={onToggleCommentLike}
             onNavigateToProfile={onNavigateToProfile}
             onRequireSignIn={onRequireSignIn}
           />

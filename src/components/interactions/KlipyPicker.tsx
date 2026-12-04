@@ -1,6 +1,10 @@
 import {Clapperboard, Loader2, Search, Sparkles, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
-import {klipyAnalytics, klipyService} from '../../services/klipyService';
+import {
+  klipyAnalytics,
+  KlipyRateLimitError,
+  klipyService,
+} from '../../services/klipyService';
 import type {KlipyMediaItem, KlipyMediaType} from '../../types/database';
 
 export interface SelectedKlipyMedia {
@@ -30,13 +34,41 @@ export function KlipyPicker({
   onSelectMedia,
 }: KlipyPickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const gridBodyRef = useRef<HTMLDivElement | null>(null);
+  const activeAbortRef = useRef<AbortController | null>(null);
+
   const [mediaTab, setMediaTab] = useState<KlipyMediaType>('gif');
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<KlipyMediaItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [adMaxWidth, setAdMaxWidth] = useState(310);
 
   const configured = klipyService.isConfigured();
+
+  // Measure actual grid container width for accurate KLIPY ad sizing
+  useEffect(() => {
+    if (!isOpen || !gridBodyRef.current) return;
+    const el = gridBodyRef.current;
+
+    const updateWidth = () => {
+      const measured = Math.floor(el.clientWidth - 20);
+      if (measured > 0) {
+        setAdMaxWidth(Math.min(400, Math.max(50, measured)));
+      }
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateWidth);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,38 +90,130 @@ export function KlipyPicker({
     };
   }, [isOpen, onClose]);
 
+  // Clear items/state when picker closes so fresh ads load on next open (no long-cache across re-opens)
+  useEffect(() => {
+    if (!isOpen) {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+      setItems([]);
+      setPage(1);
+      setHasMore(false);
+      setErrorMsg(null);
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [isOpen]);
+
+  // Lazy-load Trending only when opened; debounce Search by 550ms with 2-char minimum & AbortController
   useEffect(() => {
     if (!isOpen || !configured) return;
-    let cancelled = false;
 
+    const trimmed = query.trim();
+    if (trimmed.length === 1) {
+      // Wait for at least 2 characters before calling KLIPY Search to save API calls
+      return;
+    }
+
+    const delayMs = trimmed.length >= 2 ? 550 : 0;
     const timer = window.setTimeout(() => {
+      activeAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+
       setLoading(true);
       setErrorMsg(null);
-      const request = query.trim()
-        ? klipyService.searchKlipyMedia(mediaTab, query, customerId, 24)
-        : klipyService.fetchKlipyTrending(mediaTab, customerId, 24);
+      setPage(1);
 
-      void request
-        .then((results) => {
-          if (cancelled) return;
-          setItems(results);
+      const req =
+        trimmed.length >= 2
+          ? klipyService.searchKlipyMedia(mediaTab, trimmed, customerId, {
+              perPage: 24,
+              page: 1,
+              adMaxWidth,
+              signal: controller.signal,
+            })
+          : klipyService.fetchKlipyTrending(mediaTab, customerId, {
+              perPage: 24,
+              page: 1,
+              adMaxWidth,
+              signal: controller.signal,
+            });
+
+      void req
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setItems(res.items);
+          setHasMore(res.hasNext);
         })
         .catch((err) => {
-          if (cancelled) return;
-          setErrorMsg(
-            err instanceof Error ? err.message : 'Could not load KLIPY media.',
-          );
+          if (controller.signal.aborted) return;
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (err instanceof KlipyRateLimitError) {
+            setErrorMsg(err.message);
+          } else {
+            setErrorMsg(
+              err instanceof Error ? err.message : 'Could not load KLIPY media.',
+            );
+          }
         })
         .finally(() => {
-          if (!cancelled) setLoading(false);
+          if (!controller.signal.aborted) {
+            setLoading(false);
+          }
         });
-    }, query.trim() ? 260 : 0);
+    }, delayMs);
 
     return () => {
-      cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isOpen, configured, mediaTab, query, customerId]);
+  }, [isOpen, configured, mediaTab, query, customerId, adMaxWidth]);
+
+  const handleLoadMore = async () => {
+    if (loading || loadingMore || !hasMore || !configured) return;
+
+    const nextPage = page + 1;
+    const trimmed = query.trim();
+    activeAbortRef.current?.abort();
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
+
+    setLoadingMore(true);
+    setErrorMsg(null);
+    try {
+      const res =
+        trimmed.length >= 2
+          ? await klipyService.searchKlipyMedia(mediaTab, trimmed, customerId, {
+              perPage: 24,
+              page: nextPage,
+              adMaxWidth,
+              signal: controller.signal,
+            })
+          : await klipyService.fetchKlipyTrending(mediaTab, customerId, {
+              perPage: 24,
+              page: nextPage,
+              adMaxWidth,
+              signal: controller.signal,
+            });
+      if (controller.signal.aborted) return;
+      setItems((prev) => [...prev, ...res.items]);
+      setPage(nextPage);
+      setHasMore(res.hasNext);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setErrorMsg(
+        err instanceof KlipyRateLimitError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Could not load more items.',
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingMore(false);
+      }
+    }
+  };
 
   const handleSelectItem = (item: KlipyMediaItem) => {
     if (item.kind !== 'media') return;
@@ -107,11 +231,13 @@ export function KlipyPicker({
     onClose();
   };
 
+  const trimmedQuery = query.trim();
+
   return (
     <div ref={containerRef} className="relative shrink-0">
       {isOpen ? (
         <div
-          className={`aftloz-glass absolute bottom-12 z-40 w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/95 shadow-2xl sm:w-[330px] dark:border-white/[0.1] dark:bg-[#100F14]/95 ${
+          className={`aftloz-glass absolute bottom-12 z-40 w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/95 shadow-2xl sm:w-[340px] dark:border-white/[0.1] dark:bg-[#100F14]/95 ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -163,7 +289,7 @@ export function KlipyPicker({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search KLIPY"
+                placeholder="Search KLIPY (min 2 chars)"
                 aria-label="Search KLIPY"
                 className="min-h-[34px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 pl-8 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[#0B0A0E] dark:text-zinc-100"
               />
@@ -171,7 +297,7 @@ export function KlipyPicker({
           </div>
 
           {/* Grid Body */}
-          <div className="h-[250px] overflow-y-auto p-2.5">
+          <div ref={gridBodyRef} className="h-[260px] overflow-y-auto p-2.5">
             {!configured ? (
               <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                 <Sparkles className="aftloz-accent-text h-6 w-6 opacity-80" />
@@ -182,13 +308,21 @@ export function KlipyPicker({
                   Configure <code className="font-mono">VITE_KLIPY_API_KEY</code> in your environment to browse trending GIFs and stickers.
                 </p>
               </div>
+            ) : trimmedQuery.length === 1 ? (
+              <div className="flex h-full items-center justify-center px-4 text-center">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Type at least 2 characters to search KLIPY.
+                </p>
+              </div>
             ) : loading ? (
               <div className="flex h-full items-center justify-center">
                 <Loader2 className="aftloz-accent-text h-5 w-5 animate-spin" />
               </div>
             ) : errorMsg ? (
               <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <p className="text-xs font-semibold text-red-400">{errorMsg}</p>
+                <p className="text-xs font-semibold text-amber-500 dark:text-amber-300">
+                  {errorMsg}
+                </p>
               </div>
             ) : items.length === 0 ? (
               <div className="flex h-full items-center justify-center px-4 text-center">
@@ -197,46 +331,66 @@ export function KlipyPicker({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-1.5">
-                {items.map((item, idx) =>
-                  item.kind === 'ad' && item.adHtml ? (
-                    <div
-                      key={`ad-${item.id}-${idx}`}
-                      className="col-span-full my-1 overflow-hidden rounded-xl border border-white/[0.08] bg-black/30 p-1"
-                    >
-                      <iframe
-                        title={item.title || 'Sponsored'}
-                        sandbox="allow-scripts allow-popups"
-                        srcDoc={item.adHtml}
-                        style={{
-                          width: '100%',
-                          height: Math.min(180, Math.max(70, item.adHeight ?? 110)),
-                        }}
-                        className="w-full rounded-lg border-0"
-                      />
-                    </div>
-                  ) : (
-                    <button
-                      key={`${item.id}-${idx}`}
-                      type="button"
-                      onClick={() => handleSelectItem(item)}
-                      title={item.title}
-                      className={`group relative aspect-square overflow-hidden rounded-xl border border-zinc-200/70 transition-transform hover:scale-[1.03] hover:border-[var(--aftloz-accent)] dark:border-white/[0.07] ${
-                        mediaTab === 'sticker' ? 'bg-white/[0.03] p-1' : 'bg-black/40'
-                      }`}
-                    >
-                      <img
-                        src={item.previewUrl}
-                        alt={item.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className={`h-full w-full ${
-                          mediaTab === 'sticker' ? 'object-contain' : 'object-cover'
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {items.map((item, idx) =>
+                    item.kind === 'ad' && item.adHtml ? (
+                      <div
+                        key={`ad-${item.id}-${idx}`}
+                        className="col-span-full my-1 overflow-hidden rounded-xl border border-white/[0.08] bg-black/30 p-1"
+                      >
+                        <iframe
+                          title={item.title || 'Sponsored'}
+                          sandbox="allow-scripts allow-popups"
+                          srcDoc={item.adHtml}
+                          style={{
+                            width: '100%',
+                            height: Math.min(250, Math.max(50, item.adHeight ?? 110)),
+                          }}
+                          className="w-full rounded-lg border-0"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        key={`${item.id}-${idx}`}
+                        type="button"
+                        onClick={() => handleSelectItem(item)}
+                        title={item.title}
+                        className={`group relative aspect-square overflow-hidden rounded-xl border border-zinc-200/70 transition-transform hover:scale-[1.03] hover:border-[var(--aftloz-accent)] dark:border-white/[0.07] ${
+                          mediaTab === 'sticker' ? 'bg-white/[0.03] p-1' : 'bg-black/40'
                         }`}
-                      />
-                    </button>
-                  ),
-                )}
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className={`h-full w-full ${
+                            mediaTab === 'sticker' ? 'object-contain' : 'object-cover'
+                          }`}
+                        />
+                      </button>
+                    ),
+                  )}
+                </div>
+
+                {hasMore ? (
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={() => void handleLoadMore()}
+                    className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 text-[11px] font-extrabold text-zinc-700 transition-colors hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#0B0A0E] dark:text-zinc-200"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Loading...</span>
+                      </>
+                    ) : (
+                      <span>Load More</span>
+                    )}
+                  </button>
+                ) : null}
               </div>
             )}
           </div>
@@ -252,7 +406,7 @@ export function KlipyPicker({
       <button
         type="button"
         onClick={onToggle}
-        aria-label="Attach GIF or Sticker"
+        aria-label="Send GIF or Sticker"
         aria-expanded={isOpen}
         title="GIFs & Stickers (KLIPY)"
         className={`aftloz-touch flex items-center justify-center gap-1 rounded-xl border font-mono text-[10px] font-extrabold transition-colors ${

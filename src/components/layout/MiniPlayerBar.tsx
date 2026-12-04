@@ -10,10 +10,16 @@ import {
   X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
+import {useRef, type PointerEvent as ReactPointerEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {EqualizerBars} from './MotionPrimitives';
+
+const MINI_WAVE_BARS = Array.from({length: 56}, (_, idx) => {
+  const wave = Math.sin(idx * 0.58) * 0.35 + Math.cos(idx * 1.24) * 0.25 + 0.55;
+  return Math.max(25, Math.min(100, Math.round(wave * 72)));
+});
 
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
@@ -43,12 +49,21 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
     pauseAll,
   } = useAudioPlayer();
 
+  const scrubbingRef = useRef(false);
+
   const themeOpt = getCoverThemeOption(activeTrackMeta?.coverTheme);
   const safeCover = isSafeHttpUrl(activeTrackMeta?.coverUrl)
     ? activeTrackMeta?.coverUrl ?? null
     : null;
   const maxDuration = duration > 0 ? duration : activeTrackMeta?.durationSeconds ?? 60;
   const pct = maxDuration > 0 ? Math.min(100, (currentTime / maxDuration) * 100) : 0;
+
+  const scrubFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || maxDuration <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    seekTo(ratio * maxDuration);
+  };
 
   return (
     <AnimatePresence>
@@ -65,22 +80,66 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
             aria-label="Persistent mini player"
             className="aftloz-glass pointer-events-auto mx-auto max-w-4xl overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/88 px-3.5 py-2.5 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]/88"
           >
-            {/* Interactive scrub hairline */}
-            <div className="group/scrub relative mb-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/90 dark:bg-white/[0.08]">
-              <div
-                className="h-full rounded-full bg-[var(--aftloz-accent)] shadow-[0_0_12px_var(--aftloz-glow)] transition-[width] duration-150"
-                style={{width: `${pct}%`}}
-              />
-              <input
-                type="range"
-                min={0}
-                max={Math.max(1, maxDuration)}
-                step={0.1}
-                value={Math.min(currentTime, maxDuration)}
-                onChange={(e) => seekTo(Number(e.target.value))}
-                aria-label="Seek active track"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
+            {/* Interactive clickable & scrubbable waveform scrubber */}
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Seek active track"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(maxDuration)}
+              aria-valuenow={Math.round(currentTime)}
+              onKeyDown={(e) => {
+                if (maxDuration <= 0) return;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  const delta = e.key === 'ArrowRight' ? 2 : -2;
+                  seekTo(Math.min(maxDuration, Math.max(0, currentTime + delta)));
+                }
+              }}
+              onPointerDown={(e) => {
+                scrubbingRef.current = true;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore
+                }
+                scrubFromPointer(e);
+              }}
+              onPointerMove={(e) => {
+                if (!scrubbingRef.current) return;
+                scrubFromPointer(e);
+              }}
+              onPointerUp={(e) => {
+                scrubbingRef.current = false;
+                try {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                } catch {
+                  // Ignore
+                }
+              }}
+              onPointerCancel={() => {
+                scrubbingRef.current = false;
+              }}
+              className="group/scrub relative mb-2 flex h-4 w-full cursor-pointer touch-none select-none items-center gap-[2px]"
+            >
+              {MINI_WAVE_BARS.map((heightPct, idx) => {
+                const barPct = ((idx + 0.5) / MINI_WAVE_BARS.length) * 100;
+                const played = barPct <= pct;
+                return (
+                  <span
+                    key={idx}
+                    className="flex-1 rounded-full transition-all duration-100 group-hover/scrub:scale-y-110"
+                    style={{
+                      height: `${Math.max(4, Math.round((heightPct / 100) * 13))}px`,
+                      backgroundColor: played ? 'var(--aftloz-accent)' : undefined,
+                    }}
+                  >
+                    {!played ? (
+                      <span className="block h-full w-full rounded-full bg-zinc-300/80 dark:bg-white/[0.12]" />
+                    ) : null}
+                  </span>
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between gap-3">

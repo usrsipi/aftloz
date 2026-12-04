@@ -193,6 +193,30 @@ export const communityService = {
     }
   },
 
+  async resetLobbyChat(): Promise<void> {
+    const supabase = getSupabaseClient();
+    const {error} = await supabase.rpc('owner_reset_lobby_chat');
+    if (!error) return;
+
+    const msg = (error.message ?? '').toLowerCase();
+    const missingRpc =
+      error.code === '42883' ||
+      error.code === 'PGRST202' ||
+      msg.includes('could not find the function');
+
+    if (!missingRpc) {
+      throw new Error(error.message || 'Could not reset lobby chat.');
+    }
+
+    const {error: delErr} = await supabase
+      .from('shoutbox_messages')
+      .delete()
+      .not('id', 'is', null);
+    if (delErr) {
+      throw new Error(delErr.message || 'Could not reset lobby chat.');
+    }
+  },
+
   subscribeToShoutboxRealtime(onEvent: () => void): () => void {
     if (!canConnectRealtime()) return () => {};
     try {
@@ -232,7 +256,7 @@ export const communityService = {
         .from('tracks')
         .select('id, user_id, provider, is_hidden')
         .eq('is_hidden', false),
-      supabase.from('reactions').select('track_id, emoji').eq('emoji', '🔥'),
+      supabase.from('reactions').select('track_id, emoji').in('emoji', ['like', '🔥']),
     ]);
 
     const crews =

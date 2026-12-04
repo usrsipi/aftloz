@@ -67,6 +67,7 @@ export function isOwnerRequestNotification(n: NotificationRecord): boolean {
   if (n.type === 'genre_request' && !n.metadata?.status) return true;
   if (n.type === 'genre_suggestion' && !n.metadata?.status) return true;
   if (n.type === 'site_request' && !n.metadata?.status) return true;
+  if (n.type === 'trade_fake_report' && Boolean(n.metadata?.ownerAlert)) return true;
   return false;
 }
 

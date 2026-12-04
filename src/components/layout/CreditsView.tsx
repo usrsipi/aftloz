@@ -7,7 +7,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
+import {getDisplayName} from '../../lib/profileDisplay';
+import {getSupabaseClient} from '../../lib/supabase';
 import {SiteLimitsBanner} from './SiteLimitsBanner';
 
 interface CreditsViewProps {
@@ -22,6 +24,16 @@ interface BuiltWithTool {
   icon: typeof Sparkles;
   accentClass: string;
 }
+
+interface OwnerCreditProfile {
+  id: string;
+  username: string | null;
+  display_name?: string | null;
+  avatar_url: string | null;
+  is_owner?: boolean;
+}
+
+const FALLBACK_OWNER_USERNAME = 'User_Sipi';
 
 const BUILT_WITH_TOOLS: BuiltWithTool[] = [
   {
@@ -58,9 +70,9 @@ const BUILT_WITH_TOOLS: BuiltWithTool[] = [
   },
   {
     id: 'wavesurfer',
-    name: 'WaveSurfer & Emojis',
-    tag: 'Player',
-    oneLiner: 'Draws live audio waveforms and powers comment emojis.',
+    name: 'WaveSurfer & KLIPY',
+    tag: 'Player & Media',
+    oneLiner: 'Draws interactive audio waveforms and powers live GIFs and stickers.',
     icon: AudioWaveform,
     accentClass: 'text-[#FF4D5A] bg-[#FF4D5A]/15 border-[#FF4D5A]/30',
   },
@@ -69,13 +81,45 @@ const BUILT_WITH_TOOLS: BuiltWithTool[] = [
 export function CreditsView({onNavigateToProfile}: CreditsViewProps) {
   const prefersReducedMotion = useReducedMotion();
   const [selectedToolId, setSelectedToolId] = useState<string>(BUILT_WITH_TOOLS[0].id);
+  const [ownerProfile, setOwnerProfile] = useState<OwnerCreditProfile | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadActiveOwner = async () => {
+      try {
+        const supabase = getSupabaseClient();
+        const {data} = await supabase
+          .from('profiles')
+          .select('id, username, display_name, avatar_url, is_owner')
+          .eq('is_owner', true)
+          .order('created_at', {ascending: true})
+          .limit(1)
+          .maybeSingle();
+
+        if (!cancelled && data) {
+          setOwnerProfile(data as OwnerCreditProfile);
+        }
+      } catch {
+        // Keep graceful fallback
+      }
+    };
+    void loadActiveOwner();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const ownerHandle = ownerProfile?.username?.trim() || FALLBACK_OWNER_USERNAME;
+  const ownerDisplay = ownerProfile
+    ? getDisplayName(ownerProfile, `@${ownerHandle}`)
+    : `@${ownerHandle}`;
 
   const selectedTool =
     BUILT_WITH_TOOLS.find((t) => t.id === selectedToolId) ?? BUILT_WITH_TOOLS[0];
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Proud Tongan Ngatu / Kupesi Showcase — Made by @usrsipi with zero text underneath */}
+      {/* Proud Tongan Ngatu / Kupesi Showcase — Dynamically links to active Owner profile */}
       <motion.section
         initial={prefersReducedMotion ? false : {opacity: 0, y: 12}}
         animate={{opacity: 1, y: 0}}
@@ -121,20 +165,20 @@ export function CreditsView({onNavigateToProfile}: CreditsViewProps) {
             Made by{' '}
             <button
               type="button"
-              onClick={() => onNavigateToProfile('usrsipi')}
+              onClick={() => onNavigateToProfile(ownerHandle)}
               className="inline-flex items-center gap-1.5 text-[#FF4D5A] underline decoration-[#FFB800]/75 decoration-2 underline-offset-4 transition-colors hover:text-[#FFB800]"
             >
-              <span>@usrsipi</span>
+              <span>{ownerDisplay}</span>
               <ArrowUpRight className="h-6 w-6 sm:h-8 sm:w-8" aria-hidden="true" />
             </button>
           </h1>
 
           <button
             type="button"
-            onClick={() => onNavigateToProfile('usrsipi')}
+            onClick={() => onNavigateToProfile(ownerHandle)}
             className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 self-start rounded-2xl border border-[#FFB800]/40 bg-gradient-to-r from-[#FF4D5A] to-[#FFB800] px-5 text-xs font-extrabold text-[#05080d] shadow-lg shadow-rose-950/40 transition-transform hover:scale-[1.02] active:scale-[0.98] sm:self-auto"
           >
-            <span>@usrsipi</span>
+            <span>@{ownerHandle}</span>
             <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>

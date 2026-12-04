@@ -3,6 +3,18 @@ import type {KlipyMediaItem, KlipyMediaType} from '../types/database';
 
 const KLIPY_BASE_URL = 'https://api.klipy.com/api/v1';
 
+export class KlipyRateLimitError extends Error {
+  constructor(message = 'GIFs cooling down — try again shortly') {
+    super(message);
+    this.name = 'KlipyRateLimitError';
+  }
+}
+
+export interface KlipyPageResult {
+  items: KlipyMediaItem[];
+  hasNext: boolean;
+}
+
 function getKlipyAppKey(): string {
   const raw = import.meta.env.VITE_KLIPY_API_KEY;
   return typeof raw === 'string' ? raw.trim() : '';
@@ -34,6 +46,11 @@ function getBrowserLocale(): string {
   return (navigator.language || 'en').slice(0, 12);
 }
 
+function clampAdMaxWidth(width?: number): number {
+  if (typeof width !== 'number' || !Number.isFinite(width)) return 320;
+  return Math.min(400, Math.max(50, Math.round(width)));
+}
+
 type RawKlipyFileVariant = {
   url?: string;
   width?: number;
@@ -41,7 +58,10 @@ type RawKlipyFileVariant = {
   size?: number;
 };
 
-type RawKlipySizeBucket = Record<string, RawKlipyFileVariant | string | undefined> | string | undefined;
+type RawKlipySizeBucket =
+  | Record<string, RawKlipyFileVariant | string | undefined>
+  | string
+  | undefined;
 
 interface RawKlipyItem {
   id?: string | number;
@@ -64,17 +84,27 @@ function pickVariantUrl(bucket: RawKlipySizeBucket): string | null {
   if (typeof bucket === 'string') {
     return isSafeHttpUrl(bucket) ? bucket : null;
   }
-  const formatPriority = ['webp', 'gif', 'png', 'jpg', 'jpeg'];
+  const formatPriority = ['gif', 'webp', 'png', 'jpg', 'jpeg'];
   for (const fmt of formatPriority) {
     const entry = bucket[fmt];
     if (typeof entry === 'string' && isSafeHttpUrl(entry)) return entry;
-    if (entry && typeof entry === 'object' && typeof entry.url === 'string' && isSafeHttpUrl(entry.url)) {
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      typeof entry.url === 'string' &&
+      isSafeHttpUrl(entry.url)
+    ) {
       return entry.url;
     }
   }
   for (const entry of Object.values(bucket)) {
     if (typeof entry === 'string' && isSafeHttpUrl(entry)) return entry;
-    if (entry && typeof entry === 'object' && typeof entry.url === 'string' && isSafeHttpUrl(entry.url)) {
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      typeof entry.url === 'string' &&
+      isSafeHttpUrl(entry.url)
+    ) {
       return entry.url;
     }
   }
@@ -89,6 +119,7 @@ function mapKlipyItems(rawList: unknown, mediaType: KlipyMediaType): KlipyMediaI
     const item = rawList[i] as RawKlipyItem | null;
     if (!item || typeof item !== 'object') continue;
 
+    // Preserve KLIPY ad items in exact API order
     if (item.type === 'ad') {
       const adHtml = typeof item.content === 'string' ? item.content : '';
       if (!adHtml.trim()) continue;
@@ -123,7 +154,10 @@ function mapKlipyItems(rawList: unknown, mediaType: KlipyMediaType): KlipyMediaI
       kind: 'media',
       id: item.id ?? item.slug ?? `${mediaType}-${i}`,
       slug: String(item.slug ?? item.id ?? `${mediaType}-${i}`),
-      title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : mediaType.toUpperCase(),
+      title:
+        typeof item.title === 'string' && item.title.trim()
+          ? item.title.trim()
+          : mediaType.toUpperCase(),
       mediaType,
       previewUrl,
       shareUrl,
@@ -133,15 +167,20 @@ function mapKlipyItems(rawList: unknown, mediaType: KlipyMediaType): KlipyMediaI
   return results;
 }
 
-function extractRawDataList(json: unknown): unknown[] {
-  if (!json || typeof json !== 'object') return [];
+function extractRawDataPayload(json: unknown): {rawList: unknown[]; hasNext: boolean} {
+  if (!json || typeof json !== 'object') return {rawList: [], hasNext: false};
   const obj = json as {data?: unknown};
-  if (Array.isArray(obj.data)) return obj.data;
-  if (obj.data && typeof obj.data === 'object') {
-    const inner = obj.data as {data?: unknown};
-    if (Array.isArray(inner.data)) return inner.data;
+  if (Array.isArray(obj.data)) {
+    return {rawList: obj.data, hasNext: obj.data.length >= 24};
   }
-  return [];
+  if (obj.data && typeof obj.data === 'object') {
+    const inner = obj.data as {data?: unknown; has_next?: boolean};
+    const rawList = Array.isArray(inner.data) ? inner.data : [];
+    const hasNext =
+      typeof inner.has_next === 'boolean' ? inner.has_next : rawList.length >= 24;
+    return {rawList, hasNext};
+  }
+  return {rawList: [], hasNext: false};
 }
 
 export const klipyService = {
@@ -152,69 +191,103 @@ export const klipyService = {
   async fetchKlipyTrending(
     mediaType: KlipyMediaType,
     customerId?: string | null,
-    perPage = 24,
-  ): Promise<KlipyMediaItem[]> {
+    options?: {
+      perPage?: number;
+      page?: number;
+      adMaxWidth?: number;
+      signal?: AbortSignal;
+    },
+  ): Promise<KlipyPageResult> {
     const appKey = getKlipyAppKey();
-    if (!appKey) return [];
+    if (!appKey) return {items: [], hasNext: false};
 
+    const perPage = options?.perPage ?? 24;
+    const page = Math.max(1, options?.page ?? 1);
+    const adMaxWidth = clampAdMaxWidth(options?.adMaxWidth);
     const resource = mediaType === 'sticker' ? 'stickers' : 'gifs';
     const params = new URLSearchParams({
+      page: String(page),
       per_page: String(perPage),
       customer_id: getAnonCustomerId(customerId),
       locale: getBrowserLocale(),
       content_filter: 'medium',
-      'ad-min-width': '240',
-      'ad-max-width': '360',
-      'ad-min-height': '60',
-      'ad-max-height': '180',
+      'ad-min-width': '50',
+      'ad-max-width': String(adMaxWidth),
+      'ad-min-height': '50',
+      'ad-max-height': '250',
     });
 
     const res = await fetch(
       `${KLIPY_BASE_URL}/${encodeURIComponent(appKey)}/${resource}/trending?${params.toString()}`,
+      {signal: options?.signal},
     );
+    if (res.status === 429) {
+      throw new KlipyRateLimitError();
+    }
     if (!res.ok) {
       throw new Error(`KLIPY trending request failed (${res.status}).`);
     }
     const json: unknown = await res.json();
-    return mapKlipyItems(extractRawDataList(json), mediaType);
+    const {rawList, hasNext} = extractRawDataPayload(json);
+    return {
+      items: mapKlipyItems(rawList, mediaType),
+      hasNext,
+    };
   },
 
   async searchKlipyMedia(
     mediaType: KlipyMediaType,
     query: string,
     customerId?: string | null,
-    perPage = 24,
-  ): Promise<KlipyMediaItem[]> {
+    options?: {
+      perPage?: number;
+      page?: number;
+      adMaxWidth?: number;
+      signal?: AbortSignal;
+    },
+  ): Promise<KlipyPageResult> {
     const clean = query.trim();
     if (!clean) {
-      return this.fetchKlipyTrending(mediaType, customerId, perPage);
+      return this.fetchKlipyTrending(mediaType, customerId, options);
     }
 
     const appKey = getKlipyAppKey();
-    if (!appKey) return [];
+    if (!appKey) return {items: [], hasNext: false};
 
+    const perPage = options?.perPage ?? 24;
+    const page = Math.max(1, options?.page ?? 1);
+    const adMaxWidth = clampAdMaxWidth(options?.adMaxWidth);
     const resource = mediaType === 'sticker' ? 'stickers' : 'gifs';
     const params = new URLSearchParams({
       q: clean,
+      page: String(page),
       per_page: String(perPage),
       customer_id: getAnonCustomerId(customerId),
       locale: getBrowserLocale(),
       content_filter: 'medium',
       rating: 'pg-13',
-      'ad-min-width': '240',
-      'ad-max-width': '360',
-      'ad-min-height': '60',
-      'ad-max-height': '180',
+      'ad-min-width': '50',
+      'ad-max-width': String(adMaxWidth),
+      'ad-min-height': '50',
+      'ad-max-height': '250',
     });
 
     const res = await fetch(
       `${KLIPY_BASE_URL}/${encodeURIComponent(appKey)}/${resource}/search?${params.toString()}`,
+      {signal: options?.signal},
     );
+    if (res.status === 429) {
+      throw new KlipyRateLimitError();
+    }
     if (!res.ok) {
       throw new Error(`KLIPY search failed (${res.status}).`);
     }
     const json: unknown = await res.json();
-    return mapKlipyItems(extractRawDataList(json), mediaType);
+    const {rawList, hasNext} = extractRawDataPayload(json);
+    return {
+      items: mapKlipyItems(rawList, mediaType),
+      hasNext,
+    };
   },
 
   async registerKlipyShare(

@@ -57,12 +57,22 @@ export function useDebouncedReactions({
 
       const currentReaction = targetTrack.reactions.find((r) => r.emoji === emoji);
       const nextDesired = !(currentReaction?.reactedByMe ?? false);
+      const oppositeEmoji: ReactionEmoji = emoji === 'like' ? 'dislike' : 'like';
       const key = `${trackId}:${emoji}`;
+      const oppositeKey = `${trackId}:${oppositeEmoji}`;
 
       desiredStateRef.current.set(key, nextDesired);
+      if (nextDesired) {
+        desiredStateRef.current.set(oppositeKey, false);
+        const oppTimer = timersRef.current.get(oppositeKey);
+        if (oppTimer) {
+          window.clearTimeout(oppTimer);
+          timersRef.current.delete(oppositeKey);
+        }
+      }
       ignoreRealtimeUntilRef.current.set(trackId, Date.now() + 1500);
 
-      // 0ms optimistic local state update
+      // 0ms optimistic local state update with Like/Dislike mutual exclusion
       setTracks((prev) =>
         prev.map((t) =>
           t.id !== trackId
@@ -70,13 +80,22 @@ export function useDebouncedReactions({
             : {
                 ...t,
                 reactions: t.reactions.map((r) => {
-                  if (r.emoji !== emoji) return r;
-                  if (r.reactedByMe === nextDesired) return r;
-                  return {
-                    ...r,
-                    reactedByMe: nextDesired,
-                    count: Math.max(0, r.count + (nextDesired ? 1 : -1)),
-                  };
+                  if (r.emoji === emoji) {
+                    if (r.reactedByMe === nextDesired) return r;
+                    return {
+                      ...r,
+                      reactedByMe: nextDesired,
+                      count: Math.max(0, r.count + (nextDesired ? 1 : -1)),
+                    };
+                  }
+                  if (nextDesired && r.emoji === oppositeEmoji && r.reactedByMe) {
+                    return {
+                      ...r,
+                      reactedByMe: false,
+                      count: Math.max(0, r.count - 1),
+                    };
+                  }
+                  return r;
                 }),
               },
         ),

@@ -3,6 +3,7 @@ import type {FeedMediaFilter} from '../../lib/routing';
 import type {
   AuthProviderType,
   FeedViewMode,
+  KlipyMediaType,
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
@@ -22,6 +23,7 @@ interface AudioTradezListProps {
   viewMode?: FeedViewMode;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
+  allowCommentLikes?: boolean;
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
@@ -37,8 +39,13 @@ interface AudioTradezListProps {
       recipientId?: string;
       recipientProvider?: AuthProviderType;
     } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
+    } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onToggleCommentLike?: (trackId: string, commentId: string) => Promise<void> | void;
   onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
@@ -60,6 +67,7 @@ export function AudioTradezList({
   viewMode = 'list',
   highlightedTrackId,
   expandCommentsTrackId,
+  allowCommentLikes = false,
   hasMore = false,
   loadingMore = false,
   onLoadMore,
@@ -68,6 +76,7 @@ export function AudioTradezList({
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onToggleCommentLike,
   onEditTrack,
   onDeleteTrack,
   onSuggestGenre,
@@ -160,9 +169,11 @@ export function AudioTradezList({
             viewMode={viewMode}
             isHighlighted={highlightedTrackId === track.id}
             autoExpandComments={expandCommentsTrackId === track.id}
+            allowCommentLikes={allowCommentLikes}
             onToggleReaction={onToggleReaction}
             onAddComment={onAddComment}
             onDeleteComment={onDeleteComment}
+            onToggleCommentLike={onToggleCommentLike}
             onEditTrack={onEditTrack}
             onDeleteTrack={onDeleteTrack}
             onSuggestGenre={onSuggestGenre}

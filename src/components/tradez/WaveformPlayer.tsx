@@ -28,6 +28,11 @@ interface WaveformPlayerProps {
   coverTheme?: string | null;
 }
 
+const FALLBACK_WAVE_BARS = Array.from({length: 48}, (_, idx) => {
+  const wave = Math.sin(idx * 0.65) * 0.35 + Math.cos(idx * 1.35) * 0.25 + 0.55;
+  return Math.max(22, Math.min(96, Math.round(wave * 75)));
+});
+
 export function WaveformPlayer({
   trackId,
   audioUrl,
@@ -56,6 +61,8 @@ export function WaveformPlayer({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const waveformRef = useRef<HTMLDivElement | null>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
+  const scrubTrackRef = useRef<HTMLDivElement | null>(null);
+  const isScrubbingRef = useRef(false);
   const prevNonZeroVolRef = useRef<number>(defaultVolume > 0 ? defaultVolume : 0.85);
 
   const [isVisible, setIsVisible] = useState(false);
@@ -160,6 +167,7 @@ export function WaveformPlayer({
       barGap: 2,
       barRadius: 3,
       height: 46,
+      interact: true,
       dragToSeek: true,
       normalize: true,
       fillParent: true,
@@ -193,6 +201,18 @@ export function WaveformPlayer({
         seekTo(newTime);
       } else {
         requestPlay(trackId, trackMetaRef.current, newTime);
+      }
+    });
+
+    ws.on('drag', (relativeX) => {
+      if (destroyed || !Number.isFinite(relativeX)) return;
+      const dur = ws.getDuration();
+      if (!Number.isFinite(dur) || dur <= 0) return;
+      const nextTime = Math.max(0, Math.min(dur, relativeX * dur));
+      if (isActiveRef.current) {
+        seekTo(nextTime);
+      } else {
+        requestPlay(trackId, trackMetaRef.current, nextTime);
       }
     });
 
@@ -262,13 +282,16 @@ export function WaveformPlayer({
     }
   };
 
-  const handleFallbackSeek = (e: ChangeEvent<HTMLInputElement>) => {
-    const rawTarget = Number(e.target.value);
-    if (!Number.isFinite(rawTarget)) return;
+  const seekByClientX = (clientX: number, el: HTMLDivElement | null) => {
+    if (!el || effectiveDuration <= 0) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const target = ratio * effectiveDuration;
     if (isActive) {
-      seekTo(rawTarget);
+      seekTo(target);
     } else {
-      requestPlay(trackId, trackMeta, rawTarget);
+      requestPlay(trackId, trackMeta, target);
     }
   };
 
@@ -341,10 +364,59 @@ export function WaveformPlayer({
             <div className="relative min-h-[46px] w-full">
               {!waveformReady ? (
                 <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center opacity-50"
+                  role={effectiveDuration > 0 ? 'slider' : undefined}
+                  aria-label={`Seek ${trackTitle}`}
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(effectiveDuration)}
+                  aria-valuenow={Math.round(currentTime)}
+                  onPointerDown={(e) => {
+                    if (effectiveDuration <= 0) return;
+                    isScrubbingRef.current = true;
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore
+                    }
+                    seekByClientX(e.clientX, e.currentTarget);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!isScrubbingRef.current) return;
+                    seekByClientX(e.clientX, e.currentTarget);
+                  }}
+                  onPointerUp={(e) => {
+                    isScrubbingRef.current = false;
+                    try {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore
+                    }
+                  }}
+                  onPointerCancel={() => {
+                    isScrubbingRef.current = false;
+                  }}
+                  className={`absolute inset-0 z-10 flex items-center gap-[2px] px-0.5 ${
+                    effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'pointer-events-none opacity-55'
+                  }`}
                 >
-                  <div className="h-1.5 w-full animate-pulse rounded-full bg-zinc-200 dark:bg-zinc-800" />
+                  {FALLBACK_WAVE_BARS.map((heightPct, idx) => {
+                    const barPct = ((idx + 0.5) / FALLBACK_WAVE_BARS.length) * 100;
+                    const played = barPct <= progressPercent;
+                    return (
+                      <span
+                        key={idx}
+                        className="flex-1 rounded-full transition-colors"
+                        style={{
+                          height: `${Math.max(18, Math.round(heightPct * 0.44))}px`,
+                          backgroundColor: played
+                            ? activeThemeMeta.accentHex
+                            : isDarkSurface
+                              ? '#334155'
+                              : '#CBD5E1',
+                          opacity: played ? 1 : 0.65,
+                        }}
+                      />
+                    );
+                  })}
                 </div>
               ) : null}
               <div
@@ -358,27 +430,69 @@ export function WaveformPlayer({
               />
             </div>
           ) : (
-            <div className="relative flex h-11 items-center">
-              <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div
-                  className="h-full transition-[width] duration-75"
-                  style={{
-                    width: `${progressPercent}%`,
-                    backgroundColor: activeThemeMeta.accentHex,
-                  }}
-                />
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={effectiveDuration > 0 ? effectiveDuration : 100}
-                step={0.1}
-                value={effectiveDuration > 0 ? currentTime : 0}
-                disabled={effectiveDuration <= 0}
-                onChange={handleFallbackSeek}
-                aria-label={`Seek ${trackTitle}`}
-                className="aftloz-scrub relative z-10 h-6 w-full disabled:cursor-not-allowed disabled:opacity-50"
-              />
+            <div
+              ref={scrubTrackRef}
+              role="slider"
+              tabIndex={0}
+              aria-label={`Seek ${trackTitle}`}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(effectiveDuration)}
+              aria-valuenow={Math.round(currentTime)}
+              onKeyDown={(e) => {
+                if (effectiveDuration <= 0) return;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  const delta = e.key === 'ArrowRight' ? 2 : -2;
+                  const next = Math.min(effectiveDuration, Math.max(0, currentTime + delta));
+                  if (isActive) seekTo(next);
+                  else requestPlay(trackId, trackMeta, next);
+                }
+              }}
+              onPointerDown={(e) => {
+                if (effectiveDuration <= 0) return;
+                isScrubbingRef.current = true;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore
+                }
+                seekByClientX(e.clientX, e.currentTarget);
+              }}
+              onPointerMove={(e) => {
+                if (!isScrubbingRef.current) return;
+                seekByClientX(e.clientX, e.currentTarget);
+              }}
+              onPointerUp={(e) => {
+                isScrubbingRef.current = false;
+                try {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                } catch {
+                  // Ignore
+                }
+              }}
+              onPointerCancel={() => {
+                isScrubbingRef.current = false;
+              }}
+              className="relative flex h-11 cursor-pointer touch-none select-none items-center gap-[2px] px-0.5"
+            >
+              {FALLBACK_WAVE_BARS.map((heightPct, idx) => {
+                const barPct = ((idx + 0.5) / FALLBACK_WAVE_BARS.length) * 100;
+                const played = barPct <= progressPercent;
+                return (
+                  <span
+                    key={idx}
+                    className="flex-1 rounded-full transition-colors"
+                    style={{
+                      height: `${Math.max(16, Math.round(heightPct * 0.44))}px`,
+                      backgroundColor: played
+                        ? activeThemeMeta.accentHex
+                        : isDarkSurface
+                          ? '#475569'
+                          : '#CBD5E1',
+                    }}
+                  />
+                );
+              })}
             </div>
           )}
 

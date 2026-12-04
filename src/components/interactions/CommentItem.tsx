@@ -1,4 +1,4 @@
-import {CornerDownRight, Crown, Trash2} from 'lucide-react';
+import {CornerDownRight, Crown, ThumbsUp, Trash2} from 'lucide-react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
@@ -17,8 +17,10 @@ interface CommentItemProps {
   currentProvider: AuthProviderType | null;
   isOwner?: boolean;
   isTimedOut?: boolean;
+  allowCommentLikes?: boolean;
   onReply: (comment: CommentWithProfile, rootParentId: string) => void;
   onDelete: (commentId: string) => Promise<void>;
+  onToggleLike?: (commentId: string) => void;
   onNavigateToProfile?: (username: string) => void;
 }
 
@@ -32,8 +34,10 @@ export function CommentItem({
   currentProvider,
   isOwner = false,
   isTimedOut = false,
+  allowCommentLikes = false,
   onReply,
   onDelete,
+  onToggleLike,
   onNavigateToProfile,
 }: CommentItemProps) {
   const popover = useProfilePopover();
@@ -56,6 +60,8 @@ export function CommentItem({
   );
 
   const canDeleteComment = isOwnComment || isOwner;
+  const likeCount = comment.likeCount ?? 0;
+  const likedByMe = Boolean(comment.likedByMe);
 
   const handleOpenAuthor = (el: HTMLElement) => {
     if (popover && comment.profile) {
@@ -69,7 +75,7 @@ export function CommentItem({
 
   return (
     <div
-      className={`flex items-start gap-2.5 rounded-xl p-3 ${
+      className={`aftloz-chat-enter flex items-start gap-2.5 rounded-xl p-3 ${
         isReply
           ? 'ml-6 border border-zinc-200/70 bg-zinc-50/70 sm:ml-9 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
           : 'border border-transparent bg-zinc-50 dark:border-white/[0.05] dark:bg-white/[0.03]'
@@ -106,7 +112,7 @@ export function CommentItem({
               type="button"
               onClick={(e) => handleOpenAuthor(e.currentTarget)}
               className={`inline-flex items-center gap-1 font-semibold hover:underline ${
-                isVipFounder || isPostOwner
+                isVipFounder
                   ? 'text-amber-600 dark:text-amber-300'
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
@@ -129,7 +135,7 @@ export function CommentItem({
           ) : (
             <span
               className={`font-semibold ${
-                isPostOwner
+                isVipFounder
                   ? 'text-amber-600 dark:text-amber-300'
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
@@ -146,10 +152,9 @@ export function CommentItem({
             </span>
           ) : null}
 
-          {isPostOwner ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-amber-700 dark:text-amber-300">
-              <Crown className="h-2.5 w-2.5" aria-hidden="true" />
-              Author
+          {isPostOwner && !isVipFounder ? (
+            <span className="inline-flex items-center rounded-md border border-zinc-300/80 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-zinc-600 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-300">
+              Creator
             </span>
           ) : null}
 
@@ -180,16 +185,40 @@ export function CommentItem({
           compact
         />
 
-        {!isTimedOut ? (
+        {!isTimedOut || allowCommentLikes ? (
           <div className="mt-1.5 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onReply(comment, rootParentId)}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 -ml-2 text-xs font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-            >
-              <CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reply</span>
-            </button>
+            {!isTimedOut ? (
+              <button
+                type="button"
+                onClick={() => onReply(comment, rootParentId)}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 -ml-2 text-xs font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <CornerDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reply</span>
+              </button>
+            ) : null}
+
+            {allowCommentLikes && onToggleLike ? (
+              <button
+                type="button"
+                disabled={isTimedOut}
+                onClick={() => onToggleLike(comment.id)}
+                aria-pressed={likedByMe}
+                aria-label={likeCount > 0 ? `Like comment (${likeCount})` : 'Like comment'}
+                className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 ${
+                  likedByMe
+                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'border-transparent text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+                }`}
+              >
+                <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                {likeCount > 0 ? (
+                  <span className="font-mono text-[11px] font-bold tabular-nums">
+                    {likeCount}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

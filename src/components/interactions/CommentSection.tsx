@@ -20,6 +20,7 @@ interface CommentSectionProps {
   currentProvider: AuthProviderType | null;
   isOwner?: boolean;
   isTimedOut?: boolean;
+  allowCommentLikes?: boolean;
   onAddComment: (
     trackId: string,
     body: string,
@@ -35,6 +36,7 @@ interface CommentSectionProps {
     } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onToggleCommentLike?: (trackId: string, commentId: string) => Promise<void> | void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -48,8 +50,10 @@ export function CommentSection({
   currentProvider,
   isOwner = false,
   isTimedOut = false,
+  allowCommentLikes = false,
   onAddComment,
   onDeleteComment,
+  onToggleCommentLike,
   onNavigateToProfile,
   onRequireSignIn,
 }: CommentSectionProps) {
@@ -136,8 +140,11 @@ export function CommentSection({
     if (commentError) setCommentError(null);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submitCommentPayload = async (
+    rawBody: string,
+    mediaPayload: {url: string; type: KlipyMediaType} | null,
+  ) => {
+    if (submittingComment) return;
     if (isTimedOut) {
       showError('Timed out', 'Comments are paused while you are timed out.');
       return;
@@ -153,9 +160,9 @@ export function CommentSection({
 
     setCommentError(null);
     const parsed = commentSchema.safeParse({
-      body: commentText,
-      mediaUrl: attachedMedia?.url ?? null,
-      mediaType: attachedMedia?.type ?? null,
+      body: rawBody,
+      mediaUrl: mediaPayload?.url ?? null,
+      mediaType: mediaPayload?.type ?? null,
     });
     if (!parsed.success) {
       setCommentError(parsed.error.issues[0]?.message ?? 'Invalid message.');
@@ -170,7 +177,7 @@ export function CommentSection({
         trackId,
         parsed.data.body,
         replyTarget,
-        attachedMedia ? {url: attachedMedia.url, type: attachedMedia.type} : null,
+        mediaPayload,
       );
       setCommentText('');
       setAttachedMedia(null);
@@ -182,6 +189,14 @@ export function CommentSection({
     } finally {
       setSubmittingComment(false);
     }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await submitCommentPayload(
+      commentText,
+      attachedMedia ? {url: attachedMedia.url, type: attachedMedia.type} : null,
+    );
   };
 
   return (
@@ -204,8 +219,14 @@ export function CommentSection({
                 currentProvider={currentProvider}
                 isOwner={isOwner}
                 isTimedOut={isTimedOut}
+                allowCommentLikes={allowCommentLikes}
                 onReply={handleStartReply}
                 onDelete={(commentId) => onDeleteComment(trackId, commentId)}
+                onToggleLike={
+                  onToggleCommentLike
+                    ? (commentId) => void onToggleCommentLike(trackId, commentId)
+                    : undefined
+                }
                 onNavigateToProfile={onNavigateToProfile}
               />
               {replies.map((reply) => (
@@ -220,8 +241,14 @@ export function CommentSection({
                   currentProvider={currentProvider}
                   isOwner={isOwner}
                   isTimedOut={isTimedOut}
+                  allowCommentLikes={allowCommentLikes}
                   onReply={handleStartReply}
                   onDelete={(commentId) => onDeleteComment(trackId, commentId)}
+                  onToggleLike={
+                    onToggleCommentLike
+                      ? (commentId) => void onToggleCommentLike(trackId, commentId)
+                      : undefined
+                  }
                   onNavigateToProfile={onNavigateToProfile}
                 />
               ))}
@@ -297,8 +324,10 @@ export function CommentSection({
               }}
               onClose={() => setShowKlipyPicker(false)}
               onSelectMedia={(media) => {
-                setAttachedMedia(media);
-                if (commentError) setCommentError(null);
+                void submitCommentPayload(commentText, {
+                  url: media.url,
+                  type: media.type,
+                });
               }}
             />
 

@@ -9,12 +9,16 @@ import {
   CornerDownRight,
   Crown,
   LogIn,
+  Megaphone,
   MessageSquare,
   MessageSquarePlus,
+  ShieldAlert,
   ShieldCheck,
   ShieldX,
   Sparkles,
   Tag,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   UserPlus,
   X,
@@ -72,7 +76,12 @@ function matchesPageTab(
 ): boolean {
   if (tab === 'all') return true;
   if (tab === 'reactions_comments') {
-    return n.type === 'reaction' || n.type === 'comment' || n.type === 'reply';
+    return (
+      n.type === 'reaction' ||
+      n.type === 'comment' ||
+      n.type === 'reply' ||
+      n.type === 'comment_like'
+    );
   }
   if (tab === 'trades') {
     return (
@@ -81,7 +90,8 @@ function matchesPageTab(
       n.type === 'trade_declined' ||
       n.type === 'trade_duel_started' ||
       n.type === 'trade_duel_offer' ||
-      n.type === 'trade_duel_completed'
+      n.type === 'trade_duel_completed' ||
+      n.type === 'trade_fake_report'
     );
   }
   if (tab === 'friends') {
@@ -102,6 +112,28 @@ function matchesPageTab(
   );
 }
 
+function formatReactionVerb(rawEmoji?: string): string {
+  if (
+    !rawEmoji ||
+    rawEmoji === 'like' ||
+    rawEmoji === '🔥' ||
+    rawEmoji === '💯' ||
+    rawEmoji === '🎧' ||
+    rawEmoji === '⚡'
+  ) {
+    return 'liked';
+  }
+  if (
+    rawEmoji === 'dislike' ||
+    rawEmoji === '😐' ||
+    rawEmoji === '💀' ||
+    rawEmoji === '🤡'
+  ) {
+    return 'disliked';
+  }
+  return `reacted ${rawEmoji} to`;
+}
+
 function describeNotification(n: NotificationRecord): {
   headline: string;
   subline?: string;
@@ -113,17 +145,19 @@ function describeNotification(n: NotificationRecord): {
   const isOwnerActor = isOwnerNotification(n);
 
   switch (n.type) {
-    case 'reaction':
+    case 'reaction': {
+      const verb = formatReactionVerb(n.metadata?.emoji);
       return {
         headline: isOwnerActor
-          ? `Owner ${actorName} noticed ${title}!`
-          : `${actorName} reacted ${n.metadata?.emoji ?? ''} to ${title}`,
+          ? `Owner ${actorName} ${verb} ${title}!`
+          : `${actorName} ${verb} ${title}`,
         subline: isOwnerActor
-          ? `Reacted ${n.metadata?.emoji ?? '🔥'} to your demo`
+          ? `${verb === 'disliked' ? 'Disliked' : 'Liked'} your demo`
           : undefined,
         badgeLabel: isOwnerActor ? 'Owner' : undefined,
-        badgeTone: isOwnerActor ? 'gold' : 'cyan',
+        badgeTone: isOwnerActor ? 'gold' : verb === 'disliked' ? 'red' : 'green',
       };
+    }
     case 'comment':
       return {
         headline: isOwnerActor
@@ -141,6 +175,14 @@ function describeNotification(n: NotificationRecord): {
         subline: n.metadata?.preview,
         badgeLabel: isOwnerActor ? 'Owner · Comment Reply' : 'Comment Reply',
         badgeTone: isOwnerActor ? 'gold' : 'violet',
+      };
+    case 'comment_like':
+      return {
+        headline: isOwnerActor
+          ? `Owner ${actorName} liked your comment on ${title}!`
+          : `${actorName} liked your comment on ${title}`,
+        badgeLabel: isOwnerActor ? 'Owner · Comment Like' : 'Comment Like',
+        badgeTone: isOwnerActor ? 'gold' : 'green',
       };
     case 'friend_request':
       return {
@@ -259,6 +301,23 @@ function describeNotification(n: NotificationRecord): {
         badgeLabel: 'Trade Declined',
         badgeTone: 'red',
       };
+    case 'trade_fake_report':
+      return {
+        headline: `Fake track dispute filed on ${title}`,
+        subline:
+          n.metadata?.preview ??
+          'Owner review in progress — downloads stay locked until resolved.',
+        badgeLabel: 'Trade Dispute',
+        badgeTone: 'red',
+      };
+    case 'announcement':
+      return {
+        headline: n.metadata?.preview
+          ? `Site Announcement: ${n.metadata.preview}`
+          : 'New site announcement',
+        badgeLabel: 'Announcement',
+        badgeTone: 'amber',
+      };
     case 'site_request':
       return {
         headline: `${actorName} sent a site suggestion`,
@@ -299,47 +358,47 @@ function describeReactionGroup(
   group: Extract<DisplayNotificationItem, {kind: 'reaction_group'}>,
 ): {headline: string; subline: string} {
   const uniqueActors = new Map<string, string>();
-  const uniqueEmojis: string[] = [];
+  const uniqueVerbs: string[] = [];
 
   for (const item of group.items) {
     const key = `${item.actor_id}:${item.actor_provider}`;
     if (!uniqueActors.has(key)) {
       uniqueActors.set(key, getDisplayName(item.actorProfile, '@member'));
     }
-    const emoji = item.metadata?.emoji;
-    if (emoji && !uniqueEmojis.includes(emoji)) {
-      uniqueEmojis.push(emoji);
+    const verb = formatReactionVerb(item.metadata?.emoji);
+    if (!uniqueVerbs.includes(verb)) {
+      uniqueVerbs.push(verb);
     }
   }
 
-  const emojiSummary = uniqueEmojis.slice(0, 4).join(' ');
+  const verbSummary = uniqueVerbs.join(' & ') || 'rated';
   const titleText = `"${group.trackTitle}"`;
 
   if (group.hasOwnerActor && group.ownerActorProfile) {
     const ownerName = getDisplayName(group.ownerActorProfile, '@owner');
     if (uniqueActors.size === 1) {
       return {
-        headline: `Owner ${ownerName} noticed ${titleText}!`,
-        subline: `Reacted ${emojiSummary} · ${group.items.length} reactions`,
+        headline: `Owner ${ownerName} ${verbSummary} ${titleText}!`,
+        subline: `${group.items.length} ratings`,
       };
     }
     return {
-      headline: `Owner ${ownerName} + ${uniqueActors.size - 1} others reacted ${emojiSummary}`,
-      subline: `On ${titleText} · Tap to expand`,
+      headline: `Owner ${ownerName} + ${uniqueActors.size - 1} others ${verbSummary} ${titleText}`,
+      subline: 'Tap to expand',
     };
   }
 
   if (uniqueActors.size === 1) {
     const soleActor = Array.from(uniqueActors.values())[0];
     return {
-      headline: `${soleActor} reacted ${emojiSummary} to ${titleText}`,
-      subline: `${group.items.length} reactions · Tap to view`,
+      headline: `${soleActor} ${verbSummary} ${titleText}`,
+      subline: `${group.items.length} ratings · Tap to view`,
     };
   }
 
   return {
-    headline: `${group.items.length} reactions ${emojiSummary} on ${titleText}`,
-    subline: `${uniqueActors.size} people · Tap to expand`,
+    headline: `${uniqueActors.size} people ${verbSummary} ${titleText}`,
+    subline: `${group.items.length} ratings · Tap to expand`,
   };
 }
 
@@ -745,7 +804,17 @@ export function NotificationsView({
                                 {childIsOwner ? (
                                   <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
                                 ) : null}
-                                <span>{child.metadata?.emoji ?? ''}</span>
+                                {child.metadata?.emoji === 'dislike' ? (
+                                  <ThumbsDown
+                                    className="h-3.5 w-3.5 shrink-0 text-rose-500"
+                                    aria-label="Disliked"
+                                  />
+                                ) : (
+                                  <ThumbsUp
+                                    className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                                    aria-label="Liked"
+                                  />
+                                )}
                               </button>
                               <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
                                 {formatRelativeTime(child.created_at)}
@@ -1018,6 +1087,12 @@ export function NotificationsView({
                         >
                           {isFounderVip ? (
                             <Crown className="h-2.5 w-2.5" />
+                          ) : n.type === 'trade_fake_report' ? (
+                            <ShieldAlert className="h-2.5 w-2.5" />
+                          ) : n.type === 'announcement' ? (
+                            <Megaphone className="h-2.5 w-2.5" />
+                          ) : n.type === 'comment_like' ? (
+                            <ThumbsUp className="h-2.5 w-2.5" />
                           ) : n.type === 'trade_offer' ||
                             n.type === 'trade_duel_started' ||
                             n.type === 'trade_duel_offer' ||

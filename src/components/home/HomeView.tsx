@@ -9,6 +9,7 @@ import {
   Play,
   ShieldCheck,
   Sparkles,
+  ThumbsUp,
   Trophy,
 } from 'lucide-react';
 import {motion} from 'motion/react';
@@ -71,7 +72,7 @@ function HomeTrendingCard({
   const authorName = getDisplayName(track.profile, 'Producer');
   const safeCover = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const themeOpt = getCoverThemeOption(track.cover_theme);
-  const fires = track.reactions.find((r) => r.emoji === '🔥')?.count ?? 0;
+  const likes = track.reactions.find((r) => r.emoji === 'like')?.count ?? 0;
   const optimizedAudioUrl = useMemo(
     () => (isSafeHttpUrl(track.audio_url) ? optimizeAudioStreamUrl(track.audio_url) : ''),
     [track.audio_url],
@@ -201,9 +202,10 @@ function HomeTrendingCard({
           </span>
         </span>
 
-        {fires > 0 ? (
-          <span className="aftloz-glass absolute left-2 top-2 rounded-lg border border-amber-400/35 bg-black/65 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-amber-300">
-            🔥 {fires}
+        {likes > 0 ? (
+          <span className="aftloz-glass absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-black/65 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-emerald-300">
+            <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+            <span>{likes}</span>
           </span>
         ) : null}
 
@@ -396,125 +398,108 @@ export function HomeView({
         )}
       </div>
 
-      {/* Secondary Studio Bento */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        {/* Left 8 Cols */}
-        <div className="space-y-5 lg:col-span-8">
-
-          {/* Video Clips & Live Trades */}
-          <div className="grid gap-5 md:grid-cols-2">
-            {/* Recent Video Clips */}
-            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-                <div className="flex items-center gap-2">
-                  <Film className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                  <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                    Recent Video Clips
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
-                  className="text-[11px] font-bold text-[var(--aftloz-accent)] hover:underline"
-                >
-                  Watch all
-                </button>
+      {/* Secondary Studio Bento — balanced 2x2 studio grid beside Lobby Chat */}
+      <div className="grid items-stretch gap-5 lg:grid-cols-12">
+        {/* Left 7 Cols: 2x2 Studio Activity Cards */}
+        <div className="grid gap-5 sm:grid-cols-2 lg:col-span-7">
+          {/* Recent Video Clips */}
+          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <Film className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
+                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
+                  Recent Video Clips
+                </h2>
               </div>
-
-              {recentVideos.length === 0 ? (
-                <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  No video clips uploaded yet.
-                </p>
-              ) : (
-                <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                  {recentVideos.map((vid) => (
-                    <button
-                      key={vid.id}
-                      type="button"
-                      onClick={() => onJumpToTrack(vid.id)}
-                      className="group flex w-full items-center gap-2.5 py-2.5 text-left transition-colors"
-                    >
-                      <Film
-                        className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-[var(--aftloz-accent)]"
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
-                        {vid.title}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {getDisplayName(vid.profile, 'Producer')}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
+                className="text-[11px] font-bold text-[var(--aftloz-accent)] hover:underline"
+              >
+                Watch all
+              </button>
             </div>
 
-            {/* Live Trades */}
-            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-                <div className="flex items-center gap-2">
-                  <ArrowLeftRight className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                  <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                    Live Trades
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
-                  className="text-[11px] font-bold text-[var(--aftloz-accent)] hover:underline"
-                >
-                  All Trades
-                </button>
+            {recentVideos.length === 0 ? (
+              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                No video clips uploaded yet.
+              </p>
+            ) : (
+              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
+                {recentVideos.map((vid) => (
+                  <button
+                    key={vid.id}
+                    type="button"
+                    onClick={() => onJumpToTrack(vid.id)}
+                    className="group flex w-full items-center gap-2.5 py-2.5 text-left transition-colors"
+                  >
+                    <Film
+                      className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-[var(--aftloz-accent)]"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
+                      {vid.title}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {getDisplayName(vid.profile, 'Producer')}
+                    </span>
+                  </button>
+                ))}
               </div>
-
-              {publicTrades.length === 0 ? (
-                <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  No active trades right now.
-                </p>
-              ) : (
-                <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                  {publicTrades.slice(0, 4).map((trade) => (
-                    <button
-                      key={trade.id}
-                      type="button"
-                      onClick={() => onOpenTrade(trade.id)}
-                      className="group flex w-full items-center justify-between gap-2 py-2.5 text-left"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-emerald-400 dark:text-zinc-100">
-                          {getDisplayName(trade.ownerProfile)} ↔{' '}
-                          {getDisplayName(trade.requesterProfile)}
-                        </p>
-                        <p className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                          {trade.targetTrack?.title ?? 'Track Swap'}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-500 transition-transform group-hover:translate-x-0.5 dark:text-emerald-300">
-                        Open →
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
           </div>
-        </div>
 
-        {/* Right 4 Cols: Lobby Chat + Top Crews */}
-        <div className="space-y-5 lg:col-span-4">
-          <LobbyChatPanel
-            isSignedIn={isSignedIn}
-            userId={userId}
-            provider={provider}
-            profile={profile}
-            isTimedOut={isTimedOut}
-            variant="card"
-            onOpenSignIn={onOpenSignIn}
-            onNavigateToProfile={onNavigateToProfile}
-          />
+          {/* Live Trades */}
+          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <ArrowLeftRight className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
+                  Live Trades
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
+                className="text-[11px] font-bold text-[var(--aftloz-accent)] hover:underline"
+              >
+                All Trades
+              </button>
+            </div>
 
-          <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
+            {publicTrades.length === 0 ? (
+              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                No active trades right now.
+              </p>
+            ) : (
+              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
+                {publicTrades.slice(0, 4).map((trade) => (
+                  <button
+                    key={trade.id}
+                    type="button"
+                    onClick={() => onOpenTrade(trade.id)}
+                    className="group flex w-full items-center justify-between gap-2 py-2.5 text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-emerald-400 dark:text-zinc-100">
+                        {getDisplayName(trade.ownerProfile)} ↔{' '}
+                        {getDisplayName(trade.requesterProfile)}
+                      </p>
+                      <p className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                        {trade.targetTrack?.title ?? 'Track Swap'}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-500 transition-transform group-hover:translate-x-0.5 dark:text-emerald-300">
+                      Open →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Top Crews */}
+          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
             <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
               <div className="flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />
@@ -541,7 +526,7 @@ export function HomeView({
               </p>
             ) : (
               <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                {crewLeaders.map((crew, idx) => (
+                {crewLeaders.slice(0, 4).map((crew, idx) => (
                   <button
                     key={crew.crewId}
                     type="button"
@@ -578,22 +563,27 @@ export function HomeView({
             )}
           </div>
 
-          {recentlyJoinedMembers.length > 0 ? (
-            <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                  <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                    New Members
-                  </h2>
-                </div>
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Recent
-                </span>
+          {/* New Members */}
+          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <Sparkles className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
+                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
+                  New Members
+                </h2>
               </div>
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Recent
+              </span>
+            </div>
 
+            {recentlyJoinedMembers.length === 0 ? (
+              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                No members yet.
+              </p>
+            ) : (
               <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                {recentlyJoinedMembers.map((member) => {
+                {recentlyJoinedMembers.slice(0, 4).map((member) => {
                   const isOwnerMember = member.is_owner === true;
                   return (
                     <button
@@ -602,7 +592,7 @@ export function HomeView({
                       onClick={() =>
                         member.username && onNavigateToProfile(member.username)
                       }
-                      className="group flex w-full items-center gap-2.5 py-2 text-left"
+                      className="group flex w-full items-center gap-2.5 py-2.5 text-left"
                     >
                       <UserAvatar
                         username={member.username}
@@ -626,8 +616,22 @@ export function HomeView({
                   );
                 })}
               </div>
-            </div>
-          ) : null}
+            )}
+          </div>
+        </div>
+
+        {/* Right 5 Cols: Full-Height Lobby Chat */}
+        <div className="lg:col-span-5">
+          <LobbyChatPanel
+            isSignedIn={isSignedIn}
+            userId={userId}
+            provider={provider}
+            profile={profile}
+            isTimedOut={isTimedOut}
+            variant="card"
+            onOpenSignIn={onOpenSignIn}
+            onNavigateToProfile={onNavigateToProfile}
+          />
         </div>
       </div>
     </section>

@@ -2,6 +2,7 @@ import type {AuthChangeEvent, Session, User} from '@supabase/supabase-js';
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
 import {
+  deleteAccountCommentSchema,
   displayNameSchema,
   moderationActionSchema,
   profileUpdateSchema,
@@ -10,11 +11,9 @@ import {
 import type {
   AuthProviderType,
   CrewSummary,
-  KickDurationOption,
   MemberProfile,
+  ModerationDurationUnit,
   Profile,
-  TempBanDurationOption,
-  TimeoutDurationOption,
 } from '../types/database';
 import {crewService} from './crewService';
 
@@ -1137,30 +1136,54 @@ export const authService = {
   async applyModerationAction(params: {
     targetUserId: string;
     targetProvider: AuthProviderType;
-    mode: 'timeout' | 'temp_ban' | 'kick';
-    duration: TimeoutDurationOption | TempBanDurationOption | KickDurationOption;
+    mode: 'timeout' | 'temp_ban';
+    amount: number;
+    unit: ModerationDurationUnit;
     reason?: string | null;
   }): Promise<void> {
     const validated = moderationActionSchema.parse({
       mode: params.mode,
-      duration: params.duration,
+      amount: params.amount,
+      unit: params.unit,
       reason: params.reason ?? '',
     });
 
-    const durationMsMap: Record<string, number> = {
-      '5m': 5 * 60 * 1000,
-      '10m': 10 * 60 * 1000,
-      '15m': 15 * 60 * 1000,
-      '1h': 60 * 60 * 1000,
-      '24h': 24 * 60 * 60 * 1000,
-      '7d': 7 * 24 * 60 * 60 * 1000,
-      '30d': 30 * 24 * 60 * 60 * 1000,
+    const unitSecondsMap: Record<ModerationDurationUnit, number> = {
+      seconds: 1,
+      minutes: 60,
+      hours: 3600,
+      days: 86400,
+      months: 2592000,
+      years: 31536000,
     };
 
-    const untilIso = new Date(
-      Date.now() + (durationMsMap[validated.duration] ?? 60 * 60 * 1000),
-    ).toISOString();
+    const durationSeconds = Math.min(
+      315360000,
+      Math.max(10, Math.round(validated.amount * unitSecondsMap[validated.unit])),
+    );
 
+    const supabase = getSupabaseClient();
+    const {error: rpcErr} = await supabase.rpc('owner_moderate_user', {
+      p_target_id: params.targetUserId,
+      p_target_provider: params.targetProvider,
+      p_mode: validated.mode,
+      p_duration_seconds: durationSeconds,
+      p_reason: validated.reason,
+    });
+
+    if (!rpcErr) return;
+
+    const msg = (rpcErr.message ?? '').toLowerCase();
+    const missingRpc =
+      rpcErr.code === '42883' ||
+      rpcErr.code === 'PGRST202' ||
+      msg.includes('could not find the function');
+
+    if (!missingRpc) {
+      throw new Error(rpcErr.message || 'Could not apply moderation action.');
+    }
+
+    const untilIso = new Date(Date.now() + durationSeconds * 1000).toISOString();
     const patch: Record<string, unknown> =
       validated.mode === 'timeout'
         ? {
@@ -1170,12 +1193,9 @@ export const authService = {
         : {
             banned_until: untilIso,
             is_banned_permanently: false,
-            ban_reason:
-              validated.reason ??
-              (validated.mode === 'kick' ? 'Kicked for a short cooldown.' : null),
+            ban_reason: validated.reason,
           };
 
-    const supabase = getSupabaseClient();
     const {error} = await supabase
       .from('profiles')
       .update(patch)
@@ -1185,7 +1205,7 @@ export const authService = {
     if (error) {
       if (error.code === '42703' || error.code === 'PGRST204') {
         throw new Error(
-          'Run supabase/migrations/010_timeouts_instant_end_trade_and_genre_crud.sql in Supabase SQL Editor first.',
+          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor first.',
         );
       }
       throw new Error(error.message || 'Could not apply moderation action.');
@@ -1230,10 +1250,32 @@ export const authService = {
   async deleteUserAccountByOwner(params: {
     targetUserId: string;
     targetProvider: AuthProviderType;
+    comment?: string | null;
   }): Promise<void> {
+    const parsedComment = deleteAccountCommentSchema.parse({
+      comment: params.comment ?? '',
+    });
     const supabase = getSupabaseClient();
 
-    // Clean up dependent records first (best effort; FK cascades handle the rest)
+    const {error: rpcErr} = await supabase.rpc('owner_delete_account_with_reason', {
+      p_target_id: params.targetUserId,
+      p_target_provider: params.targetProvider,
+      p_comment: parsedComment.comment,
+    });
+
+    if (!rpcErr) return;
+
+    const msg = (rpcErr.message ?? '').toLowerCase();
+    const missingRpc =
+      rpcErr.code === '42883' ||
+      rpcErr.code === 'PGRST202' ||
+      msg.includes('could not find the function');
+
+    if (!missingRpc) {
+      throw new Error(rpcErr.message || 'Could not delete user account.');
+    }
+
+    // Fallback cleanup if migration 014 RPC is not deployed yet
     const cleanupPairs: Array<() => Promise<unknown>> = [
       async () =>
         supabase
@@ -1286,7 +1328,7 @@ export const authService = {
     if (error) {
       throw new Error(
         error.message ||
-          'Could not delete user. Ensure supabase/migrations/004_trades_bans_crews_feedback.sql is applied.',
+          'Could not delete user. Ensure supabase/migrations/014_reactions_disputes_announcements_mod.sql is applied.',
       );
     }
   },

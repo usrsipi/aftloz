@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Loader2,
   MapPin,
+  Megaphone,
   MessageSquarePlus,
   Pencil,
   Plus,
@@ -30,12 +31,20 @@ import {
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {crewRequestSchema, genreNameSchema, isSafeHttpUrl} from '../../lib/validation';
+import {
+  crewRequestSchema,
+  genreNameSchema,
+  isSafeHttpUrl,
+  siteAnnouncementSchema,
+} from '../../lib/validation';
+import {announcementService} from '../../services/announcementService';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
 import {siteFeedbackService} from '../../services/siteFeedbackService';
+import {tradeService} from '../../services/tradeService';
 import {uploadService} from '../../services/uploadService';
 import type {
+  AnnouncementTone,
   AuthProviderType,
   CrewEditRequestRecord,
   CrewRequestRecord,
@@ -45,13 +54,15 @@ import type {
   MediaType,
   NotificationRecord,
   Profile,
+  SiteAnnouncement,
   SiteRequestRecord,
   SiteRequestStatus,
+  TradeRoomWithDetails,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 
-type OwnerMainTab = 'crews' | 'genres' | 'site_requests' | 'alerts';
+type OwnerMainTab = 'crews' | 'genres' | 'disputes' | 'site_requests' | 'alerts';
 type CrewFilterTab = 'pending' | 'approved' | 'rejected';
 type GenreFilterTab = 'pending' | 'reviewed';
 type SiteRequestFilterTab = 'pending' | 'reviewed' | 'resolved';
@@ -116,6 +127,11 @@ export function OwnerHubView({
   const [addingGenre, setAddingGenre] = useState(false);
   const [deletingGenreName, setDeletingGenreName] = useState<string | null>(null);
   const [siteRequests, setSiteRequests] = useState<SiteRequestRecord[]>([]);
+  const [disputedRooms, setDisputedRooms] = useState<TradeRoomWithDetails[]>([]);
+  const [activeAnnouncement, setActiveAnnouncement] = useState<SiteAnnouncement | null>(null);
+  const [announcementMsg, setAnnouncementMsg] = useState('');
+  const [announcementTone, setAnnouncementTone] = useState<AnnouncementTone>('gold');
+  const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -152,20 +168,25 @@ export function OwnerHubView({
       }
       if (!silent) setLoading(true);
       try {
-        const [crews, edits, gReqs, gSugs, sReqs, genresList] = await Promise.all([
-          crewService.fetchCrewRequests(),
-          crewService.fetchCrewEditRequests().catch(() => []),
-          genreService.fetchGenreRequests().catch(() => []),
-          genreService.fetchGenreSuggestions().catch(() => []),
-          siteFeedbackService.fetchSiteRequests().catch(() => []),
-          genreService.fetchApprovedGenres().catch(() => []),
-        ]);
+        const [crews, edits, gReqs, gSugs, sReqs, genresList, disputes, liveBanner] =
+          await Promise.all([
+            crewService.fetchCrewRequests(),
+            crewService.fetchCrewEditRequests().catch(() => []),
+            genreService.fetchGenreRequests().catch(() => []),
+            genreService.fetchGenreSuggestions().catch(() => []),
+            siteFeedbackService.fetchSiteRequests().catch(() => []),
+            genreService.fetchApprovedGenres().catch(() => []),
+            tradeService.fetchDisputedTradeRoomsForOwner().catch(() => []),
+            announcementService.fetchActiveAnnouncement().catch(() => null),
+          ]);
         setCrewRequests(crews);
         setCrewEdits(edits);
         setGenreRequests(gReqs);
         setGenreSuggestions(gSugs);
         setSiteRequests(sReqs);
         setApprovedGenres(genresList);
+        setDisputedRooms(disputes);
+        setActiveAnnouncement(liveBanner);
       } catch (err) {
         if (!silent) {
           showError('Could not load Owner Hub data', err);
@@ -188,10 +209,14 @@ export function OwnerHubView({
     const unsubSite = siteFeedbackService.subscribeToSiteRequestsRealtime(() => {
       void loadAllOwnerData(true);
     });
+    const unsubAnnouncements = announcementService.subscribeToAnnouncementRealtime(() => {
+      void loadAllOwnerData(true);
+    });
     return () => {
       unsubCrews();
       unsubGenres();
       unsubSite();
+      unsubAnnouncements();
     };
   }, [loadAllOwnerData]);
 
@@ -698,6 +723,81 @@ export function OwnerHubView({
     }
   };
 
+  const handlePublishAnnouncement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!provider || announcementBusy) return;
+    const parsed = siteAnnouncementSchema.safeParse({
+      message: announcementMsg,
+      tone: announcementTone,
+    });
+    if (!parsed.success) {
+      showError(
+        'Check announcement',
+        parsed.error.issues[0]?.message ?? 'Enter 2–320 characters.',
+      );
+      return;
+    }
+
+    setAnnouncementBusy(true);
+    try {
+      const created = await announcementService.publishAnnouncement({
+        message: parsed.data.message,
+        tone: parsed.data.tone,
+        provider,
+      });
+      setActiveAnnouncement(created);
+      setAnnouncementMsg('');
+      showSuccess('Live announcement broadcasted', 'Visible site-wide immediately.');
+    } catch (err) {
+      showError('Could not broadcast announcement', err);
+    } finally {
+      setAnnouncementBusy(false);
+    }
+  };
+
+  const handleClearAnnouncement = async () => {
+    if (announcementBusy) return;
+    setAnnouncementBusy(true);
+    try {
+      await announcementService.clearAnnouncements();
+      setActiveAnnouncement(null);
+      showSuccess('Live announcement cleared');
+    } catch (err) {
+      showError('Could not clear announcement', err);
+    } finally {
+      setAnnouncementBusy(false);
+    }
+  };
+
+  const handleResolveDispute = async (
+    room: TradeRoomWithDetails,
+    action: 'cancel_refund' | 'clear_dispute',
+  ) => {
+    if (!userId || !provider || busyId) return;
+    setBusyId(room.id);
+    const prev = disputedRooms;
+    setDisputedRooms((curr) => curr.filter((r) => r.id !== room.id));
+    try {
+      await tradeService.ownerResolveTradeDispute({
+        room,
+        action,
+        actorId: userId,
+        actorProvider: provider,
+      });
+      onDataChanged?.();
+      showSuccess(
+        action === 'cancel_refund'
+          ? 'Trade cancelled & locked'
+          : 'Dispute cleared & Verify Vault resumed',
+      );
+    } catch (err) {
+      setDisputedRooms(prev);
+      showError('Could not resolve dispute', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <section aria-label="Owner Hub" className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -709,16 +809,103 @@ export function OwnerHubView({
             </h1>
           </div>
           <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Manage incoming crew requests, genre approvals, site feedback, and owner alerts
+            Broadcast live site banners, resolve trade disputes, and manage crew, genre, &amp; site queues
           </p>
         </div>
       </div>
 
-      {/* Top 4 Owner Hub Sub-Tabs */}
+      {/* Live Site Announcement Broadcaster */}
+      <div className="rounded-2xl border border-amber-500/35 bg-white p-4 sm:p-5 dark:bg-[var(--aftloz-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Megaphone className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+              Live Site Announcement
+            </h2>
+          </div>
+          {activeAnnouncement ? (
+            <button
+              type="button"
+              disabled={announcementBusy}
+              onClick={() => void handleClearAnnouncement()}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Clear Active Banner</span>
+            </button>
+          ) : (
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              No active banner
+            </span>
+          )}
+        </div>
+
+        {activeAnnouncement ? (
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+            <span className="truncate font-semibold">
+              Live ({activeAnnouncement.tone}): &ldquo;{activeAnnouncement.message}&rdquo;
+            </span>
+          </div>
+        ) : null}
+
+        <form onSubmit={handlePublishAnnouncement} className="mt-3 space-y-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              maxLength={320}
+              value={announcementMsg}
+              onChange={(e) => setAnnouncementMsg(e.target.value)}
+              placeholder="Broadcast a live notice across every user's screen..."
+              className="min-h-[40px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-amber-400 focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
+            />
+            <button
+              type="submit"
+              disabled={announcementBusy || announcementMsg.trim().length < 2}
+              className="aftloz-accent-bg inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+            >
+              {announcementBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Megaphone className="h-3.5 w-3.5" />
+              )}
+              <span>Broadcast Live</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Style:
+            </span>
+            {(
+              [
+                {id: 'gold', label: 'Gold Notice', cls: 'border-amber-500/50 bg-amber-500/15 text-amber-600 dark:text-amber-300'},
+                {id: 'cyan', label: 'Info Cyan', cls: 'border-[#00F0FF]/50 bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'},
+                {id: 'rose', label: 'Urgent Red', cls: 'border-red-500/50 bg-red-500/15 text-red-600 dark:text-red-300'},
+                {id: 'emerald', label: 'Green Update', cls: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'},
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setAnnouncementTone(t.id)}
+                className={`min-h-[28px] rounded-lg border px-2.5 text-[11px] font-bold transition-all ${
+                  announcementTone === t.id
+                    ? `${t.cls} ring-1 ring-current`
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </form>
+      </div>
+
+      {/* Top 5 Owner Hub Sub-Tabs */}
       <div
         role="tablist"
         aria-label="Owner management sections"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
@@ -756,6 +943,26 @@ export function OwnerHubView({
           {genrePendingTotal > 0 ? (
             <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
               {genrePendingTotal}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mainTab === 'disputes'}
+          onClick={() => setMainTab('disputes')}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+            mainTab === 'disputes'
+              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-red-500/55 dark:bg-[#090a0f] dark:text-red-300'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+          <span className="truncate">Disputes</span>
+          {disputedRooms.length > 0 ? (
+            <span className="rounded-md bg-red-500 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
+              {disputedRooms.length}
             </span>
           ) : null}
         </button>
@@ -1986,7 +2193,121 @@ export function OwnerHubView({
         </div>
       ) : null}
 
-      {/* Sub-tab 3: Site Requests */}
+      {/* Sub-tab 3: Trade Disputes */}
+      {mainTab === 'disputes' ? (
+        <div className="space-y-4">
+          {loading ? (
+            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
+          ) : disputedRooms.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+              <ShieldCheck
+                className="mx-auto h-8 w-8 text-emerald-500"
+                aria-hidden="true"
+              />
+              <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
+                No active trade disputes
+              </p>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Verify Vault fake-track reports pause the trade and land here for Owner review.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {disputedRooms.map((room) => {
+                const busy = busyId === room.id;
+                const reporterId = room.disputed_by_id ?? room.verify_reported_by;
+                const reporterProfile =
+                  reporterId === room.owner_id ? room.ownerProfile : room.requesterProfile;
+                const counterProfile =
+                  room.counter_disputed_by_id === room.owner_id
+                    ? room.ownerProfile
+                    : room.requesterProfile;
+                const tradeTitle =
+                  room.targetTrack?.title ??
+                  room.targetBounty?.offering_title ??
+                  room.targetBounty?.looking_for ??
+                  'Trade Room';
+
+                return (
+                  <article
+                    key={room.id}
+                    className="rounded-2xl border border-red-500/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md border border-red-500/55 bg-red-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-red-500 dark:text-red-300">
+                            Verify Vault Dispute
+                          </span>
+                          <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                            {getDisplayName(room.ownerProfile)} ↔{' '}
+                            {getDisplayName(room.requesterProfile)}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300">
+                          Target: <strong>{tradeTitle}</strong> ·{' '}
+                          <span className="font-mono text-[11px] text-zinc-400">
+                            {room.disputed_at ? formatRelativeTime(room.disputed_at) : 'Active'}
+                          </span>
+                        </p>
+
+                        <div className="rounded-xl border border-red-500/30 bg-red-500/8 p-3 text-xs">
+                          <p className="font-bold text-red-600 dark:text-red-300">
+                            Initial report by {getDisplayName(reporterProfile, 'Participant')}:
+                          </p>
+                          <p className="mt-1 text-zinc-800 dark:text-zinc-100">
+                            &ldquo;{room.dispute_reason ?? room.verify_report_reason ?? 'Mismatched or fake file'}&rdquo;
+                          </p>
+                        </div>
+
+                        {room.counter_dispute_reason ? (
+                          <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3 text-xs">
+                            <p className="font-bold text-amber-700 dark:text-amber-300">
+                              Counter-report by {getDisplayName(counterProfile, 'Partner')}:
+                            </p>
+                            <p className="mt-1 text-zinc-800 dark:text-zinc-100">
+                              &ldquo;{room.counter_dispute_reason}&rdquo;
+                            </p>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleResolveDispute(room, 'cancel_refund')}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-red-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <X className="h-3.5 w-3.5" />
+                          )}
+                          <span>Cancel Trade &amp; Lock</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleResolveDispute(room, 'clear_dispute')}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Clear Dispute &amp; Resume</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Sub-tab 4: Site Requests */}
       {mainTab === 'site_requests' ? (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
@@ -2225,11 +2546,13 @@ export function OwnerHubView({
             <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:divide-zinc-800/80">
               {ownerAlerts.map((alert) => {
                 const actorName = getDisplayName(alert.actorProfile, '@member');
+                const isDisputeAlert = alert.type === 'trade_fake_report';
                 const isGenreAlert =
                   alert.type === 'genre_request' || alert.type === 'genre_suggestion';
                 const isSiteAlert = alert.type === 'site_request';
-                const label =
-                  alert.type === 'crew_request'
+                const label = isDisputeAlert
+                  ? `${actorName} reported a fake track in "${alert.metadata?.trackTitle ?? 'Trade Vault'}"`
+                  : alert.type === 'crew_request'
                     ? `${actorName} submitted crew "${alert.metadata?.crewName ?? 'Crew'}"`
                     : alert.type === 'crew_edit'
                       ? `${actorName} requested an edit for "${alert.metadata?.crewName ?? 'Crew'}"`
@@ -2253,11 +2576,13 @@ export function OwnerHubView({
                       onClick={() => {
                         if (!alert.is_read) void onMarkAlertRead(alert.id);
                         setMainTab(
-                          isSiteAlert
-                            ? 'site_requests'
-                            : isGenreAlert
-                              ? 'genres'
-                              : 'crews',
+                          isDisputeAlert
+                            ? 'disputes'
+                            : isSiteAlert
+                              ? 'site_requests'
+                              : isGenreAlert
+                                ? 'genres'
+                                : 'crews',
                         );
                       }}
                       className="flex min-w-0 flex-1 items-start gap-3 text-left"
@@ -2272,18 +2597,22 @@ export function OwnerHubView({
                         <div className="mb-1 flex flex-wrap items-center gap-1.5">
                           <span
                             className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
-                              isSiteAlert
-                                ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                                : isGenreAlert
-                                  ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
-                                  : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                              isDisputeAlert
+                                ? 'border-red-500/50 bg-red-500/15 text-red-500 dark:text-red-300'
+                                : isSiteAlert
+                                  ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                  : isGenreAlert
+                                    ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
+                                    : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
                             }`}
                           >
-                            {isSiteAlert
-                              ? 'Site Request'
-                              : isGenreAlert
-                                ? 'Genre Review'
-                                : 'Crew Review'}
+                            {isDisputeAlert
+                              ? 'Trade Dispute'
+                              : isSiteAlert
+                                ? 'Site Request'
+                                : isGenreAlert
+                                  ? 'Genre Review'
+                                  : 'Crew Review'}
                           </span>
                           <ProviderBadge provider={alert.actorProfile?.provider} compact />
                         </div>

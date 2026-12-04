@@ -1,4 +1,4 @@
-import {Crown, MessageSquare, Send, Trash2, X} from 'lucide-react';
+import {Crown, Loader2, MessageSquare, RotateCcw, Send, Trash2, X} from 'lucide-react';
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
@@ -35,11 +35,13 @@ export function LobbyChatPanel({
   onOpenSignIn,
   onNavigateToProfile,
 }: LobbyChatPanelProps) {
-  const {showError} = useToast();
+  const {showError, showSuccess} = useToast();
   const [messages, setMessages] = useState<ShoutboxMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [showKlipyPicker, setShowKlipyPicker] = useState(false);
   const [attachedMedia, setAttachedMedia] = useState<SelectedKlipyMedia | null>(null);
   const [dayKey, setDayKey] = useState(() => getDailyChatDayKey());
@@ -91,44 +93,50 @@ export function LobbyChatPanel({
     };
   }, [dayKey, loadMessages]);
 
+  const sendLobbyPayload = useCallback(
+    async (rawBody: string, mediaPayload: SelectedKlipyMedia | null) => {
+      if (!isSignedIn || !userId || !provider) {
+        onOpenSignIn('Sign in with Discord or Google to chat in the lobby.');
+        return;
+      }
+      if (isTimedOut) {
+        showError('Timed out', 'You are currently muted.');
+        return;
+      }
+      const clean = rawBody.trim();
+      if ((!clean && !mediaPayload) || sending) return;
+
+      setSending(true);
+      setShowKlipyPicker(false);
+      setInput('');
+      setAttachedMedia(null);
+      try {
+        await communityService.sendShoutboxMessage({
+          userId,
+          provider,
+          body: clean,
+          mediaUrl: mediaPayload?.url ?? null,
+          mediaType: mediaPayload?.type ?? null,
+        });
+        klipyAnalytics.trackEngagement('lobby_chat', {
+          hasMedia: Boolean(mediaPayload?.url),
+        });
+        const fresh = await communityService.fetchShoutboxMessages(50);
+        setMessages(fresh);
+      } catch (err) {
+        setInput(clean);
+        setAttachedMedia(mediaPayload);
+        showError('Could not send message', err);
+      } finally {
+        setSending(false);
+      }
+    },
+    [isSignedIn, userId, provider, isTimedOut, sending, onOpenSignIn, showError],
+  );
+
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isSignedIn || !userId || !provider) {
-      onOpenSignIn('Sign in with Discord or Google to chat in the lobby.');
-      return;
-    }
-    if (isTimedOut) {
-      showError('Timed out', 'You are currently muted.');
-      return;
-    }
-    const clean = input.trim();
-    const pendingMedia = attachedMedia;
-    if ((!clean && !pendingMedia) || sending) return;
-
-    setSending(true);
-    setShowKlipyPicker(false);
-    setInput('');
-    setAttachedMedia(null);
-    try {
-      await communityService.sendShoutboxMessage({
-        userId,
-        provider,
-        body: clean,
-        mediaUrl: pendingMedia?.url ?? null,
-        mediaType: pendingMedia?.type ?? null,
-      });
-      klipyAnalytics.trackEngagement('lobby_chat', {
-        hasMedia: Boolean(pendingMedia?.url),
-      });
-      const fresh = await communityService.fetchShoutboxMessages(50);
-      setMessages(fresh);
-    } catch (err) {
-      setInput(clean);
-      setAttachedMedia(pendingMedia);
-      showError('Could not send message', err);
-    } finally {
-      setSending(false);
-    }
+    await sendLobbyPayload(input, attachedMedia);
   };
 
   const handleDelete = async (messageId: string) => {
@@ -140,21 +148,37 @@ export function LobbyChatPanel({
     }
   };
 
+  const handleResetLobby = async () => {
+    if (profile?.is_owner !== true || resetting) return;
+    setResetting(true);
+    try {
+      await communityService.resetLobbyChat();
+      setMessages([]);
+      setConfirmReset(false);
+      showSuccess('Lobby cleared', 'Fresh lobby chat is live.');
+    } catch (err) {
+      showError('Could not reset lobby', err);
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const isSidebar = variant === 'sidebar';
+  const isOwner = profile?.is_owner === true;
 
   return (
     <div
       className={
         isSidebar
           ? 'flex h-full min-h-0 flex-col'
-          : 'flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]'
+          : 'flex h-full flex-col rounded-2xl border border-zinc-200/75 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]'
       }
     >
       <div
         className={
           isSidebar
             ? 'flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/70 px-3.5 py-2.5 dark:border-white/[0.06]'
-            : 'flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]'
+            : 'flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]'
         }
       >
         <div className="flex items-center gap-2">
@@ -163,12 +187,49 @@ export function LobbyChatPanel({
             Lobby Chat
           </h2>
         </div>
-        <span
-          title="Lobby chat clears automatically every 24 hours at 00:00 UTC"
-          className="font-mono text-[10px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400"
-        >
-          Resets in {resetLabel}
-        </span>
+
+        <div className="flex items-center gap-2">
+          <span
+            title="Lobby chat clears automatically every 24 hours at 00:00 UTC"
+            className="font-mono text-[10px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400"
+          >
+            {isSidebar ? resetLabel : `Resets in ${resetLabel}`}
+          </span>
+
+          {isOwner ? (
+            confirmReset ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => void handleResetLobby()}
+                  className="inline-flex min-h-[24px] items-center gap-1 rounded-md bg-red-500 px-2 text-[10px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  {resetting ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
+                  <span>Clear</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => setConfirmReset(false)}
+                  className="inline-flex min-h-[24px] items-center rounded-md border border-zinc-300 px-1.5 text-[10px] font-bold text-zinc-600 dark:border-white/10 dark:text-zinc-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                title="Reset Lobby Chat now"
+                className="inline-flex min-h-[24px] items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 text-[10px] font-bold text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300"
+              >
+                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Reset Lobby</span>
+              </button>
+            )
+          ) : null}
+        </div>
       </div>
 
       <div
@@ -300,7 +361,9 @@ export function LobbyChatPanel({
             compactButton
             onToggle={() => setShowKlipyPicker((prev) => !prev)}
             onClose={() => setShowKlipyPicker(false)}
-            onSelectMedia={(media) => setAttachedMedia(media)}
+            onSelectMedia={(media) => {
+              void sendLobbyPayload(input, media);
+            }}
           />
           <input
             type="text"

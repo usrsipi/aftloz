@@ -517,14 +517,33 @@ export const siteRequestSchema = z.object({
 });
 
 export const moderationActionSchema = z.object({
-  mode: z.enum(['timeout', 'temp_ban', 'kick']),
-  duration: z.enum(['5m', '10m', '15m', '1h', '24h', '7d', '30d']),
+  mode: z.enum(['timeout', 'temp_ban']),
+  amount: z.coerce.number().int().min(1, 'Enter a positive duration.').max(9999),
+  unit: z.enum(['seconds', 'minutes', 'hours', 'days', 'months', 'years']),
   reason: z
     .string()
     .trim()
     .max(400, 'Note cannot exceed 400 characters.')
     .optional()
     .transform((val) => (val && val.length > 0 ? val : null)),
+});
+
+export const deleteAccountCommentSchema = z.object({
+  comment: z
+    .string()
+    .trim()
+    .max(500, 'Deletion comment cannot exceed 500 characters.')
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : null)),
+});
+
+export const siteAnnouncementSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(2, 'Announcement must be at least 2 characters.')
+    .max(320, 'Announcement cannot exceed 320 characters.'),
+  tone: z.enum(['gold', 'cyan', 'rose', 'emerald']).default('gold'),
 });
 
 export const shoutboxMessageSchema = createBodyOrMediaSchema(

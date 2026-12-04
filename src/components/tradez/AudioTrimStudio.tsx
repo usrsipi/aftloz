@@ -36,7 +36,7 @@ interface AudioTrimStudioProps {
   onCancel: () => void;
 }
 
-type DragTarget = 'start' | 'end' | 'window' | null;
+type DragTarget = 'start' | 'end' | 'window' | 'scrub' | null;
 
 export function AudioTrimStudio({
   file,
@@ -55,11 +55,13 @@ export function AudioTrimStudio({
     originClientX: number;
     originStart: number;
     originEnd: number;
+    hasMoved: boolean;
   }>({
     target: null,
     originClientX: 0,
     originStart: 0,
     originEnd: 0,
+    hasMoved: false,
   });
 
   const [decoded, setDecoded] = useState<DecodedAudioForTrim | null>(null);
@@ -131,57 +133,68 @@ export function AudioTrimStudio({
   const minClip = Math.min(MIN_TRIM_SECONDS, duration);
   const clipLength = Math.max(0, endSec - startSec);
 
+  const startPreviewAt = useCallback(
+    async (fromSec: number, stopAtSec?: number) => {
+      if (!decoded) return;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as {webkitAudioContext?: typeof AudioContext})
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+
+      stopPreview();
+      const ctx = new AudioCtx();
+      previewCtxRef.current = ctx;
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => undefined);
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = decoded.buffer;
+      source.connect(ctx.destination);
+      previewSourceRef.current = source;
+
+      const safeStart = Math.max(0, Math.min(decoded.duration - 0.1, fromSec));
+      const targetEnd =
+        typeof stopAtSec === 'number' && stopAtSec > safeStart
+          ? Math.min(decoded.duration, stopAtSec)
+          : decoded.duration;
+      const cutLen = Math.max(0.25, targetEnd - safeStart);
+      const startedAt = ctx.currentTime;
+
+      setIsPreviewPlaying(true);
+      setPlayheadSec(safeStart);
+
+      source.onended = () => {
+        if (previewSourceRef.current === source) {
+          stopPreview();
+        }
+      };
+
+      source.start(0, safeStart, cutLen);
+
+      const tick = () => {
+        if (!previewCtxRef.current || previewCtxRef.current !== ctx) return;
+        const elapsed = ctx.currentTime - startedAt;
+        if (elapsed >= cutLen) {
+          stopPreview();
+          return;
+        }
+        setPlayheadSec(safeStart + elapsed);
+        rafRef.current = window.requestAnimationFrame(tick);
+      };
+      rafRef.current = window.requestAnimationFrame(tick);
+    },
+    [decoded, stopPreview],
+  );
+
   const handleTogglePreview = async () => {
     if (!decoded) return;
     if (isPreviewPlaying) {
       stopPreview();
       return;
     }
-
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as {webkitAudioContext?: typeof AudioContext})
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-
-    stopPreview();
-    const ctx = new AudioCtx();
-    previewCtxRef.current = ctx;
-    if (ctx.state === 'suspended') {
-      await ctx.resume().catch(() => undefined);
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = decoded.buffer;
-    source.connect(ctx.destination);
-    previewSourceRef.current = source;
-
-    const cutLen = Math.max(0.5, endSec - startSec);
-    const startedAt = ctx.currentTime;
-    const initialStart = startSec;
-
-    setIsPreviewPlaying(true);
-    setPlayheadSec(initialStart);
-
-    source.onended = () => {
-      if (previewSourceRef.current === source) {
-        stopPreview();
-      }
-    };
-
-    source.start(0, initialStart, cutLen);
-
-    const tick = () => {
-      if (!previewCtxRef.current || previewCtxRef.current !== ctx) return;
-      const elapsed = ctx.currentTime - startedAt;
-      if (elapsed >= cutLen) {
-        stopPreview();
-        return;
-      }
-      setPlayheadSec(initialStart + elapsed);
-      rafRef.current = window.requestAnimationFrame(tick);
-    };
-    rafRef.current = window.requestAnimationFrame(tick);
+    await startPreviewAt(startSec, endSec);
   };
 
   const applyStartDelta = (delta: number) => {
@@ -202,29 +215,56 @@ export function AudioTrimStudio({
     });
   };
 
+  const getTimeFromClientX = (clientX: number): number => {
+    if (!trackRef.current || duration <= 0) return 0;
+    const rect = trackRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    return Number((ratio * duration).toFixed(1));
+  };
+
   const beginDrag = (
     target: Exclude<DragTarget, null>,
     e: ReactPointerEvent<HTMLElement>,
   ) => {
     e.stopPropagation();
     e.preventDefault();
-    stopPreview();
+    if (target !== 'scrub') {
+      stopPreview();
+    }
     dragStateRef.current = {
       target,
       originClientX: e.clientX,
       originStart: startSec,
       originEnd: endSec,
+      hasMoved: false,
     };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       // Ignore capture issues on virtual pointers
     }
+    if (target === 'scrub') {
+      const targetTime = getTimeFromClientX(e.clientX);
+      void startPreviewAt(targetTime, Math.min(duration, targetTime + MAX_TRIM_SECONDS));
+    }
   };
 
   const moveDrag = (e: ReactPointerEvent<HTMLElement>) => {
     const state = dragStateRef.current;
     if (!state.target || !trackRef.current || duration <= 0) return;
+
+    if (Math.abs(e.clientX - state.originClientX) >= 4) {
+      state.hasMoved = true;
+    }
+
+    if (state.target === 'scrub') {
+      const targetTime = getTimeFromClientX(e.clientX);
+      setPlayheadSec(targetTime);
+      return;
+    }
+
+    if (!state.hasMoved && state.target === 'window') return;
 
     const width = trackRef.current.getBoundingClientRect().width;
     if (width <= 0) return;
@@ -253,12 +293,23 @@ export function AudioTrimStudio({
   };
 
   const endDrag = (e: ReactPointerEvent<HTMLElement>) => {
-    if (!dragStateRef.current.target) return;
+    const state = dragStateRef.current;
+    if (!state.target) return;
+    const prevTarget = state.target;
+    const moved = state.hasMoved;
     dragStateRef.current.target = null;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // Ignore
+    }
+
+    if (prevTarget === 'window' && !moved) {
+      const clickedSec = getTimeFromClientX(e.clientX);
+      void startPreviewAt(clickedSec, endSec);
+    } else if (prevTarget === 'scrub' && moved) {
+      const releaseSec = getTimeFromClientX(e.clientX);
+      void startPreviewAt(releaseSec, Math.min(duration, releaseSec + MAX_TRIM_SECONDS));
     }
   };
 
@@ -346,7 +397,11 @@ export function AudioTrimStudio({
           <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
             <div
               ref={trackRef}
-              className="relative flex h-28 w-full touch-none select-none items-center overflow-hidden rounded-xl border border-zinc-200 bg-white px-1 dark:border-zinc-800 dark:bg-[#080a0f]"
+              onPointerDown={(e) => beginDrag('scrub', e)}
+              onPointerMove={moveDrag}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              className="relative flex h-28 w-full cursor-pointer touch-none select-none items-center overflow-hidden rounded-xl border border-zinc-200 bg-white px-1 dark:border-zinc-800 dark:bg-[#080a0f]"
             >
               {/* Waveform Bars */}
               <div className="flex h-full w-full items-center gap-[2px]">

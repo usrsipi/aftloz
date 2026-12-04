@@ -2,6 +2,7 @@ import {FileVideo, Loader2} from 'lucide-react';
 import type {
   AuthProviderType,
   FeedViewMode,
+  KlipyMediaType,
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
@@ -20,6 +21,7 @@ interface VideoSnippetsListProps {
   viewMode?: FeedViewMode;
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
+  allowCommentLikes?: boolean;
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
@@ -35,8 +37,13 @@ interface VideoSnippetsListProps {
       recipientId?: string;
       recipientProvider?: AuthProviderType;
     } | null,
+    media?: {
+      url: string;
+      type: KlipyMediaType;
+    } | null,
   ) => Promise<void>;
   onDeleteComment: (trackId: string, commentId: string) => Promise<void>;
+  onToggleCommentLike?: (trackId: string, commentId: string) => Promise<void> | void;
   onEditTrack?: (track: TrackWithDetails) => void;
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
@@ -57,6 +64,7 @@ export function VideoSnippetsList({
   viewMode = 'list',
   highlightedTrackId,
   expandCommentsTrackId,
+  allowCommentLikes = false,
   hasMore = false,
   loadingMore = false,
   onLoadMore,
@@ -65,6 +73,7 @@ export function VideoSnippetsList({
   onToggleReaction,
   onAddComment,
   onDeleteComment,
+  onToggleCommentLike,
   onEditTrack,
   onDeleteTrack,
   onSuggestGenre,
@@ -144,9 +153,11 @@ export function VideoSnippetsList({
             viewMode={viewMode}
             isHighlighted={highlightedTrackId === track.id}
             autoExpandComments={expandCommentsTrackId === track.id}
+            allowCommentLikes={allowCommentLikes}
             onToggleReaction={onToggleReaction}
             onAddComment={onAddComment}
             onDeleteComment={onDeleteComment}
+            onToggleCommentLike={onToggleCommentLike}
             onEditTrack={onEditTrack}
             onDeleteTrack={onDeleteTrack}
             onSuggestGenre={onSuggestGenre}

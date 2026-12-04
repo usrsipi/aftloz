@@ -151,6 +151,8 @@ export interface Comment {
 export interface CommentWithProfile extends Comment {
   reply_to_username?: string | null;
   profile: ProfileSummary | null;
+  likeCount?: number;
+  likedByMe?: boolean;
 }
 
 export interface ReactionCount {
@@ -189,7 +191,7 @@ export interface CooldownStatus {
   reason: string | null;
 }
 
-export const ALLOWED_REACTION_EMOJIS = ['🔥', '😐', '💀', '🤡'] as const;
+export const ALLOWED_REACTION_EMOJIS = ['like', 'dislike'] as const;
 export type ReactionEmoji = (typeof ALLOWED_REACTION_EMOJIS)[number];
 
 export interface SignedUploadPayload {
@@ -250,6 +252,7 @@ export type NotificationType =
   | 'reaction'
   | 'comment'
   | 'reply'
+  | 'comment_like'
   | 'friend_request'
   | 'friend_accepted'
   | 'friend_accept'
@@ -266,7 +269,9 @@ export type NotificationType =
   | 'trade_duel_started'
   | 'trade_duel_offer'
   | 'trade_duel_completed'
+  | 'trade_fake_report'
   | 'site_request'
+  | 'announcement'
   | 'dm';
 
 export type CrewType = 'bass' | 'siren' | 'both';
@@ -301,6 +306,7 @@ export interface NotificationMetadata {
   siteRequestId?: string;
   siteRequestCategory?: SiteRequestCategory;
   status?: 'approved' | 'rejected';
+  ownerAlert?: boolean;
 }
 
 export interface NotificationRecord {
@@ -475,6 +481,14 @@ export interface TradeRoomRecord {
   requester_verify_confirm?: boolean;
   verify_report_reason?: string | null;
   verify_reported_by?: string | null;
+  disputed_by_id?: string | null;
+  disputed_by_provider?: AuthProviderType | null;
+  dispute_reason?: string | null;
+  disputed_at?: string | null;
+  counter_disputed_by_id?: string | null;
+  counter_disputed_by_provider?: AuthProviderType | null;
+  counter_dispute_reason?: string | null;
+  counter_disputed_at?: string | null;
   completed_at: string | null;
   expires_at: string | null;
   created_at: string;
@@ -558,10 +572,25 @@ export interface SiteRequestRecord {
   requesterProfile?: ProfileSummary | null;
 }
 
-export type TimeoutDurationOption = '10m' | '1h' | '24h' | '7d';
-export type TempBanDurationOption = '1h' | '24h' | '7d' | '30d';
-export type KickDurationOption = '5m' | '15m';
-export type BanDurationOption = TempBanDurationOption;
+export type ModerationDurationUnit =
+  | 'seconds'
+  | 'minutes'
+  | 'hours'
+  | 'days'
+  | 'months'
+  | 'years';
+
+export type AnnouncementTone = 'gold' | 'cyan' | 'rose' | 'emerald';
+
+export interface SiteAnnouncement {
+  id: string;
+  message: string;
+  tone: AnnouncementTone;
+  created_by_id: string;
+  created_by_provider: AuthProviderType;
+  is_active: boolean;
+  created_at: string;
+}
 
 export interface ShoutboxMessage {
   id: string;

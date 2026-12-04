@@ -5,7 +5,14 @@ import {
   Play,
   ShieldCheck,
 } from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useTheme} from '../../context/ThemeContext';
 import {buildVideoPosterUrl, optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
@@ -13,7 +20,14 @@ import {formatAudioTime} from '../../lib/formatters';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {MediaType} from '../../types/database';
 
-type VerifySliceKey = 'start' | 'middle' | 'end';
+type VerifySliceKey = 'slice1' | 'slice2' | 'slice3';
+
+interface SliceWindow {
+  id: VerifySliceKey;
+  label: string;
+  start: number;
+  end: number;
+}
 
 interface VerifyVaultPlayerProps {
   mediaUrl: string;
@@ -23,29 +37,49 @@ interface VerifyVaultPlayerProps {
 }
 
 const SLICE_LENGTH_SECONDS = 5;
+const SLICE_ORDER: readonly VerifySliceKey[] = ['slice1', 'slice2', 'slice3'];
+const FALLBACK_BAR_HEIGHTS = Array.from({length: 44}, (_, idx) => {
+  const wave = Math.sin(idx * 0.72) * 0.35 + Math.cos(idx * 1.15) * 0.25 + 0.55;
+  return Math.max(24, Math.min(96, Math.round(wave * 74)));
+});
 
-function computeSliceBounds(
-  slice: VerifySliceKey,
+function computeRandomSlices(
   totalDuration: number,
-): {start: number; end: number} {
+  randomFactors: [number, number, number],
+): Record<VerifySliceKey, SliceWindow> {
   if (!Number.isFinite(totalDuration) || totalDuration <= 0) {
-    return {start: 0, end: SLICE_LENGTH_SECONDS};
-  }
-  if (totalDuration <= SLICE_LENGTH_SECONDS) {
-    return {start: 0, end: totalDuration};
-  }
-  if (slice === 'start') {
-    return {start: 0, end: Math.min(totalDuration, SLICE_LENGTH_SECONDS)};
-  }
-  if (slice === 'middle') {
-    const midStart = Math.max(0, totalDuration / 2 - SLICE_LENGTH_SECONDS / 2);
     return {
-      start: midStart,
-      end: Math.min(totalDuration, midStart + SLICE_LENGTH_SECONDS),
+      slice1: {id: 'slice1', label: 'Slice 1 (5s)', start: 0, end: SLICE_LENGTH_SECONDS},
+      slice2: {id: 'slice2', label: 'Slice 2 (5s)', start: 0, end: SLICE_LENGTH_SECONDS},
+      slice3: {id: 'slice3', label: 'Slice 3 (5s)', start: 0, end: SLICE_LENGTH_SECONDS},
     };
   }
-  const endStart = Math.max(0, totalDuration - SLICE_LENGTH_SECONDS);
-  return {start: endStart, end: totalDuration};
+
+  if (totalDuration <= SLICE_LENGTH_SECONDS) {
+    return {
+      slice1: {id: 'slice1', label: 'Slice 1 (5s)', start: 0, end: totalDuration},
+      slice2: {id: 'slice2', label: 'Slice 2 (5s)', start: 0, end: totalDuration},
+      slice3: {id: 'slice3', label: 'Slice 3 (5s)', start: 0, end: totalDuration},
+    };
+  }
+
+  const zoneSize = totalDuration / 3;
+  const sliceLen = Math.min(SLICE_LENGTH_SECONDS, zoneSize);
+
+  const buildZone = (index: 0 | 1 | 2, id: VerifySliceKey, label: string): SliceWindow => {
+    const zStart = index * zoneSize;
+    const zEnd = (index + 1) * zoneSize;
+    const slack = Math.max(0, zEnd - zStart - sliceLen);
+    const start = Math.max(zStart, Math.min(zEnd - sliceLen, zStart + randomFactors[index] * slack));
+    const end = Math.min(totalDuration, start + sliceLen);
+    return {id, label, start, end};
+  };
+
+  return {
+    slice1: buildZone(0, 'slice1', 'Slice 1 (5s)'),
+    slice2: buildZone(1, 'slice2', 'Slice 2 (5s)'),
+    slice3: buildZone(2, 'slice3', 'Slice 3 (5s)'),
+  };
 }
 
 export function VerifyVaultPlayer({
@@ -65,8 +99,15 @@ export function VerifyVaultPlayer({
   const wavesurferRef = useRef<WaveSurfer | null>(null);
   const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fullScrubRef = useRef(false);
+  const sliceScrubRef = useRef(false);
 
-  const [activeSlice, setActiveSlice] = useState<VerifySliceKey>('start');
+  const [randomFactors, setRandomFactors] = useState<[number, number, number]>(() => [
+    Math.random(),
+    Math.random(),
+    Math.random(),
+  ]);
+  const [activeSlice, setActiveSlice] = useState<VerifySliceKey>('slice1');
   const [isPlaying, setIsPlaying] = useState(false);
   const [waveformReady, setWaveformReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
@@ -76,17 +117,54 @@ export function VerifyVaultPlayer({
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const bounds = useMemo(
-    () => computeSliceBounds(activeSlice, duration),
-    [activeSlice, duration],
+  // Re-randomize 3 non-overlapping 5s slices whenever track media URL changes
+  useEffect(() => {
+    setRandomFactors([Math.random(), Math.random(), Math.random()]);
+    setActiveSlice('slice1');
+    setIsPlaying(false);
+    setCurrentTime(0);
+  }, [safeUrl]);
+
+  const slices = useMemo(
+    () => computeRandomSlices(duration, randomFactors),
+    [duration, randomFactors],
   );
+  const bounds = slices[activeSlice];
 
   const boundsRef = useRef(bounds);
   boundsRef.current = bounds;
+  const slicesRef = useRef(slices);
+  slicesRef.current = slices;
 
   const posterUrl = useMemo(
     () => (mediaType === 'video' && safeUrl ? buildVideoPosterUrl(safeUrl) : undefined),
     [mediaType, safeUrl],
+  );
+
+  const seekToClamped = useCallback(
+    (targetSeconds: number, overrideBounds?: {start: number; end: number}) => {
+      const b = overrideBounds ?? boundsRef.current;
+      const maxTime = Math.max(b.start, b.end - 0.08);
+      const clamped = Math.min(maxTime, Math.max(b.start, targetSeconds));
+
+      if (mediaType === 'video') {
+        if (videoRef.current) {
+          videoRef.current.currentTime = clamped;
+        }
+      } else if (fallbackMode) {
+        if (fallbackAudioRef.current) {
+          fallbackAudioRef.current.currentTime = clamped;
+        }
+      } else if (wavesurferRef.current) {
+        try {
+          wavesurferRef.current.setTime(clamped);
+        } catch {
+          // Ignore seek errors while unloading
+        }
+      }
+      setCurrentTime(clamped);
+    },
+    [mediaType, fallbackMode],
   );
 
   const stopActiveMedia = useCallback((resetToStart = true) => {
@@ -210,24 +288,31 @@ export function VerifyVaultPlayer({
     });
   }, [isDarkSurface, activeThemeMeta.accentHex, activeThemeMeta.secondaryHex]);
 
-  // Reposition playhead when slice tab changes
+  // Reposition playhead when active slice changes
   useEffect(() => {
     stopActiveMedia(true);
   }, [activeSlice, stopActiveMedia]);
 
-  const handleSelectAndPlaySlice = async (slice: VerifySliceKey) => {
+  const handleSelectAndPlaySlice = async (
+    sliceKey: VerifySliceKey,
+    customStartSeconds?: number,
+  ) => {
     setErrorMsg(null);
-    const nextBounds = computeSliceBounds(slice, duration);
-    if (slice !== activeSlice) {
-      setActiveSlice(slice);
+    const nextBounds = slicesRef.current[sliceKey];
+    if (sliceKey !== activeSlice) {
+      setActiveSlice(sliceKey);
     }
     boundsRef.current = nextBounds;
+    const targetStart =
+      typeof customStartSeconds === 'number'
+        ? Math.min(Math.max(nextBounds.start, nextBounds.end - 0.08), Math.max(nextBounds.start, customStartSeconds))
+        : nextBounds.start;
 
     if (mediaType === 'video') {
       const vid = videoRef.current;
       if (!vid) return;
-      vid.currentTime = nextBounds.start;
-      setCurrentTime(nextBounds.start);
+      vid.currentTime = targetStart;
+      setCurrentTime(targetStart);
       try {
         await vid.play();
         setIsPlaying(true);
@@ -240,8 +325,8 @@ export function VerifyVaultPlayer({
     if (fallbackMode) {
       const aud = fallbackAudioRef.current;
       if (!aud) return;
-      aud.currentTime = nextBounds.start;
-      setCurrentTime(nextBounds.start);
+      aud.currentTime = targetStart;
+      setCurrentTime(targetStart);
       try {
         await aud.play();
         setIsPlaying(true);
@@ -254,8 +339,8 @@ export function VerifyVaultPlayer({
     const ws = wavesurferRef.current;
     if (!ws) return;
     try {
-      ws.setTime(nextBounds.start);
-      setCurrentTime(nextBounds.start);
+      ws.setTime(targetStart);
+      setCurrentTime(targetStart);
       await ws.play();
       setIsPlaying(true);
     } catch {
@@ -310,6 +395,38 @@ export function VerifyVaultPlayer({
     }
   };
 
+  // Interactive scrub across full waveform (switches slice only on direct click into another slice band; always strictly clamped to active 5s slice)
+  const scrubFullWaveform = (e: ReactPointerEvent<HTMLDivElement>, isInitialDown: boolean) => {
+    if (duration <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const clickedTime = ratio * duration;
+
+    if (isInitialDown) {
+      const hitSliceKey = SLICE_ORDER.find((key) => {
+        const w = slicesRef.current[key];
+        return clickedTime >= w.start && clickedTime <= w.end;
+      });
+      if (hitSliceKey && hitSliceKey !== activeSlice) {
+        void handleSelectAndPlaySlice(hitSliceKey, clickedTime);
+        return;
+      }
+    }
+
+    seekToClamped(clickedTime);
+  };
+
+  // Dedicated full-width scrub inside ONLY the active 5s slice [bounds.start, bounds.end]
+  const scrubActiveSliceBar = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const {start, end} = boundsRef.current;
+    const sliceDur = Math.max(0.1, end - start);
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    seekToClamped(start + ratio * sliceDur);
+  };
+
   if (!safeUrl) {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/10 px-3 py-2.5 text-xs text-rose-500">
@@ -319,12 +436,8 @@ export function VerifyVaultPlayer({
     );
   }
 
-  const sliceProgressPct =
-    duration > 0 ? Math.min(100, Math.max(0, (bounds.start / duration) * 100)) : 0;
-  const sliceWidthPct =
-    duration > 0
-      ? Math.min(100 - sliceProgressPct, Math.max(2, ((bounds.end - bounds.start) / duration) * 100))
-      : 100;
+  const sliceLen = Math.max(0.1, bounds.end - bounds.start);
+  const inSlicePct = Math.min(100, Math.max(0, ((currentTime - bounds.start) / sliceLen) * 100));
 
   return (
     <div
@@ -423,27 +536,126 @@ export function VerifyVaultPlayer({
                 }}
                 className="hidden"
               />
-              <div className="relative h-8 overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
-                <div
-                  className="absolute inset-y-0 border-x border-amber-400/70 bg-amber-400/20"
-                  style={{left: `${sliceProgressPct}%`, width: `${sliceWidthPct}%`}}
-                />
-                <div className="relative z-10 flex h-full items-center justify-between px-3 font-mono text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-                  <span>{formatAudioTime(bounds.start)}</span>
-                  <span>5s Slice Locked</span>
-                  <span>{formatAudioTime(bounds.end)}</span>
-                </div>
+              <div
+                role="slider"
+                aria-label={`Scrub ${title} active slice`}
+                aria-valuemin={Math.round(bounds.start)}
+                aria-valuemax={Math.round(bounds.end)}
+                aria-valuenow={Math.round(currentTime)}
+                onPointerDown={(e) => {
+                  fullScrubRef.current = true;
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore
+                  }
+                  scrubFullWaveform(e, true);
+                }}
+                onPointerMove={(e) => {
+                  if (!fullScrubRef.current) return;
+                  scrubFullWaveform(e, false);
+                }}
+                onPointerUp={(e) => {
+                  fullScrubRef.current = false;
+                  try {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore
+                  }
+                }}
+                onPointerCancel={() => {
+                  fullScrubRef.current = false;
+                }}
+                className="relative flex h-12 cursor-pointer touch-none items-center gap-[2px] overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-100 px-2 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+              >
+                {duration > 0
+                  ? SLICE_ORDER.map((sliceKey) => {
+                      const w = slices[sliceKey];
+                      const left = Math.min(100, Math.max(0, (w.start / duration) * 100));
+                      const width = Math.min(
+                        100 - left,
+                        Math.max(1.5, ((w.end - w.start) / duration) * 100),
+                      );
+                      const isCurrent = sliceKey === activeSlice;
+                      return (
+                        <div
+                          key={sliceKey}
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute inset-y-0 z-10 ${
+                            isCurrent
+                              ? 'border-x-2 border-amber-400 bg-amber-400/20'
+                              : 'border-x border-dashed border-zinc-400/50 bg-zinc-500/10'
+                          }`}
+                          style={{left: `${left}%`, width: `${width}%`}}
+                        />
+                      );
+                    })
+                  : null}
+                {FALLBACK_BAR_HEIGHTS.map((heightPct, idx) => (
+                  <span
+                    key={idx}
+                    className="flex-1 rounded-full bg-zinc-400/70 dark:bg-zinc-600/80"
+                    style={{height: `${Math.max(14, Math.round(heightPct * 0.42))}px`}}
+                  />
+                ))}
               </div>
             </div>
           ) : (
-            <div className="relative min-h-[54px] flex-1 overflow-hidden rounded-lg border border-zinc-200/80 bg-white px-1.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
-              {duration > 0 ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 z-10 border-x-2 border-amber-400/80 bg-amber-400/12"
-                  style={{left: `${sliceProgressPct}%`, width: `${sliceWidthPct}%`}}
-                />
-              ) : null}
+            <div
+              role="slider"
+              aria-label={`Scrub ${title} waveform`}
+              aria-valuemin={Math.round(bounds.start)}
+              aria-valuemax={Math.round(bounds.end)}
+              aria-valuenow={Math.round(currentTime)}
+              onPointerDown={(e) => {
+                fullScrubRef.current = true;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore
+                }
+                scrubFullWaveform(e, true);
+              }}
+              onPointerMove={(e) => {
+                if (!fullScrubRef.current) return;
+                scrubFullWaveform(e, false);
+              }}
+              onPointerUp={(e) => {
+                fullScrubRef.current = false;
+                try {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                } catch {
+                  // Ignore
+                }
+              }}
+              onPointerCancel={() => {
+                fullScrubRef.current = false;
+              }}
+              className="relative min-h-[54px] flex-1 cursor-pointer touch-none overflow-hidden rounded-lg border border-zinc-200/80 bg-white px-1.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]"
+            >
+              {duration > 0
+                ? SLICE_ORDER.map((sliceKey) => {
+                    const w = slices[sliceKey];
+                    const left = Math.min(100, Math.max(0, (w.start / duration) * 100));
+                    const width = Math.min(
+                      100 - left,
+                      Math.max(1.5, ((w.end - w.start) / duration) * 100),
+                    );
+                    const isCurrent = sliceKey === activeSlice;
+                    return (
+                      <div
+                        key={sliceKey}
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-y-0 z-10 transition-colors ${
+                          isCurrent
+                            ? 'border-x-2 border-amber-400/90 bg-amber-400/18'
+                            : 'border-x border-dashed border-zinc-400/45 bg-zinc-400/8'
+                        }`}
+                        style={{left: `${left}%`, width: `${width}%`}}
+                      />
+                    );
+                  })
+                : null}
               {!waveformReady ? (
                 <div className="pointer-events-none absolute inset-0 flex items-center px-3 opacity-50">
                   <div className="h-1.5 w-full animate-pulse rounded-full bg-zinc-200 dark:bg-zinc-800" />
@@ -452,24 +664,71 @@ export function VerifyVaultPlayer({
               <div
                 ref={waveformRef}
                 aria-label={`Full track waveform preview for ${title}`}
-                className="w-full"
+                className="pointer-events-none w-full"
               />
             </div>
           )}
         </div>
       )}
 
-      {/* 3x 5-Second Slice Selector */}
+      {/* Clickable & Scrubbable Active 5s Slice Bar */}
+      <div className="mb-2.5 space-y-1">
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Scrub inside active 5 second verification slice"
+          aria-valuemin={0}
+          aria-valuemax={5}
+          aria-valuenow={Math.max(0, Number((currentTime - bounds.start).toFixed(1)))}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+              e.preventDefault();
+              seekToClamped(currentTime + (e.key === 'ArrowRight' ? 0.5 : -0.5));
+            }
+          }}
+          onPointerDown={(e) => {
+            sliceScrubRef.current = true;
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore
+            }
+            scrubActiveSliceBar(e);
+          }}
+          onPointerMove={(e) => {
+            if (!sliceScrubRef.current) return;
+            scrubActiveSliceBar(e);
+          }}
+          onPointerUp={(e) => {
+            sliceScrubRef.current = false;
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // Ignore
+            }
+          }}
+          onPointerCancel={() => {
+            sliceScrubRef.current = false;
+          }}
+          className="group/slice relative flex h-4 w-full cursor-pointer touch-none items-center"
+        >
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 transition-all group-hover/slice:h-2 dark:bg-white/[0.08]">
+            <div
+              className="h-full rounded-full transition-[width] duration-75"
+              style={{
+                width: `${inSlicePct}%`,
+                backgroundColor: activeThemeMeta.accentHex,
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 3 Randomized Non-Overlapping 5-Second Slice Selectors */}
       <div className="grid grid-cols-3 gap-1.5">
-        {(
-          [
-            {id: 'start' as const, label: 'Start (5s)'},
-            {id: 'middle' as const, label: 'Middle (5s)'},
-            {id: 'end' as const, label: 'End (5s)'},
-          ] as const
-        ).map((slice) => {
-          const sliceBounds = computeSliceBounds(slice.id, duration);
-          const selected = activeSlice === slice.id;
+        {SLICE_ORDER.map((sliceKey) => {
+          const slice = slices[sliceKey];
+          const selected = activeSlice === sliceKey;
           return (
             <button
               key={slice.id}
@@ -482,19 +741,19 @@ export function VerifyVaultPlayer({
               }`}
             >
               <span className="text-[11px] font-extrabold">{slice.label}</span>
-              <span className="font-mono text-[9px] opacity-75">
-                {formatAudioTime(sliceBounds.start)}–{formatAudioTime(sliceBounds.end)}
+              <span className="font-mono text-[9px] tabular-nums opacity-75">
+                {formatAudioTime(slice.start)}–{formatAudioTime(slice.end)}
               </span>
             </button>
           );
         })}
       </div>
 
-      <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+      <div className="mt-2 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
         <span>
           Slice: {formatAudioTime(currentTime)} / {formatAudioTime(bounds.end)}
         </span>
-        <span>Downloads disabled until 2/2 verify</span>
+        <span>3 random 5s checks · Scrub inside slice</span>
       </div>
 
       {errorMsg ? (

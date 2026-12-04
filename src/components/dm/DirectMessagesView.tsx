@@ -356,15 +356,16 @@ function DirectMessagesInner({
     }
   };
 
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
+  const sendDmPayload = async (
+    rawBody: string,
+    mediaPayload: SelectedKlipyMedia | null,
+  ) => {
     if (!activePartner?.id || sending) return;
 
-    const pendingMedia = attachedMedia;
     const parsed = dmMessageSchema.safeParse({
-      body: draft,
-      mediaUrl: pendingMedia?.url ?? null,
-      mediaType: pendingMedia?.type ?? null,
+      body: rawBody,
+      mediaUrl: mediaPayload?.url ?? null,
+      mediaType: mediaPayload?.type ?? null,
     });
     if (!parsed.success) {
       showError(
@@ -384,10 +385,10 @@ function DirectMessagesInner({
         activePartner.id,
         partnerProv,
         parsed.data.body,
-        pendingMedia ? {url: pendingMedia.url, type: pendingMedia.type} : null,
+        mediaPayload ? {url: mediaPayload.url, type: mediaPayload.type} : null,
       );
       klipyAnalytics.trackEngagement('direct_message', {
-        hasMedia: Boolean(pendingMedia?.url),
+        hasMedia: Boolean(mediaPayload?.url),
       });
       setMessages((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [...prev, created],
@@ -400,6 +401,11 @@ function DirectMessagesInner({
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = async (e: FormEvent) => {
+    e.preventDefault();
+    await sendDmPayload(draft, attachedMedia);
   };
 
   const handleUnsendMessage = async (msgId: string) => {
@@ -738,7 +744,7 @@ function DirectMessagesInner({
                   return (
                     <div
                       key={msg.id}
-                      className={`group flex flex-col ${
+                      className={`aftloz-chat-enter group flex flex-col ${
                         sameSenderAsPrev ? 'mt-1' : 'mt-3.5'
                       } ${mine ? 'items-end' : 'items-start'}`}
                     >
@@ -868,7 +874,7 @@ function DirectMessagesInner({
                   customerId={userId}
                   onToggle={() => setShowKlipyPicker((prev) => !prev)}
                   onClose={() => setShowKlipyPicker(false)}
-                  onSelectMedia={(media) => setAttachedMedia(media)}
+                  onSelectMedia={(media) => void sendDmPayload(draft, media)}
                 />
                 <label htmlFor="dm-view-input" className="sr-only">
                   Message

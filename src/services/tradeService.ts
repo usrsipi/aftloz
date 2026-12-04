@@ -1237,6 +1237,12 @@ export const tradeService = {
       throw new Error('Verify Vault confirmation is only available in Step 3.');
     }
 
+    if (params.room.disputed_by_id || params.room.verify_reported_by) {
+      throw new Error(
+        'Downloads and lock-in are paused while a Fake Track Dispute is under Owner review.',
+      );
+    }
+
     const patch: Record<string, unknown> = isOwner
       ? {owner_verify_confirm: params.confirm}
       : {requester_verify_confirm: params.confirm};
@@ -1293,6 +1299,7 @@ export const tradeService = {
     userId: string;
     provider: AuthProviderType;
     reason?: string | null;
+    isOwnerActor?: boolean;
   }): Promise<TradeRoomRecord> {
     const isRequester =
       params.room.requester_id === params.userId &&
@@ -1302,54 +1309,243 @@ export const tradeService = {
       params.room.owner_provider === params.provider;
 
     if (!isRequester && !isOwner) {
-      throw new Error('Only trade participants can report or cancel this trade.');
+      throw new Error('Only trade participants can report this trade.');
     }
 
     const cleanReason =
-      params.reason?.trim().slice(0, 300) ||
+      params.reason?.trim().slice(0, 500) ||
       'Flagged as mismatched or fake during Verify Vault.';
 
-    const supabase = getSupabaseClient();
-    const {data, error} = await supabase
-      .from('trade_rooms')
-      .update({
-        status: 'cancelled',
-        stage: 'cancelled',
-        requester_cancel: true,
-        owner_cancel: true,
-        requester_lock_in: false,
-        owner_lock_in: false,
-        owner_verify_confirm: false,
-        requester_verify_confirm: false,
-        verify_report_reason: cleanReason,
-        verify_reported_by: params.userId,
-      })
-      .eq('id', params.room.id)
-      .select()
-      .single();
+    if (cleanReason.length < 3) {
+      throw new Error('Please explain why you are reporting this track (at least 3 characters).');
+    }
 
-    if (error && isMissingColumnError(error)) {
+    const supabase = getSupabaseClient();
+    let updated: TradeRoomRecord | null = null;
+
+    const {data: rpcData, error: rpcError} = await supabase.rpc('report_trade_fake', {
+      p_room_id: params.room.id,
+      p_provider: params.provider,
+      p_reason: cleanReason,
+    });
+
+    if (rpcError) {
+      const msg = (rpcError.message ?? '').toLowerCase();
+      const missingRpc =
+        rpcError.code === '42883' ||
+        rpcError.code === 'PGRST202' ||
+        msg.includes('could not find the function');
+
+      if (!missingRpc) {
+        throw new Error(rpcError.message || 'Could not submit fake track report.');
+      }
+
+      const isInitialDispute = !params.room.disputed_by_id;
+      const fallbackPatch = isInitialDispute
+        ? {
+            disputed_by_id: params.userId,
+            disputed_by_provider: params.provider,
+            dispute_reason: cleanReason,
+            disputed_at: new Date().toISOString(),
+            verify_reported_by: params.userId,
+            verify_report_reason: cleanReason,
+            owner_verify_confirm: false,
+            requester_verify_confirm: false,
+          }
+        : {
+            counter_disputed_by_id: params.userId,
+            counter_disputed_by_provider: params.provider,
+            counter_dispute_reason: cleanReason,
+            counter_disputed_at: new Date().toISOString(),
+            owner_verify_confirm: false,
+            requester_verify_confirm: false,
+          };
+
       const retry = await supabase
         .from('trade_rooms')
-        .update({
-          status: 'cancelled',
-          stage: 'cancelled',
-          requester_cancel: true,
-          owner_cancel: true,
-          requester_lock_in: false,
-          owner_lock_in: false,
-        })
+        .update(fallbackPatch)
         .eq('id', params.room.id)
         .select()
         .single();
+
       if (retry.error) {
-        throw new Error(retry.error.message || 'Could not cancel trade.');
+        if (isMissingColumnError(retry.error)) {
+          throw new Error(
+            'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor to enable fake report disputes.',
+          );
+        }
+        throw new Error(retry.error.message || 'Could not submit fake track report.');
       }
-      return retry.data as TradeRoomRecord;
+      updated = retry.data as TradeRoomRecord;
+    } else {
+      updated = rpcData as TradeRoomRecord;
     }
 
+    const trackTitle =
+      params.room.targetTrack?.title ??
+      params.room.targetBounty?.offering_title ??
+      params.room.targetBounty?.looking_for ??
+      'Trade Vault';
+
+    const partnerId = isRequester ? params.room.owner_id : params.room.requester_id;
+    const partnerProvider = isRequester
+      ? params.room.owner_provider
+      : params.room.requester_provider;
+
+    // 1) Notify trade partner (shows in partner's user Notifications & opens Trade Room)
+    await notificationService.createNotification({
+      recipientId: partnerId,
+      recipientProvider: partnerProvider,
+      actorId: params.userId,
+      actorProvider: params.provider,
+      type: 'trade_fake_report',
+      trackId: params.room.target_track_id ?? null,
+      isOwnerActor: params.isOwnerActor,
+      dedupKey: `trade_fake_report:partner:${params.room.id}:${params.userId}:${partnerId}`,
+      metadata: {
+        tradeRoomId: params.room.id,
+        trackTitle,
+        preview: cleanReason,
+        ownerAlert: false,
+      },
+    });
+
+    // 2) Notify ALL site Owners (routes to Owner Hub Alerts + pending badge)
+    try {
+      const {data: ownerRows} = await supabase
+        .from('profiles')
+        .select('id, provider')
+        .eq('is_owner', true);
+
+      for (const owner of (ownerRows as Array<{id: string; provider?: string}> | null) ?? []) {
+        const ownerProv = (owner.provider ?? 'google') as AuthProviderType;
+        await notificationService.createNotification({
+          recipientId: owner.id,
+          recipientProvider: ownerProv,
+          actorId: params.userId,
+          actorProvider: params.provider,
+          type: 'trade_fake_report',
+          trackId: params.room.target_track_id ?? null,
+          isOwnerActor: params.isOwnerActor,
+          dedupKey: `trade_fake_report:owner:${params.room.id}:${params.userId}:${owner.id}:${ownerProv}`,
+          metadata: {
+            tradeRoomId: params.room.id,
+            trackTitle,
+            preview: cleanReason,
+            ownerAlert: true,
+          },
+        });
+      }
+    } catch {
+      // Non-fatal; Owner Hub Trade Disputes queue also queries live disputed rooms directly
+    }
+
+    return updated;
+  },
+
+  async fetchDisputedTradeRoomsForOwner(): Promise<TradeRoomWithDetails[]> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase
+      .from('trade_rooms')
+      .select('*')
+      .eq('status', 'active')
+      .or('disputed_by_id.not.is.null,verify_reported_by.not.is.null')
+      .order('created_at', {ascending: false});
+
     if (error) {
-      throw new Error(error.message || 'Could not cancel trade.');
+      if (isMissingTableError(error) || isMissingColumnError(error)) return [];
+      throw new Error(error.message || 'Could not load trade disputes.');
+    }
+
+    const rooms = (data as TradeRoomRecord[] | null) ?? [];
+    if (rooms.length === 0) return [];
+
+    const maps = await fetchProfilesAndTracksMaps({
+      userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
+      trackIds: rooms.map((r) => r.target_track_id),
+      bountyIds: rooms.map((r) => r.target_bounty_id),
+    });
+
+    return rooms.map((room) => ({
+      ...room,
+      stage: resolveTradeRoomStage(room),
+      owner_vault_ready: Boolean(room.owner_full_track_url),
+      requester_vault_ready: Boolean(room.requester_full_track_url),
+      requesterProfile:
+        maps.profileMap.get(profileKey(room.requester_id, room.requester_provider)) ??
+        buildFallbackProfile(room.requester_id, room.requester_provider),
+      ownerProfile:
+        maps.profileMap.get(profileKey(room.owner_id, room.owner_provider)) ??
+        buildFallbackProfile(room.owner_id, room.owner_provider),
+      targetTrack: room.target_track_id
+        ? maps.trackMap.get(room.target_track_id) ?? null
+        : null,
+      targetBounty: room.target_bounty_id
+        ? maps.bountyMap.get(room.target_bounty_id) ?? null
+        : null,
+      offers: [],
+      messages: [],
+    }));
+  },
+
+  async ownerResolveTradeDispute(params: {
+    room: TradeRoomWithDetails;
+    action: 'cancel_refund' | 'clear_dispute';
+    actorId: string;
+    actorProvider: AuthProviderType;
+  }): Promise<TradeRoomRecord> {
+    const supabase = getSupabaseClient();
+    const {data, error} = await supabase.rpc('owner_resolve_trade_dispute', {
+      p_room_id: params.room.id,
+      p_action: params.action,
+    });
+
+    if (error) {
+      const msg = (error.message ?? '').toLowerCase();
+      if (
+        error.code === '42883' ||
+        error.code === 'PGRST202' ||
+        msg.includes('could not find the function')
+      ) {
+        throw new Error(
+          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor to resolve disputes.',
+        );
+      }
+      throw new Error(error.message || 'Could not resolve trade dispute.');
+    }
+
+    const trackTitle =
+      params.room.targetTrack?.title ??
+      params.room.targetBounty?.offering_title ??
+      params.room.targetBounty?.looking_for ??
+      'Trade Vault';
+
+    const preview =
+      params.action === 'cancel_refund'
+        ? 'Owner cancelled the disputed trade and locked downloads.'
+        : 'Owner cleared the dispute. Both participants can resume Verify Vault.';
+
+    const participants = [
+      {id: params.room.owner_id, prov: params.room.owner_provider},
+      {id: params.room.requester_id, prov: params.room.requester_provider},
+    ];
+
+    for (const p of participants) {
+      await notificationService.createNotification({
+        recipientId: p.id,
+        recipientProvider: p.prov,
+        actorId: params.actorId,
+        actorProvider: params.actorProvider,
+        type: 'trade_fake_report',
+        trackId: params.room.target_track_id ?? null,
+        isOwnerActor: true,
+        metadata: {
+          tradeRoomId: params.room.id,
+          trackTitle,
+          preview,
+          ownerAlert: false,
+        },
+      });
     }
 
     return data as TradeRoomRecord;

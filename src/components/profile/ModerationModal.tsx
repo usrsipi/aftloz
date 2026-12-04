@@ -4,14 +4,13 @@ import {
   Clock,
   ShieldCheck,
   Trash2,
-  UserX,
   VolumeX,
   X,
 } from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {moderationActionSchema} from '../../lib/validation';
+import {deleteAccountCommentSchema, moderationActionSchema} from '../../lib/validation';
 import {
   authService,
   isProfileSuspended,
@@ -19,12 +18,10 @@ import {
 } from '../../services/authService';
 import type {
   AuthProviderType,
-  KickDurationOption,
   MemberProfile,
+  ModerationDurationUnit,
   Profile,
   ProfileSummary,
-  TempBanDurationOption,
-  TimeoutDurationOption,
 } from '../../types/database';
 import {UserAvatar} from '../layout/UserAvatar';
 
@@ -33,11 +30,7 @@ export type ModerationTarget =
   | MemberProfile
   | (ProfileSummary & Partial<MemberProfile>);
 
-type ModerationMode = 'timeout' | 'temp_ban' | 'kick';
-type AnyModDuration =
-  | TimeoutDurationOption
-  | TempBanDurationOption
-  | KickDurationOption;
+type ModerationMode = 'timeout' | 'temp_ban';
 
 interface ModerationModalProps {
   isOpen: boolean;
@@ -50,29 +43,31 @@ interface ModerationModalProps {
   }) => void;
 }
 
-const TIMEOUT_OPTIONS: Array<{value: TimeoutDurationOption; label: string}> = [
-  {value: '10m', label: '10 Mins'},
-  {value: '1h', label: '1 Hour'},
-  {value: '24h', label: '24 Hours'},
-  {value: '7d', label: '7 Days'},
+const DURATION_UNITS: Array<{value: ModerationDurationUnit; label: string}> = [
+  {value: 'seconds', label: 'Seconds'},
+  {value: 'minutes', label: 'Minutes'},
+  {value: 'hours', label: 'Hours'},
+  {value: 'days', label: 'Days'},
+  {value: 'months', label: 'Months'},
+  {value: 'years', label: 'Years'},
 ];
 
-const TEMP_BAN_OPTIONS: Array<{value: TempBanDurationOption; label: string}> = [
-  {value: '1h', label: '1 Hour'},
-  {value: '24h', label: '24 Hours'},
-  {value: '7d', label: '7 Days'},
-  {value: '30d', label: '30 Days'},
-];
-
-const KICK_OPTIONS: Array<{value: KickDurationOption; label: string}> = [
-  {value: '5m', label: '5 Mins'},
-  {value: '15m', label: '15 Mins'},
+const QUICK_PRESETS: Array<{
+  label: string;
+  amount: number;
+  unit: ModerationDurationUnit;
+}> = [
+  {label: '30s', amount: 30, unit: 'seconds'},
+  {label: '10 Mins', amount: 10, unit: 'minutes'},
+  {label: '1 Hour', amount: 1, unit: 'hours'},
+  {label: '24 Hours', amount: 24, unit: 'hours'},
+  {label: '7 Days', amount: 7, unit: 'days'},
+  {label: '30 Days', amount: 30, unit: 'days'},
 ];
 
 const MODE_LABELS: Record<ModerationMode, string> = {
   timeout: 'Timeout (Mute)',
   temp_ban: 'Temp Ban',
-  kick: 'Kick',
 };
 
 export function ModerationModal({
@@ -83,17 +78,21 @@ export function ModerationModal({
 }: ModerationModalProps) {
   const {showError, showSuccess} = useToast();
   const [mode, setMode] = useState<ModerationMode>('timeout');
-  const [duration, setDuration] = useState<AnyModDuration>('1h');
+  const [amountInput, setAmountInput] = useState('1');
+  const [unit, setUnit] = useState<ModerationDurationUnit>('hours');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteComment, setDeleteComment] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setMode('timeout');
-    setDuration('1h');
+    setAmountInput('1');
+    setUnit('hours');
     setReason(target?.timeout_reason ?? target?.ban_reason ?? '');
     setConfirmDelete(false);
+    setDeleteComment('');
   }, [isOpen, target]);
 
   useEffect(() => {
@@ -111,27 +110,29 @@ export function ModerationModal({
   const suspension = isProfileSuspended(target);
   const timeoutInfo = isProfileTimedOut(target);
 
-  const durationChoices =
-    mode === 'timeout'
-      ? TIMEOUT_OPTIONS
-      : mode === 'temp_ban'
-        ? TEMP_BAN_OPTIONS
-        : KICK_OPTIONS;
-
   const handleModeSwitch = (nextMode: ModerationMode) => {
     setMode(nextMode);
-    if (nextMode === 'timeout') setDuration('1h');
-    else if (nextMode === 'temp_ban') setDuration('24h');
-    else setDuration('5m');
+    if (nextMode === 'timeout') {
+      setAmountInput('1');
+      setUnit('hours');
+    } else {
+      setAmountInput('24');
+      setUnit('hours');
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsed = moderationActionSchema.safeParse({mode, duration, reason});
+    const parsed = moderationActionSchema.safeParse({
+      mode,
+      amount: amountInput,
+      unit,
+      reason,
+    });
     if (!parsed.success) {
       showError(
         'Check moderation inputs',
-        parsed.error.issues[0]?.message ?? 'Invalid moderation option.',
+        parsed.error.issues[0]?.message ?? 'Enter a valid duration amount and unit.',
       );
       return;
     }
@@ -142,15 +143,14 @@ export function ModerationModal({
         targetUserId: target.id,
         targetProvider,
         mode: parsed.data.mode,
-        duration: parsed.data.duration,
+        amount: parsed.data.amount,
+        unit: parsed.data.unit,
         reason: parsed.data.reason,
       });
       showSuccess(
         parsed.data.mode === 'timeout'
-          ? 'Timeout mute applied'
-          : parsed.data.mode === 'kick'
-            ? 'Member kicked'
-            : 'Temp ban applied',
+          ? `Timeout mute applied (${parsed.data.amount} ${parsed.data.unit})`
+          : `Temp ban applied (${parsed.data.amount} ${parsed.data.unit})`,
         `@${target.username ?? 'member'}`,
       );
       onModerated({
@@ -192,11 +192,20 @@ export function ModerationModal({
   };
 
   const handleDeleteUser = async () => {
+    const parsed = deleteAccountCommentSchema.safeParse({comment: deleteComment});
+    if (!parsed.success) {
+      showError(
+        'Check deletion comment',
+        parsed.error.issues[0]?.message ?? 'Comment cannot exceed 500 characters.',
+      );
+      return;
+    }
     setBusy(true);
     try {
       await authService.deleteUserAccountByOwner({
         targetUserId: target.id,
         targetProvider,
+        comment: parsed.data.comment,
       });
       showSuccess('User deleted', `@${target.username ?? 'member'}`);
       onModerated({
@@ -315,8 +324,8 @@ export function ModerationModal({
         ) : null}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-[#090a0f]">
-            {(['timeout', 'temp_ban', 'kick'] as const).map((m) => (
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-[#090a0f]">
+            {(['timeout', 'temp_ban'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -325,9 +334,7 @@ export function ModerationModal({
                   mode === m
                     ? m === 'timeout'
                       ? 'bg-amber-500 text-[#090a0f]'
-                      : m === 'kick'
-                        ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#1a1f2d] dark:text-[#00F0FF]'
-                        : 'bg-[#FF4D5A] text-white'
+                      : 'bg-[#FF4D5A] text-white'
                     : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
@@ -338,27 +345,53 @@ export function ModerationModal({
 
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              {mode === 'timeout'
-                ? 'Mute Duration (Read-Only)'
-                : mode === 'kick'
-                  ? 'Kick Cooldown'
-                  : 'Temp Ban Duration'}
+              {mode === 'timeout' ? 'Custom Mute Duration' : 'Custom Temp Ban Duration'}
             </p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {durationChoices.map((opt) => {
-                const active = duration === opt.value;
+
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={9999}
+                step={1}
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                aria-label="Duration amount"
+                className="min-h-[42px] w-24 rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-sm font-bold text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-white"
+              />
+              <select
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as ModerationDurationUnit)}
+                aria-label="Duration unit"
+                className="min-h-[42px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm font-semibold text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-white"
+              >
+                {DURATION_UNITS.map((u) => (
+                  <option key={u.value} value={u.value}>
+                    {u.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {QUICK_PRESETS.map((preset) => {
+                const isSelected =
+                  Number(amountInput) === preset.amount && unit === preset.unit;
                 return (
                   <button
-                    key={opt.value}
+                    key={preset.label}
                     type="button"
-                    onClick={() => setDuration(opt.value)}
-                    className={`min-h-[40px] rounded-xl border px-3 text-xs font-bold transition-all ${
-                      active
+                    onClick={() => {
+                      setAmountInput(String(preset.amount));
+                      setUnit(preset.unit);
+                    }}
+                    className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+                      isSelected
                         ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent)]/15 text-zinc-900 dark:text-[var(--aftloz-accent)]'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
                     }`}
                   >
-                    {opt.label}
+                    {preset.label}
                   </button>
                 );
               })}
@@ -391,8 +424,6 @@ export function ModerationModal({
           >
             {mode === 'timeout' ? (
               <VolumeX className="h-4 w-4" />
-            ) : mode === 'kick' ? (
-              <UserX className="h-4 w-4" />
             ) : (
               <Ban className="h-4 w-4" />
             )}
@@ -401,9 +432,7 @@ export function ModerationModal({
                 ? 'Applying...'
                 : mode === 'timeout'
                   ? 'Apply Timeout Mute'
-                  : mode === 'kick'
-                    ? 'Kick Member'
-                    : 'Apply Temp Ban'}
+                  : 'Apply Temp Ban'}
             </span>
           </button>
         </form>
@@ -427,6 +456,24 @@ export function ModerationModal({
                   This removes @{target.username ?? 'member'} and all of their posts,
                   comments, and trades.
                 </span>
+              </div>
+              <div>
+                <label
+                  htmlFor="mod-delete-comment"
+                  className="block text-[11px] font-bold text-rose-800 dark:text-rose-200"
+                >
+                  Deletion Reason / Audit Comment{' '}
+                  <span className="font-normal opacity-75">(optional)</span>
+                </label>
+                <textarea
+                  id="mod-delete-comment"
+                  rows={2}
+                  maxLength={500}
+                  value={deleteComment}
+                  onChange={(e) => setDeleteComment(e.target.value)}
+                  placeholder="Why is this account being removed?"
+                  className="mt-1 w-full rounded-xl border border-[#FF4D5A]/35 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#FF4D5A] focus:outline-none dark:bg-[#090a0f] dark:text-zinc-100"
+                />
               </div>
               <div className="flex gap-2">
                 <button

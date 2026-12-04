@@ -436,6 +436,41 @@ export function TradeDuelArena({
     ? room.requester_verify_confirm
     : room.owner_verify_confirm;
 
+  const disputeReporterId = room.disputed_by_id ?? room.verify_reported_by ?? null;
+  const disputeReporterProvider = room.disputed_by_provider ?? null;
+  const disputeReasonText = room.dispute_reason ?? room.verify_report_reason ?? null;
+  const isDisputed = Boolean(disputeReporterId && !isCancelled && !isRevealed);
+  const iReportedInitial = Boolean(
+    userId &&
+      disputeReporterId === userId &&
+      (!disputeReporterProvider || disputeReporterProvider === provider),
+  );
+  const iReportedCounter = Boolean(
+    userId &&
+      room.counter_disputed_by_id === userId &&
+      (!room.counter_disputed_by_provider || room.counter_disputed_by_provider === provider),
+  );
+  const myReportSubmitted = iReportedInitial || iReportedCounter;
+  const canSubmitDispute =
+    isParticipant &&
+    isVerify &&
+    !myReportSubmitted &&
+    (!isDisputed || !room.counter_disputed_by_id);
+
+  const disputeReporterProfile = disputeReporterId
+    ? disputeReporterId === room.owner_id &&
+      (!disputeReporterProvider || disputeReporterProvider === room.owner_provider)
+      ? room.ownerProfile
+      : room.requesterProfile
+    : null;
+  const counterReporterProfile = room.counter_disputed_by_id
+    ? room.counter_disputed_by_id === room.owner_id &&
+      (!room.counter_disputed_by_provider ||
+        room.counter_disputed_by_provider === room.owner_provider)
+      ? room.ownerProfile
+      : room.requesterProfile
+    : null;
+
   const unreadMobileChat = Math.max(0, displayMessages.length - seenMessageCount);
   const isTargetUndetermined =
     Boolean(room.targetTrack) &&
@@ -914,16 +949,17 @@ export function TradeDuelArena({
         userId,
         provider,
         reason: reportReason,
+        isOwnerActor,
       });
       setReportOpen(false);
       setReportReason('');
       showSuccess(
-        'Trade cancelled & flagged',
-        'Downloads were blocked and nothing was unlocked.',
+        isDisputed ? 'Counter-dispute submitted!' : 'Fake track dispute opened!',
+        'Verify Vault is paused while the Owner reviews. Partner & Owner were alerted.',
       );
       await refreshRoom();
     } catch (err) {
-      showError('Could not cancel trade', err);
+      showError('Could not submit dispute', err);
     } finally {
       setReportBusy(false);
     }
@@ -1743,23 +1779,68 @@ export function TradeDuelArena({
                           </strong>
                         </span>
                         <span className="font-mono text-[11px] text-zinc-500">
-                          {partnerVerifyConfirmed
-                            ? 'Partner confirmed ✓'
-                            : 'Partner reviewing...'}
+                          {isDisputed
+                            ? 'Paused · Dispute Review'
+                            : partnerVerifyConfirmed
+                              ? 'Partner confirmed ✓'
+                              : 'Partner reviewing...'}
                         </span>
                       </div>
 
-                      {reportOpen ? (
+                      {isDisputed ? (
+                        <div
+                          role="alert"
+                          className="space-y-2 rounded-xl border border-red-500/55 bg-red-500/12 p-3.5 text-xs text-red-700 dark:text-red-200"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="font-display text-xs font-extrabold uppercase tracking-wider text-red-600 dark:text-red-300">
+                                Trade Dispute Under Owner Review — Downloads Paused
+                              </p>
+                              <p className="text-[11px] leading-relaxed">
+                                <strong>
+                                  {getDisplayName(disputeReporterProfile, 'Participant')}
+                                </strong>{' '}
+                                reported a fake or mismatched track:
+                                {disputeReasonText ? (
+                                  <span className="mt-1 block rounded-lg border border-red-500/30 bg-white/70 px-2.5 py-1.5 font-medium text-zinc-900 dark:bg-black/35 dark:text-red-100">
+                                    &ldquo;{disputeReasonText}&rdquo;
+                                  </span>
+                                ) : null}
+                              </p>
+                              {room.counter_dispute_reason ? (
+                                <p className="pt-1 text-[11px] leading-relaxed">
+                                  <strong>
+                                    {getDisplayName(counterReporterProfile, 'Partner')}
+                                  </strong>{' '}
+                                  counter-reported:
+                                  <span className="mt-1 block rounded-lg border border-red-500/30 bg-white/70 px-2.5 py-1.5 font-medium text-zinc-900 dark:bg-black/35 dark:text-red-100">
+                                    &ldquo;{room.counter_dispute_reason}&rdquo;
+                                  </span>
+                                </p>
+                              ) : null}
+                              <p className="pt-0.5 text-[10px] opacity-85">
+                                Downloads remain locked until an Owner cancels the trade or clears the dispute.
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {reportOpen && canSubmitDispute ? (
                         <form
                           onSubmit={(e) => void handleReportFakeVerify(e)}
                           className="space-y-2 rounded-xl border border-red-500/35 bg-red-500/8 p-3"
                         >
                           <label className="block text-xs font-bold text-red-500 dark:text-red-300">
-                            Why are you cancelling / reporting this file?
+                            {isDisputed
+                              ? 'Submit a counter-report with your evidence for Owner review:'
+                              : 'Why are you reporting this file as fake or mismatched?'}
                           </label>
                           <input
                             type="text"
-                            maxLength={240}
+                            maxLength={500}
                             value={reportReason}
                             onChange={(e) => setReportReason(e.target.value)}
                             placeholder="e.g. Looped silence, wrong track, or fake file..."
@@ -1768,7 +1849,7 @@ export function TradeDuelArena({
                           <div className="flex items-center gap-2">
                             <button
                               type="submit"
-                              disabled={reportBusy}
+                              disabled={reportBusy || reportReason.trim().length < 3}
                               className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                             >
                               {reportBusy ? (
@@ -1776,7 +1857,9 @@ export function TradeDuelArena({
                               ) : (
                                 <AlertTriangle className="h-3.5 w-3.5" />
                               )}
-                              <span>Confirm Cancel / Report Fake</span>
+                              <span>
+                                {isDisputed ? 'Submit Counter-Report' : 'Submit Fake Report'}
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -1791,10 +1874,10 @@ export function TradeDuelArena({
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            disabled={verifyBusy || (isTimedOut && !isOwnerActor)}
+                            disabled={isDisputed || verifyBusy || (isTimedOut && !isOwnerActor)}
                             onClick={() => void handleToggleVerifyConfirm()}
-                            className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:opacity-50 ${
-                              myVerifyConfirmed
+                            className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                              myVerifyConfirmed && !isDisputed
                                 ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
                                 : 'bg-emerald-500 text-white shadow-md hover:brightness-110'
                             }`}
@@ -1805,21 +1888,30 @@ export function TradeDuelArena({
                               <Check className="h-4 w-4" />
                             )}
                             <span>
-                              {myVerifyConfirmed
-                                ? 'Confirmed Real Track ✓'
-                                : 'Confirm Real Track'}
+                              {isDisputed
+                                ? 'Paused During Dispute'
+                                : myVerifyConfirmed
+                                  ? 'Confirmed Real Track ✓'
+                                  : 'Confirm Real Track'}
                             </span>
                           </button>
 
-                          <button
-                            type="button"
-                            disabled={reportBusy}
-                            onClick={() => setReportOpen(true)}
-                            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 text-xs font-extrabold text-red-500 transition-colors hover:bg-red-500/20 dark:text-red-300"
-                          >
-                            <AlertTriangle className="h-4 w-4" />
-                            <span>Cancel / Report Fake</span>
-                          </button>
+                          {canSubmitDispute ? (
+                            <button
+                              type="button"
+                              disabled={reportBusy}
+                              onClick={() => setReportOpen(true)}
+                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 text-xs font-extrabold text-red-500 transition-colors hover:bg-red-500/20 dark:text-red-300"
+                            >
+                              <AlertTriangle className="h-4 w-4" />
+                              <span>{isDisputed ? 'Counter-Report Fake' : 'Report Fake'}</span>
+                            </button>
+                          ) : myReportSubmitted ? (
+                            <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 text-xs font-bold text-red-400">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                              <span>Dispute Submitted</span>
+                            </span>
+                          ) : null}
                         </div>
                       )}
                     </div>
@@ -2452,7 +2544,7 @@ export function TradeDuelArena({
                 return (
                   <div
                     key={msg.id}
-                    className={`flex items-start gap-2 ${
+                    className={`aftloz-chat-enter flex items-start gap-2 ${
                       isMine ? 'flex-row-reverse text-right' : ''
                     }`}
                   >
@@ -2540,7 +2632,12 @@ export function TradeDuelArena({
                   compactButton
                   onToggle={() => setShowKlipyPicker((prev) => !prev)}
                   onClose={() => setShowKlipyPicker(false)}
-                  onSelectMedia={(media) => setAttachedMedia(media)}
+                  onSelectMedia={(media) => {
+                    void sendMessageText(chatText, {
+                      url: media.url,
+                      type: media.type,
+                    });
+                  }}
                 />
                 <input
                   type="text"
