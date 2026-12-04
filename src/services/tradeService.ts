@@ -15,7 +15,6 @@ import {
   type MediaType,
   type ProfileSummary,
   type TradeBountyRecord,
-  type TradeDuelVoteSummary,
   type TradeOfferRecord,
   type TradeOfferWithDetails,
   type TradeRoomMessageRecord,
@@ -295,7 +294,7 @@ export const tradeService = {
           'Run supabase/migrations/006_audio_crop_owner_sync_achievements_themes.sql in Supabase SQL Editor first.',
         );
       }
-      throw new Error(error.message || 'Could not update Trade Duel expiry timer.');
+      throw new Error(error.message || 'Could not update trade room expiry timer.');
     }
 
     return Number((data as {trade_room_ttl_minutes?: number}).trade_room_ttl_minutes ?? minutes);
@@ -389,7 +388,7 @@ export const tradeService = {
       if (isMissingTableError(error)) {
         return [];
       }
-      throw new Error(error.message || 'Could not load Trade Duel rooms.');
+      throw new Error(error.message || 'Could not load trade rooms.');
     }
 
     const rooms = (data as TradeRoomRecord[] | null) ?? [];
@@ -463,7 +462,7 @@ export const tradeService = {
 
     if (error) {
       if (isMissingTableError(error)) return null;
-      throw new Error(error.message || 'Could not load Trade Duel room.');
+      throw new Error(error.message || 'Could not load trade room.');
     }
 
     const room = data as TradeRoomRecord | null;
@@ -542,7 +541,7 @@ export const tradeService = {
 
     const finalOfferedTitle =
       validated.offeredTitle ||
-      (hasMediaUrl ? 'Demo Offer' : `1v1 Duel for ${params.targetTrackTitle}`.slice(0, 120));
+      (hasMediaUrl ? 'Demo Offer' : `Trade for ${params.targetTrackTitle}`.slice(0, 120));
 
     const supabase = getSupabaseClient();
     const insertPayload: Record<string, unknown> = {
@@ -582,7 +581,7 @@ export const tradeService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/004 and 005 in Supabase SQL Editor to enable Trade Duels.',
+          'Run supabase/migrations/004 and 005 in Supabase SQL Editor to enable Trades.',
         );
       }
       throw new Error(error.message || 'Could not send trade request.');
@@ -607,7 +606,7 @@ export const tradeService = {
           validated.message ??
           (hasMediaUrl
             ? `Offered "${finalOfferedTitle}"`
-            : `Wants to 1v1 trade for "${params.targetTrackTitle}"`),
+            : `Wants to trade for "${params.targetTrackTitle}"`),
       },
     });
 
@@ -678,10 +677,10 @@ export const tradeService = {
         if (roomErr) {
           if (isMissingTableError(roomErr)) {
             throw new Error(
-              'Run supabase/migrations/005_permanent_owner_duel_trades_achievements.sql in Supabase SQL Editor to open Trade Duel Rooms.',
+              'Run supabase/migrations/005_permanent_owner_duel_trades_achievements.sql in Supabase SQL Editor to open Trade Rooms.',
             );
           }
-          throw new Error(roomErr.message || 'Could not create 1v1 Trade Duel room.');
+          throw new Error(roomErr.message || 'Could not create trade room.');
         }
 
         roomId = (newRoom as {id: string}).id;
@@ -765,7 +764,7 @@ export const tradeService = {
       .single();
 
     if (error) {
-      throw new Error(error.message || 'Could not submit duel offer.');
+      throw new Error(error.message || 'Could not submit trade offer.');
     }
 
     await notificationService.createNotification({
@@ -810,7 +809,7 @@ export const tradeService = {
       .single();
 
     if (error) {
-      throw new Error(error.message || 'Could not review duel offer.');
+      throw new Error(error.message || 'Could not review trade offer.');
     }
 
     await notificationService.createNotification({
@@ -847,7 +846,7 @@ export const tradeService = {
       params.room.owner_provider === params.provider;
 
     if (!isRequester && !isOwner) {
-      throw new Error('You are not a participant in this Trade Duel.');
+      throw new Error('You are not a participant in this trade.');
     }
 
     if (params.lockIn && !params.room.accepted_offer_id) {
@@ -894,7 +893,7 @@ export const tradeService = {
       params.room.owner_provider === params.provider;
 
     if (!isRequester && !isOwner) {
-      throw new Error('You are not a participant in this Trade Duel.');
+      throw new Error('You are not a participant in this trade.');
     }
 
     const cleanTitle = params.title.trim().slice(0, 120) || 'Full Track';
@@ -970,7 +969,7 @@ export const tradeService = {
       params.room.owner_provider === params.provider;
 
     if (!isRequester && !isOwner) {
-      throw new Error('You are not a participant in this Trade Duel.');
+      throw new Error('You are not a participant in this trade.');
     }
 
     const patch: Record<string, unknown> = isRequester
@@ -1005,7 +1004,7 @@ export const tradeService = {
       params.room.owner_provider === params.provider;
 
     if (!isRequester && !isOwner) {
-      throw new Error('Only duel participants can end this trade.');
+      throw new Error('Only trade participants can end this trade.');
     }
 
     const supabase = getSupabaseClient();
@@ -1054,7 +1053,7 @@ export const tradeService = {
       metadata: {
         tradeRoomId: params.room.id,
         trackTitle: params.room.targetTrack?.title ?? 'demo',
-        preview: 'Requested another demo in your 1v1 Trade Duel.',
+        preview: 'Requested another demo in your trade.',
       },
     });
 
@@ -1082,7 +1081,7 @@ export const tradeService = {
       .single();
 
     if (error) {
-      throw new Error(error.message || 'Could not send duel chat message.');
+      throw new Error(error.message || 'Could not send trade chat message.');
     }
 
     return data as TradeRoomMessageRecord;
@@ -1142,66 +1141,6 @@ export const tradeService = {
         messages: [],
       };
     });
-  },
-
-  async fetchDuelVotes(
-    roomId: string,
-    viewerId?: string | null,
-    viewerProvider?: AuthProviderType | null,
-  ): Promise<TradeDuelVoteSummary> {
-    const supabase = getSupabaseClient();
-    const {data, error} = await supabase
-      .from('trade_duel_votes')
-      .select('voter_id, voter_provider, voted_side')
-      .eq('room_id', roomId);
-
-    if (error || !data) {
-      return {ownerVotes: 0, requesterVotes: 0, myVote: null};
-    }
-
-    let ownerVotes = 0;
-    let requesterVotes = 0;
-    let myVote: 'owner' | 'requester' | null = null;
-
-    for (const row of data as Array<{
-      voter_id: string;
-      voter_provider: string;
-      voted_side: 'owner' | 'requester';
-    }>) {
-      if (row.voted_side === 'owner') ownerVotes += 1;
-      else if (row.voted_side === 'requester') requesterVotes += 1;
-      if (
-        viewerId &&
-        viewerProvider &&
-        row.voter_id === viewerId &&
-        row.voter_provider === viewerProvider
-      ) {
-        myVote = row.voted_side;
-      }
-    }
-
-    return {ownerVotes, requesterVotes, myVote};
-  },
-
-  async voteOnDuel(params: {
-    roomId: string;
-    voterId: string;
-    voterProvider: AuthProviderType;
-    side: 'owner' | 'requester';
-  }): Promise<void> {
-    const supabase = getSupabaseClient();
-    const {error} = await supabase.from('trade_duel_votes').upsert(
-      {
-        room_id: params.roomId,
-        voter_id: params.voterId,
-        voter_provider: params.voterProvider,
-        voted_side: params.side,
-      },
-      {onConflict: 'room_id,voter_id,voter_provider'},
-    );
-    if (error) {
-      throw new Error(error.message || 'Could not record duel vote.');
-    }
   },
 
   async fetchBounties(): Promise<TradeBountyRecord[]> {

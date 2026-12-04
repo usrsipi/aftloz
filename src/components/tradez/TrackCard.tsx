@@ -5,12 +5,12 @@ import {
   Film,
   Flame,
   MessageSquare,
+  MoreHorizontal,
   Pause,
   Pencil,
   Play,
   Tag,
   Trash2,
-  Users,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
@@ -18,7 +18,7 @@ import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
-import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
+import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {
@@ -30,7 +30,6 @@ import {
 } from '../../types/database';
 import {CommentSection} from '../interactions/CommentSection';
 import {ReactionBar} from '../interactions/ReactionBar';
-import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
 import {WaveformPlayer} from './WaveformPlayer';
@@ -134,9 +133,9 @@ function CompactAudioPlayButton({
         type="button"
         onClick={() => void togglePlay()}
         aria-label={isActive ? 'Pause demo' : 'Play demo'}
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 ${
           isActive
-            ? 'aftloz-accent-bg shadow-md'
+            ? 'aftloz-accent-bg shadow-md ring-2 ring-[var(--aftloz-accent)]/40'
             : 'border border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100'
         }`}
       >
@@ -175,14 +174,38 @@ export function TrackCard({
 
   const [commentsExpanded, setCommentsExpanded] = useState(autoExpandComments);
   const [compactVideoOpen, setCompactVideoOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (autoExpandComments) {
       setCommentsExpanded(true);
     }
   }, [autoExpandComments]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setConfirmDelete(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setConfirmDelete(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [menuOpen]);
 
   const isPlayingHere = activeTrackId === track.id;
   const isOwnPost = Boolean(
@@ -192,12 +215,9 @@ export function TrackCard({
   );
   const canManagePost = isOwnPost || isOwner;
   const isVipFounder = track.profile?.is_owner === true;
-  const crewSummary = track.profile?.crew ?? null;
 
   const handleUsername = track.profile?.username;
   const displayName = getDisplayName(track.profile, '@member');
-  const handleTag = getHandleTag(track.profile);
-  const showHandleInline = hasDistinctDisplayName(track.profile) && handleTag;
 
   const genreLabel = track.genre?.trim() || UNDETERMINED_GENRE;
   const isUndeterminedGenre = genreLabel === UNDETERMINED_GENRE;
@@ -206,6 +226,10 @@ export function TrackCard({
   const fireReaction = track.reactions.find((r) => r.emoji === '🔥');
   const safeCoverUrl = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const coverThemeMeta = getCoverThemeOption(track.cover_theme);
+
+  const hasOverflowActions = Boolean(
+    canManagePost || (onSuggestGenre && isUndeterminedGenre),
+  );
 
   const authorRank = useMemo(
     () =>
@@ -263,6 +287,7 @@ export function TrackCard({
     } finally {
       setDeleting(false);
       setConfirmDelete(false);
+      setMenuOpen(false);
     }
   };
 
@@ -290,8 +315,8 @@ export function TrackCard({
           isHighlighted
             ? 'border-amber-400 ring-2 ring-amber-400/30'
             : isPlayingHere
-              ? 'border-[var(--aftloz-accent)] shadow-[0_0_20px_-10px_var(--aftloz-glow)]'
-              : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.14]'
+              ? 'border-[var(--aftloz-accent)] border-l-2 border-l-[var(--aftloz-accent)] shadow-[0_0_22px_-10px_var(--aftloz-glow)]'
+              : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.14]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -307,7 +332,7 @@ export function TrackCard({
                 type="button"
                 onClick={() => setCompactVideoOpen((prev) => !prev)}
                 aria-label={compactVideoOpen ? 'Hide video player' : 'Watch video demo'}
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 ${
                   compactVideoOpen
                     ? 'aftloz-accent-bg'
                     : 'border border-zinc-200/80 bg-zinc-50 text-zinc-800 hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100'
@@ -342,7 +367,7 @@ export function TrackCard({
                 ) : null}
               </div>
 
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                 {handleUsername ? (
                   <button
                     type="button"
@@ -368,13 +393,6 @@ export function TrackCard({
                 ) : (
                   <span>{displayName}</span>
                 )}
-
-                {crewSummary ? (
-                  <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold">
-                    {crewSummary.crew_name}
-                  </span>
-                ) : null}
-
                 <span>·</span>
                 <span>{formatRelativeTime(track.created_at)}</span>
               </div>
@@ -394,7 +412,7 @@ export function TrackCard({
                 void onToggleReaction(track.id, '🔥');
               }}
               aria-label="Fire reaction"
-              className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-colors disabled:opacity-50 ${
+              className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-xs font-bold transition-transform duration-150 active:scale-90 disabled:opacity-50 ${
                 fireReaction?.reactedByMe
                   ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
                   : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
@@ -529,15 +547,16 @@ export function TrackCard({
         isHighlighted
           ? 'border-amber-400 ring-2 ring-amber-400/35 shadow-[0_0_32px_-10px_rgba(245,158,11,0.45)]'
           : isPlayingHere
-            ? 'border-[var(--aftloz-accent)] shadow-[0_0_28px_-12px_var(--aftloz-glow)]'
+            ? 'border-[var(--aftloz-accent)] border-l-2 border-l-[var(--aftloz-accent)] shadow-[0_0_28px_-10px_var(--aftloz-glow)]'
             : isVipFounder
-              ? 'border-amber-500/40 shadow-[0_0_26px_-14px_rgba(245,158,11,0.35)]'
-              : 'border-zinc-200/80 dark:border-white/[0.07]'
+              ? 'border-amber-500/35 shadow-[0_0_24px_-14px_rgba(245,158,11,0.3)]'
+              : 'border-zinc-200/80 dark:border-white/[0.06]'
       }`}
     >
       <div>
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+        {/* Single Scannable Header Row: Avatar + Display Name + Rank/VIP + Time | Genre + ... Overflow */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {handleUsername ? (
               <button
                 type="button"
@@ -550,7 +569,7 @@ export function TrackCard({
                   avatarUrl={track.profile?.avatar_url}
                   isOwner={isVipFounder}
                   rankRingClass={authorRank.ringClass}
-                  size={viewMode === 'grid' ? 'sm' : 'md'}
+                  size="sm"
                 />
               </button>
             ) : (
@@ -559,135 +578,177 @@ export function TrackCard({
                 avatarUrl={track.profile?.avatar_url}
                 isOwner={isVipFounder}
                 rankRingClass={authorRank.ringClass}
-                size={viewMode === 'grid' ? 'sm' : 'md'}
+                size="sm"
               />
             )}
 
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                {handleUsername ? (
-                  <button
-                    type="button"
-                    onClick={(e) => handleOpenAuthor(e.currentTarget)}
-                    className={`inline-flex items-center gap-1 font-semibold hover:underline ${
-                      isVipFounder
-                        ? 'text-amber-700 dark:text-amber-300'
-                        : 'text-zinc-900 hover:text-[var(--aftloz-accent)] dark:text-zinc-100'
-                    }`}
-                  >
-                    <span>{displayName}</span>
-                    {showHandleInline ? (
-                      <span className="font-mono text-[10px] font-normal text-zinc-400">
-                        {handleTag}
-                      </span>
-                    ) : null}
-                    {isVipFounder ? (
-                      <Crown
-                        className="h-3.5 w-3.5 text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.85)]"
-                        aria-label="Founder"
-                      />
-                    ) : null}
-                  </button>
-                ) : (
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    {displayName}
-                  </span>
-                )}
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {handleUsername ? (
+                <button
+                  type="button"
+                  onClick={(e) => handleOpenAuthor(e.currentTarget)}
+                  className={`inline-flex min-w-0 items-center gap-1 truncate font-semibold hover:underline ${
+                    isVipFounder
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-zinc-900 hover:text-[var(--aftloz-accent)] dark:text-zinc-100'
+                  }`}
+                >
+                  <span className="truncate">{displayName}</span>
+                  {isVipFounder ? (
+                    <Crown
+                      className="h-3 w-3 shrink-0 text-amber-400"
+                      aria-label="Founder"
+                    />
+                  ) : null}
+                </button>
+              ) : (
+                <span className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
+                  {displayName}
+                </span>
+              )}
 
-                <ProviderBadge provider={track.profile?.provider ?? track.provider} compact />
+              {isVipFounder ? (
+                <span className="hidden sm:inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                  FOUNDER
+                </span>
+              ) : authorRank.level > 1 ? (
+                <span
+                  className={`hidden sm:inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[9px] font-bold ${authorRank.badgeClass}`}
+                >
+                  {authorRank.title}
+                </span>
+              ) : null}
 
-                {isVipFounder ? (
-                  <span className="inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-700 dark:text-amber-300">
-                    FOUNDER
-                  </span>
-                ) : authorRank.level > 1 ? (
-                  <span
-                    className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${authorRank.badgeClass}`}
-                  >
-                    {authorRank.title}
-                  </span>
-                ) : null}
-
-                {crewSummary ? (
-                  <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
-                    <Users className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span>{crewSummary.crew_name}</span>
-                  </span>
-                ) : null}
-
-                <span aria-hidden="true">·</span>
-                <span>{formatRelativeTime(track.created_at)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{track.media_type === 'video' ? 'Video Demo' : 'Audio Demo'}</span>
-                {track.file_size_bytes && viewMode !== 'grid' ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">
-                      {formatFileSize(track.file_size_bytes)}
-                    </span>
-                  </>
-                ) : null}
-              </div>
+              <span aria-hidden="true" className="shrink-0">
+                ·
+              </span>
+              <span className="shrink-0 whitespace-nowrap">
+                {formatRelativeTime(track.created_at)}
+              </span>
             </div>
           </div>
 
-          {canManagePost ? (
-            <div className="flex shrink-0 items-center gap-1">
-              {confirmDelete ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleConfirmDelete}
-                    disabled={deleting}
-                    className="min-h-[34px] rounded-lg bg-[#FF4D5A] px-2.5 text-xs font-semibold text-white transition-colors hover:brightness-110 disabled:opacity-50"
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                isUndeterminedGenre
+                  ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300'
+                  : 'aftloz-accent-soft'
+              }`}
+            >
+              <Tag className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>{genreLabel}</span>
+            </span>
+
+            {hasOverflowActions ? (
+              <div ref={menuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen((prev) => !prev);
+                    setConfirmDelete(false);
+                  }}
+                  aria-expanded={menuOpen}
+                  aria-label="Post options"
+                  className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                {menuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-20 mt-1 w-44 rounded-xl border border-zinc-200/80 bg-white p-1 shadow-xl dark:border-white/[0.08] dark:bg-[#111015]"
                   >
-                    {deleting ? 'Deleting...' : 'Confirm'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    disabled={deleting}
-                    className="min-h-[34px] rounded-lg px-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                  >
-                    Cancel
-                  </button>
-                </>
-              ) : (
-                <>
-                  {onEditTrack ? (
-                    <button
-                      type="button"
-                      onClick={() => onEditTrack(track)}
-                      aria-label="Edit post"
-                      title={isOwner && !isOwnPost ? 'Owner Edit' : 'Edit post'}
-                      className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-[var(--aftloz-accent-soft)] hover:text-[var(--aftloz-accent)]"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    aria-label="Delete post"
-                    title={isOwner && !isOwnPost ? 'Owner Delete' : 'Delete post'}
-                    className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </>
-              )}
-            </div>
-          ) : null}
+                    {isUndeterminedGenre && onSuggestGenre ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isTimedOut}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (isTimedOut) return;
+                          if (!currentUserId) {
+                            onRequireSignIn?.('Sign in with Discord or Google to suggest a genre.');
+                            return;
+                          }
+                          onSuggestGenre(track);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-amber-700 hover:bg-amber-500/12 disabled:opacity-50 dark:text-amber-300"
+                      >
+                        <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Suggest Genre</span>
+                      </button>
+                    ) : null}
+
+                    {canManagePost && onEditTrack ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onEditTrack(track);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isOwner && !isOwnPost ? 'Owner Edit' : 'Edit Post'}</span>
+                      </button>
+                    ) : null}
+
+                    {canManagePost ? (
+                      confirmDelete ? (
+                        <div className="flex items-center gap-1 px-1.5 py-1">
+                          <button
+                            type="button"
+                            onClick={handleConfirmDelete}
+                            disabled={deleting}
+                            className="flex-1 rounded-lg bg-[#FF4D5A] px-2 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
+                          >
+                            {deleting ? 'Deleting...' : 'Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            disabled={deleting}
+                            className="rounded-lg px-2 py-1.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setConfirmDelete(true)}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#FF4D5A] hover:bg-[#FF4D5A]/12"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{isOwner && !isOwnPost ? 'Owner Delete' : 'Delete Post'}</span>
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
 
-        {/* Cover Artwork + Title & Genre Header */}
-        <div className="mt-3 flex items-start gap-3">
+        {/* Cover Artwork + Title & Notes */}
+        <div className="mt-3 flex items-start gap-3.5">
           {safeCoverUrl || track.cover_theme ? (
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10"
+              className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all ${
+                isPlayingHere
+                  ? 'border-[var(--aftloz-accent)] ring-2 ring-[var(--aftloz-accent)]/55'
+                  : 'border-white/10'
+              }`}
               style={{
                 background: safeCoverUrl ? undefined : coverThemeMeta.gradient,
-                boxShadow: `0 0 18px -5px ${coverThemeMeta.glow}`,
+                boxShadow: isPlayingHere
+                  ? `0 0 22px -4px var(--aftloz-glow)`
+                  : `0 0 18px -5px ${coverThemeMeta.glow}`,
               }}
             >
               {safeCoverUrl ? (
@@ -708,48 +769,17 @@ export function TrackCard({
           ) : null}
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2
-                className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
-                  viewMode === 'grid' ? 'text-base' : 'text-lg'
-                }`}
-              >
-                {track.title}
-              </h2>
-
-              <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
-                  isUndeterminedGenre
-                    ? 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300'
-                    : 'aftloz-accent-soft'
-                }`}
-              >
-                <Tag className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>{genreLabel}</span>
-              </span>
-
-              {isUndeterminedGenre && onSuggestGenre ? (
-                <button
-                  type="button"
-                  disabled={isTimedOut}
-                  onClick={() => {
-                    if (isTimedOut) return;
-                    if (!currentUserId) {
-                      onRequireSignIn?.('Sign in with Discord or Google to suggest a genre.');
-                      return;
-                    }
-                    onSuggestGenre(track);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-500/50 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 transition-colors hover:bg-amber-500/22 disabled:opacity-50 dark:text-amber-300"
-                >
-                  Tag / Request Genre
-                </button>
-              ) : null}
-            </div>
+            <h2
+              className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
+                viewMode === 'grid' ? 'text-base' : 'text-lg'
+              }`}
+            >
+              {track.title}
+            </h2>
 
             {track.description ? (
               <p
-                className={`mt-1.5 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 ${
+                className={`mt-1 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 ${
                   viewMode === 'grid' ? 'line-clamp-2' : ''
                 }`}
               >
@@ -784,22 +814,31 @@ export function TrackCard({
 
       <div>
         <div className="mt-4 flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
-          <ReactionBar
-            reactions={track.reactions}
-            disabled={isTimedOut}
-            onToggleReaction={(emoji) => {
-              if (isTimedOut) return;
-              if (!currentUserId) {
-                if (onRequireSignIn) {
-                  onRequireSignIn('Sign in with Discord or Google to react.');
-                } else {
-                  showError('Sign in required', 'Sign in to react to demos.');
+          <div className="flex flex-wrap items-center gap-3">
+            <ReactionBar
+              reactions={track.reactions}
+              disabled={isTimedOut}
+              onToggleReaction={(emoji) => {
+                if (isTimedOut) return;
+                if (!currentUserId) {
+                  if (onRequireSignIn) {
+                    onRequireSignIn('Sign in with Discord or Google to react.');
+                  } else {
+                    showError('Sign in required', 'Sign in to react to demos.');
+                  }
+                  return;
                 }
-                return;
-              }
-              void onToggleReaction(track.id, emoji);
-            }}
-          />
+                void onToggleReaction(track.id, emoji);
+              }}
+            />
+
+            {track.file_size_bytes ? (
+              <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                {track.media_type === 'video' ? 'Video' : 'Audio'} ·{' '}
+                {formatFileSize(track.file_size_bytes)}
+              </span>
+            ) : null}
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {!isOwnPost && onOfferTrade ? (
@@ -807,7 +846,7 @@ export function TrackCard({
                 type="button"
                 disabled={isTimedOut}
                 onClick={handleTradeClick}
-                className="aftloz-touch aftloz-accent-soft flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-extrabold transition-colors hover:brightness-110 disabled:opacity-50"
+                className="aftloz-touch aftloz-accent-soft flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-extrabold transition-colors hover:brightness-110 disabled:opacity-50"
               >
                 <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                 <span>Trade</span>
@@ -818,7 +857,7 @@ export function TrackCard({
               type="button"
               onClick={() => setCommentsExpanded((prev) => !prev)}
               aria-expanded={commentsExpanded}
-              className={`aftloz-touch flex min-h-[42px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+              className={`aftloz-touch flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
                 commentsExpanded
                   ? 'border-amber-500/55 bg-amber-500/12 text-amber-700 dark:text-amber-300'
                   : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300 dark:hover:bg-white/[0.05]'

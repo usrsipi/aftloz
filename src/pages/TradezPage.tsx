@@ -28,7 +28,6 @@ import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {HomeView} from '../components/home/HomeView';
 import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
-import {LiveTickerBar} from '../components/layout/LiveTickerBar';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
@@ -293,9 +292,10 @@ export function TradezPage({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    const duelId = params.get('duel');
-    if (duelId) {
-      setInitialTradeRoomId(duelId);
+    const tradeId = params.get('trade') || params.get('duel');
+    if (tradeId) {
+      setInitialTradeRoomId(tradeId);
+      params.delete('trade');
       params.delete('duel');
       const qs = params.toString();
       window.history.replaceState(
@@ -303,7 +303,7 @@ export function TradezPage({
         '',
         `${window.location.pathname}${qs ? `?${qs}` : ''}`,
       );
-      onNavigate({kind: 'trades', initialSubTab: 'duels'});
+      onNavigate({kind: 'trades', initialSubTab: 'trades'});
     }
   }, [onNavigate]);
 
@@ -597,11 +597,9 @@ export function TradezPage({
         setActiveMediaTab('all');
         onNavigate({kind: 'tradez', mediaTab: 'all'});
       } else if (channel === 'trades') {
-        onNavigate({kind: 'trades', initialSubTab: 'duels'});
+        onNavigate({kind: 'trades', initialSubTab: 'trades'});
       } else if (channel === 'bounties') {
         onNavigate({kind: 'trades', initialSubTab: 'bounties'});
-      } else if (channel === 'clash') {
-        onNavigate({kind: 'trades', initialSubTab: 'clash'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
       } else if (channel === 'notifications') {
@@ -1121,7 +1119,7 @@ export function TradezPage({
       n.type === 'trade_duel_completed'
     ) {
       setInitialTradeRoomId(n.metadata?.tradeRoomId ?? null);
-      onNavigate({kind: 'trades', initialSubTab: 'duels'});
+      onNavigate({kind: 'trades', initialSubTab: 'trades'});
       return;
     }
 
@@ -1463,13 +1461,6 @@ export function TradezPage({
           onOpenProfile={handleOpenOwnProfile}
           onOpenDMs={handleOpenDMInbox}
           onOpenSignIn={openSignInModal}
-          onOpenSiteFeedback={() => {
-            if (!user) {
-              openSignInModal('Sign in to send a site suggestion.');
-              return;
-            }
-            setSiteFeedbackOpen(true);
-          }}
           onSignOut={onSignOut}
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkManyNotificationsRead={handleMarkManyNotificationsRead}
@@ -1478,15 +1469,6 @@ export function TradezPage({
           onAcceptFriendNotification={handleAcceptFriendNotification}
           onDeclineFriendNotification={handleDeclineFriendNotification}
           onSelectNotification={handleSelectNotification}
-        />
-
-        <LiveTickerBar
-          onClickTrack={(id) => jumpToTrack(id)}
-          onClickDuel={(roomId) => {
-            setInitialTradeRoomId(roomId);
-            onNavigate({kind: 'trades', initialSubTab: 'duels'});
-          }}
-          onClickCrews={() => onNavigate({kind: 'crews'})}
         />
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -1561,11 +1543,10 @@ export function TradezPage({
                   isTimedOut={timeoutInfo.timedOut}
                   onNavigate={onNavigate}
                   onOpenSignIn={openSignInModal}
-                  onOpenDrop={handleOpenDrop}
                   onJumpToTrack={(id) => jumpToTrack(id)}
-                  onSpectateDuel={(roomId) => {
+                  onOpenTrade={(roomId) => {
                     setInitialTradeRoomId(roomId);
-                    onNavigate({kind: 'trades', initialSubTab: 'duels'});
+                    onNavigate({kind: 'trades', initialSubTab: 'trades'});
                   }}
                   onNavigateToProfile={navigateToProfile}
                 />
@@ -2026,6 +2007,13 @@ export function TradezPage({
             desktopOpen={membersOpen}
             mobileOpen={membersOpen}
             onCloseMobile={() => setMembersOpen(false)}
+            isSignedIn={Boolean(user)}
+            userId={user?.id ?? null}
+            provider={activeProvider}
+            profile={profile}
+            isTimedOut={timeoutInfo.timedOut}
+            onOpenSignIn={openSignInModal}
+            onNavigateToProfile={navigateToProfile}
           />
         </div>
       </div>

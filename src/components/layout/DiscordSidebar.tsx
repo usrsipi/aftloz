@@ -3,7 +3,6 @@ import {
   ArrowLeftRight,
   Bell,
   Crown,
-  Flame,
   Home,
   ListChecks,
   LogIn,
@@ -27,7 +26,6 @@ export type SidebarChannel =
   | 'demos'
   | 'trades'
   | 'bounties'
-  | 'clash'
   | 'crews'
   | 'notifications'
   | 'messages'
@@ -80,9 +78,7 @@ export function DiscordSidebar({
         : route.kind === 'trades'
           ? route.initialSubTab === 'bounties'
             ? 'bounties'
-            : route.initialSubTab === 'clash'
-              ? 'clash'
-              : 'trades'
+            : 'trades'
           : route.kind === 'crews'
             ? 'crews'
             : route.kind === 'notifications'
@@ -202,7 +198,7 @@ export function DiscordSidebar({
                   }`}
                   aria-hidden="true"
                 />
-                <span className="truncate">1v1 Duels</span>
+                <span className="truncate">Trades</span>
               </span>
               {incomingTradesCount > 0 ? (
                 <span className="aftloz-accent-bg rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums">
@@ -230,30 +226,10 @@ export function DiscordSidebar({
               />
               <span className="truncate">Want List</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => handleChannelClick('clash')}
-              className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
-                activeChannel === 'clash'
-                  ? 'border border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300'
-                  : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-100'
-              }`}
-            >
-              <Flame
-                className={`h-4 w-4 shrink-0 ${
-                  activeChannel === 'clash'
-                    ? 'text-rose-400'
-                    : 'text-zinc-400 dark:text-zinc-500'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="truncate">Friday Clash</span>
-            </button>
           </div>
         </div>
 
-        <div className="my-3.5 border-t border-zinc-200/80 dark:border-white/[0.07]" />
+        <div className="my-3.5 border-t border-zinc-200/70 dark:border-white/[0.06]" />
 
         <div className="space-y-1">
           <button
@@ -371,7 +347,7 @@ export function DiscordSidebar({
             onCloseMobileDrawer();
             onOpenSiteFeedback();
           }}
-          className="flex min-h-[36px] w-full items-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-3 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-zinc-900 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]/80 dark:text-zinc-400 dark:hover:border-[var(--aftloz-accent-border)] dark:hover:text-zinc-100"
+          className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
         >
           <MessageSquarePlus className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Suggest / Report</span>
@@ -379,7 +355,7 @@ export function DiscordSidebar({
       </div>
 
       {/* Bottom user dock */}
-      <div className="shrink-0 border-t border-zinc-200/80 bg-zinc-100/60 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-rail)]">
+      <div className="shrink-0 border-t border-zinc-200/70 bg-zinc-100/50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]/50">
         {user && profile ? (
           <div className="flex items-center justify-between gap-2">
             <button
@@ -471,7 +447,7 @@ export function DiscordSidebar({
       <aside
         aria-label="AFTLOZ navigation"
         aria-hidden={!desktopPanelOpen}
-        className={`hidden h-full shrink-0 flex-col overflow-hidden border-zinc-200/80 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] ${
+        className={`hidden h-full shrink-0 flex-col overflow-hidden border-zinc-200/75 bg-zinc-50 transition-all duration-300 ease-in-out md:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)] ${
           desktopPanelOpen
             ? 'w-[228px] border-r opacity-100'
             : 'w-0 border-r-0 opacity-0 pointer-events-none'
@@ -491,7 +467,7 @@ export function DiscordSidebar({
             onClick={onCloseMobileDrawer}
             className="fixed inset-0 bg-black/70 backdrop-blur-sm"
           />
-          <aside className="relative z-10 flex h-full w-[272px] max-w-[85vw] flex-col border-r border-zinc-200/80 bg-zinc-50 shadow-2xl dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+          <aside className="relative z-10 flex h-full w-[272px] max-w-[85vw] flex-col border-r border-zinc-200/75 bg-zinc-50 shadow-2xl dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]">
             {renderChannelPanelContent(true)}
           </aside>
         </div>

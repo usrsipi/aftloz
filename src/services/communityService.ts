@@ -3,10 +3,8 @@ import {canConnectRealtime, getSupabaseClient} from '../lib/supabase';
 import {shoutboxMessageSchema} from '../lib/validation';
 import type {
   AuthProviderType,
-  ClashEntryRecord,
   CrewLeaderboardEntry,
   CrewType,
-  MediaType,
   ProfileSummary,
   ShoutboxMessage,
 } from '../types/database';
@@ -14,7 +12,7 @@ import {crewService} from './crewService';
 
 export interface LiveTickerEvent {
   id: string;
-  kind: 'drop' | 'duel' | 'crew' | 'clash';
+  kind: 'drop' | 'trade' | 'crew';
   text: string;
   createdAt: string;
   trackId?: string;
@@ -34,27 +32,63 @@ function profileKey(id: string, provider: string): string {
   return `${id}:${provider}`;
 }
 
-export function getCurrentWeekKey(now = new Date()): string {
-  const utc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const day = utc.getUTCDay() || 7;
-  utc.setUTCDate(utc.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+export function getDailyChatWindowStart(now = new Date()): Date {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+  );
 }
 
+export function getDailyChatDayKey(now = new Date()): string {
+  return getDailyChatWindowStart(now).toISOString().slice(0, 10);
+}
+
+export function getDailyChatResetCountdown(now = new Date()): {
+  hours: number;
+  minutes: number;
+  msRemaining: number;
+  label: string;
+} {
+  const start = getDailyChatWindowStart(now);
+  const nextReset = start.getTime() + 86_400_000;
+  const msRemaining = Math.max(0, nextReset - now.getTime());
+  const totalMinutes = Math.max(1, Math.ceil(msRemaining / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const label =
+    hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`;
+  return {hours, minutes, msRemaining, label};
+}
+
+let lastPurgedDayKey: string | null = null;
+
 export const communityService = {
-  async fetchShoutboxMessages(limit = 40): Promise<ShoutboxMessage[]> {
+  async purgeStaleShoutboxMessages(force = false): Promise<void> {
+    const todayKey = getDailyChatDayKey();
+    if (!force && lastPurgedDayKey === todayKey) return;
+    lastPurgedDayKey = todayKey;
+    try {
+      const supabase = getSupabaseClient();
+      await supabase.rpc('purge_stale_shoutbox_messages');
+    } catch {
+      // Non-fatal if migration 011 has not run yet; client query filter still hides prior-day messages.
+    }
+  },
+
+  async fetchShoutboxMessages(limit = 50): Promise<ShoutboxMessage[]> {
     const supabase = getSupabaseClient();
+    const windowStartIso = getDailyChatWindowStart().toISOString();
+    void this.purgeStaleShoutboxMessages(false);
+
     const {data, error} = await supabase
       .from('shoutbox_messages')
       .select('*')
+      .gte('created_at', windowStartIso)
       .order('created_at', {ascending: false})
       .limit(limit);
 
     if (error) {
       if (isMissingTableError(error)) return [];
-      throw new Error(error.message || 'Could not load shoutbox.');
+      throw new Error(error.message || 'Could not load lobby chat.');
     }
 
     const rows = ((data as ShoutboxMessage[] | null) ?? []).reverse();
@@ -253,231 +287,6 @@ export const communityService = {
       .slice(0, limit);
   },
 
-  async fetchClashEntries(
-    viewerId?: string | null,
-    viewerProvider?: AuthProviderType | null,
-  ): Promise<{weekKey: string; entries: ClashEntryRecord[]}> {
-    const weekKey = getCurrentWeekKey();
-    const supabase = getSupabaseClient();
-
-    const [entriesRes, votesRes] = await Promise.all([
-      supabase
-        .from('clash_entries')
-        .select('*')
-        .eq('week_key', weekKey)
-        .order('created_at', {ascending: false}),
-      supabase
-        .from('clash_votes')
-        .select('*')
-        .eq('week_key', weekKey),
-    ]);
-
-    if (entriesRes.error) {
-      if (isMissingTableError(entriesRes.error)) {
-        return {weekKey, entries: []};
-      }
-      throw new Error(entriesRes.error.message || 'Could not load Sound Clash.');
-    }
-
-    const rawEntries =
-      (entriesRes.data as Array<{
-        id: string;
-        week_key: string;
-        track_id: string;
-        user_id: string;
-        provider: AuthProviderType;
-        created_at: string;
-      }> | null) ?? [];
-
-    if (rawEntries.length === 0) return {weekKey, entries: []};
-
-    const userIds = Array.from(new Set(rawEntries.map((e) => e.user_id)));
-    const trackIds = Array.from(new Set(rawEntries.map((e) => e.track_id)));
-
-    const [{data: profilesData}, {data: tracksData}, crewMap] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select(
-          'id, provider, username, display_name, avatar_url, is_owner, is_vip, discord_accent_color, crew_id',
-        )
-        .in('id', userIds),
-      supabase
-        .from('tracks')
-        .select(
-          'id, title, audio_url, media_type, genre, cover_url, cover_theme, duration_seconds',
-        )
-        .in('id', trackIds),
-      crewService.fetchApprovedCrewsSummaryMap(),
-    ]);
-
-    const profileMap = new Map<string, ProfileSummary>();
-    for (const p of (profilesData as Array<ProfileSummary & {crew_id?: string | null}> | null) ?? []) {
-      profileMap.set(profileKey(p.id, p.provider ?? 'google'), {
-        ...p,
-        crew: p.crew_id ? crewMap.get(p.crew_id) ?? null : null,
-      });
-    }
-
-    const trackMap = new Map<
-      string,
-      {
-        id: string;
-        title: string;
-        audio_url: string;
-        media_type: MediaType;
-        genre: string;
-        cover_url?: string | null;
-        cover_theme?: string | null;
-        duration_seconds: number | null;
-      }
-    >();
-    for (const t of (tracksData as Array<{
-      id: string;
-      title: string;
-      audio_url: string;
-      media_type?: MediaType;
-      genre?: string | null;
-      cover_url?: string | null;
-      cover_theme?: string | null;
-      duration_seconds: number | null;
-    }> | null) ?? []) {
-      trackMap.set(t.id, {
-        id: t.id,
-        title: t.title,
-        audio_url: t.audio_url,
-        media_type: t.media_type === 'video' ? 'video' : 'audio',
-        genre: t.genre?.trim() || 'Undetermined',
-        cover_url: t.cover_url ?? null,
-        cover_theme: t.cover_theme ?? null,
-        duration_seconds:
-          t.duration_seconds !== null ? Number(t.duration_seconds) : null,
-      });
-    }
-
-    const voteCounts = new Map<string, number>();
-    let myVotedEntryId: string | null = null;
-    for (const v of (votesRes.data as Array<{
-      entry_id: string;
-      voter_id: string;
-      voter_provider: string;
-    }> | null) ?? []) {
-      voteCounts.set(v.entry_id, (voteCounts.get(v.entry_id) ?? 0) + 1);
-      if (
-        viewerId &&
-        viewerProvider &&
-        v.voter_id === viewerId &&
-        v.voter_provider === viewerProvider
-      ) {
-        myVotedEntryId = v.entry_id;
-      }
-    }
-
-    const entries: ClashEntryRecord[] = rawEntries
-      .map((row) => ({
-        ...row,
-        voteCount: voteCounts.get(row.id) ?? 0,
-        votedByMe: myVotedEntryId === row.id,
-        profile: profileMap.get(profileKey(row.user_id, row.provider)) ?? null,
-        track: trackMap.get(row.track_id) ?? null,
-      }))
-      .sort((a, b) => b.voteCount - a.voteCount);
-
-    return {weekKey, entries};
-  },
-
-  async submitClashEntry(params: {
-    trackId: string;
-    userId: string;
-    provider: AuthProviderType;
-  }): Promise<void> {
-    const weekKey = getCurrentWeekKey();
-    const supabase = getSupabaseClient();
-    const {error} = await supabase.from('clash_entries').upsert(
-      {
-        week_key: weekKey,
-        track_id: params.trackId,
-        user_id: params.userId,
-        provider: params.provider,
-      },
-      {onConflict: 'week_key,user_id,provider'},
-    );
-    if (error) {
-      if (isMissingTableError(error)) {
-        throw new Error(
-          'Run supabase/migrations/010_timeouts_instant_end_trade_and_genre_crud.sql to enter the Friday Clash.',
-        );
-      }
-      throw new Error(error.message || 'Could not enter Sound Clash.');
-    }
-  },
-
-  async toggleClashVote(params: {
-    entryId: string;
-    voterId: string;
-    voterProvider: AuthProviderType;
-    currentlyVoted: boolean;
-  }): Promise<void> {
-    const weekKey = getCurrentWeekKey();
-    const supabase = getSupabaseClient();
-
-    await supabase
-      .from('clash_votes')
-      .delete()
-      .eq('week_key', weekKey)
-      .eq('voter_id', params.voterId)
-      .eq('voter_provider', params.voterProvider);
-
-    if (!params.currentlyVoted) {
-      const {error} = await supabase.from('clash_votes').insert({
-        week_key: weekKey,
-        entry_id: params.entryId,
-        voter_id: params.voterId,
-        voter_provider: params.voterProvider,
-      });
-      if (error) {
-        throw new Error(error.message || 'Could not record clash vote.');
-      }
-    }
-  },
-
-  async deleteClashEntry(entryId: string): Promise<void> {
-    const supabase = getSupabaseClient();
-    const {error} = await supabase.from('clash_entries').delete().eq('id', entryId);
-    if (error) {
-      throw new Error(error.message || 'Could not remove clash entry.');
-    }
-  },
-
-  subscribeToClashRealtime(onEvent: () => void): () => void {
-    if (!canConnectRealtime()) return () => {};
-    try {
-      const supabase = getSupabaseClient();
-      const channel = supabase
-        .channel('clash-live')
-        .on(
-          'postgres_changes',
-          {event: '*', schema: 'public', table: 'clash_entries'},
-          () => onEvent(),
-        )
-        .on(
-          'postgres_changes',
-          {event: '*', schema: 'public', table: 'clash_votes'},
-          () => onEvent(),
-        )
-        .subscribe();
-
-      return () => {
-        try {
-          void supabase.removeChannel(channel);
-        } catch {
-          // Ignore
-        }
-      };
-    } catch {
-      return () => {};
-    }
-  },
-
   async fetchLiveTickerEvents(): Promise<LiveTickerEvent[]> {
     const supabase = getSupabaseClient();
     const [tracksRes, roomsRes, crewsRes] = await Promise.all([
@@ -529,12 +338,12 @@ export const communityService = {
       completed_at?: string | null;
     }> | null) ?? []) {
       events.push({
-        id: `duel-${r.id}`,
-        kind: 'duel',
+        id: `trade-${r.id}`,
+        kind: 'trade',
         text:
           r.status === 'completed' || r.stage === 'revealed'
-            ? '1v1 Trade Deal Sealed & Revealed'
-            : 'Live 1v1 Trade Duel active right now',
+            ? 'Track trade completed & unlocked'
+            : 'Live track trade in progress',
         createdAt: r.completed_at || r.created_at,
         roomId: r.id,
       });

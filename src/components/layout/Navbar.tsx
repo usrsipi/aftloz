@@ -6,7 +6,6 @@ import {
   LogIn,
   Menu,
   MessageCircle,
-  MessageSquarePlus,
   Music2,
   PanelLeft,
   Users,
@@ -37,7 +36,6 @@ interface NavbarProps {
   onOpenProfile: () => void;
   onOpenDMs: () => void;
   onOpenSignIn: (reason?: string) => void;
-  onOpenSiteFeedback: () => void;
   onSignOut: () => Promise<void>;
   onMarkNotificationRead: (id: string) => Promise<void>;
   onMarkManyNotificationsRead: (ids: string[]) => Promise<void>;
@@ -67,7 +65,6 @@ export function Navbar({
   onOpenProfile,
   onOpenDMs,
   onOpenSignIn,
-  onOpenSiteFeedback,
   onMarkNotificationRead,
   onMarkManyNotificationsRead,
   onMarkAllNotificationsRead,
@@ -95,13 +92,13 @@ export function Navbar({
   return (
     <>
       {/* Compact Top Header */}
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/90 px-3 backdrop-blur-xl sm:px-6 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]/85">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/90 px-3 backdrop-blur-xl sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/90">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenMobileDrawer}
             aria-label="Open navigation menu"
-            className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 md:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 md:hidden dark:text-zinc-200 dark:hover:bg-white/[0.06]"
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -111,7 +108,7 @@ export function Navbar({
             onClick={onToggleDesktopPanel}
             aria-label={desktopPanelOpen ? 'Collapse sidebar' : 'Expand sidebar'}
             title={desktopPanelOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            className="hidden min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white"
+            className="hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
           >
             <PanelLeft className="h-4 w-4" />
           </button>
@@ -188,31 +185,22 @@ export function Navbar({
             ) : null}
           </button>
 
-          {/* Members Toggle Button (opens Right Drawer) */}
+          {/* Members / Lobby Toggle Button */}
           <button
             type="button"
             onClick={onToggleMembers}
-            aria-label={membersOpen ? 'Hide members list' : 'Show members list'}
-            title="Community Members"
-            className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+            aria-label={membersOpen ? 'Hide members & lobby' : 'Show members & lobby'}
+            title="Members & Lobby"
+            className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold transition-colors ${
               membersOpen
                 ? 'aftloz-accent-soft'
-                : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+                : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
             }`}
           >
             <Users className="h-4 w-4" aria-hidden="true" />
             {onlineCount > 0 ? (
               <span className="font-mono text-[11px] tabular-nums">{onlineCount}</span>
             ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenSiteFeedback}
-            title="Suggest / Report"
-            className="hidden min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 sm:flex dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
-          >
-            <MessageSquarePlus className="aftloz-accent-text h-4 w-4" />
           </button>
 
           {isSignedIn ? (
@@ -286,7 +274,7 @@ export function Navbar({
 
           <button
             type="button"
-            onClick={() => onNavigate({kind: 'trades', initialSubTab: 'duels'})}
+            onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
             className={`flex h-full flex-col items-center justify-center gap-1 text-[10px] font-bold transition-colors ${
               activeMobileTab === 'trades'
                 ? 'aftloz-accent-text'
@@ -294,7 +282,7 @@ export function Navbar({
             }`}
           >
             <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
-            <span>Duels</span>
+            <span>Trades</span>
           </button>
 
           <button

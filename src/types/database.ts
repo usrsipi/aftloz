@@ -537,35 +537,7 @@ export interface TradeBountyRecord {
     title: string;
     audio_url: string;
     media_type: MediaType;
-  } | null;
-}
-
-export interface TradeDuelVoteSummary {
-  ownerVotes: number;
-  requesterVotes: number;
-  myVote: 'owner' | 'requester' | null;
-}
-
-export interface ClashEntryRecord {
-  id: string;
-  week_key: string;
-  track_id: string;
-  user_id: string;
-  provider: AuthProviderType;
-  created_at: string;
-  voteCount: number;
-  votedByMe: boolean;
-  profile?: ProfileSummary | null;
-  track?: {
-    id: string;
-    title: string;
-    audio_url: string;
-    media_type: MediaType;
-    genre: string;
-    cover_url?: string | null;
-    cover_theme?: string | null;
-    duration_seconds: number | null;
-  } | null;
+} | null;
 }
 
 export interface CrewLeaderboardEntry {

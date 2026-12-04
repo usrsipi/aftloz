@@ -255,45 +255,38 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
   }
 }
 
-@keyframes aftlozDuelCelebrate {
-  0% {
-    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35), 0 0 28px -8px rgba(16, 185, 129, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18), 0 0 44px -6px rgba(251, 191, 36, 0.5);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35), 0 0 28px -8px rgba(16, 185, 129, 0.4);
-  }
-}
-
-.aftloz-duel-celebrate {
-  animation: aftlozDuelCelebrate 2.4s ease-in-out infinite;
-}
-
-@keyframes aftlozConfettiBurst {
+@keyframes aftlozUnlockPop {
   0% {
     opacity: 0;
-    transform: translate(0, 8px) scale(0.4) rotate(0deg);
+    transform: translateY(4px) scale(0.96);
   }
-  20% {
+  65% {
     opacity: 1;
+    transform: translateY(0) scale(1.01);
   }
   100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.aftloz-unlock-pop {
+  animation: aftlozUnlockPop 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes aftlozChatEnter {
+  0% {
     opacity: 0;
-    transform: translate(var(--tx, 0px), var(--ty, -36px)) scale(1.1) rotate(var(--rot, 140deg));
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-.aftloz-confetti-piece {
-  animation: aftlozConfettiBurst 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .aftloz-duel-celebrate,
-  .aftloz-confetti-piece {
-    animation: none;
-  }
+.aftloz-chat-enter {
+  animation: aftlozChatEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes aftlozShimmer {
@@ -323,26 +316,6 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
   );
   animation: aftlozShimmer 1.35s ease-in-out infinite;
   pointer-events: none;
-}
-
-@keyframes aftlozTickerScroll {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-.aftloz-ticker-track {
-  display: flex;
-  width: max-content;
-  animation: aftlozTickerScroll 34s linear infinite;
-  will-change: transform;
-}
-
-.aftloz-ticker-wrap:hover .aftloz-ticker-track {
-  animation-play-state: paused;
 }
 
 @keyframes aftlozFloatUp {
@@ -380,8 +353,9 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .aftloz-unlock-pop,
+  .aftloz-chat-enter,
   .aftloz-shimmer::after,
-  .aftloz-ticker-track,
   .aftloz-float-emoji,
   .aftloz-bass-bounce {
     animation: none;

@@ -2,10 +2,8 @@ import {
   ArrowLeftRight,
   Check,
   Clock,
-  Eye,
   FileAudio,
   FileVideo,
-  Flame,
   Handshake,
   Inbox,
   ListMusic,
@@ -13,23 +11,19 @@ import {
   LogIn,
   Plus,
   Send,
-  Swords,
   Trash2,
-  Trophy,
   X,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {communityService} from '../../services/communityService';
 import {tradeService} from '../../services/tradeService';
 import {tradezService} from '../../services/tradezService';
 import {
   DEFAULT_GENRES,
   UNDETERMINED_GENRE,
   type AuthProviderType,
-  type ClashEntryRecord,
   type TrackWithDetails,
   type TradeBountyRecord,
   type TradeOfferWithDetails,
@@ -47,7 +41,7 @@ interface TradesViewProps {
   isOwnerActor?: boolean;
   isTimedOut?: boolean;
   approvedGenres?: string[];
-  initialSubTab?: 'duels' | 'bounties' | 'clash';
+  initialSubTab?: 'trades' | 'bounties';
   initialRoomId?: string | null;
   onClearInitialRoomId?: () => void;
   onTradeCompleted?: () => void;
@@ -57,9 +51,8 @@ interface TradesViewProps {
 }
 
 type TradesSubTab =
-  | 'duels'
+  | 'trades'
   | 'bounties'
-  | 'clash'
   | 'incoming'
   | 'sent'
   | 'finished';
@@ -79,13 +72,11 @@ export function TradesView({
   embedded = false,
 }: TradesViewProps) {
   const {showError, showSuccess} = useToast();
-  const [subTab, setSubTab] = useState<TradesSubTab>(initialSubTab ?? 'duels');
+  const [subTab, setSubTab] = useState<TradesSubTab>(initialSubTab ?? 'trades');
   const [offers, setOffers] = useState<TradeOfferWithDetails[]>([]);
   const [rooms, setRooms] = useState<TradeRoomWithDetails[]>([]);
-  const [publicDuels, setPublicDuels] = useState<TradeRoomWithDetails[]>([]);
+  const [publicTrades, setPublicTrades] = useState<TradeRoomWithDetails[]>([]);
   const [bounties, setBounties] = useState<TradeBountyRecord[]>([]);
-  const [clashWeekKey, setClashWeekKey] = useState('');
-  const [clashEntries, setClashEntries] = useState<ClashEntryRecord[]>([]);
   const [myTracks, setMyTracks] = useState<TrackWithDetails[]>([]);
 
   const [activeRoomId, setActiveRoomId] = useState<string | null>(initialRoomId);
@@ -102,10 +93,6 @@ export function TradesView({
   const [bountyOfferTarget, setBountyOfferTarget] =
     useState<TrackWithDetails | null>(null);
 
-  // Clash submission state
-  const [selectedClashTrackId, setSelectedClashTrackId] = useState<string>('');
-  const [submittingClash, setSubmittingClash] = useState(false);
-
   useEffect(() => {
     if (initialSubTab) {
       setSubTab(initialSubTab);
@@ -119,16 +106,12 @@ export function TradesView({
         const [
           publicList,
           bountyList,
-          clashData,
           offerList,
           roomList,
           ownTrackList,
         ] = await Promise.all([
           tradeService.fetchPublicDuels(12).catch(() => []),
           tradeService.fetchBounties().catch(() => []),
-          communityService
-            .fetchClashEntries(userId, provider)
-            .catch(() => ({weekKey: '', entries: []})),
           userId && provider
             ? tradeService.fetchTradesForUser(userId, provider)
             : Promise.resolve([]),
@@ -142,23 +125,18 @@ export function TradesView({
             : Promise.resolve([]),
         ]);
 
-        setPublicDuels(publicList);
+        setPublicTrades(publicList);
         setBounties(bountyList);
-        setClashWeekKey(clashData.weekKey);
-        setClashEntries(clashData.entries);
         setOffers(offerList);
         setRooms(roomList);
         setMyTracks(ownTrackList);
-        if (ownTrackList.length > 0 && !selectedClashTrackId) {
-          setSelectedClashTrackId(ownTrackList[0].id);
-        }
       } catch (err) {
         if (!silent) showError('Could not load trades', err);
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [userId, provider, showError, selectedClashTrackId],
+    [userId, provider, showError],
   );
 
   useEffect(() => {
@@ -194,20 +172,8 @@ export function TradesView({
   }, [initialRoomId, onClearInitialRoomId, rooms, userId, provider]);
 
   useEffect(() => {
-    const unsubClash = communityService.subscribeToClashRealtime(() => {
-      void communityService
-        .fetchClashEntries(userId, provider)
-        .then((res) => {
-          setClashWeekKey(res.weekKey);
-          setClashEntries(res.entries);
-        })
-        .catch(() => undefined);
-    });
-
     if (!userId || !provider) {
-      return () => {
-        unsubClash();
-      };
+      return;
     }
 
     const unsubTrades = tradeService.subscribeToTradesRealtime(
@@ -219,22 +185,21 @@ export function TradesView({
     );
 
     return () => {
-      unsubClash();
       unsubTrades();
     };
   }, [userId, provider, loadTrades]);
 
-  const activeDuels = useMemo(
+  const activeTrades = useMemo(
     () => rooms.filter((r) => r.status === 'active'),
     [rooms],
   );
 
-  const spectatableDuels = useMemo(() => {
+  const otherActiveTrades = useMemo(() => {
     const myIds = new Set(rooms.map((r) => r.id));
-    return publicDuels.filter((r) => r.status === 'active' && !myIds.has(r.id));
-  }, [publicDuels, rooms]);
+    return publicTrades.filter((r) => r.status === 'active' && !myIds.has(r.id));
+  }, [publicTrades, rooms]);
 
-  const finishedDuels = useMemo(
+  const finishedTrades = useMemo(
     () => rooms.filter((r) => r.status === 'completed' || r.status === 'cancelled'),
     [rooms],
   );
@@ -261,27 +226,27 @@ export function TradesView({
     [offers, userId, provider],
   );
 
-  // Default cleanly to incoming if signed in with pending invites and no active duels yet (unless explicit initialSubTab)
+  // Default cleanly to incoming if signed in with pending requests and no active trades yet (unless explicit initialSubTab)
   useEffect(() => {
     if (
       !initialSubTab &&
       userId &&
       !loading &&
-      activeDuels.length === 0 &&
+      activeTrades.length === 0 &&
       incomingOffers.length > 0
     ) {
-      setSubTab((prev) => (prev === 'duels' ? 'incoming' : prev));
+      setSubTab((prev) => (prev === 'trades' ? 'incoming' : prev));
     }
-  }, [initialSubTab, userId, loading, activeDuels.length, incomingOffers.length]);
+  }, [initialSubTab, userId, loading, activeTrades.length, incomingOffers.length]);
 
   const selectedRoom = useMemo(
     () =>
       activeRoomId
         ? rooms.find((r) => r.id === activeRoomId) ??
-          publicDuels.find((r) => r.id === activeRoomId) ??
+          publicTrades.find((r) => r.id === activeRoomId) ??
           null
         : null,
-    [rooms, publicDuels, activeRoomId],
+    [rooms, publicTrades, activeRoomId],
   );
 
   const handleOpenRoomById = async (roomId: string) => {
@@ -324,7 +289,7 @@ export function TradesView({
         ),
       );
       if (status === 'accepted' && result.roomId) {
-        showSuccess('1v1 Trade Duel opened!', 'Entering the Trade Arena now.');
+        showSuccess('Trade opened!', 'Entering the trade room now.');
         await loadTrades(true);
         await handleOpenRoomById(result.roomId);
       } else {
@@ -435,72 +400,6 @@ export function TradesView({
     });
   };
 
-  const handleSubmitClashEntry = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!userId || !provider) {
-      onOpenSignIn('Sign in to enter the Friday Sound Clash.');
-      return;
-    }
-    if (isTimedOut && !isOwnerActor) {
-      showError('Timed out', 'You are currently muted.');
-      return;
-    }
-    if (!selectedClashTrackId || submittingClash) return;
-
-    setSubmittingClash(true);
-    try {
-      await communityService.submitClashEntry({
-        trackId: selectedClashTrackId,
-        userId,
-        provider,
-      });
-      showSuccess('Entered Friday Sound Clash!');
-      await loadTrades(true);
-    } catch (err) {
-      showError('Could not submit entry', err);
-    } finally {
-      setSubmittingClash(false);
-    }
-  };
-
-  const handleToggleClashVote = async (entry: ClashEntryRecord) => {
-    if (!userId || !provider) {
-      onOpenSignIn('Sign in to vote in the Friday Sound Clash.');
-      return;
-    }
-    if (isTimedOut && !isOwnerActor) {
-      showError('Timed out', 'You are currently muted.');
-      return;
-    }
-    setBusyId(entry.id);
-    try {
-      await communityService.toggleClashVote({
-        entryId: entry.id,
-        voterId: userId,
-        voterProvider: provider,
-        currentlyVoted: entry.votedByMe,
-      });
-      await loadTrades(true);
-    } catch (err) {
-      showError('Could not update vote', err);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDeleteClashEntry = async (entryId: string) => {
-    setBusyId(entryId);
-    try {
-      await communityService.deleteClashEntry(entryId);
-      setClashEntries((prev) => prev.filter((e) => e.id !== entryId));
-      showSuccess('Clash entry removed');
-    } catch (err) {
-      showError('Could not remove entry', err);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   if (selectedRoom) {
     return (
       <TradeDuelArena
@@ -509,7 +408,6 @@ export function TradesView({
         provider={provider}
         isOwnerActor={isOwnerActor}
         isTimedOut={isTimedOut}
-        onRequireSignIn={onOpenSignIn}
         onBack={() => {
           setActiveRoomId(null);
           void loadTrades(true);
@@ -517,7 +415,7 @@ export function TradesView({
         onNavigateToProfile={onNavigateToProfile}
         onRoomUpdated={(updated) => {
           setRooms((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-          setPublicDuels((prev) =>
+          setPublicTrades((prev) =>
             prev.map((r) => (r.id === updated.id ? updated : r)),
           );
         }}
@@ -526,7 +424,7 @@ export function TradesView({
     );
   }
 
-  const renderDuelCard = (room: TradeRoomWithDetails, isSpectateOnly = false) => {
+  const renderTradeCard = (room: TradeRoomWithDetails, isOtherTrade = false) => {
     const amRequester = Boolean(
       userId &&
         provider &&
@@ -561,8 +459,8 @@ export function TradesView({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
-                {isSpectateOnly
-                  ? `${getDisplayName(room.requesterProfile)} vs ${getDisplayName(room.ownerProfile)}`
+                {isOtherTrade
+                  ? `${getDisplayName(room.requesterProfile)} ↔ ${getDisplayName(room.ownerProfile)}`
                   : getDisplayName(partner)}
               </span>
               <span
@@ -602,18 +500,14 @@ export function TradesView({
           onClick={() => void handleOpenRoomById(room.id)}
           className="aftloz-accent-bg inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
         >
-          {isSpectateOnly ? (
-            <Eye className="h-4 w-4" />
-          ) : (
-            <Swords className="h-4 w-4" />
-          )}
+          <ArrowLeftRight className="h-4 w-4" />
           <span>
-            {isSpectateOnly
-              ? 'Spectate Duel'
+            {isOtherTrade
+              ? 'View Trade'
               : room.status === 'active'
                 ? stage === 'vault'
                   ? 'Open Vault'
-                  : 'Enter Duel Arena'
+                  : 'Open Trade'
                 : 'View & Download'}
           </span>
         </button>
@@ -630,14 +524,14 @@ export function TradesView({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
           <div className="flex items-center gap-3">
             <div className="aftloz-accent-soft flex h-11 w-11 items-center justify-center rounded-xl border">
-              <Swords className="h-5 w-5" aria-hidden="true" />
+              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h1 className="font-display text-xl font-extrabold text-zinc-900 dark:text-white">
-                Trade Arena & Community
+                Trades &amp; Want List
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                1v1 Trade Duels, Want List bounties, and Friday Sound Clash.
+                Active swaps, trade requests, Want List bounties, and your full-track vault.
               </p>
             </div>
           </div>
@@ -647,24 +541,24 @@ export function TradesView({
       <div
         role="tablist"
         aria-label="Trade categories"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-6 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'duels'}
-          onClick={() => setSubTab('duels')}
+          aria-selected={subTab === 'trades'}
+          onClick={() => setSubTab('trades')}
           className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'duels'
+            subTab === 'trades'
               ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[var(--aftloz-accent-border)] dark:bg-[var(--aftloz-bg)] dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
           }`}
         >
-          <Swords className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
-          <span>Duels</span>
-          {activeDuels.length > 0 ? (
+          <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
+          <span>Active</span>
+          {activeTrades.length > 0 ? (
             <span className="aftloz-accent-bg rounded-md px-1.5 py-0.5 font-mono text-[10px] font-extrabold">
-              {activeDuels.length}
+              {activeTrades.length}
             </span>
           ) : null}
         </button>
@@ -685,26 +579,6 @@ export function TradesView({
           {bounties.length > 0 ? (
             <span className="rounded-md bg-zinc-200 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-zinc-800 dark:bg-white/[0.1] dark:text-zinc-200">
               {bounties.length}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'clash'}
-          onClick={() => setSubTab('clash')}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all whitespace-nowrap ${
-            subTab === 'clash'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-amber-500/40 dark:bg-[var(--aftloz-bg)] dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span>Friday Clash</span>
-          {clashEntries.length > 0 ? (
-            <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-amber-600 dark:text-amber-300">
-              {clashEntries.length}
             </span>
           ) : null}
         </button>
@@ -757,7 +631,7 @@ export function TradesView({
         >
           <Handshake className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
           <span>
-            Finished{finishedDuels.length > 0 ? ` (${finishedDuels.length})` : ''}
+            Finished{finishedTrades.length > 0 ? ` (${finishedTrades.length})` : ''}
           </span>
         </button>
       </div>
@@ -771,47 +645,47 @@ export function TradesView({
             />
           ))}
         </div>
-      ) : subTab === 'duels' ? (
+      ) : subTab === 'trades' ? (
         <div className="space-y-4">
-          {userId && provider && activeDuels.length > 0 ? (
+          {userId && provider && activeTrades.length > 0 ? (
             <div className="space-y-3">
               <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Your Active Duels
+                Your Active Trades
               </h2>
-              {activeDuels.map((room) => renderDuelCard(room, false))}
+              {activeTrades.map((room) => renderTradeCard(room, false))}
             </div>
           ) : null}
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Live Public Duels
+                Recent Community Trades
               </h2>
               {!userId ? (
                 <button
                   type="button"
                   onClick={() =>
-                    onOpenSignIn('Sign in to challenge creators to 1v1 Trade Duels.')
+                    onOpenSignIn('Sign in to start trading tracks with creators.')
                   }
                   className="text-xs font-bold text-[var(--aftloz-accent)] hover:underline"
                 >
-                  Sign in to challenge
+                  Sign in to trade
                 </button>
               ) : null}
             </div>
 
-            {spectatableDuels.length === 0 && activeDuels.length === 0 ? (
+            {otherActiveTrades.length === 0 && activeTrades.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-                  No active 1v1 Trade Duels right now
+                  No active trades right now
                 </p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Hit Trade on any demo in the feed to start a 1v1 Duel.
+                  Hit Trade on any demo in the feed to send a trade request.
                 </p>
               </div>
-            ) : spectatableDuels.length === 0 ? null : (
+            ) : otherActiveTrades.length === 0 ? null : (
               <div className="space-y-3">
-                {spectatableDuels.map((room) => renderDuelCard(room, true))}
+                {otherActiveTrades.map((room) => renderTradeCard(room, true))}
               </div>
             )}
           </div>
@@ -1046,224 +920,10 @@ export function TradesView({
             </div>
           )}
         </div>
-      ) : subTab === 'clash' ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-white p-4 sm:p-5 dark:bg-[var(--aftloz-surface)]">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-400">
-                <Trophy className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                    Friday Sound Clash
-                  </h2>
-                  {clashWeekKey ? (
-                    <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-600 dark:text-amber-300">
-                      {clashWeekKey}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  1 entry & 1 vote per creator each week. Top demo takes the crown.
-                </p>
-              </div>
-            </div>
-
-            {userId && provider ? (
-              myTracks.length > 0 ? (
-                <form
-                  onSubmit={handleSubmitClashEntry}
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <select
-                    value={selectedClashTrackId}
-                    onChange={(e) => setSelectedClashTrackId(e.target.value)}
-                    disabled={submittingClash || (isTimedOut && !isOwnerActor)}
-                    className="min-h-[38px] max-w-[220px] rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
-                  >
-                    {myTracks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    disabled={
-                      submittingClash ||
-                      !selectedClashTrackId ||
-                      (isTimedOut && !isOwnerActor)
-                    }
-                    className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
-                  >
-                    {submittingClash ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Flame className="h-3.5 w-3.5" />
-                    )}
-                    <span>Enter Clash</span>
-                  </button>
-                </form>
-              ) : (
-                <span className="text-xs font-semibold text-zinc-500">
-                  Drop a demo first to enter.
-                </span>
-              )
-            ) : (
-              <button
-                type="button"
-                onClick={() => onOpenSignIn('Sign in to enter or vote in Friday Clash.')}
-                className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                <span>Sign In</span>
-              </button>
-            )}
-          </div>
-
-          {clashEntries.length === 0 ? (
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
-              <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-                No Friday Clash entries this week yet
-              </p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Submit one of your demos above to claim the #1 spot.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {clashEntries.map((entry, idx) => {
-                const isOwn = Boolean(
-                  userId &&
-                    provider &&
-                    entry.user_id === userId &&
-                    entry.provider === provider,
-                );
-                const canDelete = isOwn || isOwnerActor;
-
-                return (
-                  <article
-                    key={entry.id}
-                    className={`rounded-2xl border bg-white p-4 dark:bg-[var(--aftloz-surface)] ${
-                      idx === 0
-                        ? 'border-amber-500/50 shadow-sm'
-                        : 'border-zinc-200/80 dark:border-white/[0.07]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-black ${
-                            idx === 0
-                              ? 'bg-amber-500 text-[#0a090b]'
-                              : idx === 1
-                                ? 'bg-zinc-300 text-zinc-900'
-                                : idx === 2
-                                  ? 'bg-amber-700/80 text-white'
-                                  : 'bg-zinc-100 text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300'
-                          }`}
-                        >
-                          #{idx + 1}
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            entry.profile?.username &&
-                            onNavigateToProfile(entry.profile.username)
-                          }
-                          className="flex min-w-0 items-center gap-2 text-left hover:opacity-85"
-                        >
-                          <UserAvatar
-                            username={entry.profile?.username}
-                            avatarUrl={entry.profile?.avatar_url}
-                            isOwner={entry.profile?.is_owner === true}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
-                              {entry.track?.title ?? 'Clash Demo'}
-                            </p>
-                            <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                              {getDisplayName(entry.profile)} ·{' '}
-                              {entry.track?.genre ?? UNDETERMINED_GENRE}
-                            </p>
-                          </div>
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busyId === entry.id}
-                          onClick={() => void handleToggleClashVote(entry)}
-                          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition-all disabled:opacity-50 ${
-                            entry.votedByMe
-                              ? 'border-amber-500 bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                              : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-amber-500/50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200'
-                          }`}
-                        >
-                          <Flame
-                            className={`h-3.5 w-3.5 ${
-                              entry.votedByMe ? 'text-amber-400' : 'text-zinc-400'
-                            }`}
-                          />
-                          <span>{entry.votedByMe ? 'Voted' : 'Vote'}</span>
-                          {entry.voteCount > 0 ? (
-                            <span className="font-mono tabular-nums">
-                              {entry.voteCount}
-                            </span>
-                          ) : null}
-                        </button>
-
-                        {canDelete ? (
-                          <button
-                            type="button"
-                            disabled={busyId === entry.id}
-                            onClick={() => void handleDeleteClashEntry(entry.id)}
-                            aria-label="Remove clash entry"
-                            className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-500/12 hover:text-red-400"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {entry.track?.audio_url ? (
-                      <div className="mt-3">
-                        {entry.track.media_type === 'video' ? (
-                          <VideoSnippetPlayer
-                            trackId={`clash-${entry.id}`}
-                            videoUrl={entry.track.audio_url}
-                            initialDurationSeconds={entry.track.duration_seconds}
-                            title={entry.track.title}
-                            authorName={getDisplayName(entry.profile)}
-                          />
-                        ) : (
-                          <WaveformPlayer
-                            trackId={`clash-${entry.id}`}
-                            audioUrl={entry.track.audio_url}
-                            initialDurationSeconds={entry.track.duration_seconds}
-                            trackTitle={entry.track.title}
-                            authorName={getDisplayName(entry.profile)}
-                            coverUrl={entry.track.cover_url}
-                            coverTheme={entry.track.cover_theme}
-                          />
-                        )}
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
       ) : !userId || !provider ? (
         <section className="mx-auto max-w-xl rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
           <div className="aftloz-accent-soft mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border">
-            <Swords className="h-6 w-6" aria-hidden="true" />
+            <ArrowLeftRight className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-display text-lg font-extrabold text-zinc-900 dark:text-white">
             Sign in to view your Trade Inbox
@@ -1273,7 +933,7 @@ export function TradesView({
           </p>
           <button
             type="button"
-            onClick={() => onOpenSignIn('Sign in to manage your 1v1 Trade Duels.')}
+            onClick={() => onOpenSignIn('Sign in to manage your trades.')}
             className="aftloz-accent-bg mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110"
           >
             <LogIn className="h-4 w-4" />
@@ -1281,18 +941,18 @@ export function TradesView({
           </button>
         </section>
       ) : subTab === 'finished' ? (
-        finishedDuels.length === 0 ? (
+        finishedTrades.length === 0 ? (
           <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
             <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-              No finished duels yet
+              No finished trades yet
             </p>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Completed and ended duels appear here until they auto-expire.
+              Completed and ended trades appear here until they auto-expire.
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {finishedDuels.map((room) => renderDuelCard(room, false))}
+            {finishedTrades.map((room) => renderTradeCard(room, false))}
           </div>
         )
       ) : (
@@ -1303,11 +963,11 @@ export function TradesView({
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   {subTab === 'incoming'
-                    ? 'No incoming duel requests'
+                    ? 'No incoming trade requests'
                     : 'No pending sent requests'}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  Hit Trade on any demo in the feed to start a 1v1 Duel.
+                  Hit Trade on any demo in the feed to send a trade request.
                 </p>
               </div>
             );
@@ -1383,7 +1043,7 @@ export function TradesView({
                     <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
                       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                          {hasAttachedMedia ? 'Initial Offer' : 'Duel Request'}
+                          {hasAttachedMedia ? 'Initial Offer' : 'Trade Request'}
                         </p>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           {hasAttachedMedia ? (
@@ -1393,7 +1053,7 @@ export function TradesView({
                               <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                             )
                           ) : (
-                            <Swords className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
+                            <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
                           <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
                             {offer.offered_title}
@@ -1421,8 +1081,8 @@ export function TradesView({
                         ) : (
                           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                             {hasAttachedMedia
-                              ? 'Previewed inside the 1v1 Trade Arena.'
-                              : 'Accept to open the 1v1 Duel Arena.'}
+                              ? 'Previewed inside the trade room.'
+                              : 'Accept to open the trade room.'}
                           </p>
                         )}
                       </div>
@@ -1467,7 +1127,7 @@ export function TradesView({
                           className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                         >
                           <Check className="h-4 w-4" />
-                          <span>Accept & Open Duel</span>
+                          <span>Accept &amp; Open Trade</span>
                         </button>
                         <button
                           type="button"

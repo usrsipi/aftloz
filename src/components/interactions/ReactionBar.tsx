@@ -63,7 +63,7 @@ export function ReactionBar({
             }}
             aria-pressed={item.reactedByMe}
             aria-label={item.count > 0 ? `${item.emoji} (${item.count})` : item.emoji}
-            className={`aftloz-touch relative inline-flex min-h-[42px] min-w-[46px] items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors duration-100 active:scale-95 whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`aftloz-touch relative inline-flex min-h-[40px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-all duration-150 active:scale-90 whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-50 ${
               isPopping ? 'aftloz-reaction-pop' : ''
             } ${
               item.reactedByMe

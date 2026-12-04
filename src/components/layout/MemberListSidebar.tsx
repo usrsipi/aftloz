@@ -1,11 +1,12 @@
-import {Crown, Users, X} from 'lucide-react';
-import {useEffect, useMemo} from 'react';
+import {Crown, MessageSquare, Users, X} from 'lucide-react';
+import {useEffect, useMemo, useState} from 'react';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isProfileSuspended, isProfileTimedOut} from '../../services/authService';
 import {buildMemberKey} from '../../services/memberService';
-import type {MemberProfile} from '../../types/database';
+import type {AuthProviderType, MemberProfile, Profile} from '../../types/database';
+import {LobbyChatPanel} from '../community/LobbyChatPanel';
 import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
@@ -15,6 +16,13 @@ interface MemberListSidebarProps {
   desktopOpen: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  isSignedIn: boolean;
+  userId: string | null;
+  provider: AuthProviderType | null;
+  profile: Profile | null;
+  isTimedOut?: boolean;
+  onOpenSignIn: (reason?: string) => void;
+  onNavigateToProfile: (username: string) => void;
 }
 
 export function MemberListSidebar({
@@ -23,8 +31,16 @@ export function MemberListSidebar({
   desktopOpen,
   mobileOpen,
   onCloseMobile,
+  isSignedIn,
+  userId,
+  provider,
+  profile,
+  isTimedOut = false,
+  onOpenSignIn,
+  onNavigateToProfile,
 }: MemberListSidebarProps) {
   const popover = useProfilePopover();
+  const [rightTab, setRightTab] = useState<'members' | 'chat'>('members');
 
   const {onlineMembers, offlineMembers} = useMemo(() => {
     const online: MemberProfile[] = [];
@@ -46,7 +62,11 @@ export function MemberListSidebar({
     return {onlineMembers: online, offlineMembers: offline};
   }, [members, onlineKeys]);
 
-  const renderMemberRow = (m: MemberProfile, isOnline: boolean, closeOnSelect: boolean) => {
+  const renderMemberRow = (
+    m: MemberProfile,
+    isOnline: boolean,
+    closeOnSelect: boolean,
+  ) => {
     const isVip = m.is_owner === true;
     const suspended = popover?.isCurrentUserOwner && isProfileSuspended(m).suspended;
     const timedOut = popover?.isCurrentUserOwner && isProfileTimedOut(m).timedOut;
@@ -139,92 +159,153 @@ export function MemberListSidebar({
     );
   };
 
-  const panelOpen = desktopOpen || mobileOpen;
-
   useEffect(() => {
-    if (!panelOpen) return;
+    if (!mobileOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseMobile();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [panelOpen, onCloseMobile]);
+  }, [mobileOpen, onCloseMobile]);
 
-  const renderPanelContent = () => (
-    <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 dark:border-white/[0.07]">
-        <div className="flex items-center gap-2">
-          <Users className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-          <span className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-100">
-            Members — {members.length}
-          </span>
+  const renderPanelContent = (isMobileDrawer: boolean) => (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/70 px-3 dark:border-white/[0.06]">
+        <div
+          role="tablist"
+          aria-label="Community drawer views"
+          className="inline-flex flex-1 items-center rounded-lg bg-zinc-200/60 p-0.5 dark:bg-[var(--aftloz-bg)]/80"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightTab === 'members'}
+            onClick={() => setRightTab('members')}
+            className={`flex min-h-[30px] flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-bold transition-colors whitespace-nowrap ${
+              rightTab === 'members'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[var(--aftloz-surface)] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Members</span>
+            <span className="font-mono text-[10px] tabular-nums opacity-70">
+              {members.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightTab === 'chat'}
+            onClick={() => setRightTab('chat')}
+            className={`flex min-h-[30px] flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-bold transition-colors whitespace-nowrap ${
+              rightTab === 'chat'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-[var(--aftloz-surface)] dark:text-white'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Lobby</span>
+          </button>
         </div>
+
         <button
           type="button"
           onClick={onCloseMobile}
-          aria-label="Close members list"
-          className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          aria-label="Close panel"
+          className="flex min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-        <div>
-          <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            Online — {onlineMembers.length}
-          </p>
-          {onlineMembers.length === 0 ? (
-            <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-zinc-500">
-              No active members online
+      {rightTab === 'members' ? (
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+          <div>
+            <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Online — {onlineMembers.length}
             </p>
-          ) : (
-            <div className="mt-1.5 space-y-0.5">
-              {onlineMembers.map((m) => renderMemberRow(m, true, true))}
-            </div>
-          )}
-        </div>
+            {onlineMembers.length === 0 ? (
+              <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+                No active members online
+              </p>
+            ) : (
+              <div className="mt-1.5 space-y-0.5">
+                {onlineMembers.map((m) => renderMemberRow(m, true, isMobileDrawer))}
+              </div>
+            )}
+          </div>
 
-        <div>
-          <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Offline — {offlineMembers.length}
-          </p>
-          {offlineMembers.length === 0 ? (
-            <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-zinc-500">
-              All members online
+          <div>
+            <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Offline — {offlineMembers.length}
             </p>
-          ) : (
-            <div className="mt-1.5 space-y-0.5">
-              {offlineMembers.map((m) => renderMemberRow(m, false, true))}
-            </div>
-          )}
+            {offlineMembers.length === 0 ? (
+              <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+                All members online
+              </p>
+            ) : (
+              <div className="mt-1.5 space-y-0.5">
+                {offlineMembers.map((m) => renderMemberRow(m, false, isMobileDrawer))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="min-h-0 flex-1">
+          <LobbyChatPanel
+            isSignedIn={isSignedIn}
+            userId={userId}
+            provider={provider}
+            profile={profile}
+            isTimedOut={isTimedOut}
+            variant="sidebar"
+            onOpenSignIn={onOpenSignIn}
+            onNavigateToProfile={(username) => {
+              if (isMobileDrawer) onCloseMobile();
+              onNavigateToProfile(username);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 
   return (
-    <div
-      aria-hidden={!panelOpen}
-      role={panelOpen ? 'dialog' : undefined}
-      aria-modal={panelOpen ? 'true' : undefined}
-      aria-label="Community members"
-      className={`fixed inset-0 z-50 flex justify-end transition-opacity duration-200 ${
-        panelOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
-      }`}
-    >
-      <div
-        onClick={onCloseMobile}
-        className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
-      />
+    <>
+      {/* Desktop Flex Column: sits beside <main> so feed smoothly shrinks & reflows */}
       <aside
-        aria-label="Community members"
-        className={`relative z-10 ml-auto flex h-full w-[280px] max-w-[85vw] flex-col border-l border-zinc-200/80 bg-zinc-50 shadow-2xl transition-transform duration-200 ease-out dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] ${
-          panelOpen ? 'translate-x-0' : 'translate-x-full'
+        aria-label="Community members and lobby chat"
+        aria-hidden={!desktopOpen}
+        className={`hidden h-full shrink-0 flex-col overflow-hidden border-zinc-200/75 bg-zinc-50 transition-[width,opacity] duration-200 ease-out md:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)] ${
+          desktopOpen
+            ? 'w-[272px] border-l opacity-100'
+            : 'pointer-events-none w-0 border-l-0 opacity-0'
         }`}
       >
-        {renderPanelContent()}
+        <div className="flex h-full w-[272px] flex-col">
+          {renderPanelContent(false)}
+        </div>
       </aside>
-    </div>
+
+      {/* Mobile Drawer (< md) */}
+      {mobileOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Community members and lobby chat"
+          className="fixed inset-0 z-50 flex justify-end md:hidden"
+        >
+          <div
+            onClick={onCloseMobile}
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+          />
+          <aside className="relative z-10 ml-auto flex h-full w-[284px] max-w-[85vw] flex-col border-l border-zinc-200/75 bg-zinc-50 shadow-2xl dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]">
+            {renderPanelContent(true)}
+          </aside>
+        </div>
+      ) : null}
+    </>
   );
 }

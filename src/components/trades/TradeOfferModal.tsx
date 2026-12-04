@@ -1,11 +1,11 @@
 import {
+  ArrowLeftRight,
   CheckCircle2,
   EyeOff,
   FileAudio,
   FileVideo,
   Loader2,
   Send,
-  Swords,
   UploadCloud,
   X,
 } from 'lucide-react';
@@ -47,7 +47,7 @@ interface TradeOfferModalProps {
   onTradeSent?: () => void;
 }
 
-type OfferAttachMode = 'duel_only' | 'library' | 'upload';
+type OfferAttachMode = 'request_only' | 'library' | 'upload';
 
 function detectMediaType(file: File): MediaType | null {
   const mime = (file.type ?? '').trim().toLowerCase();
@@ -76,7 +76,7 @@ export function TradeOfferModal({
   const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [mode, setMode] = useState<OfferAttachMode>('duel_only');
+  const [mode, setMode] = useState<OfferAttachMode>('request_only');
   const [myDemos, setMyDemos] = useState<TrackWithDetails[]>([]);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
@@ -92,7 +92,7 @@ export function TradeOfferModal({
 
   useEffect(() => {
     if (!isOpen || !userId || !provider) return;
-    setMode('duel_only');
+    setMode('request_only');
     setIsMysteryTrade(false);
     setMessage('');
     setUploadFile(null);
@@ -274,8 +274,8 @@ export function TradeOfferModal({
       });
 
       showSuccess(
-        '1v1 Trade Duel requested!',
-        `Waiting for ${getDisplayName(targetTrack.profile)} to accept and open the arena.`,
+        'Trade request sent!',
+        `Waiting for ${getDisplayName(targetTrack.profile)} to accept your trade.`,
       );
       onTradeSent?.();
       onClose();
@@ -305,14 +305,14 @@ export function TradeOfferModal({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#00F0FF]/40 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]">
-              <Swords className="h-5 w-5" aria-hidden="true" />
+              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <h2
                 id="trade-offer-title"
                 className="font-display text-base font-extrabold text-zinc-900 dark:text-white"
               >
-                Request 1v1 Trade Duel
+                Send Trade Request
               </h2>
               <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
                 For{' '}
@@ -339,14 +339,14 @@ export function TradeOfferModal({
         <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-[#090a0f]">
           <button
             type="button"
-            onClick={() => setMode('duel_only')}
+            onClick={() => setMode('request_only')}
             className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition-all ${
-              mode === 'duel_only'
+              mode === 'request_only'
                 ? 'bg-white text-zinc-900 shadow-sm dark:bg-[#161a24] dark:text-[#00F0FF]'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
             }`}
           >
-            Duel Invite
+            Trade Request
           </button>
           <button
             type="button"
@@ -373,14 +373,14 @@ export function TradeOfferModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {mode === 'duel_only' ? (
+          {mode === 'request_only' ? (
             <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/8 p-3.5">
               <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                Open a private 1v1 Trade Arena
+                Start a live trade
               </p>
               <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                When accepted, you&apos;ll both enter a live 1v1 Trade Duel with up to 5
-                offer attempts, duel chat, and mutual Lock-In to unlock downloads.
+                When accepted, you&apos;ll both enter a shared trade room to preview
+                demos, chat, and unlock full tracks.
               </p>
             </div>
           ) : mode === 'library' ? (
@@ -397,10 +397,10 @@ export function TradeOfferModal({
                   </p>
                   <button
                     type="button"
-                    onClick={() => setMode('duel_only')}
+                    onClick={() => setMode('request_only')}
                     className="mt-2.5 min-h-[38px] rounded-lg bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d]"
                   >
-                    Send Duel Invite Instead
+                    Send Trade Request Instead
                   </button>
                 </div>
               ) : (
@@ -596,7 +596,7 @@ export function TradeOfferModal({
               <Send className="h-4 w-4" />
             )}
             <span>
-              {submitting ? 'Sending Duel Request...' : 'Send 1v1 Duel Request'}
+              {submitting ? 'Sending Request...' : 'Send Trade Request'}
             </span>
           </button>
         </form>

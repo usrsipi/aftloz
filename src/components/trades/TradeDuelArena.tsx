@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   Clock,
@@ -16,16 +17,12 @@ import {
   Send,
   Share2,
   ShieldCheck,
-  Sparkles,
-  Swords,
   Tag,
-  Trophy,
   Unlock,
   UploadCloud,
   X,
   XCircle,
 } from 'lucide-react';
-import {useReducedMotion} from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -33,7 +30,6 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type CSSProperties,
   type FormEvent,
 } from 'react';
 import {useTheme} from '../../context/ThemeContext';
@@ -60,7 +56,6 @@ import {
   type MediaType,
   type ProfileSummary,
   type TrackWithDetails,
-  type TradeDuelVoteSummary,
   type TradeRoomMessageRecord,
   type TradeRoomStage,
   type TradeRoomWithDetails,
@@ -77,29 +72,19 @@ interface TradeDuelArenaProps {
   provider: AuthProviderType | null;
   isOwnerActor?: boolean;
   isTimedOut?: boolean;
-  onRequireSignIn?: (reason: string) => void;
   onBack: () => void;
   onNavigateToProfile: (username: string) => void;
   onRoomUpdated: (room: TradeRoomWithDetails) => void;
   onTradeCompleted?: () => void;
 }
 
-const MAX_DUEL_OFFERS = 10;
+const MAX_TRADE_OFFERS = 10;
 
 const QUICK_CHAT_CHIPS = [
   '🔥 Fire',
   '🔊 Hard',
   'Swap?',
   'Send Another',
-] as const;
-
-const CONFETTI_BURSTS = [
-  {tx: '-46px', ty: '-34px', rot: '-120deg', color: '#F59E0B', delay: '0s'},
-  {tx: '44px', ty: '-38px', rot: '140deg', color: '#FBBF24', delay: '0.18s'},
-  {tx: '-24px', ty: '-48px', rot: '-85deg', color: '#34D399', delay: '0.32s'},
-  {tx: '22px', ty: '-52px', rot: '95deg', color: '#EF4444', delay: '0.45s'},
-  {tx: '-62px', ty: '-16px', rot: '-160deg', color: '#FBBF24', delay: '0.25s'},
-  {tx: '64px', ty: '-18px', rot: '165deg', color: '#34D399', delay: '0.52s'},
 ] as const;
 
 function formatCountdown(expiresAtIso: string | null, nowMs: number): string | null {
@@ -148,13 +133,11 @@ export function TradeDuelArena({
   provider,
   isOwnerActor = false,
   isTimedOut = false,
-  onRequireSignIn,
   onBack,
   onNavigateToProfile,
   onRoomUpdated,
   onTradeCompleted,
 }: TradeDuelArenaProps) {
-  const prefersReducedMotion = useReducedMotion();
   const {activeThemeMeta} = useTheme();
   const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
 
@@ -167,15 +150,7 @@ export function TradeDuelArena({
   const [optimisticMessages, setOptimisticMessages] = useState<
     TradeRoomMessageRecord[]
   >([]);
-  const [copiedDuelLink, setCopiedDuelLink] = useState(false);
-
-  // Community "Who Won?" Duel Votes
-  const [duelVotes, setDuelVotes] = useState<TradeDuelVoteSummary>({
-    ownerVotes: 0,
-    requesterVotes: 0,
-    myVote: null,
-  });
-  const [votingSide, setVotingSide] = useState<'owner' | 'requester' | null>(null);
+  const [copiedTradeLink, setCopiedTradeLink] = useState(false);
 
   // Stage 1: Demo Sampling state
   const [offerSource, setOfferSource] = useState<'upload' | 'library'>('upload');
@@ -265,36 +240,19 @@ export function TradeDuelArena({
     }
   }, [room.id, userId, provider, onRoomUpdated, onTradeCompleted]);
 
-  const loadDuelVotes = useCallback(async () => {
-    try {
-      const summary = await tradeService.fetchDuelVotes(
-        room.id,
-        userId,
-        provider,
-      );
-      setDuelVotes(summary);
-    } catch {
-      // Non-fatal
-    }
-  }, [room.id, userId, provider]);
-
-  useEffect(() => {
-    void loadDuelVotes();
-  }, [loadDuelVotes]);
-
   useEffect(() => {
     return tradeService.subscribeToSingleRoomRealtime(room.id, () => {
       void refreshRoom();
     });
   }, [room.id, refreshRoom]);
 
-  // 0ms Broadcast channel for live duel chat + realtime duel vote updates
+  // 0ms Broadcast channel for live trade chat
   useEffect(() => {
     if (!canConnectRealtime()) return;
     try {
       const supabase = getSupabaseClient();
       const channel = supabase
-        .channel(`duel-chat-${room.id}`)
+        .channel(`trade-chat-${room.id}`)
         .on('broadcast', {event: 'chat_message'}, (payload) => {
           const incoming = payload.payload as TradeRoomMessageRecord | undefined;
           if (!incoming || !incoming.id || !incoming.body) return;
@@ -310,18 +268,6 @@ export function TradeDuelArena({
             prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
           );
         })
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'trade_duel_votes',
-            filter: `room_id=eq.${room.id}`,
-          },
-          () => {
-            void loadDuelVotes();
-          },
-        )
         .subscribe();
 
       broadcastChannelRef.current = channel;
@@ -336,7 +282,7 @@ export function TradeDuelArena({
     } catch {
       return;
     }
-  }, [room.id, userId, provider, loadDuelVotes]);
+  }, [room.id, userId, provider]);
 
   const stage = getEffectiveStage(room);
   const isCancelled = stage === 'cancelled';
@@ -455,72 +401,22 @@ export function TradeDuelArena({
   const requesterFullUrl =
     room.requester_full_track_url || acceptedOffer?.media_url || '';
   const requesterFullTitle =
-    room.requester_full_title || acceptedOffer?.title || 'Challenger Full Track';
+    room.requester_full_title || acceptedOffer?.title || 'Partner Full Track';
   const requesterFullMediaType: MediaType =
     room.requester_full_media_type ?? acceptedOffer?.media_type ?? 'audio';
 
   const previewCapSeconds =
     room.is_mystery_trade && isSampling ? 10 : undefined;
 
-  const totalDuelVotes = duelVotes.ownerVotes + duelVotes.requesterVotes;
-  const ownerVotePct =
-    totalDuelVotes > 0
-      ? Math.round((duelVotes.ownerVotes / totalDuelVotes) * 100)
-      : 50;
-  const requesterVotePct = totalDuelVotes > 0 ? 100 - ownerVotePct : 50;
-
-  const handleShareDuel = async () => {
-    const shareUrl = `${window.location.origin}/?duel=${room.id}`;
+  const handleShareTrade = async () => {
+    const shareUrl = `${window.location.origin}/?trade=${room.id}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setCopiedDuelLink(true);
-      showSuccess('Duel link copied', 'Anyone can spectate and vote Who Won?');
-      window.setTimeout(() => setCopiedDuelLink(false), 2000);
+      setCopiedTradeLink(true);
+      showSuccess('Trade link copied', 'Share this link to open the trade room.');
+      window.setTimeout(() => setCopiedTradeLink(false), 2000);
     } catch {
       showError('Copy failed', 'Could not copy link to clipboard.');
-    }
-  };
-
-  const handleVoteSide = async (side: 'owner' | 'requester') => {
-    if (!userId || !provider) {
-      if (onRequireSignIn) {
-        onRequireSignIn('Sign in to vote on this 1v1 Trade Duel.');
-      } else {
-        showError('Sign in required', 'Sign in to vote on this duel.');
-      }
-      return;
-    }
-    if (isTimedOut && !isOwnerActor) {
-      showError('Timed out', 'You are currently muted and cannot vote.');
-      return;
-    }
-    if (votingSide) return;
-
-    const prevVotes = duelVotes;
-    setVotingSide(side);
-    setDuelVotes((prev) => {
-      if (prev.myVote === side) return prev;
-      let nextOwner = prev.ownerVotes;
-      let nextReq = prev.requesterVotes;
-      if (prev.myVote === 'owner') nextOwner = Math.max(0, nextOwner - 1);
-      if (prev.myVote === 'requester') nextReq = Math.max(0, nextReq - 1);
-      if (side === 'owner') nextOwner += 1;
-      else nextReq += 1;
-      return {ownerVotes: nextOwner, requesterVotes: nextReq, myVote: side};
-    });
-
-    try {
-      await tradeService.voteOnDuel({
-        roomId: room.id,
-        voterId: userId,
-        voterProvider: provider,
-        side,
-      });
-    } catch (err) {
-      setDuelVotes(prevVotes);
-      showError('Could not record vote', err);
-    } finally {
-      setVotingSide(null);
     }
   };
 
@@ -619,7 +515,7 @@ export function TradeDuelArena({
       !isRequester ||
       submittingOffer ||
       !isSampling ||
-      room.attempts_used >= MAX_DUEL_OFFERS
+      room.attempts_used >= MAX_TRADE_OFFERS
     ) {
       return;
     }
@@ -628,7 +524,7 @@ export function TradeDuelArena({
       return;
     }
 
-    const toastId = offerSource === 'upload' ? 'duel-offer-upload' : null;
+    const toastId = offerSource === 'upload' ? 'trade-offer-upload' : null;
     setSubmittingOffer(true);
     try {
       let mediaUrl = '';
@@ -723,7 +619,7 @@ export function TradeDuelArena({
       if (fileInputRef.current) fileInputRef.current.value = '';
       showSuccess(
         'Demo offer submitted!',
-        `Attempt ${room.attempts_used + 1} / ${MAX_DUEL_OFFERS} sent.`,
+        `Offer ${room.attempts_used + 1} / ${MAX_TRADE_OFFERS} sent.`,
       );
       await refreshRoom();
     } catch (err) {
@@ -795,7 +691,7 @@ export function TradeDuelArena({
           playRewardSound('trade');
         }
         showSuccess(
-          'DEAL SEALED — FULL TRACKS UNLOCKED!',
+          'TRADE COMPLETED — FULL TRACKS UNLOCKED!',
           'Both full-length tracks are ready below. Room closes in 2 minutes.',
         );
         onTradeCompleted?.();
@@ -926,7 +822,7 @@ export function TradeDuelArena({
         senderProvider: provider,
         isOwnerActor,
       });
-      showSuccess('Nudge sent', 'Asked challenger to drop another demo.');
+      showSuccess('Nudge sent', 'Asked your trade partner to drop another demo.');
       await refreshRoom();
     } catch (err) {
       showError('Could not send nudge', err);
@@ -1026,16 +922,16 @@ export function TradeDuelArena({
 
   return (
     <section
-      aria-label="1v1 Trade Duel Arena"
+      aria-label="Live Trade Room"
       className="flex flex-col gap-3 lg:h-[calc(100dvh-6rem)] lg:overflow-hidden"
     >
-      {/* Compact Top Arena Header + Integrated 3-Step Stage Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-2.5 dark:border-amber-500/20 dark:bg-[#0B0A0E]">
+      {/* Compact Top Trade Header + 3-Step Horizontal Progress Indicator */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/75 bg-white px-3.5 py-2.5 dark:border-white/[0.06] dark:bg-[#0B0A0E]">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onBack}
-            className="flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+            className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back</span>
@@ -1044,108 +940,109 @@ export function TradeDuelArena({
           <div
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border"
             style={{
-              borderColor: `${activeThemeMeta.accentHex}66`,
-              backgroundColor: `${activeThemeMeta.accentHex}1A`,
+              borderColor: `${activeThemeMeta.accentHex}55`,
+              backgroundColor: `${activeThemeMeta.accentHex}18`,
               color: activeThemeMeta.accentHex,
             }}
           >
-            <Swords className="h-4 w-4" />
+            <ArrowLeftRight className="h-4 w-4" />
           </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                1v1 Trade Duel
+                {getDisplayName(room.requesterProfile)} ↔{' '}
+                {getDisplayName(room.ownerProfile)}
               </h2>
               {room.is_mystery_trade ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
                   <EyeOff className="h-2.5 w-2.5" />
-                  <span>Mystery 10s</span>
+                  <span>10s</span>
                 </span>
               ) : null}
               {!isParticipant ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-300">
+                <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300">
                   <Eye className="h-2.5 w-2.5" />
-                  <span>Spectating</span>
+                  <span>View</span>
                 </span>
               ) : null}
             </div>
-            <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-              {getDisplayName(room.requesterProfile)} vs{' '}
-              {getDisplayName(room.ownerProfile)}
-            </p>
           </div>
         </div>
 
-        {/* Compact 3-Step Stage Pill Bar */}
-        <div className="flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+        {/* 3-Step Horizontal Progress Stepper */}
+        <ol
+          aria-label="Trade progress"
+          className="flex items-center gap-1.5 sm:gap-2"
+        >
           {[
-            {num: '1', label: 'Sample', active: isSampling, done: isVault || isRevealed},
-            {num: '2', label: 'Vault', active: isVault, done: isRevealed},
-            {num: '3', label: 'Reveal', active: isRevealed, done: isRevealed},
-          ].map((step) => (
-            <div
-              key={step.num}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
-                step.active
-                  ? 'aftloz-accent-soft border'
-                  : step.done
-                    ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'border border-transparent text-zinc-400 dark:text-zinc-500'
-              }`}
-            >
-              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-black/10 font-mono text-[9px] font-extrabold dark:bg-white/10">
-                {step.done && !step.active ? <Check className="h-2.5 w-2.5" /> : step.num}
-              </span>
-              <span className="hidden sm:inline">{step.label}</span>
-            </div>
+            {num: '1', label: 'Sample Offer', active: isSampling, done: isVault || isRevealed},
+            {num: '2', label: 'Accepted', active: isVault, done: isRevealed},
+            {num: '3', label: 'Full-Track Vault Unlocked', active: false, done: isRevealed},
+          ].map((step, idx) => (
+            <li key={step.num} className="flex items-center gap-1.5 sm:gap-2">
+              {idx > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className={`h-px w-3 sm:w-5 ${
+                    step.done || step.active
+                      ? 'bg-emerald-500/60'
+                      : 'bg-zinc-200 dark:bg-white/[0.08]'
+                  }`}
+                />
+              ) : null}
+              <div
+                className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
+                  step.done
+                    ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                    : step.active
+                      ? 'aftloz-accent-soft border'
+                      : 'text-zinc-400 dark:text-zinc-500'
+                }`}
+              >
+                <span
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-extrabold ${
+                    step.done
+                      ? 'bg-emerald-500 text-white'
+                      : step.active
+                        ? 'aftloz-accent-bg'
+                        : 'bg-zinc-200 text-zinc-500 dark:bg-white/[0.08] dark:text-zinc-400'
+                  }`}
+                >
+                  {step.done ? <Check className="h-2.5 w-2.5" /> : step.num}
+                </span>
+                <span className="hidden md:inline">{step.label}</span>
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleShareDuel()}
-            className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
-          >
-            {copiedDuelLink ? (
-              <Check className="h-3 w-3 text-emerald-500" />
-            ) : (
-              <Share2 className="h-3 w-3" />
-            )}
-            <span>{copiedDuelLink ? 'Copied' : 'Share Duel'}</span>
-          </button>
-
+        <div className="flex items-center gap-2">
           {countdown ? (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-500/12 px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300">
-              <Clock className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400">
+              <Clock className="h-3 w-3 text-amber-500" />
               <span>{countdown}</span>
             </span>
           ) : null}
 
-          <span
-            className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
-              isRevealed
-                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : isCancelled
-                  ? 'border-red-500/50 bg-red-500/15 text-red-400'
-                  : isVault
-                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                    : 'aftloz-accent-soft'
-            }`}
+          <button
+            type="button"
+            onClick={() => void handleShareTrade()}
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
           >
-            {isRevealed
-              ? 'Revealed'
-              : isCancelled
-                ? 'Ended'
-                : isVault
-                  ? 'Vault Open'
-                  : `Offer ${room.attempts_used} / ${MAX_DUEL_OFFERS}`}
-          </span>
+            {copiedTradeLink ? (
+              <Check className="h-3 w-3 text-emerald-500" />
+            ) : (
+              <Share2 className="h-3 w-3" />
+            )}
+            <span className="hidden sm:inline">
+              {copiedTradeLink ? 'Copied' : 'Share'}
+            </span>
+          </button>
         </div>
       </div>
 
-      {/* Mobile Instant Toggle: Duel Stage vs Live Chat */}
+      {/* Mobile Instant Toggle: Trade Room vs Chat */}
       <div className="grid shrink-0 grid-cols-2 gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 lg:hidden dark:border-white/[0.07] dark:bg-[#0B0A0E]">
         <button
           type="button"
@@ -1156,8 +1053,8 @@ export function TradeDuelArena({
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
-          <Swords className="aftloz-accent-text h-3.5 w-3.5" />
-          <span>Duel Stage</span>
+          <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5" />
+          <span>Trade Room</span>
         </button>
 
         <button
@@ -1174,7 +1071,7 @@ export function TradeDuelArena({
         >
           <MessageCircle className="h-3.5 w-3.5 text-amber-400" />
           <span>
-            Live Chat{displayMessages.length > 0 ? ` (${displayMessages.length})` : ''}
+            Trade Chat{displayMessages.length > 0 ? ` (${displayMessages.length})` : ''}
           </span>
           {unreadMobileChat > 0 && mobilePane !== 'chat' ? (
             <span className="h-2 w-2 rounded-full bg-red-500" />
@@ -1182,9 +1079,9 @@ export function TradeDuelArena({
         </button>
       </div>
 
-      {/* Single-Screen Split Arena: Left (~62%) Duel Stage | Right (~38%) Docked Live Chat */}
+      {/* Single-Screen Split Room: Left (~62%) Trade Cards | Right (~38%) Docked Trade Chat */}
       <div className="grid min-h-0 flex-1 gap-3.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(300px,1fr)]">
-        {/* LEFT (~62%): Duel Cards + Vault + Reveal + Who Won? Voting */}
+        {/* LEFT (~62%): Trade Cards + Vault + Reveal */}
         <div
           className={`min-h-0 flex-col gap-3 ${
             mobilePane === 'chat' ? 'hidden lg:flex' : 'flex'
@@ -1194,7 +1091,7 @@ export function TradeDuelArena({
             {isCancelled ? (
               <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-center">
                 <p className="font-display text-sm font-extrabold text-red-400">
-                  Trade Duel Ended
+                  Trade Ended
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
                   Sealed files were never revealed.
@@ -1203,128 +1100,27 @@ export function TradeDuelArena({
               </div>
             ) : null}
 
-            {/* Community "Who Won?" Voting Bar */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.07] dark:bg-[#0B0A0E]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Trophy className="h-3.5 w-3.5 text-amber-400" />
-                  <span className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
-                    Who Won?
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400">
-                  {totalDuelVotes > 0
-                    ? `${totalDuelVotes} vote${totalDuelVotes === 1 ? '' : 's'}`
-                    : 'Cast the first vote'}
-                </span>
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={votingSide !== null}
-                  onClick={() => void handleVoteSide('owner')}
-                  className={`flex min-h-[36px] items-center justify-between gap-2 rounded-xl border px-3 text-xs font-bold transition-all ${
-                    duelVotes.myVote === 'owner'
-                      ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-amber-500/50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
-                  }`}
-                >
-                  <span className="truncate">{getDisplayName(room.ownerProfile)}</span>
-                  <span className="font-mono text-[11px] font-extrabold tabular-nums">
-                    {duelVotes.ownerVotes > 0 ? `${ownerVotePct}%` : 'Vote'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={votingSide !== null}
-                  onClick={() => void handleVoteSide('requester')}
-                  className={`flex min-h-[36px] items-center justify-between gap-2 rounded-xl border px-3 text-xs font-bold transition-all ${
-                    duelVotes.myVote === 'requester'
-                      ? 'border-red-500 bg-red-500/15 text-red-600 dark:text-red-300'
-                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-red-500/50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
-                  }`}
-                >
-                  <span className="truncate">
-                    {getDisplayName(room.requesterProfile)}
-                  </span>
-                  <span className="font-mono text-[11px] font-extrabold tabular-nums">
-                    {duelVotes.requesterVotes > 0 ? `${requesterVotePct}%` : 'Vote'}
-                  </span>
-                </button>
-              </div>
-
-              <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div
-                  className="h-full bg-amber-500 transition-[width] duration-300"
-                  style={{width: `${ownerVotePct}%`}}
-                />
-                <div
-                  className="h-full bg-red-500 transition-[width] duration-300"
-                  style={{width: `${requesterVotePct}%`}}
-                />
-              </div>
-            </div>
-
-            {/* Stage 3: Deal Sealed Banner + Full Track Reveal */}
+            {/* Stage 3: Single Crisp Unlock Transition + Full Track Cards */}
             {isRevealed ? (
               <div className="space-y-3">
-                <div className="aftloz-duel-celebrate relative overflow-hidden rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-amber-500/15 via-emerald-500/15 to-amber-400/15 p-4">
-                  {!prefersReducedMotion ? (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-8 top-6"
-                    >
-                      {CONFETTI_BURSTS.map((piece, idx) => (
-                        <svg
-                          key={idx}
-                          viewBox="0 0 12 12"
-                          className="aftloz-confetti-piece absolute h-3 w-3"
-                          style={
-                            {
-                              '--tx': piece.tx,
-                              '--ty': piece.ty,
-                              '--rot': piece.rot,
-                              animationDelay: piece.delay,
-                              color: piece.color,
-                            } as CSSProperties
-                          }
-                        >
-                          {idx % 2 === 0 ? (
-                            <rect
-                              x="2"
-                              y="2"
-                              width="8"
-                              height="8"
-                              rx="2"
-                              fill="currentColor"
-                            />
-                          ) : (
-                            <polygon points="6,1 11,11 1,11" fill="currentColor" />
-                          )}
-                        </svg>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  <div className="relative z-10 flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/60 bg-emerald-500/20 text-emerald-500 dark:text-emerald-300">
-                      <Handshake className="h-5 w-5" />
+                <div className="aftloz-unlock-pop flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-500 dark:text-emerald-300">
+                      <Handshake className="h-4 w-4" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-1.5">
-                        <Sparkles className="h-4 w-4 text-amber-400" />
-                        <h3 className="font-display text-base font-black text-zinc-900 dark:text-white">
-                          DEAL SEALED — FULL TRACKS UNLOCKED
-                        </h3>
-                      </div>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                        Stream or download both full-length tracks below.
-                        {countdown ? ` Closes in ${countdown}.` : ''}
+                      <h3 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+                        Full-Track Vault Unlocked
+                      </h3>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                        Stream or download both full tracks below.
                       </p>
                     </div>
                   </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-300">
+                    <Unlock className="h-3 w-3" />
+                    <span>Complete</span>
+                  </span>
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-2">
@@ -1403,11 +1199,11 @@ export function TradeDuelArena({
                     ) : null}
                   </div>
 
-                  {/* Challenger Full Track */}
+                  {/* Partner Full Track */}
                   <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[#0B0A0E]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-                        Challenger Full Track
+                        Partner Full Track
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
                         <Unlock className="h-3 w-3" />
@@ -1483,19 +1279,17 @@ export function TradeDuelArena({
 
             {/* Stage 2: Sealed Full-Track Vault */}
             {isVault ? (
-              <div className="rounded-2xl border border-amber-500/35 bg-white p-4 dark:bg-[#0B0A0E]">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/12 text-amber-400">
-                    <Lock className="h-4 w-4" />
-                  </div>
-                  <div>
+              <div className="rounded-2xl border border-amber-500/30 bg-white p-4 dark:bg-[#0B0A0E]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-amber-400" />
                     <h3 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                      Stage 2 · Full-Track Vault
+                      Full-Track Vault
                     </h3>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Upload full-length files (35 MB max) — both unlock together.
-                    </p>
                   </div>
+                  <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                    35 MB max · unlocks together
+                  </span>
                 </div>
 
                 <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
@@ -1637,14 +1431,14 @@ export function TradeDuelArena({
               </div>
             ) : null}
 
-            {/* Stage 1: Side-by-Side Obsidian VS Duel Cards */}
+            {/* Stage 1: Side-by-Side Trade Cards */}
             {!isVault && !isRevealed ? (
               <div className="grid gap-3 md:grid-cols-2">
-                {/* Owner Slot Card (Volcanic Gold border) */}
+                {/* Owner Track Card */}
                 <div className="rounded-2xl border border-amber-500/35 bg-white p-3.5 dark:bg-[#0B0A0E]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                      Owner Slot
+                      Owner Track
                     </span>
 
                     <span
@@ -1746,15 +1540,15 @@ export function TradeDuelArena({
                   </div>
                 </div>
 
-                {/* Challenger Slot Card (Crimson border + Offer X / 10) */}
+                {/* Partner Offer Card (Offer X / 10) */}
                 <div className="rounded-2xl border border-red-500/30 bg-white p-3.5 dark:bg-[#0B0A0E]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="rounded-md border border-red-500/40 bg-red-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-red-500 dark:text-red-400">
-                        Challenger
+                        Partner Offer
                       </span>
                       <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200">
-                        Offer {room.attempts_used} / {MAX_DUEL_OFFERS}
+                        Offers: {room.attempts_used} / {MAX_TRADE_OFFERS}
                       </span>
                     </div>
 
@@ -1942,9 +1736,9 @@ export function TradeDuelArena({
 
                   {/* Requester Compact Offer Uploader */}
                   {isRequester && isSampling ? (
-                    room.attempts_used >= MAX_DUEL_OFFERS ? (
+                    room.attempts_used >= MAX_TRADE_OFFERS ? (
                       <div className="mt-3 rounded-xl border border-red-500/35 bg-red-500/10 p-2.5 text-center text-xs font-bold text-red-400">
-                        {MAX_DUEL_OFFERS} / {MAX_DUEL_OFFERS} offers used
+                        {MAX_TRADE_OFFERS} / {MAX_TRADE_OFFERS} offers used
                       </div>
                     ) : (
                       <form
@@ -1953,7 +1747,7 @@ export function TradeDuelArena({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-extrabold text-zinc-800 dark:text-zinc-200">
-                            Offer {room.attempts_used + 1} / {MAX_DUEL_OFFERS}
+                            Offer {room.attempts_used + 1} / {MAX_TRADE_OFFERS}
                           </span>
                           <div className="inline-flex rounded-lg border border-zinc-200/80 bg-zinc-100 p-0.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                             <button
@@ -2150,9 +1944,9 @@ export function TradeDuelArena({
           ) : null}
         </div>
 
-        {/* RIGHT (~38%): Docked Self-Contained Live Duel Chat */}
+        {/* RIGHT (~38%): Docked Self-Contained Trade Chat */}
         <aside
-          aria-label="Live Duel Chat"
+          aria-label="Trade Chat"
           className={`min-h-0 flex-col rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[#0B0A0E] lg:h-full ${
             mobilePane === 'stage' ? 'hidden lg:flex' : 'flex h-[460px]'
           }`}
@@ -2161,7 +1955,7 @@ export function TradeDuelArena({
             <div className="flex items-center gap-2">
               <MessageCircle className="aftloz-accent-text h-4 w-4" />
               <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
-                Live Duel Chat
+                Trade Chat
               </h3>
             </div>
             {displayMessages.length > 0 ? (
@@ -2175,8 +1969,8 @@ export function TradeDuelArena({
             {displayMessages.length === 0 ? (
               <p className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
                 {isParticipant
-                  ? 'Discuss demos or swaps live.'
-                  : 'Spectating live duel room.'}
+                  ? 'Discuss demos or swap details here.'
+                  : 'Viewing trade room.'}
               </p>
             ) : (
               displayMessages.map((msg) => {
@@ -2248,7 +2042,7 @@ export function TradeDuelArena({
                   placeholder={
                     isTimedOut && !isOwnerActor
                       ? 'Muted while timed out'
-                      : 'Message your duel partner...'
+                      : 'Message your trade partner...'
                   }
                   className="min-h-[40px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
                 />

@@ -223,37 +223,37 @@ function describeNotification(n: NotificationRecord): {
     case 'trade_offer':
       return {
         headline: n.metadata?.offeredTitle
-          ? `${actor} challenged you to a 1v1 Duel with "${n.metadata.offeredTitle}" for ${title}`
-          : `${actor} invited you to a 1v1 Trade Duel for ${title}`,
+          ? `${actor} sent a trade offer "${n.metadata.offeredTitle}" for ${title}`
+          : `${actor} sent you a trade request for ${title}`,
         subline: n.metadata?.preview,
-        badgeLabel: '1v1 Duel Invite',
+        badgeLabel: 'Trade Request',
         badgeTone: 'cyan',
       };
     case 'trade_duel_started':
       return {
-        headline: `${actor} opened a 1v1 Trade Duel for ${title}!`,
-        subline: 'Enter the Trade Arena to drop offers and chat.',
-        badgeLabel: 'Duel Opened',
+        headline: `${actor} opened a trade room for ${title}!`,
+        subline: 'Open Trades to preview demos and chat.',
+        badgeLabel: 'Trade Opened',
         badgeTone: 'cyan',
       };
     case 'trade_duel_offer':
       return {
-        headline: `${actor} dropped "${n.metadata?.offeredTitle ?? 'an offer'}" in your 1v1 Duel`,
-        subline: `For ${title} — tap to review in the Arena.`,
-        badgeLabel: 'New Duel Offer',
+        headline: `${actor} sent "${n.metadata?.offeredTitle ?? 'an offer'}" in your trade`,
+        subline: `For ${title} — tap to review in the trade room.`,
+        badgeLabel: 'New Trade Offer',
         badgeTone: 'amber',
       };
     case 'trade_duel_completed':
       return {
-        headline: `Deal sealed with ${actor} for ${title}!`,
-        subline: 'Downloads unlocked in your 1v1 Trade Arena.',
-        badgeLabel: 'Deal Sealed',
+        headline: `Trade completed with ${actor} for ${title}!`,
+        subline: 'Full tracks unlocked in your trade room.',
+        badgeLabel: 'Trade Completed',
         badgeTone: 'green',
       };
     case 'trade_accepted':
       return {
         headline: `${actor} accepted your offer for ${title}!`,
-        subline: 'Lock In inside the Duel Arena to unlock downloads.',
+        subline: 'Like Demo in the trade room to unlock the Vault.',
         badgeLabel: 'Offer Accepted',
         badgeTone: 'green',
       };

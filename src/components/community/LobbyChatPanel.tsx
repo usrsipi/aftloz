@@ -1,0 +1,269 @@
+import {Crown, MessageSquare, Send, Trash2} from 'lucide-react';
+import {useCallback, useEffect, useState, type FormEvent} from 'react';
+import {useToast} from '../../context/ToastContext';
+import {formatRelativeTime} from '../../lib/formatters';
+import {getDisplayName} from '../../lib/profileDisplay';
+import {
+  communityService,
+  getDailyChatDayKey,
+  getDailyChatResetCountdown,
+} from '../../services/communityService';
+import type {AuthProviderType, Profile, ShoutboxMessage} from '../../types/database';
+import {UserAvatar} from '../layout/UserAvatar';
+
+interface LobbyChatPanelProps {
+  isSignedIn: boolean;
+  userId: string | null;
+  provider: AuthProviderType | null;
+  profile: Profile | null;
+  isTimedOut?: boolean;
+  variant?: 'card' | 'sidebar';
+  onOpenSignIn: (reason?: string) => void;
+  onNavigateToProfile: (username: string) => void;
+}
+
+export function LobbyChatPanel({
+  isSignedIn,
+  userId,
+  provider,
+  profile,
+  isTimedOut = false,
+  variant = 'card',
+  onOpenSignIn,
+  onNavigateToProfile,
+}: LobbyChatPanelProps) {
+  const {showError} = useToast();
+  const [messages, setMessages] = useState<ShoutboxMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [dayKey, setDayKey] = useState(() => getDailyChatDayKey());
+  const [resetLabel, setResetLabel] = useState(
+    () => getDailyChatResetCountdown().label,
+  );
+
+  const loadMessages = useCallback(async () => {
+    try {
+      const list = await communityService.fetchShoutboxMessages(50);
+      setMessages(list);
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMessages();
+    const unsub = communityService.subscribeToShoutboxRealtime(() => {
+      void loadMessages();
+    });
+    return unsub;
+  }, [loadMessages, dayKey]);
+
+  // Automatic 24-hour daily reset ticker & midnight rollover handler
+  useEffect(() => {
+    const updateCycle = () => {
+      const now = new Date();
+      const nextDayKey = getDailyChatDayKey(now);
+      setResetLabel(getDailyChatResetCountdown(now).label);
+      if (nextDayKey !== dayKey) {
+        setDayKey(nextDayKey);
+        setMessages([]);
+        void communityService.purgeStaleShoutboxMessages(true).then(() => {
+          void loadMessages();
+        });
+      }
+    };
+
+    const interval = window.setInterval(updateCycle, 30_000);
+    const msToReset = Math.max(1000, getDailyChatResetCountdown().msRemaining + 100);
+    const midnightTimer = window.setTimeout(updateCycle, msToReset);
+
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(midnightTimer);
+    };
+  }, [dayKey, loadMessages]);
+
+  const handleSend = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!isSignedIn || !userId || !provider) {
+      onOpenSignIn('Sign in with Discord or Google to chat in the lobby.');
+      return;
+    }
+    if (isTimedOut) {
+      showError('Timed out', 'You are currently muted.');
+      return;
+    }
+    const clean = input.trim();
+    if (!clean || sending) return;
+
+    setSending(true);
+    setInput('');
+    try {
+      await communityService.sendShoutboxMessage({
+        userId,
+        provider,
+        body: clean,
+      });
+      const fresh = await communityService.fetchShoutboxMessages(50);
+      setMessages(fresh);
+    } catch (err) {
+      setInput(clean);
+      showError('Could not send message', err);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleDelete = async (messageId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    try {
+      await communityService.deleteShoutboxMessage(messageId);
+    } catch (err) {
+      showError('Could not delete message', err);
+    }
+  };
+
+  const isSidebar = variant === 'sidebar';
+
+  return (
+    <div
+      className={
+        isSidebar
+          ? 'flex h-full min-h-0 flex-col'
+          : 'flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]'
+      }
+    >
+      <div
+        className={
+          isSidebar
+            ? 'flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/70 px-3.5 py-2.5 dark:border-white/[0.06]'
+            : 'flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]'
+        }
+      >
+        <div className="flex items-center gap-2">
+          <MessageSquare className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
+          <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+            Lobby Chat
+          </h2>
+        </div>
+        <span
+          title="Lobby chat clears automatically every 24 hours at 00:00 UTC"
+          className="font-mono text-[10px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400"
+        >
+          Resets in {resetLabel}
+        </span>
+      </div>
+
+      <div
+        className={
+          isSidebar
+            ? 'min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3'
+            : 'mt-3 max-h-72 min-h-[190px] flex-1 space-y-1.5 overflow-y-auto pr-1'
+        }
+      >
+        {loading ? (
+          <div className="space-y-2 py-2">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-10 animate-pulse rounded-xl bg-zinc-100 dark:bg-white/[0.04]"
+              />
+            ))}
+          </div>
+        ) : messages.length === 0 ? (
+          <p className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            Daily lobby is fresh — say what&apos;s good!
+          </p>
+        ) : (
+          messages.map((msg) => {
+            const canDelete =
+              profile?.is_owner === true ||
+              (userId && provider && msg.user_id === userId && msg.provider === provider);
+            const senderHandle = msg.profile?.username;
+
+            return (
+              <div
+                key={msg.id}
+                className="aftloz-chat-enter group flex items-start gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-zinc-100/80 dark:hover:bg-white/[0.04]"
+              >
+                <UserAvatar
+                  username={msg.profile?.username}
+                  avatarUrl={msg.profile?.avatar_url}
+                  size="xs"
+                  isOwner={msg.profile?.is_owner === true}
+                  className="mt-0.5 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => senderHandle && onNavigateToProfile(senderHandle)}
+                      className="truncate text-[11px] font-bold text-zinc-900 hover:underline dark:text-white"
+                    >
+                      {getDisplayName(msg.profile, 'Member')}
+                    </button>
+                    {msg.profile?.is_owner ? (
+                      <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+                    ) : null}
+                    <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                      {formatRelativeTime(msg.created_at)}
+                    </span>
+                  </div>
+                  <p className="break-words text-xs leading-snug text-zinc-700 dark:text-zinc-300">
+                    {msg.body}
+                  </p>
+                </div>
+                {canDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(msg.id)}
+                    aria-label="Delete message"
+                    className="opacity-0 transition-opacity group-hover:opacity-100 text-zinc-400 hover:text-[#FF4D5A]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <form
+        onSubmit={handleSend}
+        className={
+          isSidebar
+            ? 'flex shrink-0 items-center gap-2 border-t border-zinc-200/80 p-3 dark:border-white/[0.07]'
+            : 'mt-3 flex items-center gap-2 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]'
+        }
+      >
+        <input
+          type="text"
+          maxLength={240}
+          value={input}
+          disabled={isTimedOut || sending}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={
+            isTimedOut
+              ? 'You are timed out'
+              : isSignedIn
+                ? 'Message lobby...'
+                : 'Sign in to chat'
+          }
+          className="min-h-[38px] flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+        />
+        <button
+          type="submit"
+          disabled={isTimedOut || sending || !input.trim()}
+          aria-label="Send lobby message"
+          className="aftloz-accent-bg flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl disabled:opacity-45"
+        >
+          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </form>
+    </div>
+  );
+}
