@@ -12,6 +12,8 @@ import {
   Megaphone,
   MessageSquare,
   MessageSquarePlus,
+  Pause,
+  Play,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
@@ -23,9 +25,10 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import {useMemo, useState} from 'react';
-import {formatRelativeTime} from '../../lib/formatters';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
+import {isSafeHttpUrl} from '../../lib/validation';
 import {
   groupNotifications,
   isOwnerNotification,
@@ -451,6 +454,196 @@ function describeActivityGroup(
   };
 }
 
+function isIncomingTradePreviewNotification(n: NotificationRecord): boolean {
+  return (
+    (n.type === 'trade_offer' || n.type === 'trade_duel_offer') &&
+    Boolean(n.metadata?.offeredAudioUrl && isSafeHttpUrl(n.metadata.offeredAudioUrl))
+  );
+}
+
+interface InlineTradeOfferPreviewPlayerProps {
+  itemId: string;
+  mediaUrl: string;
+  mediaType?: 'audio' | 'video';
+  title?: string | null;
+  initialDuration?: number | null;
+  activePreviewId: string | null;
+  onActivate: (id: string | null) => void;
+}
+
+function InlineTradeOfferPreviewPlayer({
+  itemId,
+  mediaUrl,
+  mediaType = 'audio',
+  title,
+  initialDuration = null,
+  activePreviewId,
+  onActivate,
+}: InlineTradeOfferPreviewPlayerProps) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState<number>(
+    initialDuration && initialDuration > 0 ? initialDuration : 0,
+  );
+
+  const safeUrl = isSafeHttpUrl(mediaUrl) ? mediaUrl : '';
+
+  useEffect(() => {
+    if (activePreviewId !== itemId && playing) {
+      if (audioRef.current) audioRef.current.pause();
+      if (videoRef.current) videoRef.current.pause();
+      setPlaying(false);
+    }
+  }, [activePreviewId, itemId, playing]);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) audioRef.current.pause();
+      if (videoRef.current) videoRef.current.pause();
+    };
+  }, []);
+
+  if (!safeUrl) return null;
+
+  const togglePlayback = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const el = mediaType === 'video' ? videoRef.current : audioRef.current;
+    if (!el) return;
+    if (playing) {
+      el.pause();
+      setPlaying(false);
+      onActivate(null);
+      return;
+    }
+    onActivate(itemId);
+    try {
+      await el.play();
+      setPlaying(true);
+    } catch {
+      setPlaying(false);
+    }
+  };
+
+  const handleScrub = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const el = mediaType === 'video' ? videoRef.current : audioRef.current;
+    if (!el || duration <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const target = ratio * duration;
+    el.currentTime = target;
+    setCurrentTime(target);
+  };
+
+  const pct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="mt-2 rounded-xl border border-amber-500/35 bg-white/80 p-2.5 dark:bg-[#0B0A0E]/90"
+    >
+      {mediaType === 'video' ? (
+        <div className="relative mb-2 overflow-hidden rounded-lg border border-white/[0.08] bg-black">
+          <video
+            ref={videoRef}
+            src={safeUrl}
+            playsInline
+            preload="metadata"
+            controlsList="nodownload"
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) setDuration(d);
+            }}
+            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+            onEnded={() => {
+              setPlaying(false);
+              setCurrentTime(0);
+              onActivate(null);
+            }}
+            onPause={() => setPlaying(false)}
+            onPlay={() => {
+              onActivate(itemId);
+              setPlaying(true);
+            }}
+            className="max-h-36 w-full object-contain"
+          />
+        </div>
+      ) : (
+        <audio
+          ref={audioRef}
+          src={safeUrl}
+          preload="metadata"
+          controlsList="nodownload"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+          }}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onEnded={() => {
+            setPlaying(false);
+            setCurrentTime(0);
+            onActivate(null);
+          }}
+          onPause={() => setPlaying(false)}
+          onPlay={() => {
+            onActivate(itemId);
+            setPlaying(true);
+          }}
+          className="hidden"
+        />
+      )}
+
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={(e) => void togglePlayback(e)}
+          aria-label={playing ? `Pause ${title ?? 'offered demo'}` : `Play ${title ?? 'offered demo'}`}
+          className="aftloz-accent-bg flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm hover:brightness-110"
+        >
+          {playing ? (
+            <Pause className="h-3.5 w-3.5 fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+          )}
+        </button>
+
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="truncate font-bold text-zinc-900 dark:text-white">
+              {title ?? 'Offered Demo'}
+            </span>
+            <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              {formatAudioTime(currentTime)}
+              {duration > 0 ? ` / ${formatAudioTime(duration)}` : ''}
+            </span>
+          </div>
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Preview offered demo progress"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration || 20)}
+            aria-valuenow={Math.round(currentTime)}
+            onClick={handleScrub}
+            className="flex h-3 cursor-pointer items-center"
+          >
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.1]">
+              <div
+                className="aftloz-accent-bg h-full rounded-full transition-[width] duration-75"
+                style={{width: `${pct}%`}}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function NotificationsView({
   isSignedIn,
   notifications,
@@ -473,6 +666,7 @@ export function NotificationsView({
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(() => new Set());
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
+  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
 
   const userNotifications = useMemo(
     () => notifications.filter((n) => !isOwnerRequestNotification(n)),
@@ -757,7 +951,10 @@ export function NotificationsView({
 
                     <button
                       type="button"
-                      onClick={() => void onDeleteManyNotifications(entry.allIds)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onDeleteManyNotifications(entry.allIds);
+                      }}
                       aria-label="Delete reaction notifications"
                       className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
                     >
@@ -928,7 +1125,10 @@ export function NotificationsView({
 
                     <button
                       type="button"
-                      onClick={() => void onDeleteManyNotifications(entry.allIds)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onDeleteManyNotifications(entry.allIds);
+                      }}
                       aria-label="Delete grouped notifications"
                       className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
                     >
@@ -943,6 +1143,7 @@ export function NotificationsView({
                           const childName = getDisplayName(child.actorProfile, '@member');
                           const childHandle = getHandleTag(child.actorProfile);
                           const childIsOwner = isOwnerNotification(child);
+                          const hasInlineTradePreview = isIncomingTradePreviewNotification(child);
                           const detail =
                             child.metadata?.preview ??
                             (child.metadata?.offeredTitle
@@ -951,56 +1152,81 @@ export function NotificationsView({
                           return (
                             <div
                               key={child.id}
-                              className="flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-zinc-200/60 dark:hover:bg-white/[0.05]"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
+                              onClick={() => {
+                                if (entry.unreadIds.length > 0) {
+                                  void onMarkManyRead(entry.unreadIds);
+                                }
+                                onSelectNotification(child);
+                              }}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
                                   if (entry.unreadIds.length > 0) {
                                     void onMarkManyRead(entry.unreadIds);
                                   }
                                   onSelectNotification(child);
-                                }}
-                                className="flex min-w-0 flex-1 items-start gap-2 text-left"
-                              >
-                                <UserAvatar
-                                  username={child.actorProfile?.username}
-                                  avatarUrl={child.actorProfile?.avatar_url}
-                                  isOwner={childIsOwner}
-                                  size="xs"
-                                  className="mt-0.5 shrink-0"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span
-                                      className={`truncate font-semibold ${
-                                        childIsOwner
-                                          ? 'aftloz-owner-rainbow'
-                                          : 'text-zinc-800 dark:text-zinc-200'
-                                      }`}
-                                    >
-                                      {childName}
-                                    </span>
-                                    {childHandle && hasDistinctDisplayName(child.actorProfile) ? (
-                                      <span className="truncate font-mono text-[10px] text-zinc-400">
-                                        {childHandle}
+                                }
+                              }}
+                              className={`cursor-pointer rounded-lg px-2.5 py-2 text-xs transition-colors ${
+                                hasInlineTradePreview
+                                  ? 'border border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-amber-500/4 to-transparent hover:border-amber-500/60'
+                                  : 'hover:bg-zinc-200/60 dark:hover:bg-white/[0.05]'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex min-w-0 flex-1 items-start gap-2 text-left">
+                                  <UserAvatar
+                                    username={child.actorProfile?.username}
+                                    avatarUrl={child.actorProfile?.avatar_url}
+                                    isOwner={childIsOwner}
+                                    size="xs"
+                                    className="mt-0.5 shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        className={`truncate font-semibold ${
+                                          childIsOwner
+                                            ? 'aftloz-owner-rainbow'
+                                            : 'text-zinc-800 dark:text-zinc-200'
+                                        }`}
+                                      >
+                                        {childName}
                                       </span>
-                                    ) : null}
-                                    <ProviderBadge provider={child.actorProfile?.provider} compact />
-                                    {childIsOwner ? (
-                                      <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
+                                      {childHandle && hasDistinctDisplayName(child.actorProfile) ? (
+                                        <span className="truncate font-mono text-[10px] text-zinc-400">
+                                          {childHandle}
+                                        </span>
+                                      ) : null}
+                                      <ProviderBadge provider={child.actorProfile?.provider} compact />
+                                      {childIsOwner ? (
+                                        <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
+                                      ) : null}
+                                    </div>
+                                    {detail ? (
+                                      <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                        {detail}
+                                      </p>
                                     ) : null}
                                   </div>
-                                  {detail ? (
-                                    <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                                      {detail}
-                                    </p>
-                                  ) : null}
                                 </div>
-                              </button>
-                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
-                                {formatRelativeTime(child.created_at)}
-                              </span>
+                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                                  {formatRelativeTime(child.created_at)}
+                                </span>
+                              </div>
+                              {hasInlineTradePreview && child.metadata?.offeredAudioUrl ? (
+                                <InlineTradeOfferPreviewPlayer
+                                  itemId={child.id}
+                                  mediaUrl={child.metadata.offeredAudioUrl}
+                                  mediaType={child.metadata.offeredMediaType}
+                                  title={child.metadata.offeredTitle}
+                                  initialDuration={child.metadata.offeredDurationSeconds}
+                                  activePreviewId={activePreviewId}
+                                  onActivate={setActivePreviewId}
+                                />
+                              ) : null}
                             </div>
                           );
                         })}
@@ -1046,6 +1272,7 @@ export function NotificationsView({
             const isFounderVip =
               isOwnerNotification(n) &&
               (n.type === 'reaction' || n.type === 'comment' || n.type === 'reply');
+            const isTradeOfferPreview = isIncomingTradePreviewNotification(n);
             const isFriendReq = n.type === 'friend_request' && Boolean(n.friendship_id);
             const busy = busyId === n.id;
             const isAccepted = acceptedNotifIds.has(n.id);
@@ -1053,28 +1280,36 @@ export function NotificationsView({
             return (
               <div
                 key={n.id}
-                className={`flex items-start gap-2 px-4 py-3.5 transition-colors ${
-                  isFounderVip
-                    ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50'
-                    : !n.is_read
-                      ? 'bg-[var(--aftloz-accent-soft)]/50'
-                      : 'opacity-85 hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
+                onClick={() => {
+                  if (!n.is_read) void onMarkRead(n.id);
+                  onSelectNotification(n);
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
                     if (!n.is_read) void onMarkRead(n.id);
                     onSelectNotification(n);
-                  }}
-                  className="flex min-w-0 flex-1 items-start gap-3 text-left"
-                >
+                  }
+                }}
+                className={`flex cursor-pointer items-start gap-2 px-4 py-3.5 text-left transition-colors ${
+                  isFounderVip
+                    ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50'
+                    : isTradeOfferPreview
+                      ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/5 to-transparent ring-1 ring-inset ring-amber-500/45 hover:from-amber-500/16'
+                      : !n.is_read
+                        ? 'bg-[var(--aftloz-accent-soft)]/50'
+                        : 'opacity-85 hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3 text-left">
                   <UserAvatar
                     username={n.actorProfile?.username}
                     avatarUrl={n.actorProfile?.avatar_url}
                     size="sm"
                     className={`mt-0.5 shrink-0 ${
-                      isFounderVip ? 'border-[#FFB800]' : ''
+                      isFounderVip ? 'border-[#FFB800]' : isTradeOfferPreview ? 'border-amber-400' : ''
                     }`}
                   />
                   <div className="min-w-0 flex-1">
@@ -1122,7 +1357,7 @@ export function NotificationsView({
 
                     <p
                       className={`text-xs leading-snug ${
-                        !n.is_read || isFounderVip
+                        !n.is_read || isFounderVip || isTradeOfferPreview
                           ? 'font-bold text-zinc-900 dark:text-white'
                           : 'font-medium text-zinc-600 dark:text-zinc-300'
                       }`}
@@ -1134,6 +1369,35 @@ export function NotificationsView({
                         {subline}
                       </p>
                     ) : null}
+
+                    {isTradeOfferPreview && n.metadata?.offeredAudioUrl ? (
+                      <>
+                        <InlineTradeOfferPreviewPlayer
+                          itemId={n.id}
+                          mediaUrl={n.metadata.offeredAudioUrl}
+                          mediaType={n.metadata.offeredMediaType}
+                          title={n.metadata.offeredTitle}
+                          initialDuration={n.metadata.offeredDurationSeconds}
+                          activePreviewId={activePreviewId}
+                          onActivate={setActivePreviewId}
+                        />
+                        <div className="mt-2 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!n.is_read) void onMarkRead(n.id);
+                              onSelectNotification(n);
+                            }}
+                            className="aftloz-accent-bg inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold shadow-sm hover:brightness-110"
+                          >
+                            <ArrowLeftRight className="h-3 w-3" />
+                            <span>Open Trade</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
+
                     <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
                       {formatRelativeTime(n.created_at)}
                     </p>
@@ -1189,20 +1453,23 @@ export function NotificationsView({
                       </div>
                     ) : null}
                   </div>
-                </button>
+                </div>
 
                 <div className="flex shrink-0 items-center gap-1">
                   {!n.is_read ? (
                     <span
                       aria-label="Unread"
                       className={`h-2 w-2 rounded-full ${
-                        isFounderVip ? 'bg-[#FFB800]' : 'bg-[#00F0FF]'
+                        isFounderVip || isTradeOfferPreview ? 'bg-[#FFB800]' : 'bg-[#00F0FF]'
                       }`}
                     />
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => void onDeleteNotification(n.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void onDeleteNotification(n.id);
+                    }}
                     aria-label="Delete notification"
                     className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
                   >

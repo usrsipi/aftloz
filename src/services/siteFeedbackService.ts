@@ -76,7 +76,7 @@ export const siteFeedbackService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/004_trades_bans_crews_feedback.sql and 005 in Supabase SQL Editor to enable Ideas & Bug Reports.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Ideas & Bug Reports.',
         );
       }
       throw new Error(error.message || 'Could not submit report.');

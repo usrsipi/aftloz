@@ -404,7 +404,7 @@ export function AudioTrimStudio({
               className="relative flex h-28 w-full cursor-pointer touch-none select-none items-center overflow-hidden rounded-xl border border-zinc-200 bg-white px-1 dark:border-zinc-800 dark:bg-[#080a0f]"
             >
               {/* Waveform Bars */}
-              <div className="flex h-full w-full items-center gap-[2px]">
+              <div className="pointer-events-none flex h-full w-full items-center gap-[2px]">
                 {decoded.peaks.map((peak, idx) => {
                   const barPct = ((idx + 0.5) / decoded.peaks.length) * 100;
                   const inside = barPct >= leftPct && barPct <= rightPct;

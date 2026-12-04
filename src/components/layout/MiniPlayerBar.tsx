@@ -16,11 +16,6 @@ import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {EqualizerBars} from './MotionPrimitives';
 
-const MINI_WAVE_BARS = Array.from({length: 56}, (_, idx) => {
-  const wave = Math.sin(idx * 0.58) * 0.35 + Math.cos(idx * 1.24) * 0.25 + 0.55;
-  return Math.max(25, Math.min(100, Math.round(wave * 72)));
-});
-
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
   const total = Math.floor(sec);
@@ -78,9 +73,9 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
         >
           <aside
             aria-label="Persistent mini player"
-            className="aftloz-glass pointer-events-auto mx-auto max-w-4xl overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/88 px-3.5 py-2.5 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]/88"
+            className="aftloz-glass pointer-events-auto mx-auto max-w-4xl rounded-2xl border border-zinc-200/80 bg-white/88 px-3.5 py-2.5 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]/88"
           >
-            {/* Interactive clickable & scrubbable waveform scrubber */}
+            {/* Interactive clickable & scrubbable horizontal timeline */}
             <div
               role="slider"
               tabIndex={0}
@@ -120,26 +115,25 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               onPointerCancel={() => {
                 scrubbingRef.current = false;
               }}
-              className="group/scrub relative mb-2 flex h-4 w-full cursor-pointer touch-none select-none items-center gap-[2px]"
+              className="group/scrub relative mb-2 flex h-4 w-full cursor-pointer touch-none select-none items-center"
             >
-              {MINI_WAVE_BARS.map((heightPct, idx) => {
-                const barPct = ((idx + 0.5) / MINI_WAVE_BARS.length) * 100;
-                const played = barPct <= pct;
-                return (
-                  <span
-                    key={idx}
-                    className="flex-1 rounded-full transition-all duration-100 group-hover/scrub:scale-y-110"
-                    style={{
-                      height: `${Math.max(4, Math.round((heightPct / 100) * 13))}px`,
-                      backgroundColor: played ? 'var(--aftloz-accent)' : undefined,
-                    }}
-                  >
-                    {!played ? (
-                      <span className="block h-full w-full rounded-full bg-zinc-300/80 dark:bg-white/[0.12]" />
-                    ) : null}
-                  </span>
-                );
-              })}
+              <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-2 dark:bg-white/[0.12]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-75"
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor: 'var(--aftloz-accent)',
+                  }}
+                />
+              </div>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-[0_0_10px_var(--aftloz-glow)] transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#0B0A0E]"
+                style={{
+                  left: `${pct}%`,
+                  backgroundColor: 'var(--aftloz-accent)',
+                }}
+              />
             </div>
 
             <div className="flex items-center justify-between gap-3">
@@ -251,18 +245,24 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                   <span>Radio</span>
                 </button>
 
-                <div className="group flex items-center gap-1.5 rounded-xl border border-zinc-200/80 px-2 py-1 dark:border-white/[0.08]">
-                  <Volume2 className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={defaultVolume}
-                    onChange={(e) => setDefaultVolume(Number(e.target.value))}
-                    aria-label="Master player volume"
-                    className="aftloz-scrub w-0 opacity-0 transition-all duration-200 group-hover:w-16 group-hover:opacity-100 focus:w-16 focus:opacity-100"
-                  />
+                <div className="group/mini-vol relative flex items-center">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-400 transition-colors group-hover/mini-vol:border-[var(--aftloz-accent-border)] group-hover/mini-vol:text-[var(--aftloz-accent)] dark:border-white/[0.08]">
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </div>
+                  <div className="pointer-events-none absolute bottom-full right-0 pb-2 opacity-0 translate-y-1 transition-all duration-150 group-hover/mini-vol:pointer-events-auto group-hover/mini-vol:translate-y-0 group-hover/mini-vol:opacity-100 group-focus-within/mini-vol:pointer-events-auto group-focus-within/mini-vol:translate-y-0 group-focus-within/mini-vol:opacity-100">
+                    <div className="flex items-center rounded-xl border border-zinc-200/90 bg-white/95 px-2.5 py-2 shadow-xl backdrop-blur-md dark:border-white/[0.12] dark:bg-[#100F14]/95">
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={defaultVolume}
+                        onChange={(e) => setDefaultVolume(Number(e.target.value))}
+                        aria-label="Master player volume"
+                        className="aftloz-scrub h-2 w-24 cursor-pointer"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <button

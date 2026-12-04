@@ -96,6 +96,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
 
   const singletonAudioRef = useRef<HTMLAudioElement | null>(null);
   const currentAudioSrcRef = useRef<string>('');
+  const pendingSeekRef = useRef<number | null>(null);
   const mediaRegistryRef = useRef<Map<string, HTMLMediaElement>>(new Map());
   const metaRegistryRef = useRef<Map<string, ActiveTrackMeta>>(new Map());
   const trackOrderRef = useRef<string[]>([]);
@@ -210,6 +211,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
   );
 
   const pauseAll = useCallback(() => {
+    pendingSeekRef.current = null;
     pauseSingletonAudio();
     if (singletonAudioRef.current) {
       singletonAudioRef.current.currentTime = 0;
@@ -277,21 +279,49 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
         // Ignore
       }
 
+      const requestedSeek =
+        typeof startTimeSeconds === 'number' && Number.isFinite(startTimeSeconds)
+          ? Math.max(0, startTimeSeconds)
+          : null;
+
       const isSameActive = activeTrackIdRef.current === trackId && currentAudioSrcRef.current === audioUrl;
       if (!isSameActive) {
         if (currentAudioSrcRef.current !== audioUrl) {
           audio.src = audioUrl;
           currentAudioSrcRef.current = audioUrl;
         }
-        audio.currentTime =
-          typeof startTimeSeconds === 'number' && Number.isFinite(startTimeSeconds)
-            ? Math.max(0, startTimeSeconds)
-            : 0;
-        setCurrentTime(audio.currentTime);
+        const initialSeek = requestedSeek ?? 0;
+        if (requestedSeek !== null && requestedSeek > 0) {
+          pendingSeekRef.current = initialSeek;
+          if (audio.readyState >= 1) {
+            try {
+              const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+              audio.currentTime = maxDur > 0 ? Math.min(initialSeek, maxDur) : initialSeek;
+            } catch {
+              // Deferred to loadedmetadata/canplay
+            }
+          }
+        } else {
+          pendingSeekRef.current = null;
+          try {
+            audio.currentTime = 0;
+          } catch {
+            // Ignore
+          }
+        }
+        setCurrentTime(initialSeek);
         setDuration(mergedMeta.durationSeconds && mergedMeta.durationSeconds > 0 ? mergedMeta.durationSeconds : 0);
-      } else if (typeof startTimeSeconds === 'number' && Number.isFinite(startTimeSeconds)) {
-        audio.currentTime = Math.max(0, startTimeSeconds);
-        setCurrentTime(audio.currentTime);
+      } else if (requestedSeek !== null) {
+        if (audio.readyState >= 1) {
+          pendingSeekRef.current = null;
+          const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+          const clamped = maxDur > 0 ? Math.min(requestedSeek, maxDur) : requestedSeek;
+          audio.currentTime = clamped;
+          setCurrentTime(clamped);
+        } else {
+          pendingSeekRef.current = requestedSeek;
+          setCurrentTime(requestedSeek);
+        }
       }
 
       if (activeTrackIdRef.current !== trackId) {
@@ -407,9 +437,24 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     const audio = getSingletonAudio();
     if (!audio) return;
 
+    const applyPendingSeek = () => {
+      if (pendingSeekRef.current === null) return;
+      const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      const target =
+        maxDur > 0 ? Math.min(pendingSeekRef.current, Math.max(0, maxDur - 0.05)) : pendingSeekRef.current;
+      try {
+        audio.currentTime = target;
+        setCurrentTime(target);
+        pendingSeekRef.current = null;
+      } catch {
+        // Keep pending until canplay
+      }
+    };
+
     const onTimeUpdate = () => {
       if (!activeTrackIdRef.current) return;
       if (mediaRegistryRef.current.has(activeTrackIdRef.current)) return;
+      if (pendingSeekRef.current !== null) return;
       setCurrentTime(Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
     };
 
@@ -419,6 +464,13 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);
       }
+      applyPendingSeek();
+    };
+
+    const onCanPlay = () => {
+      if (!activeTrackIdRef.current) return;
+      if (mediaRegistryRef.current.has(activeTrackIdRef.current)) return;
+      applyPendingSeek();
     };
 
     const onPlay = () => {
@@ -444,11 +496,13 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     const onError = () => {
       const currentId = activeTrackIdRef.current;
       if (!currentId || mediaRegistryRef.current.has(currentId)) return;
+      pendingSeekRef.current = null;
       setIsPlaying(false);
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
+    audio.addEventListener('canplay', onCanPlay);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
     audio.addEventListener('ended', onEnded);
@@ -457,6 +511,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('loadedmetadata', onLoadedMetadata);
+      audio.removeEventListener('canplay', onCanPlay);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('ended', onEnded);
@@ -511,7 +566,12 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
       if (!audio) return;
       const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : duration;
       const clamped = Math.max(0, maxDur > 0 ? Math.min(seconds, maxDur) : seconds);
-      audio.currentTime = clamped;
+      if (audio.readyState < 1) {
+        pendingSeekRef.current = clamped;
+      } else {
+        pendingSeekRef.current = null;
+        audio.currentTime = clamped;
+      }
       setCurrentTime(clamped);
     },
     [activeTrackId, duration],

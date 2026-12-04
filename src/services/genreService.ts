@@ -80,7 +80,7 @@ export const genreService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/003_owner_genres_profiles_presence.sql in Supabase SQL Editor to enable Genre Requests.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Genre Requests.',
         );
       }
       throw new Error(error.message || 'Could not submit genre request.');
@@ -148,7 +148,7 @@ export const genreService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/003_owner_genres_profiles_presence.sql in Supabase SQL Editor to enable Genre Suggestions.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Genre Suggestions.',
         );
       }
       throw new Error(error.message || 'Could not submit genre suggestion.');

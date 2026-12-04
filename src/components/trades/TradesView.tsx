@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Check,
   Clock,
@@ -17,7 +18,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import {motion, useReducedMotion} from 'motion/react';
+import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -112,6 +113,13 @@ function getCountdownInfo(
   const urgency =
     totalSec < 60 ? 'critical' : totalSec < 300 ? 'warning' : 'normal';
   return {label, urgency};
+}
+
+function isRoomDisputed(room: TradeRoomWithDetails): boolean {
+  return (
+    room.status === 'active' &&
+    Boolean(room.disputed_by_id || room.verify_reported_by)
+  );
 }
 
 export function TradesView({
@@ -285,6 +293,11 @@ export function TradesView({
     [rooms],
   );
 
+  const disputedActiveTrades = useMemo(
+    () => activeTrades.filter((r) => isRoomDisputed(r)),
+    [activeTrades],
+  );
+
   const otherActiveTrades = useMemo(() => {
     const myIds = new Set(rooms.map((r) => r.id));
     return publicTrades.filter((r) => r.status === 'active' && !myIds.has(r.id));
@@ -363,6 +376,17 @@ export function TradesView({
     if (lookingInputRef.current) lookingInputRef.current.value = '';
     if (offeringInputRef.current) offeringInputRef.current.value = '';
   };
+
+  useEffect(() => {
+    if (!showBountyForm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !postingBounty) {
+        setShowBountyForm(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showBountyForm, postingBounty]);
 
   const handleOpenRoomById = async (roomId: string) => {
     setActiveRoomId(roomId);
@@ -700,6 +724,7 @@ export function TradesView({
     );
     const partner = amRequester ? room.ownerProfile : room.requesterProfile;
     const stage = resolveTradeRoomStage(room);
+    const hasOngoingDispute = isRoomDisputed(room);
     const countdownInfo = getCountdownInfo(room.expires_at, nowMs);
     const demoTitle =
       room.targetTrack?.title ??
@@ -712,7 +737,11 @@ export function TradesView({
         key={room.id}
         whileHover={prefersReducedMotion ? undefined : {y: -1}}
         transition={{duration: 0.16}}
-        className="aftloz-card flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200/80 p-4 transition-colors hover:border-zinc-300 sm:flex-row sm:items-center sm:p-5 dark:border-white/[0.08] dark:hover:border-white/[0.14]"
+        className={`aftloz-card flex flex-col justify-between gap-4 rounded-2xl border p-4 transition-colors sm:flex-row sm:items-center sm:p-5 ${
+          hasOngoingDispute
+            ? 'border-red-500/50 bg-red-500/[0.04] hover:border-red-500/70'
+            : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.08] dark:hover:border-white/[0.14]'
+        }`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <UserAvatar
@@ -749,6 +778,12 @@ export function TradesView({
                         ? 'Step 2 · Upload Full Tracks'
                         : `Step 1 · Sampling (${room.attempts_used}/10)`}
               </span>
+              {hasOngoingDispute ? (
+                <span className="inline-flex animate-pulse items-center gap-1 rounded-md border border-red-500/60 bg-red-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-red-500 dark:text-red-300">
+                  <AlertTriangle className="h-2.5 w-2.5" />
+                  <span>Ongoing Dispute</span>
+                </span>
+              ) : null}
               {countdownInfo ? (
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
@@ -919,6 +954,35 @@ export function TradesView({
         </div>
       ) : subTab === 'trades' ? (
         <div className="space-y-4">
+          {disputedActiveTrades.length > 0 ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/55 bg-gradient-to-r from-red-500/16 via-red-500/8 to-transparent px-4 py-3 shadow-[0_0_20px_-8px_rgba(239,68,68,0.45)]"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 animate-pulse items-center justify-center rounded-xl bg-red-500/20 text-red-500 dark:text-red-300">
+                  <AlertTriangle className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-red-600 dark:text-red-300">
+                    Ongoing Dispute ({disputedActiveTrades.length})
+                  </p>
+                  <p className="text-[11px] text-zinc-700 dark:text-zinc-200">
+                    A trade in Verify Vault is paused for Owner review. Downloads remain locked.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleOpenRoomById(disputedActiveTrades[0].id)}
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl bg-red-500 px-3.5 text-xs font-extrabold text-white shadow-sm hover:brightness-110"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>Open Disputed Trade</span>
+              </button>
+            </div>
+          ) : null}
+
           {userId && provider && activeTrades.length > 0 ? (
             <div className="space-y-3">
               <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -985,252 +1049,14 @@ export function TradesView({
                   showError('Timed out', 'You are currently muted.');
                   return;
                 }
-                setShowBountyForm((prev) => !prev);
+                setShowBountyForm(true);
               }}
               className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold hover:brightness-110"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{showBountyForm ? 'Close' : 'Post Bounty'}</span>
+              <span>Post Bounty</span>
             </button>
           </div>
-
-          {showBountyForm && userId && provider ? (
-            bountyCropAudioFile ? (
-              <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
-                <AudioTrimStudio
-                  file={bountyCropAudioFile}
-                  fallbackDuration={bountyCropAudioDur}
-                  headingLabel="Select 15s – 20s Offering Snippet"
-                  onCancel={() => {
-                    bountyEpochRef.current += 1;
-                    bountyFullUploadPromiseRef.current = null;
-                    setBountyCropAudioFile(null);
-                    setBountyCropAudioDur(null);
-                    setOfferingSnippetFile(null);
-                    setOfferingFullAsset(null);
-                    if (offeringInputRef.current) offeringInputRef.current.value = '';
-                  }}
-                  onConfirmTrim={(trimmedFile, durSec, origName) => {
-                    setBountyCropAudioFile(null);
-                    setBountyCropAudioDur(null);
-                    setOfferingSnippetFile(trimmedFile);
-                    setOfferingSnippetDuration(durSec);
-                    if (!offeringTitle.trim()) {
-                      setOfferingTitle(buildAutoTitleFromFilename(origName));
-                    }
-                  }}
-                />
-              </div>
-            ) : bountyCropVideoFile ? (
-              <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
-                <VideoTrimStudio
-                  file={bountyCropVideoFile}
-                  fallbackDuration={bountyCropVideoDur}
-                  headingLabel="Select 15s – 20s Offering Snippet"
-                  onCancel={() => {
-                    bountyEpochRef.current += 1;
-                    bountyFullUploadPromiseRef.current = null;
-                    setBountyCropVideoFile(null);
-                    setBountyCropVideoDur(null);
-                    setOfferingFullAsset(null);
-                    setOfferingVideoTrimmedAsset(null);
-                    if (offeringInputRef.current) offeringInputRef.current.value = '';
-                  }}
-                  onConfirmTrim={({
-                    fullUrl,
-                    trimmedUrl,
-                    publicId,
-                    bytes,
-                    durationSeconds,
-                    originalFilename,
-                  }) => {
-                    setBountyCropVideoFile(null);
-                    setBountyCropVideoDur(null);
-                    setOfferingSnippetDuration(durationSeconds);
-                    setOfferingFullAsset({
-                      secure_url: fullUrl,
-                      public_id: publicId,
-                      bytes,
-                      duration: offeringFullDuration ?? undefined,
-                    });
-                    setOfferingVideoTrimmedAsset({
-                      secure_url: trimmedUrl,
-                      public_id: publicId,
-                      bytes,
-                      duration: durationSeconds,
-                    });
-                    if (!offeringTitle.trim()) {
-                      setOfferingTitle(buildAutoTitleFromFilename(originalFilename));
-                    }
-                  }}
-                />
-              </div>
-            ) : (
-              <form
-                onSubmit={handleCreateBounty}
-                className="aftloz-card space-y-4 rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]"
-              >
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {/* Side 1: Looking For + optional reference preview */}
-                  <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                      1. Looking For
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={160}
-                      value={lookingFor}
-                      onChange={(e) => setLookingFor(e.target.value)}
-                      placeholder="e.g. 2014 Deck snare or heavy 808 stem..."
-                      className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
-                    />
-
-                    <input
-                      ref={lookingInputRef}
-                      id="bounty-looking-media"
-                      type="file"
-                      accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
-                      onChange={(e) => void handleLookingFileChange(e)}
-                      disabled={postingBounty}
-                      className="sr-only"
-                    />
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor="bounty-looking-media"
-                        className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
-                      >
-                        <UploadCloud className="h-3.5 w-3.5 text-amber-400" />
-                        <span className="truncate">
-                          {lookingFile
-                            ? `${lookingFile.name} (${formatFileSize(lookingFile.size)})`
-                            : 'Optional Reference Clip (<=60s)'}
-                        </span>
-                      </label>
-                      {lookingFile ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLookingFile(null);
-                            if (lookingInputRef.current) lookingInputRef.current.value = '';
-                          }}
-                          className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:text-red-400 dark:border-white/[0.08]"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Side 2: Offering in Return + optional full track w/ 15-20s snippet */}
-                  <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                      2. Offering in Return
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={160}
-                      value={offeringSummary}
-                      onChange={(e) => setOfferingSummary(e.target.value)}
-                      placeholder="e.g. Custom siren pack or unreleased ID..."
-                      className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
-                    />
-
-                    <input
-                      ref={offeringInputRef}
-                      id="bounty-offering-media"
-                      type="file"
-                      accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
-                      onChange={(e) => void handleOfferingFileChange(e)}
-                      disabled={postingBounty}
-                      className="sr-only"
-                    />
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor="bounty-offering-media"
-                        className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-emerald-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
-                      >
-                        {offeringSnippetFile || offeringVideoTrimmedAsset ? (
-                          <>
-                            <Scissors className="h-3.5 w-3.5 text-emerald-400" />
-                            <span className="truncate text-emerald-600 dark:text-emerald-300">
-                              {offeringTitle || 'Offering'} ·{' '}
-                              {offeringSnippetDuration
-                                ? `${Math.round(offeringSnippetDuration)}s snippet`
-                                : '15–20s'}{' '}
-                              + Vault
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                            <span className="truncate">
-                              Optional Short Demo (&le;20s, or trim longer)
-                            </span>
-                          </>
-                        )}
-                      </label>
-                      {offeringSnippetFile || offeringVideoTrimmedAsset ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            bountyEpochRef.current += 1;
-                            bountyFullUploadPromiseRef.current = null;
-                            setOfferingSnippetFile(null);
-                            setOfferingFullAsset(null);
-                            setOfferingVideoTrimmedAsset(null);
-                            setOfferingTitle('');
-                            if (offeringInputRef.current) {
-                              offeringInputRef.current.value = '';
-                            }
-                          }}
-                          className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:text-red-400 dark:border-white/[0.08]"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div className="min-w-[200px] flex-1 sm:max-w-xs">
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                      Genre
-                    </label>
-                    <select
-                      value={bountyGenre}
-                      onChange={(e) => setBountyGenre(e.target.value)}
-                      className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
-                    >
-                      <option value={UNDETERMINED_GENRE}>{UNDETERMINED_GENRE}</option>
-                      {approvedGenres.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={postingBounty}
-                    className="aftloz-accent-bg inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
-                  >
-                    {postingBounty ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Send className="h-3.5 w-3.5" />
-                    )}
-                    <span>Post Want List Bounty</span>
-                  </button>
-                </div>
-              </form>
-            )
-          ) : null}
 
           {bounties.length === 0 ? (
             <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
@@ -1616,6 +1442,295 @@ export function TradesView({
           );
         })()
       )}
+
+      <AnimatePresence>
+        {showBountyForm && userId && provider ? (
+          <motion.div
+            initial={{opacity: 0}}
+            animate={{opacity: 1}}
+            exit={{opacity: 0}}
+            transition={{duration: 0.16}}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Post Want List Bounty"
+            onClick={() => {
+              if (!postingBounty) setShowBountyForm(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{opacity: 0, scale: 0.96, y: 12}}
+              animate={{opacity: 1, scale: 1, y: 0}}
+              exit={{opacity: 0, scale: 0.96, y: 10}}
+              transition={{type: 'spring', stiffness: 400, damping: 32}}
+              onClick={(e) => e.stopPropagation()}
+              className="aftloz-card relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xl sm:p-6 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]"
+            >
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-zinc-200/70 pb-3 dark:border-white/[0.08]">
+                <div className="flex items-center gap-2.5">
+                  <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+                    <ListMusic className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-base font-extrabold text-zinc-900 dark:text-white">
+                      Post Want List Bounty
+                    </h2>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Describe what you&apos;re hunting for and optionally attach what you&apos;ll swap.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={postingBounty}
+                  onClick={() => setShowBountyForm(false)}
+                  aria-label="Close bounty modal"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-40 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {bountyCropAudioFile ? (
+                <AudioTrimStudio
+                  file={bountyCropAudioFile}
+                  fallbackDuration={bountyCropAudioDur}
+                  headingLabel="Select 15s – 20s Offering Snippet"
+                  onCancel={() => {
+                    bountyEpochRef.current += 1;
+                    bountyFullUploadPromiseRef.current = null;
+                    setBountyCropAudioFile(null);
+                    setBountyCropAudioDur(null);
+                    setOfferingSnippetFile(null);
+                    setOfferingFullAsset(null);
+                    if (offeringInputRef.current) offeringInputRef.current.value = '';
+                  }}
+                  onConfirmTrim={(trimmedFile, durSec, origName) => {
+                    setBountyCropAudioFile(null);
+                    setBountyCropAudioDur(null);
+                    setOfferingSnippetFile(trimmedFile);
+                    setOfferingSnippetDuration(durSec);
+                    if (!offeringTitle.trim()) {
+                      setOfferingTitle(buildAutoTitleFromFilename(origName));
+                    }
+                  }}
+                />
+              ) : bountyCropVideoFile ? (
+                <VideoTrimStudio
+                  file={bountyCropVideoFile}
+                  fallbackDuration={bountyCropVideoDur}
+                  headingLabel="Select 15s – 20s Offering Snippet"
+                  onCancel={() => {
+                    bountyEpochRef.current += 1;
+                    bountyFullUploadPromiseRef.current = null;
+                    setBountyCropVideoFile(null);
+                    setBountyCropVideoDur(null);
+                    setOfferingFullAsset(null);
+                    setOfferingVideoTrimmedAsset(null);
+                    if (offeringInputRef.current) offeringInputRef.current.value = '';
+                  }}
+                  onConfirmTrim={({
+                    fullUrl,
+                    trimmedUrl,
+                    publicId,
+                    bytes,
+                    durationSeconds,
+                    originalFilename,
+                  }) => {
+                    setBountyCropVideoFile(null);
+                    setBountyCropVideoDur(null);
+                    setOfferingSnippetDuration(durationSeconds);
+                    setOfferingFullAsset({
+                      secure_url: fullUrl,
+                      public_id: publicId,
+                      bytes,
+                      duration: offeringFullDuration ?? undefined,
+                    });
+                    setOfferingVideoTrimmedAsset({
+                      secure_url: trimmedUrl,
+                      public_id: publicId,
+                      bytes,
+                      duration: durationSeconds,
+                    });
+                    if (!offeringTitle.trim()) {
+                      setOfferingTitle(buildAutoTitleFromFilename(originalFilename));
+                    }
+                  }}
+                />
+              ) : (
+                <form onSubmit={handleCreateBounty} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                        1. Looking For
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={lookingFor}
+                        onChange={(e) => setLookingFor(e.target.value)}
+                        placeholder="e.g. 2014 Deck snare or heavy 808 stem..."
+                        className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
+                      />
+
+                      <input
+                        ref={lookingInputRef}
+                        id="bounty-looking-media"
+                        type="file"
+                        accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                        onChange={(e) => void handleLookingFileChange(e)}
+                        disabled={postingBounty}
+                        className="sr-only"
+                      />
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor="bounty-looking-media"
+                          className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                        >
+                          <UploadCloud className="h-3.5 w-3.5 text-amber-400" />
+                          <span className="truncate">
+                            {lookingFile
+                              ? `${lookingFile.name} (${formatFileSize(lookingFile.size)})`
+                              : 'Optional Reference Clip (<=60s)'}
+                          </span>
+                        </label>
+                        {lookingFile ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLookingFile(null);
+                              if (lookingInputRef.current) lookingInputRef.current.value = '';
+                            }}
+                            className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:text-red-400 dark:border-white/[0.08]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        2. Offering in Return
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={offeringSummary}
+                        onChange={(e) => setOfferingSummary(e.target.value)}
+                        placeholder="e.g. Custom siren pack or unreleased ID..."
+                        className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
+                      />
+
+                      <input
+                        ref={offeringInputRef}
+                        id="bounty-offering-media"
+                        type="file"
+                        accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                        onChange={(e) => void handleOfferingFileChange(e)}
+                        disabled={postingBounty}
+                        className="sr-only"
+                      />
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor="bounty-offering-media"
+                          className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-emerald-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                        >
+                          {offeringSnippetFile || offeringVideoTrimmedAsset ? (
+                            <>
+                              <Scissors className="h-3.5 w-3.5 text-emerald-400" />
+                              <span className="truncate text-emerald-600 dark:text-emerald-300">
+                                {offeringTitle || 'Offering'} ·{' '}
+                                {offeringSnippetDuration
+                                  ? `${Math.round(offeringSnippetDuration)}s snippet`
+                                  : '15–20s'}{' '}
+                                + Vault
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                              <span className="truncate">
+                                Optional Short Demo (&le;20s, or trim longer)
+                              </span>
+                            </>
+                          )}
+                        </label>
+                        {offeringSnippetFile || offeringVideoTrimmedAsset ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              bountyEpochRef.current += 1;
+                              bountyFullUploadPromiseRef.current = null;
+                              setOfferingSnippetFile(null);
+                              setOfferingFullAsset(null);
+                              setOfferingVideoTrimmedAsset(null);
+                              setOfferingTitle('');
+                              if (offeringInputRef.current) {
+                                offeringInputRef.current.value = '';
+                              }
+                            }}
+                            className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:text-red-400 dark:border-white/[0.08]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
+                    <div className="min-w-[200px] flex-1 sm:max-w-xs">
+                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                        Genre
+                      </label>
+                      <select
+                        value={bountyGenre}
+                        onChange={(e) => setBountyGenre(e.target.value)}
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+                      >
+                        <option value={UNDETERMINED_GENRE}>{UNDETERMINED_GENRE}</option>
+                        {approvedGenres.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={postingBounty}
+                        onClick={() => setShowBountyForm(false)}
+                        className="min-h-[40px] rounded-xl border border-zinc-200 px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={postingBounty}
+                        className="aftloz-accent-bg inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                      >
+                        {postingBounty ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" />
+                        )}
+                        <span>Post Want List Bounty</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {userId && provider && bountyOfferTarget ? (
         <TradeOfferModal

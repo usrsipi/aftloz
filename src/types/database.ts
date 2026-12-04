@@ -303,6 +303,9 @@ export interface NotificationMetadata {
   tradeOfferId?: string;
   tradeRoomId?: string;
   offeredTitle?: string;
+  offeredAudioUrl?: string;
+  offeredMediaType?: MediaType;
+  offeredDurationSeconds?: number | null;
   siteRequestId?: string;
   siteRequestCategory?: SiteRequestCategory;
   status?: 'approved' | 'rejected';

@@ -1,8 +1,10 @@
 import {
   AlertCircle,
+  Check,
   Lock,
   Pause,
   Play,
+  RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
 import {
@@ -20,10 +22,10 @@ import {formatAudioTime} from '../../lib/formatters';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {MediaType} from '../../types/database';
 
-type VerifySliceKey = 'slice1' | 'slice2' | 'slice3';
+type SpotIndex = 0 | 1 | 2;
 
-interface SliceWindow {
-  id: VerifySliceKey;
+interface SpotWindow {
+  index: SpotIndex;
   label: string;
   start: number;
   end: number;
@@ -37,48 +39,34 @@ interface VerifyVaultPlayerProps {
 }
 
 const SLICE_LENGTH_SECONDS = 5;
-const SLICE_ORDER: readonly VerifySliceKey[] = ['slice1', 'slice2', 'slice3'];
+const SPOT_INDICES: readonly SpotIndex[] = [0, 1, 2];
 const FALLBACK_BAR_HEIGHTS = Array.from({length: 44}, (_, idx) => {
   const wave = Math.sin(idx * 0.72) * 0.35 + Math.cos(idx * 1.15) * 0.25 + 0.55;
   return Math.max(24, Math.min(96, Math.round(wave * 74)));
 });
 
-function computeRandomSlices(
+function buildSpotWindow(
+  rawTimestamp: number,
   totalDuration: number,
-  randomFactors: [number, number, number],
-): Record<VerifySliceKey, SliceWindow> {
+  index: SpotIndex,
+): SpotWindow {
   if (!Number.isFinite(totalDuration) || totalDuration <= 0) {
     return {
-      slice1: {id: 'slice1', label: 'Slice 1 (5s)', start: 0, end: SLICE_LENGTH_SECONDS},
-      slice2: {id: 'slice2', label: 'Slice 2 (5s)', start: 0, end: SLICE_LENGTH_SECONDS},
-      slice3: {id: 'slice3', label: 'Slice 3 (5s)', start: 0, end: SLICE_LENGTH_SECONDS},
+      index,
+      label: `Spot ${index + 1}`,
+      start: 0,
+      end: SLICE_LENGTH_SECONDS,
     };
   }
-
-  if (totalDuration <= SLICE_LENGTH_SECONDS) {
-    return {
-      slice1: {id: 'slice1', label: 'Slice 1 (5s)', start: 0, end: totalDuration},
-      slice2: {id: 'slice2', label: 'Slice 2 (5s)', start: 0, end: totalDuration},
-      slice3: {id: 'slice3', label: 'Slice 3 (5s)', start: 0, end: totalDuration},
-    };
-  }
-
-  const zoneSize = totalDuration / 3;
-  const sliceLen = Math.min(SLICE_LENGTH_SECONDS, zoneSize);
-
-  const buildZone = (index: 0 | 1 | 2, id: VerifySliceKey, label: string): SliceWindow => {
-    const zStart = index * zoneSize;
-    const zEnd = (index + 1) * zoneSize;
-    const slack = Math.max(0, zEnd - zStart - sliceLen);
-    const start = Math.max(zStart, Math.min(zEnd - sliceLen, zStart + randomFactors[index] * slack));
-    const end = Math.min(totalDuration, start + sliceLen);
-    return {id, label, start, end};
-  };
-
+  const sliceLen = Math.min(SLICE_LENGTH_SECONDS, totalDuration);
+  const maxStart = Math.max(0, totalDuration - sliceLen);
+  const start = Math.min(maxStart, Math.max(0, rawTimestamp));
+  const end = Math.min(totalDuration, start + sliceLen);
   return {
-    slice1: buildZone(0, 'slice1', 'Slice 1 (5s)'),
-    slice2: buildZone(1, 'slice2', 'Slice 2 (5s)'),
-    slice3: buildZone(2, 'slice3', 'Slice 3 (5s)'),
+    index,
+    label: `Spot ${index + 1}`,
+    start,
+    end,
   };
 }
 
@@ -102,12 +90,9 @@ export function VerifyVaultPlayer({
   const fullScrubRef = useRef(false);
   const sliceScrubRef = useRef(false);
 
-  const [randomFactors, setRandomFactors] = useState<[number, number, number]>(() => [
-    Math.random(),
-    Math.random(),
-    Math.random(),
-  ]);
-  const [activeSlice, setActiveSlice] = useState<VerifySliceKey>('slice1');
+  const [pickedSpots, setPickedSpots] = useState<number[]>([]);
+  const [spotsLocked, setSpotsLocked] = useState(false);
+  const [activeSpotIdx, setActiveSpotIdx] = useState<SpotIndex>(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [waveformReady, setWaveformReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
@@ -117,24 +102,70 @@ export function VerifyVaultPlayer({
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Re-randomize 3 non-overlapping 5s slices whenever track media URL changes
+  // Reset picked spots & playback when track media changes
   useEffect(() => {
-    setRandomFactors([Math.random(), Math.random(), Math.random()]);
-    setActiveSlice('slice1');
+    setPickedSpots([]);
+    setSpotsLocked(false);
+    setActiveSpotIdx(0);
     setIsPlaying(false);
     setCurrentTime(0);
-  }, [safeUrl]);
+    setDuration(
+      initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
+    );
+  }, [safeUrl, initialDurationSeconds]);
 
-  const slices = useMemo(
-    () => computeRandomSlices(duration, randomFactors),
-    [duration, randomFactors],
+  // Eager metadata duration probe for audio so timeline spots work immediately
+  useEffect(() => {
+    if (mediaType !== 'audio' || !safeUrl || duration > 0) return;
+    let cancelled = false;
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    probe.src = safeUrl;
+    const onMeta = () => {
+      if (!cancelled && Number.isFinite(probe.duration) && probe.duration > 0) {
+        setDuration(probe.duration);
+      }
+    };
+    probe.addEventListener('loadedmetadata', onMeta);
+    return () => {
+      cancelled = true;
+      probe.removeEventListener('loadedmetadata', onMeta);
+      probe.src = '';
+    };
+  }, [mediaType, safeUrl, duration]);
+
+  const spotWindows = useMemo(
+    () =>
+      SPOT_INDICES.map((idx) =>
+        typeof pickedSpots[idx] === 'number'
+          ? buildSpotWindow(pickedSpots[idx], duration, idx)
+          : null,
+      ),
+    [pickedSpots, duration],
   );
-  const bounds = slices[activeSlice];
 
-  const boundsRef = useRef(bounds);
-  boundsRef.current = bounds;
-  const slicesRef = useRef(slices);
-  slicesRef.current = slices;
+  const activeWindow: SpotWindow = useMemo(
+    () =>
+      spotWindows[activeSpotIdx] ??
+      spotWindows[0] ?? {
+        index: 0,
+        label: 'Spot 1',
+        start: 0,
+        end: Math.min(SLICE_LENGTH_SECONDS, duration > 0 ? duration : SLICE_LENGTH_SECONDS),
+      },
+    [spotWindows, activeSpotIdx, duration],
+  );
+
+  const boundsRef = useRef<{start: number; end: number}>({
+    start: activeWindow.start,
+    end: activeWindow.end,
+  });
+  boundsRef.current = {start: activeWindow.start, end: activeWindow.end};
+
+  const spotWindowsRef = useRef(spotWindows);
+  spotWindowsRef.current = spotWindows;
+  const spotsLockedRef = useRef(spotsLocked);
+  spotsLockedRef.current = spotsLocked;
 
   const posterUrl = useMemo(
     () => (mediaType === 'video' && safeUrl ? buildVideoPosterUrl(safeUrl) : undefined),
@@ -189,7 +220,7 @@ export function VerifyVaultPlayer({
     if (resetToStart) setCurrentTime(start);
   }, []);
 
-  // Initialize WaveSurfer for audio full-track visualization & clamped 5s slice playback
+  // Initialize WaveSurfer for audio full-track visualization & strictly clamped 5s spot playback
   useEffect(() => {
     if (mediaType !== 'audio' || !safeUrl || fallbackMode) return;
     const container = waveformRef.current;
@@ -234,6 +265,15 @@ export function VerifyVaultPlayer({
 
     ws.on('timeupdate', (t) => {
       if (destroyed) return;
+      if (!spotsLockedRef.current) {
+        try {
+          ws.pause();
+        } catch {
+          // Ignore
+        }
+        setIsPlaying(false);
+        return;
+      }
       const {start, end} = boundsRef.current;
       setCurrentTime(t);
       if (t >= end - 0.04) {
@@ -249,7 +289,17 @@ export function VerifyVaultPlayer({
     });
 
     ws.on('play', () => {
-      if (!destroyed) setIsPlaying(true);
+      if (destroyed) return;
+      if (!spotsLockedRef.current) {
+        try {
+          ws.pause();
+        } catch {
+          // Ignore
+        }
+        setIsPlaying(false);
+        return;
+      }
+      setIsPlaying(true);
     });
     ws.on('pause', () => {
       if (!destroyed) setIsPlaying(false);
@@ -288,25 +338,31 @@ export function VerifyVaultPlayer({
     });
   }, [isDarkSurface, activeThemeMeta.accentHex, activeThemeMeta.secondaryHex]);
 
-  // Reposition playhead when active slice changes
   useEffect(() => {
-    stopActiveMedia(true);
-  }, [activeSlice, stopActiveMedia]);
+    if (spotsLocked) {
+      stopActiveMedia(true);
+    }
+  }, [activeSpotIdx, spotsLocked, stopActiveMedia]);
 
-  const handleSelectAndPlaySlice = async (
-    sliceKey: VerifySliceKey,
+  const handleSelectAndPlaySpot = async (
+    spotIdx: SpotIndex,
     customStartSeconds?: number,
   ) => {
+    if (!spotsLocked) return;
+    const nextWin = spotWindowsRef.current[spotIdx];
+    if (!nextWin) return;
     setErrorMsg(null);
-    const nextBounds = slicesRef.current[sliceKey];
-    if (sliceKey !== activeSlice) {
-      setActiveSlice(sliceKey);
+    if (spotIdx !== activeSpotIdx) {
+      setActiveSpotIdx(spotIdx);
     }
-    boundsRef.current = nextBounds;
+    boundsRef.current = {start: nextWin.start, end: nextWin.end};
     const targetStart =
       typeof customStartSeconds === 'number'
-        ? Math.min(Math.max(nextBounds.start, nextBounds.end - 0.08), Math.max(nextBounds.start, customStartSeconds))
-        : nextBounds.start;
+        ? Math.min(
+            Math.max(nextWin.start, nextWin.end - 0.08),
+            Math.max(nextWin.start, customStartSeconds),
+          )
+        : nextWin.start;
 
     if (mediaType === 'video') {
       const vid = videoRef.current;
@@ -317,7 +373,7 @@ export function VerifyVaultPlayer({
         await vid.play();
         setIsPlaying(true);
       } catch {
-        setErrorMsg('Could not play this verification preview.');
+        setErrorMsg('Could not play this verification spot.');
       }
       return;
     }
@@ -331,7 +387,7 @@ export function VerifyVaultPlayer({
         await aud.play();
         setIsPlaying(true);
       } catch {
-        setErrorMsg('Could not play this verification preview.');
+        setErrorMsg('Could not play this verification spot.');
       }
       return;
     }
@@ -344,18 +400,19 @@ export function VerifyVaultPlayer({
       await ws.play();
       setIsPlaying(true);
     } catch {
-      setErrorMsg('Could not play this verification preview.');
+      setErrorMsg('Could not play this verification spot.');
     }
   };
 
   const handleTogglePlay = async () => {
+    if (!spotsLocked) return;
     setErrorMsg(null);
     if (isPlaying) {
       stopActiveMedia(false);
       return;
     }
 
-    const {start, end} = bounds;
+    const {start, end} = activeWindow;
     const shouldReset = currentTime < start || currentTime >= end - 0.1;
 
     if (mediaType === 'video') {
@@ -366,7 +423,7 @@ export function VerifyVaultPlayer({
         await vid.play();
         setIsPlaying(true);
       } catch {
-        setErrorMsg('Could not play this verification preview.');
+        setErrorMsg('Could not play this verification spot.');
       }
       return;
     }
@@ -379,7 +436,7 @@ export function VerifyVaultPlayer({
         await aud.play();
         setIsPlaying(true);
       } catch {
-        setErrorMsg('Could not play this verification preview.');
+        setErrorMsg('Could not play this verification spot.');
       }
       return;
     }
@@ -391,25 +448,68 @@ export function VerifyVaultPlayer({
       await ws.play();
       setIsPlaying(true);
     } catch {
-      setErrorMsg('Could not play this verification preview.');
+      setErrorMsg('Could not play this verification spot.');
     }
   };
 
-  // Interactive scrub across full waveform (switches slice only on direct click into another slice band; always strictly clamped to active 5s slice)
-  const scrubFullWaveform = (e: ReactPointerEvent<HTMLDivElement>, isInitialDown: boolean) => {
+  const handleLockSpots = () => {
+    if (pickedSpots.length !== 3) return;
+    const first = buildSpotWindow(pickedSpots[0], duration, 0);
+    boundsRef.current = {start: first.start, end: first.end};
+    setActiveSpotIdx(0);
+    setSpotsLocked(true);
+    seekToClamped(first.start, {start: first.start, end: first.end});
+  };
+
+  const handleResetSpots = () => {
+    stopActiveMedia(false);
+    setSpotsLocked(false);
+    setPickedSpots([]);
+    setActiveSpotIdx(0);
+    setCurrentTime(0);
+    setErrorMsg(null);
+  };
+
+  // Click full waveform / timeline:
+  // - Phase A (!spotsLocked): picks up to 3 timestamps of the user's choice.
+  // - Phase B (spotsLocked): jumps ONLY into a chosen spot band or scrubs clamped inside the active 5s spot.
+  const handleTimelinePointer = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    isInitialDown: boolean,
+  ) => {
     if (duration <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const clickedTime = ratio * duration;
 
-    if (isInitialDown) {
-      const hitSliceKey = SLICE_ORDER.find((key) => {
-        const w = slicesRef.current[key];
-        return clickedTime >= w.start && clickedTime <= w.end;
+    if (!spotsLocked) {
+      if (!isInitialDown) return;
+      const sliceLen = Math.min(SLICE_LENGTH_SECONDS, duration);
+      const maxStart = Math.max(0, duration - sliceLen);
+      const clampedStart = Math.min(maxStart, Math.max(0, clickedTime));
+      setErrorMsg(null);
+      setPickedSpots((prev) => {
+        if (prev.length < 3) {
+          const next = [...prev, clampedStart];
+          setActiveSpotIdx((next.length - 1) as SpotIndex);
+          return next;
+        }
+        // If 3 are already picked before locking, replace the active spot slot
+        const next = [...prev];
+        next[activeSpotIdx] = clampedStart;
+        return next;
       });
-      if (hitSliceKey && hitSliceKey !== activeSlice) {
-        void handleSelectAndPlaySlice(hitSliceKey, clickedTime);
+      return;
+    }
+
+    if (isInitialDown) {
+      const hitWin = spotWindowsRef.current.find(
+        (w): w is SpotWindow =>
+          w !== null && clickedTime >= w.start && clickedTime <= w.end,
+      );
+      if (hitWin && hitWin.index !== activeSpotIdx) {
+        void handleSelectAndPlaySpot(hitWin.index, clickedTime);
         return;
       }
     }
@@ -417,8 +517,9 @@ export function VerifyVaultPlayer({
     seekToClamped(clickedTime);
   };
 
-  // Dedicated full-width scrub inside ONLY the active 5s slice [bounds.start, bounds.end]
+  // Dedicated full-width scrub inside ONLY the active 5s spot [activeWindow.start, activeWindow.end]
   const scrubActiveSliceBar = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!spotsLocked) return;
     const {start, end} = boundsRef.current;
     const sliceDur = Math.max(0.1, end - start);
     const rect = e.currentTarget.getBoundingClientRect();
@@ -436,8 +537,45 @@ export function VerifyVaultPlayer({
     );
   }
 
-  const sliceLen = Math.max(0.1, bounds.end - bounds.start);
-  const inSlicePct = Math.min(100, Math.max(0, ((currentTime - bounds.start) / sliceLen) * 100));
+  const sliceLen = Math.max(0.1, activeWindow.end - activeWindow.start);
+  const inSlicePct = spotsLocked
+    ? Math.min(100, Math.max(0, ((currentTime - activeWindow.start) / sliceLen) * 100))
+    : 0;
+
+  const renderSpotMarkersOverlay = () => {
+    if (duration <= 0) return null;
+    return spotWindows.map((win, idx) => {
+      if (!win) return null;
+      const left = Math.min(100, Math.max(0, (win.start / duration) * 100));
+      const width = Math.min(
+        100 - left,
+        Math.max(1.5, ((win.end - win.start) / duration) * 100),
+      );
+      const isCurrent = idx === activeSpotIdx;
+      return (
+        <div
+          key={win.index}
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 z-10 transition-colors ${
+            isCurrent
+              ? 'border-x-2 border-amber-400 bg-amber-400/22'
+              : 'border-x border-dashed border-amber-400/55 bg-amber-400/10'
+          }`}
+          style={{left: `${left}%`, width: `${width}%`}}
+        >
+          <span
+            className={`absolute left-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded px-1 font-mono text-[9px] font-extrabold shadow ${
+              isCurrent
+                ? 'bg-amber-400 text-[#05080d]'
+                : 'bg-zinc-900/85 text-amber-300'
+            }`}
+          >
+            {idx + 1}
+          </span>
+        </div>
+      );
+    });
+  };
 
   return (
     <div
@@ -447,66 +585,146 @@ export function VerifyVaultPlayer({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600 dark:text-amber-300">
           <ShieldCheck className="h-3.5 w-3.5" />
-          <span>Full Track Verification Preview</span>
+          <span>
+            {spotsLocked
+              ? '3 Custom 5s Verification Spots'
+              : `Pick 3 Verification Spots (${pickedSpots.length}/3)`}
+          </span>
         </span>
         <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300">
           <Lock className="h-2.5 w-2.5 text-amber-400" />
-          <span>{duration > 0 ? `${formatAudioTime(duration)} full` : 'Verifying length...'}</span>
+          <span>{duration > 0 ? `${formatAudioTime(duration)} full` : 'Reading length...'}</span>
         </span>
       </div>
 
       {mediaType === 'video' ? (
-        <div className="relative mb-2.5 overflow-hidden rounded-lg border border-white/[0.08] bg-black">
-          <video
-            ref={videoRef}
-            src={safeUrl}
-            poster={posterUrl}
-            preload="metadata"
-            playsInline
-            controlsList="nodownload noplaybackrate"
-            disablePictureInPicture
-            onContextMenu={(e) => e.preventDefault()}
-            onLoadedMetadata={(e) => {
-              const d = e.currentTarget.duration;
-              if (Number.isFinite(d) && d > 0) setDuration(d);
+        <div className="mb-2.5 space-y-2">
+          <div className="relative overflow-hidden rounded-lg border border-white/[0.08] bg-black">
+            <video
+              ref={videoRef}
+              src={safeUrl}
+              poster={posterUrl}
+              preload="metadata"
+              playsInline
+              controlsList="nodownload noplaybackrate"
+              disablePictureInPicture
+              onContextMenu={(e) => e.preventDefault()}
+              onLoadedMetadata={(e) => {
+                const d = e.currentTarget.duration;
+                if (Number.isFinite(d) && d > 0) setDuration(d);
+              }}
+              onTimeUpdate={(e) => {
+                if (!spotsLockedRef.current) {
+                  e.currentTarget.pause();
+                  setIsPlaying(false);
+                  return;
+                }
+                const t = e.currentTarget.currentTime;
+                setCurrentTime(t);
+                if (t >= boundsRef.current.end - 0.04) {
+                  e.currentTarget.pause();
+                  e.currentTarget.currentTime = boundsRef.current.start;
+                  setCurrentTime(boundsRef.current.start);
+                  setIsPlaying(false);
+                }
+              }}
+              onPause={() => setIsPlaying(false)}
+              onPlay={(e) => {
+                if (!spotsLockedRef.current) {
+                  e.currentTarget.pause();
+                  setIsPlaying(false);
+                  return;
+                }
+                setIsPlaying(true);
+              }}
+              className="aspect-video w-full object-contain"
+            />
+            {spotsLocked ? (
+              <button
+                type="button"
+                onClick={() => void handleTogglePlay()}
+                aria-label={isPlaying ? `Pause ${title} preview` : `Play ${title} preview`}
+                className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
+              >
+                {!isPlaying ? (
+                  <span className="aftloz-accent-bg flex h-12 w-12 items-center justify-center rounded-full shadow-lg">
+                    <Play className="ml-0.5 h-5 w-5 fill-current" />
+                  </span>
+                ) : null}
+              </button>
+            ) : (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/55 px-4 text-center">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-amber-400/50 bg-amber-400/15 text-amber-300">
+                  <Lock className="h-4 w-4" />
+                </span>
+                <p className="text-xs font-extrabold text-white">
+                  Click 3 spots on the timeline below ({pickedSpots.length}/3)
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Interactive Video Full-Timeline Spot Picker */}
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label={
+              spotsLocked
+                ? `Jump between locked spots on ${title}`
+                : `Pick 3 spots on ${title} timeline`
+            }
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration || 100)}
+            aria-valuenow={Math.round(currentTime)}
+            onPointerDown={(e) => {
+              fullScrubRef.current = true;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
+              handleTimelinePointer(e, true);
             }}
-            onTimeUpdate={(e) => {
-              const t = e.currentTarget.currentTime;
-              setCurrentTime(t);
-              if (t >= boundsRef.current.end - 0.04) {
-                e.currentTarget.pause();
-                e.currentTarget.currentTime = boundsRef.current.start;
-                setCurrentTime(boundsRef.current.start);
-                setIsPlaying(false);
+            onPointerMove={(e) => {
+              if (!fullScrubRef.current || !spotsLocked) return;
+              handleTimelinePointer(e, false);
+            }}
+            onPointerUp={(e) => {
+              fullScrubRef.current = false;
+              try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              } catch {
+                // Ignore
               }
             }}
-            onPause={() => setIsPlaying(false)}
-            onPlay={() => setIsPlaying(true)}
-            className="aspect-video w-full object-contain"
-          />
-          <button
-            type="button"
-            onClick={() => void handleTogglePlay()}
-            aria-label={isPlaying ? `Pause ${title} preview` : `Play ${title} preview`}
-            className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors hover:bg-black/30"
+            onPointerCancel={() => {
+              fullScrubRef.current = false;
+            }}
+            className="relative flex h-10 cursor-pointer touch-none items-center overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-100 px-2 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
           >
-            {!isPlaying ? (
-              <span className="aftloz-accent-bg flex h-12 w-12 items-center justify-center rounded-full shadow-lg">
-                <Play className="ml-0.5 h-5 w-5 fill-current" />
-              </span>
-            ) : null}
-          </button>
+            {renderSpotMarkersOverlay()}
+            <div className="h-2 w-full rounded-full bg-zinc-300/70 dark:bg-white/[0.08]" />
+          </div>
         </div>
       ) : (
         <div className="mb-2.5 flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => void handleTogglePlay()}
-            disabled={!waveformReady && !fallbackMode}
-            aria-label={isPlaying ? `Pause ${title} slice` : `Play ${title} slice`}
-            className="aftloz-accent-bg flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm hover:brightness-110 disabled:opacity-50"
+            disabled={!spotsLocked || (!waveformReady && !fallbackMode)}
+            title={
+              spotsLocked
+                ? isPlaying
+                  ? 'Pause preview spot'
+                  : 'Play active 5s spot'
+                : 'Pick and lock 3 spots first'
+            }
+            aria-label={isPlaying ? `Pause ${title} spot` : `Play ${title} spot`}
+            className="aftloz-accent-bg flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {isPlaying ? (
+            {!spotsLocked ? (
+              <Lock className="h-4 w-4" />
+            ) : isPlaying ? (
               <Pause className="h-4 w-4 fill-current" />
             ) : (
               <Play className="ml-0.5 h-4 w-4 fill-current" />
@@ -525,6 +743,11 @@ export function VerifyVaultPlayer({
                   if (Number.isFinite(d) && d > 0) setDuration(d);
                 }}
                 onTimeUpdate={(e) => {
+                  if (!spotsLockedRef.current) {
+                    e.currentTarget.pause();
+                    setIsPlaying(false);
+                    return;
+                  }
                   const t = e.currentTarget.currentTime;
                   setCurrentTime(t);
                   if (t >= boundsRef.current.end - 0.04) {
@@ -538,9 +761,10 @@ export function VerifyVaultPlayer({
               />
               <div
                 role="slider"
-                aria-label={`Scrub ${title} active slice`}
-                aria-valuemin={Math.round(bounds.start)}
-                aria-valuemax={Math.round(bounds.end)}
+                tabIndex={0}
+                aria-label={`Pick or scrub ${title} spots`}
+                aria-valuemin={Math.round(activeWindow.start)}
+                aria-valuemax={Math.round(activeWindow.end)}
                 aria-valuenow={Math.round(currentTime)}
                 onPointerDown={(e) => {
                   fullScrubRef.current = true;
@@ -549,11 +773,11 @@ export function VerifyVaultPlayer({
                   } catch {
                     // Ignore
                   }
-                  scrubFullWaveform(e, true);
+                  handleTimelinePointer(e, true);
                 }}
                 onPointerMove={(e) => {
-                  if (!fullScrubRef.current) return;
-                  scrubFullWaveform(e, false);
+                  if (!fullScrubRef.current || !spotsLocked) return;
+                  handleTimelinePointer(e, false);
                 }}
                 onPointerUp={(e) => {
                   fullScrubRef.current = false;
@@ -568,29 +792,7 @@ export function VerifyVaultPlayer({
                 }}
                 className="relative flex h-12 cursor-pointer touch-none items-center gap-[2px] overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-100 px-2 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
               >
-                {duration > 0
-                  ? SLICE_ORDER.map((sliceKey) => {
-                      const w = slices[sliceKey];
-                      const left = Math.min(100, Math.max(0, (w.start / duration) * 100));
-                      const width = Math.min(
-                        100 - left,
-                        Math.max(1.5, ((w.end - w.start) / duration) * 100),
-                      );
-                      const isCurrent = sliceKey === activeSlice;
-                      return (
-                        <div
-                          key={sliceKey}
-                          aria-hidden="true"
-                          className={`pointer-events-none absolute inset-y-0 z-10 ${
-                            isCurrent
-                              ? 'border-x-2 border-amber-400 bg-amber-400/20'
-                              : 'border-x border-dashed border-zinc-400/50 bg-zinc-500/10'
-                          }`}
-                          style={{left: `${left}%`, width: `${width}%`}}
-                        />
-                      );
-                    })
-                  : null}
+                {renderSpotMarkersOverlay()}
                 {FALLBACK_BAR_HEIGHTS.map((heightPct, idx) => (
                   <span
                     key={idx}
@@ -603,9 +805,14 @@ export function VerifyVaultPlayer({
           ) : (
             <div
               role="slider"
-              aria-label={`Scrub ${title} waveform`}
-              aria-valuemin={Math.round(bounds.start)}
-              aria-valuemax={Math.round(bounds.end)}
+              tabIndex={0}
+              aria-label={
+                spotsLocked
+                  ? `Scrub locked spots on ${title}`
+                  : `Click 3 timestamps on ${title} waveform`
+              }
+              aria-valuemin={Math.round(activeWindow.start)}
+              aria-valuemax={Math.round(activeWindow.end)}
               aria-valuenow={Math.round(currentTime)}
               onPointerDown={(e) => {
                 fullScrubRef.current = true;
@@ -614,11 +821,11 @@ export function VerifyVaultPlayer({
                 } catch {
                   // Ignore
                 }
-                scrubFullWaveform(e, true);
+                handleTimelinePointer(e, true);
               }}
               onPointerMove={(e) => {
-                if (!fullScrubRef.current) return;
-                scrubFullWaveform(e, false);
+                if (!fullScrubRef.current || !spotsLocked) return;
+                handleTimelinePointer(e, false);
               }}
               onPointerUp={(e) => {
                 fullScrubRef.current = false;
@@ -633,29 +840,7 @@ export function VerifyVaultPlayer({
               }}
               className="relative min-h-[54px] flex-1 cursor-pointer touch-none overflow-hidden rounded-lg border border-zinc-200/80 bg-white px-1.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]"
             >
-              {duration > 0
-                ? SLICE_ORDER.map((sliceKey) => {
-                    const w = slices[sliceKey];
-                    const left = Math.min(100, Math.max(0, (w.start / duration) * 100));
-                    const width = Math.min(
-                      100 - left,
-                      Math.max(1.5, ((w.end - w.start) / duration) * 100),
-                    );
-                    const isCurrent = sliceKey === activeSlice;
-                    return (
-                      <div
-                        key={sliceKey}
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute inset-y-0 z-10 transition-colors ${
-                          isCurrent
-                            ? 'border-x-2 border-amber-400/90 bg-amber-400/18'
-                            : 'border-x border-dashed border-zinc-400/45 bg-zinc-400/8'
-                        }`}
-                        style={{left: `${left}%`, width: `${width}%`}}
-                      />
-                    );
-                  })
-                : null}
+              {renderSpotMarkersOverlay()}
               {!waveformReady ? (
                 <div className="pointer-events-none absolute inset-0 flex items-center px-3 opacity-50">
                   <div className="h-1.5 w-full animate-pulse rounded-full bg-zinc-200 dark:bg-zinc-800" />
@@ -671,89 +856,144 @@ export function VerifyVaultPlayer({
         </div>
       )}
 
-      {/* Clickable & Scrubbable Active 5s Slice Bar */}
-      <div className="mb-2.5 space-y-1">
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label="Scrub inside active 5 second verification slice"
-          aria-valuemin={0}
-          aria-valuemax={5}
-          aria-valuenow={Math.max(0, Number((currentTime - bounds.start).toFixed(1)))}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-              e.preventDefault();
-              seekToClamped(currentTime + (e.key === 'ArrowRight' ? 0.5 : -0.5));
-            }
-          }}
-          onPointerDown={(e) => {
-            sliceScrubRef.current = true;
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {
-              // Ignore
-            }
-            scrubActiveSliceBar(e);
-          }}
-          onPointerMove={(e) => {
-            if (!sliceScrubRef.current) return;
-            scrubActiveSliceBar(e);
-          }}
-          onPointerUp={(e) => {
-            sliceScrubRef.current = false;
-            try {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            } catch {
-              // Ignore
-            }
-          }}
-          onPointerCancel={() => {
-            sliceScrubRef.current = false;
-          }}
-          className="group/slice relative flex h-4 w-full cursor-pointer touch-none items-center"
-        >
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 transition-all group-hover/slice:h-2 dark:bg-white/[0.08]">
-            <div
-              className="h-full rounded-full transition-[width] duration-75"
-              style={{
-                width: `${inSlicePct}%`,
-                backgroundColor: activeThemeMeta.accentHex,
-              }}
-            />
+      {/* Phase A Picker Action Bar OR Phase B Active 5s Slice Scrubber */}
+      {!spotsLocked ? (
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/8 px-3 py-2">
+          <span className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
+            {pickedSpots.length < 3
+              ? duration > 0
+                ? `Tap ${3 - pickedSpots.length} more spot${3 - pickedSpots.length === 1 ? '' : 's'} along the full track`
+                : 'Loading track timeline...'
+              : 'All 3 spots placed — lock them to enable 5s previews.'}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={pickedSpots.length === 0}
+              onClick={handleResetSpots}
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset Spots</span>
+            </button>
+            <button
+              type="button"
+              disabled={pickedSpots.length !== 3}
+              onClick={handleLockSpots}
+              className="aftloz-accent-bg inline-flex min-h-[30px] items-center gap-1 rounded-lg px-3 text-[11px] font-extrabold shadow-sm hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Check className="h-3 w-3" />
+              <span>Lock 3 Preview Spots</span>
+            </button>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="mb-2.5 space-y-1">
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Scrub inside active 5 second verification spot"
+            aria-valuemin={0}
+            aria-valuemax={5}
+            aria-valuenow={Math.max(0, Number((currentTime - activeWindow.start).toFixed(1)))}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                seekToClamped(currentTime + (e.key === 'ArrowRight' ? 0.5 : -0.5));
+              }
+            }}
+            onPointerDown={(e) => {
+              sliceScrubRef.current = true;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
+              scrubActiveSliceBar(e);
+            }}
+            onPointerMove={(e) => {
+              if (!sliceScrubRef.current) return;
+              scrubActiveSliceBar(e);
+            }}
+            onPointerUp={(e) => {
+              sliceScrubRef.current = false;
+              try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
+            }}
+            onPointerCancel={() => {
+              sliceScrubRef.current = false;
+            }}
+            className="group/slice relative flex h-4 w-full cursor-pointer touch-none items-center"
+          >
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 transition-all group-hover/slice:h-2 dark:bg-white/[0.08]">
+              <div
+                className="h-full rounded-full transition-[width] duration-75"
+                style={{
+                  width: `${inSlicePct}%`,
+                  backgroundColor: activeThemeMeta.accentHex,
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
-      {/* 3 Randomized Non-Overlapping 5-Second Slice Selectors */}
+      {/* 3 Spot Cards */}
       <div className="grid grid-cols-3 gap-1.5">
-        {SLICE_ORDER.map((sliceKey) => {
-          const slice = slices[sliceKey];
-          const selected = activeSlice === sliceKey;
+        {SPOT_INDICES.map((idx) => {
+          const win = spotWindows[idx];
+          const selected = activeSpotIdx === idx;
           return (
             <button
-              key={slice.id}
+              key={idx}
               type="button"
-              onClick={() => void handleSelectAndPlaySlice(slice.id)}
-              className={`flex flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center transition-all ${
-                selected
+              disabled={!win}
+              onClick={() => {
+                if (!win) return;
+                if (spotsLocked) {
+                  void handleSelectAndPlaySpot(idx);
+                } else {
+                  setActiveSpotIdx(idx);
+                }
+              }}
+              className={`flex flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                selected && win
                   ? 'aftloz-accent-soft border-[var(--aftloz-accent-border)] shadow-sm'
                   : 'border-zinc-200/80 bg-white text-zinc-600 hover:border-amber-500/40 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white'
               }`}
             >
-              <span className="text-[11px] font-extrabold">{slice.label}</span>
+              <span className="text-[11px] font-extrabold">Spot {idx + 1}</span>
               <span className="font-mono text-[9px] tabular-nums opacity-75">
-                {formatAudioTime(slice.start)}–{formatAudioTime(slice.end)}
+                {win
+                  ? `${formatAudioTime(win.start)}–${formatAudioTime(win.end)}`
+                  : 'Unpicked'}
               </span>
             </button>
           );
         })}
       </div>
 
-      <div className="mt-2 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
         <span>
-          Slice: {formatAudioTime(currentTime)} / {formatAudioTime(bounds.end)}
+          {spotsLocked
+            ? `Spot ${activeSpotIdx + 1}: ${formatAudioTime(currentTime)} / ${formatAudioTime(activeWindow.end)}`
+            : `Picked: ${pickedSpots.length} / 3 spots`}
         </span>
-        <span>3 random 5s checks · Scrub inside slice</span>
+        {spotsLocked ? (
+          <button
+            type="button"
+            onClick={handleResetSpots}
+            className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-amber-600 hover:underline dark:text-amber-300"
+          >
+            <RotateCcw className="h-2.5 w-2.5" />
+            <span>Reset Spots</span>
+          </button>
+        ) : (
+          <span>Full track locked · 5s spots only</span>
+        )}
       </div>
 
       {errorMsg ? (

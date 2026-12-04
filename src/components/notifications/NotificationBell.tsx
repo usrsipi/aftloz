@@ -11,6 +11,8 @@ import {
   Megaphone,
   MessageSquare,
   MessageSquarePlus,
+  Pause,
+  Play,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
@@ -23,8 +25,9 @@ import {
   X,
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {formatRelativeTime} from '../../lib/formatters';
+import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
+import {isSafeHttpUrl} from '../../lib/validation';
 import {
   groupNotifications,
   isOwnerNotification,
@@ -455,6 +458,136 @@ function describeActivityGroup(
   };
 }
 
+function isBellTradePreviewNotification(n: NotificationRecord): boolean {
+  return (
+    (n.type === 'trade_offer' || n.type === 'trade_duel_offer') &&
+    Boolean(n.metadata?.offeredAudioUrl && isSafeHttpUrl(n.metadata.offeredAudioUrl))
+  );
+}
+
+function BellInlineTradePreview({
+  itemId,
+  mediaUrl,
+  mediaType = 'audio',
+  title,
+  initialDuration = null,
+  activePreviewId,
+  onActivate,
+}: {
+  itemId: string;
+  mediaUrl: string;
+  mediaType?: 'audio' | 'video';
+  title?: string | null;
+  initialDuration?: number | null;
+  activePreviewId: string | null;
+  onActivate: (id: string | null) => void;
+}) {
+  const mediaRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState<number>(
+    initialDuration && initialDuration > 0 ? initialDuration : 0,
+  );
+  const safeUrl = isSafeHttpUrl(mediaUrl) ? mediaUrl : '';
+
+  useEffect(() => {
+    if (activePreviewId !== itemId && playing) {
+      mediaRef.current?.pause();
+      setPlaying(false);
+    }
+  }, [activePreviewId, itemId, playing]);
+
+  useEffect(() => {
+    return () => {
+      mediaRef.current?.pause();
+    };
+  }, []);
+
+  if (!safeUrl) return null;
+
+  const toggle = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const el = mediaRef.current;
+    if (!el) return;
+    if (playing) {
+      el.pause();
+      setPlaying(false);
+      onActivate(null);
+      return;
+    }
+    onActivate(itemId);
+    try {
+      await el.play();
+      setPlaying(true);
+    } catch {
+      setPlaying(false);
+    }
+  };
+
+  const pct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="mt-2 flex items-center gap-2 rounded-lg border border-amber-500/35 bg-white/80 px-2 py-1.5 dark:bg-[#0B0A0E]/90"
+    >
+      <audio
+        ref={mediaRef}
+        src={safeUrl}
+        preload="metadata"
+        controlsList="nodownload"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onEnded={() => {
+          setPlaying(false);
+          setCurrentTime(0);
+          onActivate(null);
+        }}
+        onPause={() => setPlaying(false)}
+        onPlay={() => {
+          onActivate(itemId);
+          setPlaying(true);
+        }}
+        className="hidden"
+      />
+      <button
+        type="button"
+        onClick={(e) => void toggle(e)}
+        aria-label={playing ? `Pause ${title ?? 'offered clip'}` : `Play ${title ?? 'offered clip'}`}
+        className="aftloz-accent-bg flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:brightness-110"
+      >
+        {playing ? (
+          <Pause className="h-3 w-3 fill-current" />
+        ) : (
+          <Play className="ml-0.5 h-3 w-3 fill-current" />
+        )}
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-1.5 text-[10px]">
+          <span className="truncate font-bold text-zinc-900 dark:text-white">
+            {mediaType === 'video' ? 'Video: ' : ''}
+            {title ?? 'Offered Clip'}
+          </span>
+          <span className="shrink-0 font-mono text-[9px] tabular-nums text-zinc-500">
+            {formatAudioTime(currentTime)}
+            {duration > 0 ? `/${formatAudioTime(duration)}` : ''}
+          </span>
+        </div>
+        <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.1]">
+          <div
+            className="aftloz-accent-bg h-full rounded-full transition-[width] duration-75"
+            style={{width: `${pct}%`}}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function NotificationBell({
   isSignedIn,
   notifications,
@@ -480,7 +613,12 @@ export function NotificationBell({
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) setActivePreviewId(null);
+  }, [open]);
 
   const userNotifications = useMemo(
     () => notifications.filter((n) => !isOwnerRequestNotification(n)),
@@ -1065,6 +1203,7 @@ export function NotificationBell({
                   (n.type === 'reaction' ||
                     n.type === 'comment' ||
                     n.type === 'reply');
+                const isTradePreview = isBellTradePreviewNotification(n);
                 const isFriendReq =
                   n.type === 'friend_request' && Boolean(n.friendship_id);
                 const busy = busyId === n.id;
@@ -1087,9 +1226,11 @@ export function NotificationBell({
                         ? `aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50 ${
                             n.is_read ? 'opacity-90' : ''
                           }`
-                        : !n.is_read
-                          ? 'bg-[#00F0FF]/[0.07] hover:bg-[#00F0FF]/[0.11] dark:bg-[#141c2b] dark:hover:bg-[#192235]'
-                          : 'opacity-80 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
+                        : isTradePreview
+                          ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/5 to-transparent ring-1 ring-inset ring-amber-500/40 hover:from-amber-500/16'
+                          : !n.is_read
+                            ? 'bg-[#00F0FF]/[0.07] hover:bg-[#00F0FF]/[0.11] dark:bg-[#141c2b] dark:hover:bg-[#192235]'
+                            : 'opacity-80 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
                     }`}
                   >
                     <UserAvatar
@@ -1097,7 +1238,7 @@ export function NotificationBell({
                       avatarUrl={n.actorProfile?.avatar_url}
                       size="sm"
                       className={`mt-0.5 shrink-0 ${
-                        isFounderVip ? 'border-[#FFB800]' : ''
+                        isFounderVip ? 'border-[#FFB800]' : isTradePreview ? 'border-amber-400' : ''
                       }`}
                     />
                     <div className="relative z-10 min-w-0 flex-1">
@@ -1142,7 +1283,7 @@ export function NotificationBell({
 
                       <p
                         className={`text-xs leading-snug ${
-                          !n.is_read || isFounderVip
+                          !n.is_read || isFounderVip || isTradePreview
                             ? 'font-bold text-zinc-900 dark:text-white'
                             : 'font-medium text-zinc-600 dark:text-zinc-300'
                         }`}
@@ -1153,6 +1294,17 @@ export function NotificationBell({
                         <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                           {subline}
                         </p>
+                      ) : null}
+                      {isTradePreview && n.metadata?.offeredAudioUrl ? (
+                        <BellInlineTradePreview
+                          itemId={n.id}
+                          mediaUrl={n.metadata.offeredAudioUrl}
+                          mediaType={n.metadata.offeredMediaType}
+                          title={n.metadata.offeredTitle}
+                          initialDuration={n.metadata.offeredDurationSeconds}
+                          activePreviewId={activePreviewId}
+                          onActivate={setActivePreviewId}
+                        />
                       ) : null}
                       <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
                         {formatRelativeTime(n.created_at)}

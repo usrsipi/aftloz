@@ -157,7 +157,7 @@ export const crewService = {
 
     if (memErr && isMissingTableError(memErr) && profErr && isMissingColumnError(profErr)) {
       throw new Error(
-        'Run supabase/migrations/004_trades_bans_crews_feedback.sql to enable joining crews.',
+        'Run supabase/schema.sql to enable joining crews.',
       );
     }
 
@@ -332,17 +332,17 @@ export const crewService = {
 
     if (error && isMissingColumnError(error)) {
       throw new Error(
-        'Run supabase/schema_updates.sql and supabase/migrations/002_home_crews_notifications.sql in Supabase SQL Editor.',
+        'Run supabase/schema.sql in Supabase SQL Editor.',
       );
     }
 
     if (error) {
       if (isMissingTableError(error)) {
-        throw new Error('Run supabase/schema_updates.sql to enable Crew Requests.');
+        throw new Error('Run supabase/schema.sql to enable Crew Requests.');
       }
       if ((error.message ?? '').includes('crew_location')) {
         throw new Error(
-          'Run supabase/migrations/002_home_crews_notifications.sql so Crew Location can be left optional.',
+          'Run supabase/schema.sql so Crew Location can be left optional.',
         );
       }
       apiLogger.error('Crew', 'Failed to submit crew request', error);
@@ -549,7 +549,7 @@ export const crewService = {
     if (error) {
       throw new Error(
         error.message ||
-          'Could not delete crew records. Ensure supabase/schema_updates.sql is applied.',
+          'Could not delete crew records. Ensure supabase/schema.sql is applied.',
       );
     }
   },
@@ -640,7 +640,7 @@ export const crewService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/002_home_crews_notifications.sql in Supabase SQL Editor to enable Crew Edit Requests.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Crew Edit Requests.',
         );
       }
       throw new Error(error.message || 'Could not submit crew edit request.');

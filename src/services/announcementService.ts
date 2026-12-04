@@ -57,7 +57,7 @@ export const announcementService = {
     if (error) {
       if (isMissingAnnouncementInfra(error)) {
         throw new Error(
-          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor to broadcast live announcements.',
+          'Run supabase/schema.sql in Supabase SQL Editor to broadcast live announcements.',
         );
       }
       throw new Error(error.message || 'Could not broadcast announcement.');
@@ -72,7 +72,7 @@ export const announcementService = {
     if (error) {
       if (isMissingAnnouncementInfra(error)) {
         throw new Error(
-          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor first.',
+          'Run supabase/schema.sql in Supabase SQL Editor first.',
         );
       }
       throw new Error(error.message || 'Could not clear announcements.');

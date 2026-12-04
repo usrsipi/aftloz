@@ -41,6 +41,7 @@ interface DiscordSidebarProps {
   unreadNotificationsCount: number;
   unreadDmsCount: number;
   incomingTradesCount?: number;
+  ongoingDisputesCount?: number;
   ownerPendingCount: number;
   desktopPanelOpen: boolean;
   mobileDrawerOpen: boolean;
@@ -60,6 +61,7 @@ export function DiscordSidebar({
   unreadNotificationsCount,
   unreadDmsCount,
   incomingTradesCount = 0,
+  ongoingDisputesCount = 0,
   ownerPendingCount,
   desktopPanelOpen,
   mobileDrawerOpen,
@@ -103,6 +105,7 @@ export function DiscordSidebar({
     icon: Icon,
     badge,
     badgeTone = 'accent',
+    statusTag,
     isMobileDrawer,
   }: {
     id: SidebarChannel;
@@ -110,6 +113,7 @@ export function DiscordSidebar({
     icon: typeof Home;
     badge?: number;
     badgeTone?: 'accent' | 'danger' | 'muted' | 'gold';
+    statusTag?: string;
     isMobileDrawer: boolean;
   }) => {
     const active = activeChannel === id;
@@ -146,21 +150,28 @@ export function DiscordSidebar({
           <span className="truncate">{label}</span>
         </span>
 
-        {typeof badge === 'number' && badge > 0 ? (
-          <span
-            className={`relative z-10 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
-              badgeTone === 'danger'
-                ? 'bg-[#FF4D5A] text-white'
-                : badgeTone === 'gold'
-                  ? 'bg-[#FFB800] text-[#05080d]'
-                  : badgeTone === 'muted'
-                    ? 'bg-zinc-200/80 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400'
-                    : 'aftloz-accent-bg'
-            }`}
-          >
-            {badge > 99 ? '99+' : badge}
-          </span>
-        ) : null}
+        <span className="relative z-10 flex shrink-0 items-center gap-1">
+          {statusTag ? (
+            <span className="animate-pulse rounded-full bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-white">
+              {statusTag}
+            </span>
+          ) : null}
+          {typeof badge === 'number' && badge > 0 ? (
+            <span
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
+                badgeTone === 'danger'
+                  ? 'bg-[#FF4D5A] text-white'
+                  : badgeTone === 'gold'
+                    ? 'bg-[#FFB800] text-[#05080d]'
+                    : badgeTone === 'muted'
+                      ? 'bg-zinc-200/80 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400'
+                      : 'aftloz-accent-bg'
+              }`}
+            >
+              {badge > 99 ? '99+' : badge}
+            </span>
+          ) : null}
+        </span>
       </button>
     );
   };
@@ -219,6 +230,7 @@ export function DiscordSidebar({
               icon: ArrowLeftRight,
               badge: incomingTradesCount,
               badgeTone: 'accent',
+              statusTag: ongoingDisputesCount > 0 ? 'Dispute' : undefined,
               isMobileDrawer,
             })}
           </div>

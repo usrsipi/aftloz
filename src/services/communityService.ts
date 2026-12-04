@@ -154,7 +154,7 @@ export const communityService = {
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       if (params.mediaUrl && !validated.body) {
         throw new Error(
-          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to enable GIFs & stickers in Lobby Chat.',
+          'Run supabase/schema.sql to enable GIFs & stickers in Lobby Chat.',
         );
       }
       const fallback = await supabase
@@ -173,7 +173,7 @@ export const communityService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/010_timeouts_instant_end_trade_and_genre_crud.sql to enable Lobby Shoutbox.',
+          'Run supabase/schema.sql to enable Lobby Shoutbox.',
         );
       }
       throw new Error(error.message || 'Could not send shoutbox message.');

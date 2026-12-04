@@ -277,6 +277,22 @@ export function TradeDuelArena({
     });
   }, [room.id, refreshRoom]);
 
+  const isTerminalStage =
+    room.status === 'cancelled' ||
+    room.stage === 'cancelled' ||
+    room.status === 'completed' ||
+    room.stage === 'revealed';
+
+  useEffect(() => {
+    if (isTerminalStage) return;
+    const pollId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshRoom();
+      }
+    }, 3500);
+    return () => window.clearInterval(pollId);
+  }, [isTerminalStage, refreshRoom]);
+
   // 0ms Broadcast channel for live trade chat
   useEffect(() => {
     if (!canConnectRealtime()) return;
@@ -1733,7 +1749,7 @@ export function TradeDuelArena({
                           Step 3 · Verify Vault
                         </h3>
                         <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          Check your partner&apos;s full track with Start, Middle &amp; End 5s slices before unlocking downloads.
+                          Pick 3 spots of your choice on your partner&apos;s full track to verify 5s slices before unlocking downloads.
                         </p>
                       </div>
                     </div>
@@ -1926,7 +1942,53 @@ export function TradeDuelArena({
 
             {/* Stage 1: Side-by-Side Trade Cards */}
             {!isVault && !isVerify && !isRevealed ? (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-3">
+                {isSampling &&
+                Boolean(room.accepted_offer_id) &&
+                room.requester_lock_in !== room.owner_lock_in ? (
+                  <div
+                    role="status"
+                    className="animate-pulse rounded-2xl border border-amber-400/70 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent px-4 py-3 shadow-[0_0_24px_-8px_rgba(245,158,11,0.55)]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-500 dark:text-amber-300">
+                          <ShieldCheck className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                            1 / 2 Approved —{' '}
+                            {partnerLockedIn && !myLockedIn
+                              ? 'Partner Liked This Demo!'
+                              : 'You Liked This Demo'}
+                          </p>
+                          <p className="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">
+                            {partnerLockedIn && !myLockedIn
+                              ? `${getDisplayName(isPostOwner ? room.requesterProfile : room.ownerProfile)} is locked in. Click Like Demo to unlock Step 2: Full-Track Vault.`
+                              : `Waiting for ${getDisplayName(isPostOwner ? room.requesterProfile : room.ownerProfile)} to click Like Demo to unlock Step 2: Full-Track Vault.`}
+                          </p>
+                        </div>
+                      </div>
+                      {isParticipant && partnerLockedIn && !myLockedIn ? (
+                        <button
+                          type="button"
+                          disabled={lockBusy || (isTimedOut && !isOwnerActor)}
+                          onClick={() => void handleToggleLockIn()}
+                          className="aftloz-accent-bg inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-md hover:brightness-110 disabled:opacity-50"
+                        >
+                          {lockBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Check className="h-3.5 w-3.5" />
+                          )}
+                          <span>Like Demo (Unlock Step 2)</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="grid gap-3 md:grid-cols-2">
                 {/* Owner Track Card */}
                 <div className="rounded-2xl border border-amber-500/35 bg-white p-3.5 dark:bg-[#0B0A0E]">
                   <div className="flex items-center justify-between gap-2">
@@ -2441,15 +2503,37 @@ export function TradeDuelArena({
                   ) : null}
                 </div>
               </div>
+              </div>
             ) : null}
           </div>
 
           {/* Pinned Minimal Stage 1 Action Bar */}
           {isSampling && isParticipant ? (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-zinc-200/80 bg-white px-4 py-2.5 dark:border-amber-500/20 dark:bg-[#0B0A0E]">
+            <div
+              className={`flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border bg-white px-4 py-2.5 transition-colors dark:bg-[#0B0A0E] ${
+                Boolean(room.accepted_offer_id) &&
+                room.requester_lock_in !== room.owner_lock_in
+                  ? 'border-amber-400/70 shadow-[0_0_20px_-8px_rgba(245,158,11,0.5)]'
+                  : 'border-zinc-200/80 dark:border-amber-500/20'
+              }`}
+            >
               <div className="flex items-center gap-2 text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                <ShieldCheck className="aftloz-accent-text h-4 w-4 shrink-0" />
-                <span>
+                <ShieldCheck
+                  className={`h-4 w-4 shrink-0 ${
+                    Boolean(room.accepted_offer_id) &&
+                    room.requester_lock_in !== room.owner_lock_in
+                      ? 'animate-pulse text-amber-400'
+                      : 'aftloz-accent-text'
+                  }`}
+                />
+                <span
+                  className={
+                    Boolean(room.accepted_offer_id) &&
+                    room.requester_lock_in !== room.owner_lock_in
+                      ? 'font-extrabold text-amber-600 dark:text-amber-300'
+                      : ''
+                  }
+                >
                   {(room.requester_lock_in ? 1 : 0) + (room.owner_lock_in ? 1 : 0)} / 2
                   Approved
                 </span>

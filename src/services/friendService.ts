@@ -190,7 +190,7 @@ export const friendService = {
 
     if (error) {
       if (isMissingTableError(error)) {
-        throw new Error('Run supabase/schema_updates.sql to enable Friends.');
+        throw new Error('Run supabase/schema.sql to enable Friends.');
       }
       throw new Error(error.message || 'Could not send friend request.');
     }

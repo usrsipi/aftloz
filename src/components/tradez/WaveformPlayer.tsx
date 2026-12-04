@@ -8,7 +8,15 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {motion} from 'motion/react';
-import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useTheme} from '../../context/ThemeContext';
@@ -129,21 +137,42 @@ export function WaveformPlayer({
   const trackMetaRef = useRef(trackMeta);
   trackMetaRef.current = trackMeta;
 
+  // Probe audio duration eagerly from metadata when no duration prop is known yet
+  useEffect(() => {
+    if (!safeUrl || localDuration > 0 || (initialDurationSeconds && initialDurationSeconds > 0)) {
+      return;
+    }
+    let cancelled = false;
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    probe.crossOrigin = 'anonymous';
+    const onMeta = () => {
+      if (cancelled) return;
+      if (Number.isFinite(probe.duration) && probe.duration > 0) {
+        setLocalDuration(probe.duration);
+      }
+    };
+    probe.addEventListener('loadedmetadata', onMeta);
+    probe.src = safeUrl;
+    return () => {
+      cancelled = true;
+      probe.removeEventListener('loadedmetadata', onMeta);
+      probe.src = '';
+    };
+  }, [safeUrl, localDuration, initialDurationSeconds]);
+
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const intersecting = entries.some((entry) => entry.isIntersecting);
-        if (intersecting) {
+        if (entries.some((entry) => entry.isIntersecting)) {
           setIsVisible(true);
-        } else if (!isPlayingRef.current) {
-          setIsVisible(false);
-          setWaveformReady(false);
+          observer.disconnect();
         }
       },
-      {rootMargin: '360px 0px'},
+      {rootMargin: '400px 0px'},
     );
 
     observer.observe(el);
@@ -167,8 +196,8 @@ export function WaveformPlayer({
       barGap: 2,
       barRadius: 3,
       height: 46,
-      interact: true,
-      dragToSeek: true,
+      interact: false,
+      dragToSeek: false,
       normalize: true,
       fillParent: true,
     });
@@ -192,27 +221,6 @@ export function WaveformPlayer({
         } catch {
           // Ignore sync failure
         }
-      }
-    });
-
-    ws.on('interaction', (newTime) => {
-      if (destroyed || !Number.isFinite(newTime)) return;
-      if (isActiveRef.current) {
-        seekTo(newTime);
-      } else {
-        requestPlay(trackId, trackMetaRef.current, newTime);
-      }
-    });
-
-    ws.on('drag', (relativeX) => {
-      if (destroyed || !Number.isFinite(relativeX)) return;
-      const dur = ws.getDuration();
-      if (!Number.isFinite(dur) || dur <= 0) return;
-      const nextTime = Math.max(0, Math.min(dur, relativeX * dur));
-      if (isActiveRef.current) {
-        seekTo(nextTime);
-      } else {
-        requestPlay(trackId, trackMetaRef.current, nextTime);
       }
     });
 
@@ -293,6 +301,47 @@ export function WaveformPlayer({
     } else {
       requestPlay(trackId, trackMeta, target);
     }
+    try {
+      wavesurferRef.current?.setTime(target);
+    } catch {
+      // Safe fallback
+    }
+  };
+
+  const handleWaveformPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (effectiveDuration <= 0) return;
+    isScrubbingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    seekByClientX(e.clientX, e.currentTarget);
+  };
+
+  const handleWaveformPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isScrubbingRef.current) return;
+    seekByClientX(e.clientX, e.currentTarget);
+  };
+
+  const handleWaveformPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    isScrubbingRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleWaveformKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (effectiveDuration <= 0) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' ? 2 : -2;
+      const next = Math.min(effectiveDuration, Math.max(0, currentTime + delta));
+      if (isActive) seekTo(next);
+      else requestPlay(trackId, trackMeta, next);
+    }
   };
 
   const handleVolumeChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -361,43 +410,26 @@ export function WaveformPlayer({
 
         <div className="min-w-0 flex-1">
           {!fallbackMode ? (
-            <div className="relative min-h-[46px] w-full">
+            <div
+              role={effectiveDuration > 0 ? 'slider' : undefined}
+              tabIndex={effectiveDuration > 0 ? 0 : undefined}
+              aria-label={`Seek ${trackTitle}`}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(effectiveDuration)}
+              aria-valuenow={Math.round(currentTime)}
+              onKeyDown={handleWaveformKeyDown}
+              onPointerDown={handleWaveformPointerDown}
+              onPointerMove={handleWaveformPointerMove}
+              onPointerUp={handleWaveformPointerUp}
+              onPointerCancel={() => {
+                isScrubbingRef.current = false;
+              }}
+              className={`relative min-h-[46px] w-full select-none ${
+                effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'
+              }`}
+            >
               {!waveformReady ? (
-                <div
-                  role={effectiveDuration > 0 ? 'slider' : undefined}
-                  aria-label={`Seek ${trackTitle}`}
-                  aria-valuemin={0}
-                  aria-valuemax={Math.round(effectiveDuration)}
-                  aria-valuenow={Math.round(currentTime)}
-                  onPointerDown={(e) => {
-                    if (effectiveDuration <= 0) return;
-                    isScrubbingRef.current = true;
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      // Ignore
-                    }
-                    seekByClientX(e.clientX, e.currentTarget);
-                  }}
-                  onPointerMove={(e) => {
-                    if (!isScrubbingRef.current) return;
-                    seekByClientX(e.clientX, e.currentTarget);
-                  }}
-                  onPointerUp={(e) => {
-                    isScrubbingRef.current = false;
-                    try {
-                      e.currentTarget.releasePointerCapture(e.pointerId);
-                    } catch {
-                      // Ignore
-                    }
-                  }}
-                  onPointerCancel={() => {
-                    isScrubbingRef.current = false;
-                  }}
-                  className={`absolute inset-0 z-10 flex items-center gap-[2px] px-0.5 ${
-                    effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'pointer-events-none opacity-55'
-                  }`}
-                >
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center gap-[2px] px-0.5 opacity-80">
                   {FALLBACK_WAVE_BARS.map((heightPct, idx) => {
                     const barPct = ((idx + 0.5) / FALLBACK_WAVE_BARS.length) * 100;
                     const played = barPct <= progressPercent;
@@ -421,12 +453,11 @@ export function WaveformPlayer({
               ) : null}
               <div
                 ref={waveformRef}
-                aria-label={`Waveform for ${trackTitle}`}
+                aria-hidden="true"
                 style={{
-                  touchAction: 'pan-y',
                   filter: isPlaying ? `drop-shadow(0 0 8px ${activeThemeMeta.accentHex}88)` : undefined,
                 }}
-                className="w-full cursor-pointer transition-[filter] duration-200"
+                className="pointer-events-none w-full transition-[filter] duration-200"
               />
             </div>
           ) : (
@@ -438,38 +469,10 @@ export function WaveformPlayer({
               aria-valuemin={0}
               aria-valuemax={Math.round(effectiveDuration)}
               aria-valuenow={Math.round(currentTime)}
-              onKeyDown={(e) => {
-                if (effectiveDuration <= 0) return;
-                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  const delta = e.key === 'ArrowRight' ? 2 : -2;
-                  const next = Math.min(effectiveDuration, Math.max(0, currentTime + delta));
-                  if (isActive) seekTo(next);
-                  else requestPlay(trackId, trackMeta, next);
-                }
-              }}
-              onPointerDown={(e) => {
-                if (effectiveDuration <= 0) return;
-                isScrubbingRef.current = true;
-                try {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                } catch {
-                  // Ignore
-                }
-                seekByClientX(e.clientX, e.currentTarget);
-              }}
-              onPointerMove={(e) => {
-                if (!isScrubbingRef.current) return;
-                seekByClientX(e.clientX, e.currentTarget);
-              }}
-              onPointerUp={(e) => {
-                isScrubbingRef.current = false;
-                try {
-                  e.currentTarget.releasePointerCapture(e.pointerId);
-                } catch {
-                  // Ignore
-                }
-              }}
+              onKeyDown={handleWaveformKeyDown}
+              onPointerDown={handleWaveformPointerDown}
+              onPointerMove={handleWaveformPointerMove}
+              onPointerUp={handleWaveformPointerUp}
               onPointerCancel={() => {
                 isScrubbingRef.current = false;
               }}
@@ -546,18 +549,20 @@ export function WaveformPlayer({
                     <Volume2 className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
                   )}
                 </button>
-                <div className="w-0 overflow-hidden opacity-0 transition-all duration-200 ease-out group-hover/vol:w-20 group-hover/vol:opacity-100 group-focus-within/vol:w-20 group-focus-within/vol:opacity-100 sm:group-hover/vol:w-24 sm:group-focus-within/vol:w-24">
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={defaultVolume}
-                    onChange={handleVolumeChange}
-                    aria-label={`Volume for ${trackTitle}`}
-                    style={{accentColor: activeThemeMeta.accentHex}}
-                    className="ml-1 mr-1.5 h-2 w-16 sm:w-20 cursor-pointer"
-                  />
+                <div className="pointer-events-none absolute bottom-full right-0 z-20 pb-2 opacity-0 translate-y-1 transition-all duration-150 group-hover/vol:pointer-events-auto group-hover/vol:translate-y-0 group-hover/vol:opacity-100 group-focus-within/vol:pointer-events-auto group-focus-within/vol:translate-y-0 group-focus-within/vol:opacity-100">
+                  <div className="flex items-center rounded-xl border border-zinc-200/90 bg-white/95 px-2.5 py-2 shadow-xl backdrop-blur-md dark:border-white/[0.12] dark:bg-[#100F14]/95">
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={defaultVolume}
+                      onChange={handleVolumeChange}
+                      aria-label={`Volume for ${trackTitle}`}
+                      style={{accentColor: activeThemeMeta.accentHex}}
+                      className="aftloz-scrub h-2 w-24 cursor-pointer"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

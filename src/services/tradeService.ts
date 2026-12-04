@@ -375,7 +375,7 @@ export const tradeService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/006_audio_crop_owner_sync_achievements_themes.sql in Supabase SQL Editor first.',
+          'Run supabase/schema.sql in Supabase SQL Editor first.',
         );
       }
       throw new Error(error.message || 'Could not update trade room expiry timer.');
@@ -679,7 +679,7 @@ export const tradeService = {
     if (error && isMissingColumnError(error)) {
       if (!params.targetTrackId) {
         throw new Error(
-          'Run supabase/migrations/012_single_upload_escrow_bounties_dedup.sql in Supabase SQL Editor to enable Want List trades.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Want List trades.',
         );
       }
       const legacyPayload = {...insertPayload};
@@ -698,7 +698,7 @@ export const tradeService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/004 and 005 in Supabase SQL Editor to enable Trades.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Trades.',
         );
       }
       throw new Error(error.message || 'Could not send trade request.');
@@ -752,6 +752,9 @@ export const tradeService = {
         trackTitle: params.targetTrackTitle,
         mediaType: params.targetMediaType ?? 'audio',
         offeredTitle: hasMediaUrl ? finalOfferedTitle : undefined,
+        offeredAudioUrl: hasMediaUrl ? (params.offeredAudioUrl ?? undefined) : undefined,
+        offeredMediaType: hasMediaUrl ? (params.offeredMediaType ?? 'audio') : undefined,
+        offeredDurationSeconds: hasMediaUrl ? (params.offeredDurationSeconds ?? null) : undefined,
         preview:
           validated.message ??
           (hasMediaUrl
@@ -833,7 +836,7 @@ export const tradeService = {
         if (roomErr) {
           if (isMissingTableError(roomErr)) {
             throw new Error(
-              'Run supabase/migrations/005_permanent_owner_duel_trades_achievements.sql in Supabase SQL Editor to open Trade Rooms.',
+              'Run supabase/schema.sql in Supabase SQL Editor to open Trade Rooms.',
             );
           }
           throw new Error(roomErr.message || 'Could not create trade room.');
@@ -842,24 +845,14 @@ export const tradeService = {
         roomId = (newRoom as {id: string}).id;
 
         if (params.offer.offered_audio_url && isSafeHttpUrl(params.offer.offered_audio_url)) {
-          let {data: insertedRoomOffer, error: offerCopyErr} = await supabase
+          const {data: existingRoomOffers} = await supabase
             .from('trade_room_offers')
-            .insert({
-              room_id: roomId,
-              sender_id: params.offer.sender_id,
-              sender_provider: params.offer.sender_provider,
-              attempt_number: 1,
-              title: params.offer.offered_title || 'Initial Offer',
-              media_url: params.offer.offered_audio_url,
-              media_type: params.offer.offered_media_type ?? 'audio',
-              duration_seconds: params.offer.duration_seconds ?? null,
-              status: 'pending',
-            })
             .select('id')
-            .single();
+            .eq('room_id', roomId)
+            .limit(1);
 
-          if (offerCopyErr && isMissingColumnError(offerCopyErr)) {
-            const retryCopy = await supabase
+          if (!existingRoomOffers || existingRoomOffers.length === 0) {
+            let {data: insertedRoomOffer, error: offerCopyErr} = await supabase
               .from('trade_room_offers')
               .insert({
                 room_id: roomId,
@@ -869,20 +862,53 @@ export const tradeService = {
                 title: params.offer.offered_title || 'Initial Offer',
                 media_url: params.offer.offered_audio_url,
                 media_type: params.offer.offered_media_type ?? 'audio',
+                duration_seconds: params.offer.duration_seconds ?? null,
                 status: 'pending',
               })
               .select('id')
               .single();
-            insertedRoomOffer = retryCopy.data;
-          }
 
-          if (insertedRoomOffer?.id) {
-            await supabase
-              .rpc('copy_trade_offer_vault_to_room_offer', {
-                p_trade_offer_id: params.offer.id,
-                p_room_offer_id: insertedRoomOffer.id,
-              })
-              .then(() => undefined, () => undefined);
+            if (offerCopyErr && isMissingColumnError(offerCopyErr)) {
+              const retryCopy = await supabase
+                .from('trade_room_offers')
+                .insert({
+                  room_id: roomId,
+                  sender_id: params.offer.sender_id,
+                  sender_provider: params.offer.sender_provider,
+                  attempt_number: 1,
+                  title: params.offer.offered_title || 'Initial Offer',
+                  media_url: params.offer.offered_audio_url,
+                  media_type: params.offer.offered_media_type ?? 'audio',
+                  status: 'pending',
+                })
+                .select('id')
+                .single();
+              insertedRoomOffer = retryCopy.data;
+              offerCopyErr = retryCopy.error;
+            }
+
+            if (offerCopyErr) {
+              apiLogger.error('Trades', 'Failed to copy initial offer into trade room', offerCopyErr, {
+                roomId,
+                tradeOfferId: params.offer.id,
+              });
+            }
+
+            if (insertedRoomOffer?.id) {
+              const {error: vaultCopyErr} = await supabase.rpc(
+                'copy_trade_offer_vault_to_room_offer',
+                {
+                  p_trade_offer_id: params.offer.id,
+                  p_room_offer_id: insertedRoomOffer.id,
+                },
+              );
+              if (vaultCopyErr) {
+                apiLogger.warn('Trades', 'Optional vault copy skipped for room offer', {
+                  roomId,
+                  message: vaultCopyErr.message,
+                });
+              }
+            }
           }
         }
       }
@@ -996,6 +1022,9 @@ export const tradeService = {
         tradeRoomId: params.roomId,
         trackTitle: params.targetTrackTitle,
         offeredTitle: validated.title,
+        offeredAudioUrl: params.mediaUrl,
+        offeredMediaType: params.mediaType,
+        offeredDurationSeconds: params.durationSeconds ?? null,
         mediaType: params.mediaType,
       },
     });
@@ -1206,7 +1235,7 @@ export const tradeService = {
     if (error) {
       if (isMissingColumnError(error)) {
         throw new Error(
-          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql in Supabase SQL Editor to enable Step 2 Full-Track Vault uploads.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable Step 2 Full-Track Vault uploads.',
         );
       }
       throw new Error(error.message || 'Could not upload full track to Vault.');
@@ -1258,7 +1287,7 @@ export const tradeService = {
     if (error) {
       if (isMissingColumnError(error)) {
         throw new Error(
-          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql in Supabase SQL Editor to confirm Verify Vault.',
+          'Run supabase/schema.sql in Supabase SQL Editor to confirm Verify Vault.',
         );
       }
       throw new Error(error.message || 'Could not confirm full track verification.');
@@ -1371,7 +1400,7 @@ export const tradeService = {
       if (retry.error) {
         if (isMissingColumnError(retry.error)) {
           throw new Error(
-            'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor to enable fake report disputes.',
+            'Run supabase/schema.sql in Supabase SQL Editor to enable fake report disputes.',
           );
         }
         throw new Error(retry.error.message || 'Could not submit fake track report.');
@@ -1460,11 +1489,43 @@ export const tradeService = {
     const rooms = (data as TradeRoomRecord[] | null) ?? [];
     if (rooms.length === 0) return [];
 
-    const maps = await fetchProfilesAndTracksMaps({
-      userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
-      trackIds: rooms.map((r) => r.target_track_id),
-      bountyIds: rooms.map((r) => r.target_bounty_id),
-    });
+    const roomIds = rooms.map((r) => r.id);
+    const [maps, offersRes, msgsRes] = await Promise.all([
+      fetchProfilesAndTracksMaps({
+        userIds: rooms.flatMap((r) => [r.requester_id, r.owner_id]),
+        trackIds: rooms.map((r) => r.target_track_id),
+        bountyIds: rooms.map((r) => r.target_bounty_id),
+      }),
+      supabase
+        .from('trade_room_offers')
+        .select('*')
+        .in('room_id', roomIds)
+        .order('attempt_number', {ascending: true}),
+      supabase
+        .from('trade_room_messages')
+        .select('*')
+        .in('room_id', roomIds)
+        .order('created_at', {ascending: true}),
+    ]);
+
+    const offersByRoom = new Map<string, TradeRoomOfferRecord[]>();
+    for (const o of (offersRes.data as TradeRoomOfferRecord[] | null) ?? []) {
+      const list = offersByRoom.get(o.room_id) ?? [];
+      list.push(o);
+      offersByRoom.set(o.room_id, list);
+    }
+
+    const messagesByRoom = new Map<string, TradeRoomMessageRecord[]>();
+    for (const m of (msgsRes.data as TradeRoomMessageRecord[] | null) ?? []) {
+      const list = messagesByRoom.get(m.room_id) ?? [];
+      list.push({
+        ...m,
+        senderProfile:
+          maps.profileMap.get(profileKey(m.sender_id, m.sender_provider)) ??
+          buildFallbackProfile(m.sender_id, m.sender_provider),
+      });
+      messagesByRoom.set(m.room_id, list);
+    }
 
     return rooms.map((room) => ({
       ...room,
@@ -1483,14 +1544,14 @@ export const tradeService = {
       targetBounty: room.target_bounty_id
         ? maps.bountyMap.get(room.target_bounty_id) ?? null
         : null,
-      offers: [],
-      messages: [],
+      offers: offersByRoom.get(room.id) ?? [],
+      messages: messagesByRoom.get(room.id) ?? [],
     }));
   },
 
   async ownerResolveTradeDispute(params: {
     room: TradeRoomWithDetails;
-    action: 'cancel_refund' | 'clear_dispute';
+    action: 'cancel_refund' | 'clear_dispute' | 'flag_scammer';
     actorId: string;
     actorProvider: AuthProviderType;
   }): Promise<TradeRoomRecord> {
@@ -1508,7 +1569,7 @@ export const tradeService = {
         msg.includes('could not find the function')
       ) {
         throw new Error(
-          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor to resolve disputes.',
+          'Run supabase/schema.sql in Supabase SQL Editor to resolve disputes.',
         );
       }
       throw new Error(error.message || 'Could not resolve trade dispute.');
@@ -1521,9 +1582,11 @@ export const tradeService = {
       'Trade Vault';
 
     const preview =
-      params.action === 'cancel_refund'
-        ? 'Owner cancelled the disputed trade and locked downloads.'
-        : 'Owner cleared the dispute. Both participants can resume Verify Vault.';
+      params.action === 'flag_scammer'
+        ? 'Owner flagged a scammer, cancelled the trade, and locked downloads.'
+        : params.action === 'cancel_refund'
+          ? 'Owner cancelled the disputed trade and locked downloads.'
+          : 'Owner cleared the dispute. Both participants can resume Verify Vault.';
 
     const participants = [
       {id: params.room.owner_id, prov: params.room.owner_provider},
@@ -1696,7 +1759,7 @@ export const tradeService = {
     if (error && isMissingColumnError(error) && (validated.mediaUrl || validated.mediaType)) {
       if (!validated.body) {
         throw new Error(
-          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to send GIFs and Stickers in trade chat.',
+          'Run supabase/schema.sql to send GIFs and Stickers in trade chat.',
         );
       }
       const fallback = await supabase
@@ -1883,7 +1946,7 @@ export const tradeService = {
     if (error) {
       if (isMissingTableError(error)) {
         throw new Error(
-          'Run supabase/migrations/010_timeouts_instant_end_trade_and_genre_crud.sql to enable the Want List.',
+          'Run supabase/schema.sql to enable the Want List.',
         );
       }
       throw new Error(error.message || 'Could not post bounty.');

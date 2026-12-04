@@ -1,14 +1,18 @@
 import {
   AlertTriangle,
+  Ban,
   Bell,
   Check,
   CheckCheck,
   CheckSquare,
   Crown,
+  FileAudio,
+  FileVideo,
   Image as ImageIcon,
   Loader2,
   MapPin,
   Megaphone,
+  MessageCircle,
   MessageSquarePlus,
   Pencil,
   Plus,
@@ -16,6 +20,7 @@ import {
   Square,
   Tag,
   Trash2,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -29,8 +34,9 @@ import {
   type FormEvent,
 } from 'react';
 import {useToast} from '../../context/ToastContext';
-import {formatRelativeTime} from '../../lib/formatters';
+import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
+import {authService} from '../../services/authService';
 import {
   crewRequestSchema,
   genreNameSchema,
@@ -58,9 +64,13 @@ import type {
   SiteRequestRecord,
   SiteRequestStatus,
   TradeRoomWithDetails,
+  ModerationDurationUnit,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {RichMediaAttachment} from '../interactions/RichMediaAttachment';
+import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
+import {WaveformPlayer} from '../tradez/WaveformPlayer';
 
 type OwnerMainTab = 'crews' | 'genres' | 'disputes' | 'site_requests' | 'alerts';
 type CrewFilterTab = 'pending' | 'approved' | 'rejected';
@@ -135,6 +145,10 @@ export function OwnerHubView({
   const [loading, setLoading] = useState(true);
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [flagRoomId, setFlagRoomId] = useState<string | null>(null);
+  const [flagSide, setFlagSide] = useState<'owner' | 'requester'>('requester');
+  const [flagPresetIdx, setFlagPresetIdx] = useState<number>(1);
+  const [flagReason, setFlagReason] = useState('Verify Vault scam / fake file upload');
   const [selectedCrewIds, setSelectedCrewIds] = useState<Set<string>>(() => new Set());
   const [deletingIds, setDeletingIds] = useState(false);
   const [confirmDeleteAllCrewsTab, setConfirmDeleteAllCrewsTab] = useState<
@@ -769,27 +783,59 @@ export function OwnerHubView({
     }
   };
 
+  const BAN_PRESETS = [
+    {label: '24 Hours', amount: 1, unit: 'days' as ModerationDurationUnit},
+    {label: '7 Days', amount: 7, unit: 'days' as ModerationDurationUnit},
+    {label: '30 Days', amount: 30, unit: 'days' as ModerationDurationUnit},
+    {label: '1 Year', amount: 1, unit: 'years' as ModerationDurationUnit},
+    {label: '10 Years', amount: 10, unit: 'years' as ModerationDurationUnit},
+  ];
+
   const handleResolveDispute = async (
     room: TradeRoomWithDetails,
-    action: 'cancel_refund' | 'clear_dispute',
+    action: 'cancel_refund' | 'clear_dispute' | 'flag_scammer',
+    targetUserId?: string,
+    targetProvider?: AuthProviderType,
   ) => {
     if (!userId || !provider || busyId) return;
     setBusyId(room.id);
     const prev = disputedRooms;
     setDisputedRooms((curr) => curr.filter((r) => r.id !== room.id));
     try {
-      await tradeService.ownerResolveTradeDispute({
-        room,
-        action,
-        actorId: userId,
-        actorProvider: provider,
-      });
+      if (action === 'flag_scammer' && targetUserId && targetProvider) {
+        const preset = BAN_PRESETS[flagPresetIdx] ?? BAN_PRESETS[1];
+        await Promise.all([
+          tradeService.ownerResolveTradeDispute({
+            room,
+            action: 'flag_scammer',
+            actorId: userId,
+            actorProvider: provider,
+          }),
+          authService.applyModerationAction({
+            targetUserId,
+            targetProvider,
+            mode: 'temp_ban',
+            amount: preset.amount,
+            unit: preset.unit,
+            reason: flagReason,
+          }),
+        ]);
+        showSuccess('Scammer flagged, trade cancelled, and user banned');
+      } else {
+        await tradeService.ownerResolveTradeDispute({
+          room,
+          action: action === 'clear_dispute' ? 'clear_dispute' : 'cancel_refund',
+          actorId: userId,
+          actorProvider: provider,
+        });
+        showSuccess(
+          action === 'clear_dispute'
+            ? 'Dispute cleared & Verify Vault resumed'
+            : 'Trade cancelled & locked',
+        );
+      }
       onDataChanged?.();
-      showSuccess(
-        action === 'cancel_refund'
-          ? 'Trade cancelled & locked'
-          : 'Dispute cleared & Verify Vault resumed',
-      );
+      setFlagRoomId(null);
     } catch (err) {
       setDisputedRooms(prev);
       showError('Could not resolve dispute', err);
@@ -2193,7 +2239,7 @@ export function OwnerHubView({
         </div>
       ) : null}
 
-      {/* Sub-tab 3: Trade Disputes */}
+      {/* Sub-tab 3: Trade Disputes / Admin Trade Dispute Inspector */}
       {mainTab === 'disputes' ? (
         <div className="space-y-4">
           {loading ? (
@@ -2212,7 +2258,7 @@ export function OwnerHubView({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-5">
               {disputedRooms.map((room) => {
                 const busy = busyId === room.id;
                 const reporterId = room.disputed_by_id ?? room.verify_reported_by;
@@ -2228,33 +2274,68 @@ export function OwnerHubView({
                   room.targetBounty?.looking_for ??
                   'Trade Room';
 
+                const isFlagging = flagRoomId === room.id;
+
+                const ownerSafeUrl = room.owner_full_track_url && isSafeHttpUrl(room.owner_full_track_url) ? room.owner_full_track_url : '';
+                const requesterSafeUrl = room.requester_full_track_url && isSafeHttpUrl(room.requester_full_track_url) ? room.requester_full_track_url : '';
+
                 return (
                   <article
                     key={room.id}
-                    className="rounded-2xl border border-red-500/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                    className="overflow-hidden rounded-2xl border border-red-500/45 bg-white shadow-xl dark:bg-[var(--aftloz-surface)]"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md border border-red-500/55 bg-red-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-red-500 dark:text-red-300">
-                            Verify Vault Dispute
-                          </span>
-                          <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                            {getDisplayName(room.ownerProfile)} ↔{' '}
-                            {getDisplayName(room.requesterProfile)}
-                          </span>
+                    {/* Header bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-red-500/10 px-5 py-3.5 dark:border-[#1f2432] dark:bg-red-500/15">
+                      <div className="flex items-center gap-2.5">
+                        <span className="rounded-md border border-red-500/55 bg-red-500/20 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-red-600 dark:text-red-300">
+                          Verify Vault Dispute
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => room.ownerProfile?.username && onNavigateToProfile(room.ownerProfile.username)}
+                            className="flex items-center gap-1.5 hover:underline"
+                          >
+                            <UserAvatar
+                              username={room.ownerProfile?.username}
+                              avatarUrl={room.ownerProfile?.avatar_url}
+                              size="sm"
+                            />
+                            <span className="font-display text-xs font-bold text-zinc-900 dark:text-white">
+                              {getDisplayName(room.ownerProfile)}
+                            </span>
+                            <ProviderBadge provider={room.owner_provider} />
+                          </button>
+                          <span className="text-xs text-zinc-400">↔</span>
+                          <button
+                            type="button"
+                            onClick={() => room.requesterProfile?.username && onNavigateToProfile(room.requesterProfile.username)}
+                            className="flex items-center gap-1.5 hover:underline"
+                          >
+                            <UserAvatar
+                              username={room.requesterProfile?.username}
+                              avatarUrl={room.requesterProfile?.avatar_url}
+                              size="sm"
+                            />
+                            <span className="font-display text-xs font-bold text-zinc-900 dark:text-white">
+                              {getDisplayName(room.requesterProfile)}
+                            </span>
+                            <ProviderBadge provider={room.requester_provider} />
+                          </button>
                         </div>
+                      </div>
 
-                        <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                          Target: <strong>{tradeTitle}</strong> ·{' '}
-                          <span className="font-mono text-[11px] text-zinc-400">
-                            {room.disputed_at ? formatRelativeTime(room.disputed_at) : 'Active'}
-                          </span>
-                        </p>
+                      <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {room.disputed_at ? formatRelativeTime(room.disputed_at) : 'Active'}
+                      </span>
+                    </div>
 
-                        <div className="rounded-xl border border-red-500/30 bg-red-500/8 p-3 text-xs">
+                    <div className="space-y-4 p-5">
+                      {/* Dispute & Counter Dispute Callouts */}
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        <div className="rounded-xl border border-red-500/30 bg-red-500/8 p-3.5 text-xs">
                           <p className="font-bold text-red-600 dark:text-red-300">
-                            Initial report by {getDisplayName(reporterProfile, 'Participant')}:
+                            Reported by {getDisplayName(reporterProfile, 'Participant')}:
                           </p>
                           <p className="mt-1 text-zinc-800 dark:text-zinc-100">
                             &ldquo;{room.dispute_reason ?? room.verify_report_reason ?? 'Mismatched or fake file'}&rdquo;
@@ -2262,7 +2343,7 @@ export function OwnerHubView({
                         </div>
 
                         {room.counter_dispute_reason ? (
-                          <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3 text-xs">
+                          <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3.5 text-xs">
                             <p className="font-bold text-amber-700 dark:text-amber-300">
                               Counter-report by {getDisplayName(counterProfile, 'Partner')}:
                             </p>
@@ -2270,33 +2351,341 @@ export function OwnerHubView({
                               &ldquo;{room.counter_dispute_reason}&rdquo;
                             </p>
                           </div>
-                        ) : null}
+                        ) : (
+                          <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs text-zinc-500 dark:border-[#1f2432] dark:bg-black/20 dark:text-zinc-400">
+                            <p className="font-bold text-zinc-700 dark:text-zinc-300">Counter-report:</p>
+                            <p className="mt-1">No counter-reason submitted by partner.</p>
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      {/* Step 1 Demo Evidence */}
+                      <div>
+                        <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          Step 1 Sample / Demo Evidence
+                        </h3>
+                        <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
+                          {room.targetTrack ? (
+                            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                              <p className="text-[11px] font-bold text-zinc-500">Target Track Demo</p>
+                              <p className="font-display text-xs font-bold text-zinc-900 dark:text-white">
+                                {room.targetTrack.title}
+                              </p>
+                              <div className="mt-2">
+                                {room.targetTrack.media_type === 'video' ? (
+                                  <VideoSnippetPlayer
+                                    trackId={room.targetTrack.id}
+                                    videoUrl={room.targetTrack.audio_url}
+                                    initialDurationSeconds={room.targetTrack.duration_seconds}
+                                    title={room.targetTrack.title}
+                                  />
+                                ) : (
+                                  <WaveformPlayer
+                                    trackId={room.targetTrack.id}
+                                    audioUrl={room.targetTrack.audio_url}
+                                    initialDurationSeconds={room.targetTrack.duration_seconds}
+                                    trackTitle={room.targetTrack.title}
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {room.offers && room.offers.length > 0 ? (
+                            <div className="space-y-2">
+                              <p className="text-[11px] font-bold text-zinc-500">Exchanged Offers ({room.offers.length})</p>
+                              {room.offers.map((offer) => (
+                                <div key={offer.id} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="font-bold text-zinc-900 dark:text-white">{offer.title}</span>
+                                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                                      offer.status === 'accepted' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                    }`}>
+                                      {offer.status}
+                                    </span>
+                                  </div>
+                                  <div className="mt-2">
+                                    {offer.media_type === 'video' ? (
+                                      <VideoSnippetPlayer
+                                        trackId={offer.id}
+                                        videoUrl={offer.media_url}
+                                        initialDurationSeconds={offer.duration_seconds}
+                                        title={offer.title}
+                                      />
+                                    ) : (
+                                      <WaveformPlayer
+                                        trackId={offer.id}
+                                        audioUrl={offer.media_url}
+                                        initialDurationSeconds={offer.duration_seconds}
+                                        trackTitle={offer.title}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {/* Step 2 Full-Track Vault Side-by-Side (Unsealed for Owner) */}
+                      <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-4 dark:border-amber-500/25 dark:bg-amber-500/8">
+                        <div className="flex items-center gap-2">
+                          <Unlock className="h-4 w-4 text-amber-500" />
+                          <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                            Step 2 Full-Track Vault (Unsealed for Owner Inspector)
+                          </h3>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+                          {/* Owner Vault */}
+                          <div className="rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                            <div className="flex items-center justify-between">
+                              <span className="font-display text-xs font-extrabold text-zinc-900 dark:text-white">
+                                {getDisplayName(room.ownerProfile)}&apos;s Full Track
+                              </span>
+                              <span className="font-mono text-[11px] text-zinc-400">
+                                {room.owner_vault_duration_seconds ? formatAudioTime(room.owner_vault_duration_seconds) : 'Full Vault'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                              {room.owner_full_title ?? 'Untitled Vault Track'}
+                            </p>
+                            <div className="mt-2.5">
+                              {ownerSafeUrl ? (
+                                room.owner_full_media_type === 'video' ? (
+                                  <VideoSnippetPlayer
+                                    trackId={`${room.id}-owner-vault`}
+                                    videoUrl={ownerSafeUrl}
+                                    initialDurationSeconds={room.owner_vault_duration_seconds ?? null}
+                                    title={room.owner_full_title ?? 'Owner Vault'}
+                                  />
+                                ) : (
+                                  <WaveformPlayer
+                                    trackId={`${room.id}-owner-vault`}
+                                    audioUrl={ownerSafeUrl}
+                                    initialDurationSeconds={room.owner_vault_duration_seconds ?? null}
+                                    trackTitle={room.owner_full_title ?? 'Owner Vault'}
+                                  />
+                                )
+                              ) : (
+                                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Vault not yet locked in by Owner.</p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Requester Vault */}
+                          <div className="rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+                            <div className="flex items-center justify-between">
+                              <span className="font-display text-xs font-extrabold text-zinc-900 dark:text-white">
+                                {getDisplayName(room.requesterProfile)}&apos;s Full Track
+                              </span>
+                              <span className="font-mono text-[11px] text-zinc-400">
+                                {room.requester_vault_duration_seconds ? formatAudioTime(room.requester_vault_duration_seconds) : 'Full Vault'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                              {room.requester_full_title ?? 'Untitled Vault Track'}
+                            </p>
+                            <div className="mt-2.5">
+                              {requesterSafeUrl ? (
+                                room.requester_full_media_type === 'video' ? (
+                                  <VideoSnippetPlayer
+                                    trackId={`${room.id}-requester-vault`}
+                                    videoUrl={requesterSafeUrl}
+                                    initialDurationSeconds={room.requester_vault_duration_seconds ?? null}
+                                    title={room.requester_full_title ?? 'Requester Vault'}
+                                  />
+                                ) : (
+                                  <WaveformPlayer
+                                    trackId={`${room.id}-requester-vault`}
+                                    audioUrl={requesterSafeUrl}
+                                    initialDurationSeconds={room.requester_vault_duration_seconds ?? null}
+                                    trackTitle={room.requester_full_title ?? 'Requester Vault'}
+                                  />
+                                )
+                              ) : (
+                                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Vault not yet locked in by Partner.</p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Trade Chat Log */}
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <MessageCircle className="h-4 w-4 text-zinc-500" />
+                          <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            Trade Chat Log ({room.messages?.length ?? 0} messages)
+                          </h3>
+                        </div>
+                        <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-[#1f2432] dark:bg-black/30">
+                          {room.messages && room.messages.length > 0 ? (
+                            room.messages.map((msg) => (
+                              <div key={msg.id} className="flex items-start gap-2 text-xs">
+                                <UserAvatar
+                                  username={msg.senderProfile?.username}
+                                  avatarUrl={msg.senderProfile?.avatar_url}
+                                  size="sm"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-zinc-900 dark:text-white">
+                                      {getDisplayName(msg.senderProfile)}
+                                    </span>
+                                    <span className="font-mono text-[10px] text-zinc-400">
+                                      {formatRelativeTime(msg.created_at)}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-zinc-700 dark:text-zinc-200">{msg.body}</p>
+                                  {msg.media_url ? (
+                                    <RichMediaAttachment mediaUrl={msg.media_url} mediaType={msg.media_type} compact />
+                                  ) : null}
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="text-xs text-zinc-500 italic text-center py-2">No messages in room chat.</p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Scammer Ban Drawer (if toggled) */}
+                      {isFlagging ? (
+                        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="font-display text-xs font-extrabold text-red-600 dark:text-red-300">
+                              Flag &amp; Ban Scammer Participant
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setFlagRoomId(null)}
+                              className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                                Choose Scammer to Ban
+                              </label>
+                              <select
+                                value={flagSide}
+                                onChange={(e) => setFlagSide(e.target.value as 'owner' | 'requester')}
+                                className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
+                              >
+                                <option value="owner">
+                                  {getDisplayName(room.ownerProfile)} (Owner)
+                                </option>
+                                <option value="requester">
+                                  {getDisplayName(room.requesterProfile)} (Partner)
+                                </option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                                Ban Duration
+                              </label>
+                              <select
+                                value={flagPresetIdx}
+                                onChange={(e) => setFlagPresetIdx(Number(e.target.value))}
+                                className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
+                              >
+                                {BAN_PRESETS.map((p, idx) => (
+                                  <option key={p.label} value={idx}>
+                                    {p.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                              Ban Reason / Violation Note
+                            </label>
+                            <input
+                              type="text"
+                              value={flagReason}
+                              onChange={(e) => setFlagReason(e.target.value)}
+                              className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
+                            />
+                          </div>
+
+                          <div className="flex justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setFlagRoomId(null)}
+                              className="rounded-xl border border-zinc-200 px-3 py-2 text-xs font-bold text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
+                            >
+                              Abort
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                const targetProf = flagSide === 'owner' ? room.ownerProfile : room.requesterProfile;
+                                if (!targetProf) return;
+                                if (targetProf.is_owner) {
+                                  showError('Cannot ban site owner profile.');
+                                  return;
+                                }
+                                void handleResolveDispute(room, 'flag_scammer', targetProf.id, targetProf.provider as AuthProviderType);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
+                              <span>Confirm Scammer Ban &amp; Cancel Trade</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* Verdict Action Bar */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-200 dark:border-[#1f2432]">
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleResolveDispute(room, 'cancel_refund')}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-red-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          onClick={() => setFlagRoomId(room.id)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-500/50 bg-red-500/10 px-3 text-xs font-bold text-red-600 hover:bg-red-500/20 dark:text-red-300 disabled:opacity-50"
                         >
-                          {busy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <X className="h-3.5 w-3.5" />
-                          )}
-                          <span>Cancel Trade &amp; Lock</span>
+                          <Ban className="h-3.5 w-3.5" />
+                          <span>Flag &amp; Ban Scammer</span>
                         </button>
 
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleResolveDispute(room, 'clear_dispute')}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Clear Dispute &amp; Resume</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleResolveDispute(room, 'cancel_refund')}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-red-600 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <X className="h-3.5 w-3.5" />
+                            )}
+                            <span>Cancel Trade &amp; Lock</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleResolveDispute(room, 'clear_dispute')}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                            <span>Mark Valid &amp; Resume</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </article>

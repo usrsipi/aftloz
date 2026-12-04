@@ -1462,7 +1462,7 @@ export const tradezService = {
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       if (media?.url && !validated.body) {
         throw new Error(
-          'Run supabase/migrations/013_verify_vault_and_klipy_media.sql to enable GIF/sticker comments.',
+          'Run supabase/schema.sql to enable GIF/sticker comments.',
         );
       }
       const legacyBody = replyTarget
@@ -1610,7 +1610,7 @@ export const tradezService = {
       if (error.code === '23505') return;
       if (error.code === '42P01' || error.code === 'PGRST205') {
         throw new Error(
-          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql to enable comment likes.',
+          'Run supabase/schema.sql to enable comment likes.',
         );
       }
       throw new Error(error.message || 'Could not like comment.');

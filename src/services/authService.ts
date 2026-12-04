@@ -1102,7 +1102,7 @@ export const authService = {
 
       if (error.code === '42703' || error.code === 'PGRST204') {
         throw new Error(
-          'Run supabase/migrations/003_owner_genres_profiles_presence.sql in Supabase SQL Editor to enable all profile fields.',
+          'Run supabase/schema.sql in Supabase SQL Editor to enable all profile fields.',
         );
       }
 
@@ -1205,7 +1205,7 @@ export const authService = {
     if (error) {
       if (error.code === '42703' || error.code === 'PGRST204') {
         throw new Error(
-          'Run supabase/migrations/014_reactions_disputes_announcements_mod.sql in Supabase SQL Editor first.',
+          'Run supabase/schema.sql in Supabase SQL Editor first.',
         );
       }
       throw new Error(error.message || 'Could not apply moderation action.');
@@ -1328,7 +1328,7 @@ export const authService = {
     if (error) {
       throw new Error(
         error.message ||
-          'Could not delete user. Ensure supabase/migrations/014_reactions_disputes_announcements_mod.sql is applied.',
+          'Could not delete user. Ensure supabase/schema.sql is applied.',
       );
     }
   },
@@ -1380,7 +1380,7 @@ export const authService = {
       apiLogger.error('Profiles', 'Failed to delete profile', profileErr);
       throw new Error(
         profileErr.message ||
-          'Could not delete profile. Make sure the delete policy from supabase/schema_updates.sql is applied.',
+          'Could not delete profile. Make sure the delete policy from supabase/schema.sql is applied.',
       );
     }
 

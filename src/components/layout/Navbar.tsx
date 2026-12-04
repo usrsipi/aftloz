@@ -28,6 +28,7 @@ interface NavbarProps {
   notifications: NotificationRecord[];
   unreadNotificationsCount: number;
   unreadDmsCount: number;
+  ongoingDisputesCount?: number;
   onToggleDesktopPanel: () => void;
   onToggleMembers: () => void;
   onOpenMobileDrawer: () => void;
@@ -56,6 +57,7 @@ export function Navbar({
   notifications,
   unreadNotificationsCount,
   unreadDmsCount,
+  ongoingDisputesCount = 0,
   onToggleDesktopPanel,
   onToggleMembers,
   onOpenMobileDrawer,
@@ -270,8 +272,16 @@ export function Navbar({
                     className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)] shadow-[0_0_8px_var(--aftloz-glow)]"
                   />
                 ) : null}
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span>{tab.label}</span>
+                <span className="relative">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  {tab.id === 'trades' && ongoingDisputesCount > 0 ? (
+                    <span
+                      aria-label="Ongoing dispute"
+                      className="absolute -right-2 -top-1 flex h-2.5 w-2.5 rounded-full bg-[#FF4D5A] ring-2 ring-white dark:ring-[var(--aftloz-rail)]"
+                    />
+                  ) : null}
+                </span>
+                <span>{tab.id === 'trades' && ongoingDisputesCount > 0 ? 'Dispute' : tab.label}</span>
               </button>
             );
           })}

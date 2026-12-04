@@ -39,17 +39,23 @@ export function KlipyPicker({
 
   const [mediaTab, setMediaTab] = useState<KlipyMediaType>('gif');
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [items, setItems] = useState<KlipyMediaItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [adMaxWidth, setAdMaxWidth] = useState(310);
+
+  const adMaxWidthRef = useRef(310);
+  const customerIdRef = useRef(customerId);
+  customerIdRef.current = customerId;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const configured = klipyService.isConfigured();
 
-  // Measure actual grid container width for accurate KLIPY ad sizing
+  // Measure actual grid container width in a ref (never triggers refetch loops)
   useEffect(() => {
     if (!isOpen || !gridBodyRef.current) return;
     const el = gridBodyRef.current;
@@ -57,7 +63,7 @@ export function KlipyPicker({
     const updateWidth = () => {
       const measured = Math.floor(el.clientWidth - 20);
       if (measured > 0) {
-        setAdMaxWidth(Math.min(400, Math.max(50, measured)));
+        adMaxWidthRef.current = Math.min(400, Math.max(50, measured));
       }
     };
 
@@ -75,11 +81,11 @@ export function KlipyPicker({
 
     const handlePointerDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        onClose();
+        onCloseRef.current();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
 
     document.addEventListener('pointerdown', handlePointerDown);
@@ -88,7 +94,7 @@ export function KlipyPicker({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Clear items/state when picker closes so fresh ads load on next open (no long-cache across re-opens)
   useEffect(() => {
@@ -101,78 +107,96 @@ export function KlipyPicker({
       setErrorMsg(null);
       setLoading(false);
       setLoadingMore(false);
+      setQuery('');
+      setDebouncedQuery('');
     }
   }, [isOpen]);
 
-  // Lazy-load Trending only when opened; debounce Search by 550ms with 2-char minimum & AbortController
+  // Debounce search query by 550ms (min 2 chars; empty query resets immediately to trending)
   useEffect(() => {
-    if (!isOpen || !configured) return;
-
+    if (!isOpen) return;
     const trimmed = query.trim();
-    if (trimmed.length === 1) {
-      // Wait for at least 2 characters before calling KLIPY Search to save API calls
+    if (trimmed.length === 0) {
+      setDebouncedQuery('');
       return;
     }
-
-    const delayMs = trimmed.length >= 2 ? 550 : 0;
+    if (trimmed.length === 1) {
+      return;
+    }
     const timer = window.setTimeout(() => {
-      activeAbortRef.current?.abort();
-      const controller = new AbortController();
-      activeAbortRef.current = controller;
-
-      setLoading(true);
-      setErrorMsg(null);
-      setPage(1);
-
-      const req =
-        trimmed.length >= 2
-          ? klipyService.searchKlipyMedia(mediaTab, trimmed, customerId, {
-              perPage: 24,
-              page: 1,
-              adMaxWidth,
-              signal: controller.signal,
-            })
-          : klipyService.fetchKlipyTrending(mediaTab, customerId, {
-              perPage: 24,
-              page: 1,
-              adMaxWidth,
-              signal: controller.signal,
-            });
-
-      void req
-        .then((res) => {
-          if (controller.signal.aborted) return;
-          setItems(res.items);
-          setHasMore(res.hasNext);
-        })
-        .catch((err) => {
-          if (controller.signal.aborted) return;
-          if (err instanceof DOMException && err.name === 'AbortError') return;
-          if (err instanceof KlipyRateLimitError) {
-            setErrorMsg(err.message);
-          } else {
-            setErrorMsg(
-              err instanceof Error ? err.message : 'Could not load KLIPY media.',
-            );
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setLoading(false);
-          }
-        });
-    }, delayMs);
-
+      setDebouncedQuery(trimmed);
+    }, 550);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [isOpen, configured, mediaTab, query, customerId, adMaxWidth]);
+  }, [isOpen, query]);
+
+  // Fetch ONLY when picker opens, mediaTab switches, or debouncedQuery changes
+  useEffect(() => {
+    if (!isOpen || !configured) return;
+
+    activeAbortRef.current?.abort();
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
+
+    setLoading(true);
+    setErrorMsg(null);
+    setPage(1);
+
+    const activeCustomerId = customerIdRef.current;
+    const activeAdMaxWidth = adMaxWidthRef.current;
+
+    const req =
+      debouncedQuery.length >= 2
+        ? klipyService.searchKlipyMedia(mediaTab, debouncedQuery, activeCustomerId, {
+            perPage: 24,
+            page: 1,
+            adMaxWidth: activeAdMaxWidth,
+            signal: controller.signal,
+          })
+        : klipyService.fetchKlipyTrending(mediaTab, activeCustomerId, {
+            perPage: 24,
+            page: 1,
+            adMaxWidth: activeAdMaxWidth,
+            signal: controller.signal,
+          });
+
+    void req
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setItems(res.items);
+        setHasMore(res.hasNext);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof KlipyRateLimitError) {
+          setErrorMsg(err.message);
+        } else {
+          setErrorMsg(
+            err instanceof Error ? err.message : 'Could not load KLIPY media.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [isOpen, configured, mediaTab, debouncedQuery]);
 
   const handleLoadMore = async () => {
     if (loading || loadingMore || !hasMore || !configured) return;
 
     const nextPage = page + 1;
-    const trimmed = query.trim();
+    const activeQuery = debouncedQuery;
+    const activeCustomerId = customerIdRef.current;
+    const activeAdMaxWidth = adMaxWidthRef.current;
+
     activeAbortRef.current?.abort();
     const controller = new AbortController();
     activeAbortRef.current = controller;
@@ -181,17 +205,17 @@ export function KlipyPicker({
     setErrorMsg(null);
     try {
       const res =
-        trimmed.length >= 2
-          ? await klipyService.searchKlipyMedia(mediaTab, trimmed, customerId, {
+        activeQuery.length >= 2
+          ? await klipyService.searchKlipyMedia(mediaTab, activeQuery, activeCustomerId, {
               perPage: 24,
               page: nextPage,
-              adMaxWidth,
+              adMaxWidth: activeAdMaxWidth,
               signal: controller.signal,
             })
-          : await klipyService.fetchKlipyTrending(mediaTab, customerId, {
+          : await klipyService.fetchKlipyTrending(mediaTab, activeCustomerId, {
               perPage: 24,
               page: nextPage,
-              adMaxWidth,
+              adMaxWidth: activeAdMaxWidth,
               signal: controller.signal,
             });
       if (controller.signal.aborted) return;
@@ -289,7 +313,7 @@ export function KlipyPicker({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search KLIPY (min 2 chars)"
+                placeholder="Search KLIPY"
                 aria-label="Search KLIPY"
                 className="min-h-[34px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 pl-8 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[#0B0A0E] dark:text-zinc-100"
               />

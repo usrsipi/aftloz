@@ -240,6 +240,7 @@ export function TradezPage({
   const [ownerRequestsPendingCount, setOwnerRequestsPendingCount] = useState(0);
   const [unreadDmsCount, setUnreadDmsCount] = useState(0);
   const [incomingTradesCount, setIncomingTradesCount] = useState(0);
+  const [ongoingDisputesCount, setOngoingDisputesCount] = useState(0);
   const [dmPartner, setDmPartner] = useState<ProfileSummary | null>(null);
   const [initialTradeRoomId, setInitialTradeRoomId] = useState<string | null>(null);
   const [highlightedTrackId, setHighlightedTrackId] = useState<string | null>(null);
@@ -877,17 +878,27 @@ export function TradezPage({
   const refreshIncomingTrades = useCallback(async () => {
     if (!user || !activeProvider) {
       setIncomingTradesCount(0);
+      setOngoingDisputesCount(0);
       return;
     }
     try {
-      const offers = await tradeService.fetchTradesForUser(user.id, activeProvider);
+      const [offers, rooms] = await Promise.all([
+        tradeService.fetchTradesForUser(user.id, activeProvider),
+        tradeService.fetchTradeRoomsForUser(user.id, activeProvider),
+      ]);
       const pendingIncoming = offers.filter(
         (o) =>
           o.status === 'pending' &&
           o.recipient_id === user.id &&
           o.recipient_provider === activeProvider,
       ).length;
+      const disputedRooms = rooms.filter(
+        (r) =>
+          r.status === 'active' &&
+          Boolean(r.disputed_by_id || r.verify_reported_by),
+      ).length;
       setIncomingTradesCount(pendingIncoming);
+      setOngoingDisputesCount(disputedRooms);
     } catch {
       // Non-fatal
     }
@@ -898,6 +909,7 @@ export function TradezPage({
       setNotifications([]);
       setUnreadDmsCount(0);
       setIncomingTradesCount(0);
+      setOngoingDisputesCount(0);
       return;
     }
 
@@ -1599,6 +1611,7 @@ export function TradezPage({
           notifications={userNotifications}
           unreadNotificationsCount={unreadNotificationsCount}
           unreadDmsCount={unreadDmsCount}
+          ongoingDisputesCount={ongoingDisputesCount}
           onToggleDesktopPanel={() => setDesktopPanelOpen((prev) => !prev)}
           onToggleMembers={() => setMembersOpen((prev) => !prev)}
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
@@ -1627,6 +1640,7 @@ export function TradezPage({
             unreadNotificationsCount={unreadNotificationsCount}
             unreadDmsCount={unreadDmsCount}
             incomingTradesCount={incomingTradesCount}
+            ongoingDisputesCount={ongoingDisputesCount}
             ownerPendingCount={ownerPendingCount}
             desktopPanelOpen={desktopPanelOpen}
             mobileDrawerOpen={mobileDrawerOpen}
@@ -1648,36 +1662,62 @@ export function TradezPage({
               activeTrackId ? 'pb-40 md:pb-28' : 'pb-22 md:pb-6'
             }`}
           >
-            {activeAnnouncement &&
-            activeAnnouncement.id !== dismissedAnnouncementId ? (
-              <div
-                role="status"
-                className={`mb-4 flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-sm ${
-                  activeAnnouncement.tone === 'rose'
-                    ? 'border-red-500/50 bg-red-500/12 text-red-700 dark:text-red-200'
-                    : activeAnnouncement.tone === 'cyan'
-                      ? 'border-[#00F0FF]/50 bg-[#00F0FF]/12 text-cyan-800 dark:text-cyan-200'
-                      : activeAnnouncement.tone === 'emerald'
-                        ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
-                        : 'border-amber-500/55 bg-amber-500/12 text-amber-900 dark:text-amber-200'
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <p className="min-w-0 font-semibold leading-snug">
-                    {activeAnnouncement.message}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
-                  aria-label="Dismiss announcement"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg opacity-75 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+            <AnimatePresence>
+              {activeAnnouncement &&
+              activeAnnouncement.id !== dismissedAnnouncementId ? (
+                <motion.div
+                  key={activeAnnouncement.id}
+                  initial={{opacity: 0, y: -10, scale: 0.99}}
+                  animate={{opacity: 1, y: 0, scale: 1}}
+                  exit={{opacity: 0, y: -8, scale: 0.99}}
+                  transition={{duration: 0.22}}
+                  role="status"
+                  className={`relative mb-4 overflow-hidden rounded-2xl border px-4 py-3 text-xs shadow-lg backdrop-blur-md ${
+                    activeAnnouncement.tone === 'rose'
+                      ? 'border-red-500/55 bg-gradient-to-r from-red-500/18 via-red-500/8 to-transparent text-red-700 shadow-red-500/10 dark:text-red-100'
+                      : activeAnnouncement.tone === 'cyan'
+                        ? 'border-[#00F0FF]/55 bg-gradient-to-r from-[#00F0FF]/18 via-[#00F0FF]/8 to-transparent text-cyan-900 shadow-cyan-500/10 dark:text-cyan-100'
+                        : activeAnnouncement.tone === 'emerald'
+                          ? 'border-emerald-500/55 bg-gradient-to-r from-emerald-500/18 via-emerald-500/8 to-transparent text-emerald-900 shadow-emerald-500/10 dark:text-emerald-100'
+                          : 'border-amber-400/60 bg-gradient-to-r from-amber-500/20 via-amber-500/8 to-transparent text-amber-950 shadow-amber-500/15 dark:text-amber-100'
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : null}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                          activeAnnouncement.tone === 'rose'
+                            ? 'border-red-500/40 bg-red-500/20 text-red-500 dark:text-red-300'
+                            : activeAnnouncement.tone === 'cyan'
+                              ? 'border-[#00F0FF]/40 bg-[#00F0FF]/20 text-cyan-600 dark:text-[#00F0FF]'
+                              : activeAnnouncement.tone === 'emerald'
+                                ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                                : 'border-amber-400/50 bg-amber-400/20 text-amber-600 dark:text-amber-300'
+                        }`}
+                      >
+                        <Megaphone className="h-4 w-4 animate-pulse" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <span className="inline-block rounded px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-widest opacity-80">
+                          Live Notice
+                        </span>
+                        <p className="min-w-0 text-xs font-bold leading-snug">
+                          {activeAnnouncement.message}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
+                      aria-label="Dismiss announcement"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl opacity-75 transition-all hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
 
             {timeoutInfo.timedOut ? (
               <div
