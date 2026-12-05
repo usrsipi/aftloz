@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
-import {useRef, type PointerEvent as ReactPointerEvent} from 'react';
+import {useEffect, useRef, type PointerEvent as ReactPointerEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -38,6 +38,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
     setAutoPlayNext,
     toggleLoop,
     seekTo,
+    getLiveCurrentTime,
     togglePlayPause,
     playNext,
     playPrevious,
@@ -45,6 +46,9 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   } = useAudioPlayer();
 
   const scrubbingRef = useRef(false);
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  const clockRef = useRef<HTMLSpanElement | null>(null);
 
   const themeOpt = getCoverThemeOption(activeTrackMeta?.coverTheme);
   const safeCover = isSafeHttpUrl(activeTrackMeta?.coverUrl)
@@ -53,11 +57,40 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   const maxDuration = duration > 0 ? duration : activeTrackMeta?.durationSeconds ?? 60;
   const pct = maxDuration > 0 ? Math.min(100, (currentTime / maxDuration) * 100) : 0;
 
+  useEffect(() => {
+    if (!isPlaying || !activeTrackId) return;
+    let rafId = 0;
+
+    const tick = () => {
+      if (!scrubbingRef.current) {
+        const live = getLiveCurrentTime(activeTrackId);
+        const livePct = maxDuration > 0 ? Math.min(100, Math.max(0, (live / maxDuration) * 100)) : 0;
+        if (fillRef.current) {
+          fillRef.current.style.width = `${livePct}%`;
+        }
+        if (thumbRef.current) {
+          thumbRef.current.style.left = `${livePct}%`;
+        }
+        if (clockRef.current) {
+          clockRef.current.textContent = formatClock(live);
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, activeTrackId, maxDuration, getLiveCurrentTime]);
+
   const scrubFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || maxDuration <= 0) return;
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    seekTo(ratio * maxDuration);
+    const target = ratio * maxDuration;
+    if (fillRef.current) fillRef.current.style.width = `${ratio * 100}%`;
+    if (thumbRef.current) thumbRef.current.style.left = `${ratio * 100}%`;
+    if (clockRef.current) clockRef.current.textContent = formatClock(target);
+    seekTo(target);
   };
 
   return (
@@ -65,17 +98,16 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
       {activeTrackId && activeTrackMeta ? (
         <motion.div
           key="mini-player-dock"
-          initial={{opacity: 0, y: 28, scale: 0.97}}
+          initial={{opacity: 0, y: 24, scale: 0.98}}
           animate={{opacity: 1, y: 0, scale: 1}}
-          exit={{opacity: 0, y: 24, scale: 0.97}}
+          exit={{opacity: 0, y: 20, scale: 0.98}}
           transition={{type: 'spring', stiffness: 360, damping: 30}}
           className="pointer-events-none fixed inset-x-0 bottom-[4.5rem] z-30 px-3 sm:px-6 md:bottom-4"
         >
           <aside
             aria-label="Persistent mini player"
-            className="aftloz-glass pointer-events-auto mx-auto max-w-4xl rounded-2xl border border-zinc-200/80 bg-white/88 px-3.5 py-2.5 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]/88"
+            className="aftloz-glass pointer-events-auto mx-auto max-w-4xl rounded-2xl border border-zinc-200/80 px-3.5 py-2.5 dark:border-white/[0.08]"
           >
-            {/* Interactive clickable & scrubbable horizontal timeline */}
             <div
               role="slider"
               tabIndex={0}
@@ -88,7 +120,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                   e.preventDefault();
                   const delta = e.key === 'ArrowRight' ? 2 : -2;
-                  seekTo(Math.min(maxDuration, Math.max(0, currentTime + delta)));
+                  seekTo(Math.min(maxDuration, Math.max(0, getLiveCurrentTime(activeTrackId) + delta)));
                 }
               }}
               onPointerDown={(e) => {
@@ -117,9 +149,10 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               }}
               className="group/scrub relative mb-2 flex h-4 w-full cursor-pointer touch-none select-none items-center"
             >
-              <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-2 dark:bg-white/[0.12]">
+              <div className="relative h-1 w-full overflow-hidden rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-1.5 dark:bg-white/[0.1]">
                 <div
-                  className="h-full rounded-full transition-[width] duration-75"
+                  ref={fillRef}
+                  className="h-full rounded-full"
                   style={{
                     width: `${pct}%`,
                     backgroundColor: 'var(--aftloz-accent)',
@@ -127,8 +160,9 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 />
               </div>
               <span
+                ref={thumbRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-[0_0_10px_var(--aftloz-glow)] transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#0B0A0E]"
+                className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#09090B]"
                 style={{
                   left: `${pct}%`,
                   backgroundColor: 'var(--aftloz-accent)',
@@ -137,19 +171,14 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              {/* Track artwork & info */}
               <button
                 type="button"
                 onClick={() => onJumpToTrack?.(activeTrackId)}
                 className="group flex min-w-0 flex-1 items-center gap-3 text-left"
               >
                 <div
-                  className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15 shadow-sm transition-transform duration-150 group-hover:scale-105"
-                  style={
-                    safeCover
-                      ? undefined
-                      : {background: themeOpt.gradient, boxShadow: `0 0 18px -4px ${themeOpt.glow}`}
-                  }
+                  className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200/60 dark:border-white/[0.1]"
+                  style={safeCover ? undefined : {background: themeOpt.gradient}}
                 >
                   {safeCover ? (
                     <img
@@ -167,18 +196,18 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="truncate text-xs font-extrabold text-zinc-900 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-white">
+                    <p className="truncate text-xs font-bold text-zinc-900 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-white">
                       {activeTrackMeta.title}
                     </p>
                     <EqualizerBars playing={isPlaying} className="shrink-0" />
                   </div>
-                  <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                    {activeTrackMeta.author} · {formatClock(currentTime)} / {formatClock(maxDuration)}
+                  <p className="truncate font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                    {activeTrackMeta.author} ·{' '}
+                    <span ref={clockRef}>{formatClock(currentTime)}</span> / {formatClock(maxDuration)}
                   </p>
                 </div>
               </button>
 
-              {/* Playback Controls */}
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
@@ -194,7 +223,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                   whileTap={{scale: 0.92}}
                   onClick={togglePlayPause}
                   aria-label={isPlaying ? 'Pause' : 'Play'}
-                  className="aftloz-accent-bg flex h-9 w-9 items-center justify-center rounded-full shadow-[0_6px_18px_-4px_var(--aftloz-glow)] transition-transform hover:scale-105"
+                  className="aftloz-accent-bg flex h-9 w-9 items-center justify-center rounded-full shadow-sm transition-transform hover:scale-105"
                 >
                   {isPlaying ? (
                     <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
@@ -213,7 +242,6 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 </button>
               </div>
 
-              {/* Repeat Loop, Radio Auto-Play & Volume */}
               <div className="hidden items-center gap-2 sm:flex">
                 <button
                   type="button"
@@ -235,7 +263,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                   onClick={() => setAutoPlayNext(!autoPlayNext)}
                   aria-pressed={autoPlayNext}
                   title="Auto-Play Radio Mode"
-                  className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition-colors ${
+                  className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
                     autoPlayNext
                       ? 'aftloz-accent-soft'
                       : 'border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-400 dark:hover:bg-white/[0.05]'
@@ -249,8 +277,8 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                   <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-400 transition-colors group-hover/mini-vol:border-[var(--aftloz-accent-border)] group-hover/mini-vol:text-[var(--aftloz-accent)] dark:border-white/[0.08]">
                     <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </div>
-                  <div className="pointer-events-none absolute bottom-full right-0 pb-2 opacity-0 translate-y-1 transition-all duration-150 group-hover/mini-vol:pointer-events-auto group-hover/mini-vol:translate-y-0 group-hover/mini-vol:opacity-100 group-focus-within/mini-vol:pointer-events-auto group-focus-within/mini-vol:translate-y-0 group-focus-within/mini-vol:opacity-100">
-                    <div className="flex items-center rounded-xl border border-zinc-200/90 bg-white/95 px-2.5 py-2 shadow-xl backdrop-blur-md dark:border-white/[0.12] dark:bg-[#100F14]/95">
+                  <div className="pointer-events-none absolute bottom-full right-0 translate-y-1 pb-2 opacity-0 transition-all duration-150 group-hover/mini-vol:pointer-events-auto group-hover/mini-vol:translate-y-0 group-hover/mini-vol:opacity-100 group-focus-within/mini-vol:pointer-events-auto group-focus-within/mini-vol:translate-y-0 group-focus-within/mini-vol:opacity-100">
+                    <div className="aftloz-glass flex items-center rounded-xl border border-zinc-200/90 px-2.5 py-2 dark:border-white/[0.1]">
                       <input
                         type="range"
                         min={0}
@@ -275,7 +303,6 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 </button>
               </div>
 
-              {/* Mobile close button */}
               <button
                 type="button"
                 onClick={pauseAll}

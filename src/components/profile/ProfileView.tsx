@@ -487,7 +487,7 @@ export function ProfileView({
         transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
         className={`overflow-hidden rounded-2xl border bg-white dark:bg-[var(--aftloz-surface)] ${
           profile.is_owner === true
-            ? 'border-amber-500/65 shadow-[0_0_32px_-12px_rgba(245,158,11,0.45)]'
+            ? 'border-[var(--aftloz-accent-border)]'
             : 'border-zinc-200/80 dark:border-white/[0.07]'
         }`}
       >

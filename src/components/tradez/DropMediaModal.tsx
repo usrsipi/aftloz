@@ -651,12 +651,12 @@ export function DropMediaModal({
           <div>
             <h2
               id="drop-track-title"
-              className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-white"
+              className="font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-white"
             >
               Drop a Demo
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Short demos only (up to {MAX_SNIPPET_SECONDS}s — longer files can be trimmed). Full tracks are shared later in trades.
+              Short demo (≤{MAX_SNIPPET_SECONDS}s) · longer clips can be trimmed
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -665,22 +665,22 @@ export function DropMediaModal({
               onClick={() => setShowLimitsInfo((prev) => !prev)}
               aria-label="Toggle site limits info"
               aria-expanded={showLimitsInfo}
-              className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
+              className={`flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl transition-colors ${
                 showLimitsInfo
                   ? 'aftloz-accent-soft'
-                  : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                  : 'text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/[0.06]'
               }`}
             >
-              <Info className="h-5 w-5" />
+              <Info className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={handleClose}
               disabled={isPublishing || coverUploading}
               aria-label="Close modal"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -692,7 +692,7 @@ export function DropMediaModal({
         ) : null}
 
         {isTimedOut ? (
-          <div className="mt-4 rounded-xl border border-amber-500/45 bg-amber-500/12 p-3.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+          <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-medium text-amber-800 dark:text-amber-200">
             Your account is currently timed out and cannot drop demos until it ends.
           </div>
         ) : null}
@@ -700,21 +700,19 @@ export function DropMediaModal({
         {cooldown.isBlocked ? (
           <div
             role="status"
-            className="mt-4 flex items-start gap-3 rounded-xl border border-[#FFB800]/45 bg-[#FFB800]/10 p-3.5 text-amber-800 dark:text-amber-200"
+            className="aftloz-accent-soft mt-4 flex items-center gap-2.5 rounded-xl border p-3 text-xs font-medium"
           >
-            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-            <div className="text-xs leading-relaxed">
-              <p className="font-bold">
-                Cooldown: posted 3 times in 5m — ready in{' '}
-                <span className="font-mono tabular-nums">
-                  {formatCooldown(cooldown.remainingSeconds)}
-                </span>
-              </p>
-            </div>
+            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              Cooldown active — ready in{' '}
+              <span className="font-mono font-semibold tabular-nums">
+                {formatCooldown(cooldown.remainingSeconds)}
+              </span>
+            </span>
           </div>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-[var(--aftloz-bg)]">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
           {(['audio', 'video'] as const).map((type) => {
             const active = mediaType === type;
             return (
@@ -723,7 +721,7 @@ export function DropMediaModal({
                 type="button"
                 onClick={() => handleMediaTypeChange(type)}
                 disabled={isPublishing}
-                className={`relative min-h-[40px] whitespace-nowrap rounded-lg px-3 text-xs font-bold transition-colors ${
+                className={`relative min-h-[38px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
                   active
                     ? 'text-zinc-900 dark:text-white'
                     : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -733,11 +731,11 @@ export function DropMediaModal({
                   <motion.span
                     layoutId="drop-media-type-pill"
                     transition={{type: 'spring', stiffness: 440, damping: 32}}
-                    className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-sm dark:bg-[#19202e]"
+                    className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-sm dark:bg-[var(--aftloz-surface)]"
                   />
                 ) : null}
                 <span className="relative z-10">
-                  {type === 'audio' ? 'Audio Demos' : 'Video Demos'}
+                  {type === 'audio' ? 'Audio' : 'Video'}
                 </span>
               </button>
             );
@@ -832,22 +830,20 @@ export function DropMediaModal({
           />
         ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {/* STEP 1: FILE PICKER FIRST */}
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                1. Pick {mediaType === 'video' ? 'Video Demo' : 'Audio Demo'} file{' '}
-                <span className="text-[#FF4D5A]">*</span>
+              <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                {mediaType === 'video' ? 'Video file' : 'Audio file'}
               </span>
               {bgUploadState === 'uploading' ? (
-                <span className="aftloz-accent-text inline-flex items-center gap-1 font-mono text-[11px] font-bold tabular-nums">
+                <span className="aftloz-accent-text inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  <span>Uploading {uploadProgress}%</span>
+                  <span>{uploadProgress}%</span>
                 </span>
               ) : bgUploadState === 'ready' ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>Uploaded &amp; Ready</span>
+                  <span>Ready</span>
                 </span>
               ) : null}
             </div>
@@ -867,35 +863,35 @@ export function DropMediaModal({
             />
             <label
               htmlFor="track-media-file"
-              className={`mt-1.5 flex min-h-[88px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-3 text-center transition-colors ${
+              className={`mt-1.5 flex min-h-[64px] cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
                 bgUploadState === 'ready'
-                  ? 'border-emerald-500/60 bg-emerald-500/5'
+                  ? 'border-emerald-500/50 bg-emerald-500/5'
                   : selectedFile
                     ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
-                    : 'border-zinc-300 bg-zinc-50 hover:border-[var(--aftloz-accent-border)] dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
+                    : 'border-zinc-200/80 bg-zinc-50 hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]'
               } ${isPublishing || cooldown.isBlocked || isTimedOut ? 'pointer-events-none opacity-60' : ''}`}
             >
               {selectedFile ? (
                 <div className="w-full space-y-2 text-left">
                   <div className="flex w-full items-center gap-3">
                     <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                         bgUploadState === 'ready'
                           ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                           : 'aftloz-accent-soft'
                       }`}
                     >
                       {mediaType === 'video' ? (
-                        <FileVideo className="h-5 w-5" />
+                        <FileVideo className="h-4 w-4" />
                       ) : (
-                        <FileAudio className="h-5 w-5" />
+                        <FileAudio className="h-4 w-4" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         {selectedFile.name}
                       </p>
-                      <p className="mt-0.5 font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                      <p className="mt-0.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
                         {formatFileSize(selectedFile.size)}
                         {detectedDuration ? ` · ${formatAudioTime(detectedDuration)}` : ''}
                       </p>
@@ -906,7 +902,7 @@ export function DropMediaModal({
                   </div>
 
                   {bgUploadState === 'uploading' ? (
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                       <div
                         className="aftloz-accent-bg h-full transition-[width] duration-150"
                         style={{width: `${uploadProgress}%`}}
@@ -916,25 +912,27 @@ export function DropMediaModal({
                 </div>
               ) : (
                 <>
-                  <Upload className="aftloz-accent-text h-5 w-5" aria-hidden="true" />
-                  <span className="mt-1.5 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-                    {mediaType === 'video'
-                      ? 'Tap to pick a Video Demo'
-                      : 'Tap to pick an Audio Demo'}
-                  </span>
-                  <span className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    {mediaType === 'video'
-                      ? `.mp4, .mov, .webm, .m4v · Short demo up to ${MAX_SNIPPET_SECONDS}s (trim if longer) · 35 MB`
-                      : `.mp3, .m4a, .wav, .aac, .ogg, .flac, .opus · Short demo up to ${MAX_SNIPPET_SECONDS}s (trim if longer) · 35 MB`}
-                  </span>
+                  <div className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border">
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">
+                      {mediaType === 'video' ? 'Choose video clip' : 'Choose audio file'}
+                    </p>
+                    <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {mediaType === 'video'
+                        ? `.mp4, .mov, .webm · ≤${MAX_SNIPPET_SECONDS}s · 35 MB`
+                        : `.mp3, .wav, .m4a, .flac · ≤${MAX_SNIPPET_SECONDS}s · 35 MB`}
+                    </p>
+                  </div>
                 </>
               )}
             </label>
 
             {trimSourceFile && selectedFile ? (
-              <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                 <span className="truncate">
-                  {MIN_SNIPPET_SECONDS}–{MAX_SNIPPET_SECONDS}s short demo ready
+                  {MIN_SNIPPET_SECONDS}–{MAX_SNIPPET_SECONDS}s snippet ready
                 </span>
                 <button
                   type="button"
@@ -948,35 +946,39 @@ export function DropMediaModal({
                       setCropSourceDuration(trimSourceDuration);
                     }
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
                 >
                   <Scissors className="h-3 w-3" />
-                  <span>Re-cut Snippet</span>
+                  <span>Re-trim</span>
                 </button>
               </div>
             ) : null}
 
             {mediaType === 'video' && videoPreviewUrl && selectedFile ? (
-              <div className="mt-3 overflow-hidden rounded-xl border border-zinc-200 bg-black dark:border-zinc-800">
+              <div className="mt-2.5 overflow-hidden rounded-xl border border-zinc-200/80 bg-black dark:border-white/[0.08]">
                 <video
                   src={videoPreviewUrl}
                   controls
                   playsInline
                   preload="metadata"
-                  className="aspect-video w-full object-contain"
+                  className="aspect-video max-h-48 w-full object-contain"
                 />
               </div>
             ) : null}
           </div>
 
-          {/* STEP 2: TITLE */}
           <div>
-            <label
-              htmlFor="track-title"
-              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-            >
-              2. Title <span className="text-[#FF4D5A]">*</span>
-            </label>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="track-title"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              >
+                Title
+              </label>
+              <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                {title.length}/80
+              </span>
+            </div>
             <input
               id="track-title"
               type="text"
@@ -985,39 +987,33 @@ export function DropMediaModal({
               disabled={isPublishing || cooldown.isBlocked || isTimedOut}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Auto-fills from your filename — edit anytime"
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              placeholder="Demo title"
+              className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
-            <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
-              {title.length}/80
-            </p>
           </div>
 
-          {/* COVER ART & GLOW THEME PICKER */}
           <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
                 <Palette className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
-                <span>Cover Art / Glow Theme</span>
+                <span>Artwork</span>
               </span>
               {coverUrl ? (
                 <button
                   type="button"
                   onClick={() => setCoverUrl(null)}
-                  className="text-[11px] font-bold text-[#FF4D5A] hover:underline"
+                  className="text-[11px] font-semibold text-rose-500 hover:underline"
                 >
-                  Remove Photo
+                  Remove photo
                 </button>
               ) : null}
             </div>
 
             <div className="mt-2.5 flex items-center gap-3">
-              {/* Live Art Preview */}
               <div
-                className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15"
+                className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10"
                 style={{
                   background: coverUrl ? undefined : activeCoverThemeObj.gradient,
-                  boxShadow: `0 0 18px -4px ${activeCoverThemeObj.glow}`,
                 }}
               >
                 {coverUrl ? (
@@ -1027,13 +1023,13 @@ export function DropMediaModal({
                     className="h-full w-full object-cover"
                   />
                 ) : mediaType === 'video' ? (
-                  <FileVideo className="h-5 w-5" style={{color: activeCoverThemeObj.accentText}} />
+                  <FileVideo className="h-4 w-4" style={{color: activeCoverThemeObj.accentText}} />
                 ) : (
-                  <FileAudio className="h-5 w-5" style={{color: activeCoverThemeObj.accentText}} />
+                  <FileAudio className="h-4 w-4" style={{color: activeCoverThemeObj.accentText}} />
                 )}
               </div>
 
-              <div className="min-w-0 flex-1 space-y-2">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {COVER_THEMES.map((theme) => {
                     const selected = coverTheme === theme.id;
@@ -1044,10 +1040,10 @@ export function DropMediaModal({
                         onClick={() => setCoverTheme(theme.id)}
                         title={theme.label}
                         aria-label={`Cover theme ${theme.label}`}
-                        className={`h-7 w-7 rounded-lg border transition-transform hover:scale-105 ${
+                        className={`h-6 w-6 rounded-md border transition-transform hover:scale-105 ${
                           selected
-                            ? 'scale-105 border-white ring-2 ring-[var(--aftloz-accent)]'
-                            : 'border-white/20 opacity-80'
+                            ? 'scale-105 border-white ring-1 ring-[var(--aftloz-accent)]'
+                            : 'border-white/15 opacity-80'
                         }`}
                         style={{background: theme.gradient}}
                       />
@@ -1065,24 +1061,23 @@ export function DropMediaModal({
                   />
                   <label
                     htmlFor="track-cover-upload"
-                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent-border)] dark:border-white/15 dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+                    className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-zinc-200/80 bg-white px-2 text-[11px] font-semibold text-zinc-700 hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
                   >
                     {coverUploading ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
                       <ImageIcon className="h-3 w-3" />
                     )}
-                    <span>{coverUrl ? 'Change Art' : 'Upload Photo'}</span>
+                    <span>{coverUrl ? 'Replace' : 'Upload'}</span>
                   </label>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Genre Picker */}
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
                 <Tag className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
                 <span>Genre</span>
               </span>
@@ -1093,13 +1088,13 @@ export function DropMediaModal({
                   setGenreChoice(UNDETERMINED_GENRE);
                   setCustomGenre('');
                 }}
-                className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                   genreChoice === UNDETERMINED_GENRE
-                    ? 'bg-zinc-800 text-white dark:bg-zinc-200 dark:text-zinc-900'
+                    ? 'bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900'
                     : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
-                Skip (Undetermined)
+                Skip
               </button>
             </div>
 
@@ -1112,10 +1107,10 @@ export function DropMediaModal({
                     type="button"
                     disabled={isPublishing || cooldown.isBlocked}
                     onClick={() => setGenreChoice(genre)}
-                    className={`min-h-[34px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                    className={`min-h-[32px] rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
                       selected
                         ? 'aftloz-accent-soft'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                        : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                     }`}
                   >
                     {genre}
@@ -1127,10 +1122,10 @@ export function DropMediaModal({
                 type="button"
                 disabled={isPublishing || cooldown.isBlocked}
                 onClick={() => setGenreChoice('__other__')}
-                className={`min-h-[34px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                className={`min-h-[32px] rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
                   genreChoice === '__other__'
-                    ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
-                    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                    ? 'aftloz-accent-soft'
+                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                 }`}
               >
                 + Other
@@ -1145,12 +1140,12 @@ export function DropMediaModal({
                   disabled={isPublishing || cooldown.isBlocked}
                   value={customGenre}
                   onChange={(e) => setCustomGenre(e.target.value)}
-                  placeholder="Request a new genre (e.g. Island Bass)"
-                  className="min-h-[42px] w-full rounded-xl border border-[#FFB800]/50 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#FFB800] focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                  placeholder="Suggest a genre"
+                  className="min-h-[40px] w-full rounded-xl border border-[var(--aftloz-accent-border)] bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
                 />
                 {!isOwner ? (
                   <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Your post will publish as Undetermined while the Owner reviews your new genre request.
+                    Publishes as Undetermined until approved.
                   </p>
                 ) : null}
               </div>
@@ -1158,12 +1153,17 @@ export function DropMediaModal({
           </div>
 
           <div>
-            <label
-              htmlFor="track-description"
-              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-            >
-              Notes (optional)
-            </label>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="track-description"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              >
+                Notes (optional)
+              </label>
+              <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                {description.length}/400
+              </span>
+            </div>
             <textarea
               id="track-description"
               rows={2}
@@ -1171,16 +1171,13 @@ export function DropMediaModal({
               disabled={isPublishing || cooldown.isBlocked}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Studio setup, BPM, or trade notes..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              placeholder="BPM, vibe, or looking to trade..."
+              className="mt-1.5 w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
-            <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
-              {description.length}/400
-            </p>
           </div>
 
-          <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
-            <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
+          <label className="flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+            <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
               <input
                 type="checkbox"
                 checked={rightsConfirmed}
@@ -1188,20 +1185,19 @@ export function DropMediaModal({
                 onChange={(e) => setRightsConfirmed(e.target.checked)}
                 className="peer sr-only"
               />
-              <span className="flex h-5 w-5 items-center justify-center rounded-md border border-zinc-300 bg-white transition-colors peer-checked:border-[var(--aftloz-accent)] peer-checked:bg-[var(--aftloz-accent)] dark:border-zinc-700 dark:bg-zinc-900">
+              <span className="flex h-4 w-4 items-center justify-center rounded border border-zinc-300 bg-white transition-colors peer-checked:border-[var(--aftloz-accent)] peer-checked:bg-[var(--aftloz-accent)] dark:border-zinc-700 dark:bg-zinc-900">
                 {rightsConfirmed ? (
-                  <Check className="h-3.5 w-3.5 text-[#05080d]" strokeWidth={3} />
+                  <Check className="h-3 w-3 text-[#09090B]" strokeWidth={3} />
                 ) : null}
               </span>
             </span>
-            <span className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-              I own or have permission to share this with the community.
+            <span className="text-xs text-zinc-700 dark:text-zinc-300">
+              I own or have permission to share this demo.
             </span>
           </label>
 
-          {/* Clean Upload Progress Strip */}
           {bgUploadState === 'uploading' || isPublishing || failedStep ? (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-2.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {STEP_ORDER.map((step, idx) => {
                   const isFailed = failedStep === step;
@@ -1216,14 +1212,14 @@ export function DropMediaModal({
                   return (
                     <div
                       key={step}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${
+                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] font-semibold ${
                         isFailed
-                          ? 'border-[#FF4D5A]/60 bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                          ? 'border-rose-500/50 bg-rose-500/10 text-rose-500'
                           : isDone
-                            ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             : isCurrent
                               ? 'aftloz-accent-soft'
-                              : 'border-zinc-200 bg-white text-zinc-400 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-500'
+                              : 'border-zinc-200/70 bg-white text-zinc-400 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-500'
                       }`}
                     >
                       {isFailed ? (
@@ -1246,19 +1242,19 @@ export function DropMediaModal({
           {formError ? (
             <div
               role="alert"
-              className="rounded-xl border border-[#FF4D5A]/65 bg-[#FF4D5A]/15 p-3.5 text-rose-800 dark:text-rose-200"
+              className="rounded-xl border border-rose-500/50 bg-rose-500/10 p-3 text-rose-800 dark:text-rose-200"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF4D5A]" />
-                  <p className="select-all break-all font-mono text-xs font-semibold leading-relaxed">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                  <p className="select-all break-all font-mono text-xs font-medium leading-relaxed">
                     {formError}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleCopyError()}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-[#FF4D5A]/45 bg-white/80 px-2.5 text-[11px] font-bold text-[#FF4D5A] hover:bg-white dark:bg-[#11141c] dark:hover:bg-zinc-900"
+                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-rose-500/40 bg-white/80 px-2 text-[11px] font-semibold text-rose-600 dark:bg-zinc-900 dark:text-rose-400"
                 >
                   {copiedError ? (
                     <>
@@ -1268,7 +1264,7 @@ export function DropMediaModal({
                   ) : (
                     <>
                       <Copy className="h-3 w-3" />
-                      <span>Copy Error</span>
+                      <span>Copy</span>
                     </>
                   )}
                 </button>
@@ -1281,14 +1277,14 @@ export function DropMediaModal({
               type="button"
               onClick={handleClose}
               disabled={isPublishing || coverUploading}
-              className="min-h-[44px] rounded-xl px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="min-h-[42px] rounded-xl px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPublishing || coverUploading || cooldown.isBlocked || isTimedOut}
-              className="aftloz-touch aftloz-accent-bg inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="aftloz-touch aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isPublishing ? (
                 <>
@@ -1296,15 +1292,13 @@ export function DropMediaModal({
                   <span>
                     {activeStep
                       ? getStepLabel(activeStep, uploadProgress)
-                      : `Publishing... ${uploadProgress}%`}
+                      : `Publishing ${uploadProgress}%`}
                   </span>
                 </>
               ) : cooldown.isBlocked ? (
                 <span>Wait {formatCooldown(cooldown.remainingSeconds)}</span>
-              ) : bgUploadState === 'ready' ? (
-                <span>Publish Demo</span>
               ) : (
-                <span>Post Demo</span>
+                <span>Publish Demo</span>
               )}
             </button>
           </div>
@@ -1316,31 +1310,31 @@ export function DropMediaModal({
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
         >
-          <div className="aftloz-glass w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] bg-[#0f131d]/95 p-6 text-white shadow-[0_0_50px_-10px_var(--aftloz-glow)]">
+          <div className="aftloz-card w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] p-6 text-zinc-900 shadow-2xl dark:text-white">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="aftloz-accent-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border">
-                  <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                <span className="aftloz-accent-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-display text-base font-extrabold text-white">
+                  <p className="font-display text-sm font-bold">
                     {activeStep
                       ? getStepLabel(activeStep, uploadProgress)
-                      : 'Publishing to AFTLOZ...'}
+                      : 'Publishing...'}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    Almost live...
+                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    Almost ready
                   </p>
                 </div>
               </div>
-              <span className="aftloz-accent-text font-mono text-xl font-extrabold tabular-nums">
+              <span className="aftloz-accent-text font-mono text-lg font-bold tabular-nums">
                 {uploadProgress}%
               </span>
             </div>
 
-            <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
               <div
                 className="aftloz-accent-bg h-full rounded-full transition-[width] duration-150"
                 style={{width: `${uploadProgress}%`}}
@@ -1348,7 +1342,7 @@ export function DropMediaModal({
             </div>
 
             {selectedFile ? (
-              <p className="mt-3 truncate text-[11px] text-zinc-400">
+              <p className="mt-3 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                 {selectedFile.name} · {formatFileSize(selectedFile.size)}
               </p>
             ) : null}

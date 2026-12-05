@@ -92,29 +92,6 @@ function detectMediaType(file: File): MediaType | null {
   return null;
 }
 
-function getCountdownInfo(
-  expiresAtIso: string | null,
-  nowMs: number,
-): {label: string; urgency: 'critical' | 'warning' | 'normal'} | null {
-  if (!expiresAtIso) return null;
-  const diffMs = new Date(expiresAtIso).getTime() - nowMs;
-  if (!Number.isFinite(diffMs)) return null;
-  if (diffMs <= 0) {
-    return {label: 'Closing...', urgency: 'critical'};
-  }
-  const totalSec = Math.floor(diffMs / 1000);
-  const hrs = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  const label =
-    hrs > 0
-      ? `${hrs}h ${String(mins).padStart(2, '0')}m`
-      : `${mins}m ${String(secs).padStart(2, '0')}s`;
-  const urgency =
-    totalSec < 60 ? 'critical' : totalSec < 300 ? 'warning' : 'normal';
-  return {label, urgency};
-}
-
 function isRoomDisputed(room: TradeRoomWithDetails): boolean {
   return (
     room.status === 'active' &&
@@ -144,7 +121,6 @@ export function TradesView({
   const [rooms, setRooms] = useState<TradeRoomWithDetails[]>([]);
   const [publicTrades, setPublicTrades] = useState<TradeRoomWithDetails[]>([]);
   const [bounties, setBounties] = useState<TradeBountyRecord[]>([]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [activeRoomId, setActiveRoomId] = useState<string | null>(initialRoomId);
   const [loading, setLoading] = useState(false);
@@ -229,22 +205,6 @@ export function TradesView({
   useEffect(() => {
     void loadTrades(false);
   }, [loadTrades]);
-
-  // 1s live countdown tick for any rooms with expires_at
-  const hasTimedRooms = useMemo(
-    () =>
-      rooms.some((r) => Boolean(r.expires_at)) ||
-      publicTrades.some((r) => Boolean(r.expires_at)),
-    [rooms, publicTrades],
-  );
-
-  useEffect(() => {
-    if (!hasTimedRooms) return;
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [hasTimedRooms]);
 
   useEffect(() => {
     if (initialRoomId) {
@@ -725,7 +685,6 @@ export function TradesView({
     const partner = amRequester ? room.ownerProfile : room.requesterProfile;
     const stage = resolveTradeRoomStage(room);
     const hasOngoingDispute = isRoomDisputed(room);
-    const countdownInfo = getCountdownInfo(room.expires_at, nowMs);
     const demoTitle =
       room.targetTrack?.title ??
       room.targetBounty?.offering_title ??
@@ -739,7 +698,7 @@ export function TradesView({
         transition={{duration: 0.16}}
         className={`aftloz-card flex flex-col justify-between gap-4 rounded-2xl border p-4 transition-colors sm:flex-row sm:items-center sm:p-5 ${
           hasOngoingDispute
-            ? 'border-red-500/50 bg-red-500/[0.04] hover:border-red-500/70'
+            ? 'border-rose-500/45 bg-rose-500/[0.04] hover:border-rose-500/65'
             : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.08] dark:hover:border-white/[0.14]'
         }`}
       >
@@ -758,13 +717,13 @@ export function TradesView({
                   : getDisplayName(partner)}
               </span>
               <span
-                className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                   stage === 'revealed' || room.status === 'completed'
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                     : stage === 'cancelled' || room.status === 'cancelled'
-                      ? 'border-[#FF4D5A]/40 bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                      ? 'border-rose-500/40 bg-rose-500/12 text-rose-500 dark:text-rose-400'
                       : stage === 'verify'
-                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                        ? 'border-amber-500/40 bg-amber-500/12 text-amber-600 dark:text-amber-300'
                         : 'aftloz-accent-soft'
                 }`}
               >
@@ -779,23 +738,9 @@ export function TradesView({
                         : `Step 1 · Sampling (${room.attempts_used}/10)`}
               </span>
               {hasOngoingDispute ? (
-                <span className="inline-flex animate-pulse items-center gap-1 rounded-md border border-red-500/60 bg-red-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-red-500 dark:text-red-300">
+                <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-500 dark:text-rose-300">
                   <AlertTriangle className="h-2.5 w-2.5" />
-                  <span>Ongoing Dispute</span>
-                </span>
-              ) : null}
-              {countdownInfo ? (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                    countdownInfo.urgency === 'critical'
-                      ? 'animate-pulse border-red-500/45 bg-red-500/15 text-red-400'
-                      : countdownInfo.urgency === 'warning'
-                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-400'
-                        : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400'
-                  }`}
-                >
-                  <Clock className="h-2.5 w-2.5" />
-                  <span>{countdownInfo.label}</span>
+                  <span>Dispute</span>
                 </span>
               ) : null}
             </div>
@@ -948,7 +893,7 @@ export function TradesView({
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="h-32 animate-pulse rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+              className="aftloz-shimmer h-28 rounded-2xl border border-zinc-200/80 dark:border-white/[0.07]"
             />
           ))}
         </div>
@@ -957,14 +902,14 @@ export function TradesView({
           {disputedActiveTrades.length > 0 ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/55 bg-gradient-to-r from-red-500/16 via-red-500/8 to-transparent px-4 py-3 shadow-[0_0_20px_-8px_rgba(239,68,68,0.45)]"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/45 bg-rose-500/[0.07] px-4 py-3"
             >
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 animate-pulse items-center justify-center rounded-xl bg-red-500/20 text-red-500 dark:text-red-300">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-500 dark:text-rose-300">
                   <AlertTriangle className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-red-600 dark:text-red-300">
+                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-300">
                     Ongoing Dispute ({disputedActiveTrades.length})
                   </p>
                   <p className="text-[11px] text-zinc-700 dark:text-zinc-200">
@@ -975,7 +920,7 @@ export function TradesView({
               <button
                 type="button"
                 onClick={() => void handleOpenRoomById(disputedActiveTrades[0].id)}
-                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl bg-red-500 px-3.5 text-xs font-extrabold text-white shadow-sm hover:brightness-110"
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-rose-500 px-3.5 text-xs font-bold text-white hover:brightness-110"
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span>Open Disputed Trade</span>
@@ -1320,8 +1265,8 @@ export function TradesView({
                             offer.status === 'accepted'
                               ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                               : offer.status === 'declined'
-                                ? 'border-[#FF4D5A]/45 bg-[#FF4D5A]/12 text-[#FF4D5A]'
-                                : 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-[#FFB800]'
+                                ? 'border-rose-500/45 bg-rose-500/12 text-rose-500 dark:text-rose-400'
+                                : 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {offer.status}
@@ -1333,7 +1278,7 @@ export function TradesView({
                             disabled={busy}
                             onClick={() => void handleDeleteOffer(offer.id)}
                             aria-label="Delete trade request"
-                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[#FF4D5A]/12 hover:text-[#FF4D5A] disabled:opacity-40"
+                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/12 hover:text-rose-500 disabled:opacity-40"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1428,7 +1373,7 @@ export function TradesView({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleRespond(offer, 'declined')}
-                          className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 hover:border-[#FF4D5A]/45 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:bg-[#090a0f] dark:text-zinc-200"
+                          className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-700 hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
                         >
                           <X className="h-4 w-4" />
                           <span>Decline</span>
@@ -1456,7 +1401,7 @@ export function TradesView({
             onClick={() => {
               if (!postingBounty) setShowBountyForm(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 12}}

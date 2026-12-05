@@ -34,6 +34,7 @@ interface WaveformPlayerProps {
   authorName?: string;
   coverUrl?: string | null;
   coverTheme?: string | null;
+  variant?: 'default' | 'compact';
 }
 
 const FALLBACK_WAVE_BARS = Array.from({length: 48}, (_, idx) => {
@@ -49,6 +50,7 @@ export function WaveformPlayer({
   authorName = 'AFTLOZ Artist',
   coverUrl = null,
   coverTheme = null,
+  variant = 'default',
 }: WaveformPlayerProps) {
   const {
     activeTrackId,
@@ -63,13 +65,20 @@ export function WaveformPlayer({
     requestPlay,
     togglePlayPause,
     seekTo,
+    getLiveCurrentTime,
   } = useAudioPlayer();
   const {isDarkSurface, activeThemeMeta} = useTheme();
+
+  const isCompact = variant === 'compact';
+  const waveHeight = isCompact ? 28 : 46;
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const waveformRef = useRef<HTMLDivElement | null>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
   const scrubTrackRef = useRef<HTMLDivElement | null>(null);
+  const playheadRef = useRef<HTMLSpanElement | null>(null);
+  const fallbackFillRef = useRef<HTMLDivElement | null>(null);
+  const clockRef = useRef<HTMLSpanElement | null>(null);
   const isScrubbingRef = useRef(false);
   const prevNonZeroVolRef = useRef<number>(defaultVolume > 0 ? defaultVolume : 0.85);
 
@@ -134,8 +143,8 @@ export function WaveformPlayer({
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
 
-  const trackMetaRef = useRef(trackMeta);
-  trackMetaRef.current = trackMeta;
+  const effectiveDurationRef = useRef(effectiveDuration);
+  effectiveDurationRef.current = effectiveDuration;
 
   // Probe audio duration eagerly from metadata when no duration prop is known yet
   useEffect(() => {
@@ -188,14 +197,14 @@ export function WaveformPlayer({
     const ws = WaveSurfer.create({
       container,
       url: safeUrl,
-      waveColor: isDarkSurface ? '#475569' : '#CBD5E1',
+      waveColor: isDarkSurface ? '#32323A' : '#D4D4D8',
       progressColor: activeThemeMeta.accentHex,
-      cursorColor: activeThemeMeta.secondaryHex,
-      cursorWidth: 2,
-      barWidth: 2.5,
-      barGap: 2,
-      barRadius: 3,
-      height: 46,
+      cursorColor: 'transparent',
+      cursorWidth: 0,
+      barWidth: isCompact ? 2 : 2.5,
+      barGap: isCompact ? 1.5 : 2,
+      barRadius: 2,
+      height: waveHeight,
       interact: false,
       dragToSeek: false,
       normalize: true,
@@ -215,11 +224,14 @@ export function WaveformPlayer({
       if (Number.isFinite(wsDuration) && wsDuration > 0) {
         setLocalDuration(wsDuration);
       }
-      if (isActiveRef.current && globalCurrentTime > 0) {
-        try {
-          ws.setTime(globalCurrentTime);
-        } catch {
-          // Ignore sync failure
+      if (isActiveRef.current) {
+        const live = getLiveCurrentTime(trackId);
+        if (live > 0) {
+          try {
+            ws.setTime(live);
+          } catch {
+            // Ignore sync failure
+          }
         }
       }
     });
@@ -240,28 +252,64 @@ export function WaveformPlayer({
       ws.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVisible, safeUrl, trackId, fallbackMode]);
+  }, [isVisible, safeUrl, trackId, fallbackMode, waveHeight]);
 
   useEffect(() => {
     wavesurferRef.current?.setOptions({
-      waveColor: isDarkSurface ? '#475569' : '#CBD5E1',
+      waveColor: isDarkSurface ? '#32323A' : '#D4D4D8',
       progressColor: activeThemeMeta.accentHex,
-      cursorColor: activeThemeMeta.secondaryHex,
+      cursorColor: 'transparent',
     });
-  }, [isDarkSurface, activeThemeMeta.accentHex, activeThemeMeta.secondaryHex]);
+  }, [isDarkSurface, activeThemeMeta.accentHex]);
 
-  useEffect(() => {
-    const ws = wavesurferRef.current;
-    if (!ws || !waveformReady) return;
-    const targetTime = isActive ? currentTime : 0;
-    try {
-      if (Math.abs(ws.getCurrentTime() - targetTime) > 0.2) {
-        ws.setTime(targetTime);
-      }
-    } catch {
-      // Safe fallback
+  // Helper to paint live progress directly into DOM + WaveSurfer without React re-renders
+  const paintProgressAtTime = (targetTime: number) => {
+    const dur = effectiveDurationRef.current;
+    const ratio = dur > 0 ? Math.min(1, Math.max(0, targetTime / dur)) : 0;
+
+    if (playheadRef.current) {
+      playheadRef.current.style.left = `${ratio * 100}%`;
     }
-  }, [isActive, currentTime, waveformReady]);
+    if (fallbackFillRef.current) {
+      fallbackFillRef.current.style.transform = `scaleX(${ratio})`;
+    }
+    if (clockRef.current) {
+      clockRef.current.textContent = formatAudioTime(targetTime);
+    }
+    const ws = wavesurferRef.current;
+    if (ws && waveformReady) {
+      try {
+        ws.setTime(targetTime);
+      } catch {
+        // Safe fallback
+      }
+    }
+  };
+
+  // Smooth 60fps rAF progress loop while actively playing
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+
+    const tick = () => {
+      if (!isScrubbingRef.current) {
+        const live = getLiveCurrentTime(trackId);
+        paintProgressAtTime(live);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, trackId, waveformReady]);
+
+  // Sync paused / seeked / inactive state immediately
+  useEffect(() => {
+    const targetTime = isActive ? currentTime : 0;
+    paintProgressAtTime(targetTime);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, currentTime, waveformReady, effectiveDuration]);
 
   const handleTogglePlay = () => {
     if (!safeUrl) {
@@ -283,11 +331,7 @@ export function WaveformPlayer({
     } else {
       requestPlay(trackId, trackMeta, 0);
     }
-    try {
-      wavesurferRef.current?.setTime(0);
-    } catch {
-      // Safe fallback
-    }
+    paintProgressAtTime(0);
   };
 
   const seekByClientX = (clientX: number, el: HTMLDivElement | null) => {
@@ -296,15 +340,11 @@ export function WaveformPlayer({
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     const target = ratio * effectiveDuration;
+    paintProgressAtTime(target);
     if (isActive) {
       seekTo(target);
     } else {
       requestPlay(trackId, trackMeta, target);
-    }
-    try {
-      wavesurferRef.current?.setTime(target);
-    } catch {
-      // Safe fallback
     }
   };
 
@@ -338,7 +378,9 @@ export function WaveformPlayer({
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const delta = e.key === 'ArrowRight' ? 2 : -2;
-      const next = Math.min(effectiveDuration, Math.max(0, currentTime + delta));
+      const base = isActive ? getLiveCurrentTime(trackId) : 0;
+      const next = Math.min(effectiveDuration, Math.max(0, base + delta));
+      paintProgressAtTime(next);
       if (isActive) seekTo(next);
       else requestPlay(trackId, trackMeta, next);
     }
@@ -358,16 +400,167 @@ export function WaveformPlayer({
     }
   };
 
-  const progressPercent =
-    effectiveDuration > 0
-      ? Math.min(100, Math.max(0, (currentTime / effectiveDuration) * 100))
-      : 0;
+  const progressRatio =
+    effectiveDuration > 0 ? Math.min(1, Math.max(0, currentTime / effectiveDuration)) : 0;
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
+      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Audio source unavailable.</span>
+      </div>
+    );
+  }
+
+  const waveformNode = !fallbackMode ? (
+    <div
+      role={effectiveDuration > 0 ? 'slider' : undefined}
+      tabIndex={effectiveDuration > 0 ? 0 : undefined}
+      aria-label={`Seek ${trackTitle}`}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(effectiveDuration)}
+      aria-valuenow={Math.round(currentTime)}
+      onKeyDown={handleWaveformKeyDown}
+      onPointerDown={handleWaveformPointerDown}
+      onPointerMove={handleWaveformPointerMove}
+      onPointerUp={handleWaveformPointerUp}
+      onPointerCancel={() => {
+        isScrubbingRef.current = false;
+      }}
+      className={`group/wf relative w-full select-none ${
+        isCompact ? 'min-h-[28px]' : 'min-h-[46px]'
+      } ${effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'}`}
+    >
+      {/* Subtle dark restrained skeleton bars while WaveSurfer decodes */}
+      {!waveformReady ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center gap-[2px] px-0.5"
+        >
+          {FALLBACK_WAVE_BARS.map((heightPct, idx) => (
+            <span
+              key={idx}
+              className="flex-1 rounded-full bg-zinc-200 dark:bg-zinc-800/80"
+              style={{
+                height: `${Math.max(
+                  isCompact ? 6 : 10,
+                  Math.round(heightPct * (isCompact ? 0.24 : 0.42)),
+                )}px`,
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      <div ref={waveformRef} aria-hidden="true" className="pointer-events-none w-full" />
+
+      {/* Crisp 60fps playhead indicator */}
+      {isActive && effectiveDuration > 0 ? (
+        <span
+          ref={playheadRef}
+          aria-hidden="true"
+          style={{left: `${progressRatio * 100}%`, backgroundColor: activeThemeMeta.accentHex}}
+          className="pointer-events-none absolute inset-y-0.5 z-20 w-[1.5px] -translate-x-1/2 rounded-full opacity-90"
+        />
+      ) : null}
+    </div>
+  ) : (
+    <div
+      ref={scrubTrackRef}
+      role="slider"
+      tabIndex={0}
+      aria-label={`Seek ${trackTitle}`}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(effectiveDuration)}
+      aria-valuenow={Math.round(currentTime)}
+      onKeyDown={handleWaveformKeyDown}
+      onPointerDown={handleWaveformPointerDown}
+      onPointerMove={handleWaveformPointerMove}
+      onPointerUp={handleWaveformPointerUp}
+      onPointerCancel={() => {
+        isScrubbingRef.current = false;
+      }}
+      className={`relative flex cursor-pointer touch-none select-none items-center gap-[2px] px-0.5 ${
+        isCompact ? 'h-7' : 'h-11'
+      }`}
+    >
+      {FALLBACK_WAVE_BARS.map((heightPct, idx) => (
+        <span
+          key={idx}
+          className="flex-1 rounded-full bg-zinc-200 dark:bg-zinc-800"
+          style={{
+            height: `${Math.max(
+              isCompact ? 6 : 12,
+              Math.round(heightPct * (isCompact ? 0.24 : 0.42)),
+            )}px`,
+          }}
+        />
+      ))}
+      <div
+        ref={fallbackFillRef}
+        aria-hidden="true"
+        style={{
+          transform: `scaleX(${progressRatio})`,
+          backgroundColor: activeThemeMeta.accentHex,
+        }}
+        className="pointer-events-none absolute inset-y-0 left-0 w-full origin-left opacity-25 mix-blend-screen"
+      />
+      {isActive && effectiveDuration > 0 ? (
+        <span
+          ref={playheadRef}
+          aria-hidden="true"
+          style={{left: `${progressRatio * 100}%`, backgroundColor: activeThemeMeta.accentHex}}
+          className="pointer-events-none absolute inset-y-0.5 z-20 w-[1.5px] -translate-x-1/2 rounded-full"
+        />
+      ) : null}
+    </div>
+  );
+
+  if (isCompact) {
+    return (
+      <div
+        ref={wrapperRef}
+        className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 transition-colors duration-150 ${
+          isPlaying
+            ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
+            : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
+        }`}
+      >
+        <motion.button
+          type="button"
+          whileTap={{scale: 0.92}}
+          onClick={handleTogglePlay}
+          aria-label={isPlaying ? `Pause ${trackTitle}` : `Play ${trackTitle}`}
+          style={
+            isPlaying
+              ? {
+                  backgroundColor: activeThemeMeta.accentHex,
+                  color: activeThemeMeta.accentContrastHex,
+                }
+              : undefined
+          }
+          className={`aftloz-touch flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 ${
+            isPlaying
+              ? 'hover:brightness-105'
+              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700'
+          }`}
+        >
+          {isPlaying ? (
+            <Pause className="h-3.5 w-3.5 fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+          )}
+        </motion.button>
+
+        <div className="min-w-0 flex-1">{waveformNode}</div>
+
+        <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+          <span ref={clockRef} className="text-zinc-800 dark:text-zinc-200">
+            {formatAudioTime(currentTime)}
+          </span>
+          <span>/</span>
+          <span>{formatAudioTime(effectiveDuration)}</span>
+        </div>
       </div>
     );
   }
@@ -375,10 +568,10 @@ export function WaveformPlayer({
   return (
     <div
       ref={wrapperRef}
-      className={`rounded-xl border px-3 py-2.5 transition-all duration-150 ${
+      className={`rounded-xl border px-3 py-2.5 transition-colors duration-150 ${
         isPlaying
-          ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] shadow-[0_0_24px_-10px_var(--aftloz-glow)]'
-          : 'border-zinc-200 bg-zinc-50 dark:border-white/[0.08] dark:bg-[#0B0A0E]'
+          ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
+          : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
       }`}
     >
       <div className="flex items-center gap-2.5 sm:gap-3">
@@ -395,10 +588,10 @@ export function WaveformPlayer({
                 }
               : undefined
           }
-          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${
             isPlaying
-              ? 'shadow-[0_6px_18px_-4px_var(--aftloz-glow)] hover:brightness-110'
-              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-[#19202e] dark:text-zinc-100 dark:hover:bg-[#232c3f]'
+              ? 'hover:brightness-105'
+              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700'
           }`}
         >
           {isPlaying ? (
@@ -409,100 +602,12 @@ export function WaveformPlayer({
         </motion.button>
 
         <div className="min-w-0 flex-1">
-          {!fallbackMode ? (
-            <div
-              role={effectiveDuration > 0 ? 'slider' : undefined}
-              tabIndex={effectiveDuration > 0 ? 0 : undefined}
-              aria-label={`Seek ${trackTitle}`}
-              aria-valuemin={0}
-              aria-valuemax={Math.round(effectiveDuration)}
-              aria-valuenow={Math.round(currentTime)}
-              onKeyDown={handleWaveformKeyDown}
-              onPointerDown={handleWaveformPointerDown}
-              onPointerMove={handleWaveformPointerMove}
-              onPointerUp={handleWaveformPointerUp}
-              onPointerCancel={() => {
-                isScrubbingRef.current = false;
-              }}
-              className={`relative min-h-[46px] w-full select-none ${
-                effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'
-              }`}
-            >
-              {!waveformReady ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center gap-[2px] px-0.5 opacity-80">
-                  {FALLBACK_WAVE_BARS.map((heightPct, idx) => {
-                    const barPct = ((idx + 0.5) / FALLBACK_WAVE_BARS.length) * 100;
-                    const played = barPct <= progressPercent;
-                    return (
-                      <span
-                        key={idx}
-                        className="flex-1 rounded-full transition-colors"
-                        style={{
-                          height: `${Math.max(18, Math.round(heightPct * 0.44))}px`,
-                          backgroundColor: played
-                            ? activeThemeMeta.accentHex
-                            : isDarkSurface
-                              ? '#334155'
-                              : '#CBD5E1',
-                          opacity: played ? 1 : 0.65,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              ) : null}
-              <div
-                ref={waveformRef}
-                aria-hidden="true"
-                style={{
-                  filter: isPlaying ? `drop-shadow(0 0 8px ${activeThemeMeta.accentHex}88)` : undefined,
-                }}
-                className="pointer-events-none w-full transition-[filter] duration-200"
-              />
-            </div>
-          ) : (
-            <div
-              ref={scrubTrackRef}
-              role="slider"
-              tabIndex={0}
-              aria-label={`Seek ${trackTitle}`}
-              aria-valuemin={0}
-              aria-valuemax={Math.round(effectiveDuration)}
-              aria-valuenow={Math.round(currentTime)}
-              onKeyDown={handleWaveformKeyDown}
-              onPointerDown={handleWaveformPointerDown}
-              onPointerMove={handleWaveformPointerMove}
-              onPointerUp={handleWaveformPointerUp}
-              onPointerCancel={() => {
-                isScrubbingRef.current = false;
-              }}
-              className="relative flex h-11 cursor-pointer touch-none select-none items-center gap-[2px] px-0.5"
-            >
-              {FALLBACK_WAVE_BARS.map((heightPct, idx) => {
-                const barPct = ((idx + 0.5) / FALLBACK_WAVE_BARS.length) * 100;
-                const played = barPct <= progressPercent;
-                return (
-                  <span
-                    key={idx}
-                    className="flex-1 rounded-full transition-colors"
-                    style={{
-                      height: `${Math.max(16, Math.round(heightPct * 0.44))}px`,
-                      backgroundColor: played
-                        ? activeThemeMeta.accentHex
-                        : isDarkSurface
-                          ? '#475569'
-                          : '#CBD5E1',
-                    }}
-                  />
-                );
-              })}
-            </div>
-          )}
+          {waveformNode}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
               {isPlaying ? <EqualizerBars playing className="shrink-0" /> : null}
-              <span className="text-zinc-800 dark:text-zinc-200">
+              <span ref={clockRef} className="text-zinc-800 dark:text-zinc-200">
                 {formatAudioTime(currentTime)}
               </span>
               <span>/</span>
@@ -526,9 +631,9 @@ export function WaveformPlayer({
                 aria-pressed={isLooping}
                 aria-label={isLooping ? `Disable loop for ${trackTitle}` : `Loop ${trackTitle}`}
                 title={isLooping ? 'Loop ON' : 'Loop OFF'}
-                className={`aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border transition-all ${
+                className={`aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                   isLooping
-                    ? 'aftloz-accent-soft shadow-[0_0_12px_-2px_var(--aftloz-glow)]'
+                    ? 'aftloz-accent-soft'
                     : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-100'
                 }`}
               >
@@ -544,13 +649,13 @@ export function WaveformPlayer({
                   className="flex h-7 w-7 items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
                 >
                   {defaultVolume === 0 ? (
-                    <VolumeX className="h-3.5 w-3.5 text-[#FF4D5A]" aria-hidden="true" />
+                    <VolumeX className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
                   ) : (
                     <Volume2 className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
                   )}
                 </button>
-                <div className="pointer-events-none absolute bottom-full right-0 z-20 pb-2 opacity-0 translate-y-1 transition-all duration-150 group-hover/vol:pointer-events-auto group-hover/vol:translate-y-0 group-hover/vol:opacity-100 group-focus-within/vol:pointer-events-auto group-focus-within/vol:translate-y-0 group-focus-within/vol:opacity-100">
-                  <div className="flex items-center rounded-xl border border-zinc-200/90 bg-white/95 px-2.5 py-2 shadow-xl backdrop-blur-md dark:border-white/[0.12] dark:bg-[#100F14]/95">
+                <div className="pointer-events-none absolute bottom-full right-0 z-20 translate-y-1 pb-2 opacity-0 transition-all duration-150 group-hover/vol:pointer-events-auto group-hover/vol:translate-y-0 group-hover/vol:opacity-100 group-focus-within/vol:pointer-events-auto group-focus-within/vol:translate-y-0 group-focus-within/vol:opacity-100">
+                  <div className="aftloz-glass flex items-center rounded-xl border border-zinc-200/90 px-2.5 py-2 dark:border-white/[0.1]">
                     <input
                       type="range"
                       min={0}
@@ -571,7 +676,7 @@ export function WaveformPlayer({
       </div>
 
       {audioError ? (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-[#FF4D5A]">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-rose-500">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{audioError}</span>
         </p>

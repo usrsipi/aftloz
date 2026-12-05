@@ -1139,8 +1139,8 @@ export function TradeDuelArena({
       aria-label="Live Trade Room"
       className="flex flex-col gap-3 lg:h-[calc(100dvh-6rem)] lg:overflow-hidden"
     >
-      {/* Compact Top Trade Header + 3-Step Horizontal Progress Indicator */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/75 bg-white px-3.5 py-2.5 dark:border-white/[0.06] dark:bg-[#0B0A0E]">
+      {/* Compact Top Trade Header + 4-Step Horizontal Progress Indicator */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
@@ -1251,10 +1251,10 @@ export function TradeDuelArena({
             <span
               className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11px] font-bold tabular-nums ${
                 countdown.urgency === 'critical'
-                  ? 'animate-pulse border-red-500/45 bg-red-500/15 text-red-400'
+                  ? 'border-rose-500/45 bg-rose-500/12 text-rose-400'
                   : countdown.urgency === 'warning'
-                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-400'
-                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400'
+                    ? 'border-amber-500/45 bg-amber-500/12 text-amber-400'
+                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
               }`}
             >
               <Clock className="h-3 w-3" />
@@ -1366,7 +1366,7 @@ export function TradeDuelArena({
 
                 <div className="grid gap-3 md:grid-cols-2">
                   {/* Post Owner Full Track */}
-                  <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[#0B0A0E]">
+                  <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                         Owner Full Track
@@ -1441,7 +1441,7 @@ export function TradeDuelArena({
                   </div>
 
                   {/* Partner Full Track */}
-                  <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[#0B0A0E]">
+                  <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
                         Partner Full Track
@@ -1521,7 +1521,7 @@ export function TradeDuelArena({
             {/* Step 2: Symmetric Full-Track Vault Upload (strictly longer than Step 1 demo) */}
             {isVault ? (
               <div className="space-y-3">
-                <div className="rounded-2xl border border-amber-500/35 bg-white p-4 dark:bg-[#0B0A0E]">
+                <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
@@ -1738,7 +1738,7 @@ export function TradeDuelArena({
             {/* Step 3: Verify Vault (3x 5s clamped preview slices, downloads disabled until 2/2 confirm) */}
             {isVerify ? (
               <div className="space-y-3">
-                <div className="rounded-2xl border border-amber-500/40 bg-white p-4 dark:bg-[#0B0A0E]">
+                <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
@@ -1948,18 +1948,18 @@ export function TradeDuelArena({
                 room.requester_lock_in !== room.owner_lock_in ? (
                   <div
                     role="status"
-                    className="animate-pulse rounded-2xl border border-amber-400/70 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent px-4 py-3 shadow-[0_0_24px_-8px_rgba(245,158,11,0.55)]"
+                    className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-4 py-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5">
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-500 dark:text-amber-300">
+                        <span className="aftloz-accent-soft inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border">
                           <ShieldCheck className="h-4 w-4" />
                         </span>
                         <div>
-                          <p className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                          <p className="aftloz-accent-text font-display text-xs font-extrabold uppercase tracking-wider">
                             1 / 2 Approved —{' '}
                             {partnerLockedIn && !myLockedIn
-                              ? 'Partner Liked This Demo!'
+                              ? 'Partner Liked This Demo'
                               : 'You Liked This Demo'}
                           </p>
                           <p className="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">
@@ -1974,7 +1974,7 @@ export function TradeDuelArena({
                           type="button"
                           disabled={lockBusy || (isTimedOut && !isOwnerActor)}
                           onClick={() => void handleToggleLockIn()}
-                          className="aftloz-accent-bg inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-md hover:brightness-110 disabled:opacity-50"
+                          className="aftloz-accent-bg inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold hover:brightness-110 disabled:opacity-50"
                         >
                           {lockBusy ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1990,7 +1990,7 @@ export function TradeDuelArena({
 
                 <div className="grid gap-3 md:grid-cols-2">
                 {/* Owner Track Card */}
-                <div className="rounded-2xl border border-amber-500/35 bg-white p-3.5 dark:bg-[#0B0A0E]">
+                <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                       Owner Track
@@ -2098,10 +2098,10 @@ export function TradeDuelArena({
                 </div>
 
                 {/* Partner Offer Card (Offer X / 10) */}
-                <div className="rounded-2xl border border-red-500/30 bg-white p-3.5 dark:bg-[#0B0A0E]">
+                <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded-md border border-red-500/40 bg-red-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-red-500 dark:text-red-400">
+                      <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
                         Partner Offer
                       </span>
                       <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200">
@@ -2510,22 +2510,15 @@ export function TradeDuelArena({
           {/* Pinned Minimal Stage 1 Action Bar */}
           {isSampling && isParticipant ? (
             <div
-              className={`flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border bg-white px-4 py-2.5 transition-colors dark:bg-[#0B0A0E] ${
+              className={`flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border bg-white px-4 py-2.5 transition-colors dark:bg-[var(--aftloz-surface)] ${
                 Boolean(room.accepted_offer_id) &&
                 room.requester_lock_in !== room.owner_lock_in
-                  ? 'border-amber-400/70 shadow-[0_0_20px_-8px_rgba(245,158,11,0.5)]'
-                  : 'border-zinc-200/80 dark:border-amber-500/20'
+                  ? 'border-[var(--aftloz-accent-border)]'
+                  : 'border-zinc-200/80 dark:border-white/[0.08]'
               }`}
             >
               <div className="flex items-center gap-2 text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                <ShieldCheck
-                  className={`h-4 w-4 shrink-0 ${
-                    Boolean(room.accepted_offer_id) &&
-                    room.requester_lock_in !== room.owner_lock_in
-                      ? 'animate-pulse text-amber-400'
-                      : 'aftloz-accent-text'
-                  }`}
-                />
+                <ShieldCheck className="aftloz-accent-text h-4 w-4 shrink-0" />
                 <span
                   className={
                     Boolean(room.accepted_offer_id) &&
@@ -2592,7 +2585,7 @@ export function TradeDuelArena({
         {/* RIGHT (~38%): Docked Self-Contained Trade Chat */}
         <aside
           aria-label="Trade Chat"
-          className={`min-h-0 flex-col rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[#0B0A0E] lg:h-full ${
+          className={`min-h-0 flex-col rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] lg:h-full ${
             mobilePane === 'stage' ? 'hidden lg:flex' : 'flex h-[460px]'
           }`}
         >
@@ -2643,7 +2636,7 @@ export function TradeDuelArena({
                       className={`max-w-[82%] rounded-xl px-3 py-2 text-xs ${
                         isMine
                           ? 'aftloz-accent-soft border text-zinc-900 dark:text-white'
-                          : 'border border-zinc-200/80 bg-white text-zinc-800 dark:border-white/[0.07] dark:bg-[#0B0A0E] dark:text-zinc-200'
+                          : 'border border-zinc-200/80 bg-white text-zinc-800 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200'
                       }`}
                     >
                       <p className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">

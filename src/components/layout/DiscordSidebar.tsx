@@ -9,6 +9,7 @@ import {
   MessageCircle,
   MessageSquarePlus,
   Music2,
+  Radio,
   Settings,
   ShieldCheck,
   X,
@@ -25,6 +26,7 @@ export type SidebarChannel =
   | 'home'
   | 'demos'
   | 'trades'
+  | 'sirens'
   | 'crews'
   | 'notifications'
   | 'messages'
@@ -78,17 +80,19 @@ export function DiscordSidebar({
         ? 'demos'
         : route.kind === 'trades'
           ? 'trades'
-          : route.kind === 'crews'
-            ? 'crews'
-            : route.kind === 'notifications'
-              ? 'notifications'
-              : route.kind === 'messages'
-                ? 'messages'
-                : route.kind === 'owner'
-                  ? 'owner'
-                  : route.kind === 'settings' || route.kind === 'credits'
-                    ? 'settings'
-                    : 'public';
+          : route.kind === 'sirens'
+            ? 'sirens'
+            : route.kind === 'crews'
+              ? 'crews'
+              : route.kind === 'notifications'
+                ? 'notifications'
+                : route.kind === 'messages'
+                  ? 'messages'
+                  : route.kind === 'owner'
+                    ? 'owner'
+                    : route.kind === 'settings' || route.kind === 'credits'
+                      ? 'settings'
+                      : 'public';
 
   const handleChannelClick = (channel: SidebarChannel) => {
     onSelectChannel(channel);
@@ -152,7 +156,7 @@ export function DiscordSidebar({
 
         <span className="relative z-10 flex shrink-0 items-center gap-1">
           {statusTag ? (
-            <span className="animate-pulse rounded-full bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-white">
+            <span className="rounded-full bg-rose-500 px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-white">
               {statusTag}
             </span>
           ) : null}
@@ -160,9 +164,9 @@ export function DiscordSidebar({
             <span
               className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
                 badgeTone === 'danger'
-                  ? 'bg-[#FF4D5A] text-white'
+                  ? 'bg-rose-500 text-white'
                   : badgeTone === 'gold'
-                    ? 'bg-[#FFB800] text-[#05080d]'
+                    ? 'bg-amber-400 text-[#09090b]'
                     : badgeTone === 'muted'
                       ? 'bg-zinc-200/80 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400'
                       : 'aftloz-accent-bg'
@@ -231,6 +235,12 @@ export function DiscordSidebar({
               badge: incomingTradesCount,
               badgeTone: 'accent',
               statusTag: ongoingDisputesCount > 0 ? 'Dispute' : undefined,
+              isMobileDrawer,
+            })}
+            {renderNavItem({
+              id: 'sirens',
+              label: 'Siren Battles',
+              icon: Radio,
               isMobileDrawer,
             })}
           </div>

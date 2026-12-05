@@ -40,7 +40,10 @@ export function VideoSnippetPlayer({
   } = useAudioPlayer();
   const {activeThemeMeta} = useTheme();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const clockRef = useRef<HTMLSpanElement | null>(null);
 
+  const [hasInteracted, setHasInteracted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(defaultVolume);
@@ -99,6 +102,29 @@ export function VideoSnippetPlayer({
     }
   }, [activeTrackId, trackId, isPlaying]);
 
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+
+    const tick = () => {
+      const el = videoRef.current;
+      if (el) {
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+        const pct = dur > 0 ? Math.min(100, Math.max(0, (el.currentTime / dur) * 100)) : 0;
+        if (progressFillRef.current) {
+          progressFillRef.current.style.width = `${pct}%`;
+        }
+        if (clockRef.current) {
+          clockRef.current.textContent = `${formatAudioTime(el.currentTime)} / ${formatAudioTime(dur)}`;
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, duration]);
+
   const handleTogglePlay = async () => {
     const el = videoRef.current;
     if (!el || !safeUrl) {
@@ -106,6 +132,7 @@ export function VideoSnippetPlayer({
       return;
     }
 
+    setHasInteracted(true);
     setVideoError(null);
     if (el.paused) {
       requestPlay(trackId, trackMeta);
@@ -168,7 +195,7 @@ export function VideoSnippetPlayer({
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
+      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Video source unavailable.</span>
       </div>
@@ -177,18 +204,18 @@ export function VideoSnippetPlayer({
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border transition-all duration-150 ${
+      className={`overflow-hidden rounded-xl border transition-colors duration-150 ${
         isPlaying
-          ? 'border-[var(--aftloz-accent-border)] bg-black shadow-[0_0_24px_-10px_var(--aftloz-glow)]'
-          : 'border-zinc-200 bg-black dark:border-white/[0.08]'
+          ? 'border-[var(--aftloz-accent-border)] bg-black'
+          : 'border-zinc-200/80 bg-black dark:border-white/[0.08]'
       }`}
     >
-      <div className="relative aspect-video w-full bg-black">
+      <div className="relative flex aspect-video max-h-[300px] w-full items-center justify-center overflow-hidden bg-black sm:max-h-[380px]">
         <video
           ref={videoRef}
           src={effectiveSrc}
           poster={posterUrl}
-          preload="metadata"
+          preload={hasInteracted ? 'auto' : 'none'}
           playsInline
           onClick={handleTogglePlay}
           onLoadedMetadata={(e) => {
@@ -203,6 +230,7 @@ export function VideoSnippetPlayer({
             notifyPaused(trackId);
           }}
           onPlay={() => {
+            setHasInteracted(true);
             requestPlay(trackId, trackMeta);
             setIsPlaying(true);
           }}
@@ -216,7 +244,7 @@ export function VideoSnippetPlayer({
             notifyPaused(trackId);
             setVideoError('Video failed to load.');
           }}
-          className="h-full w-full cursor-pointer object-contain"
+          className="h-full max-h-[300px] w-full cursor-pointer object-contain sm:max-h-[380px]"
         />
 
         {!isPlaying && !videoError ? (
@@ -226,14 +254,14 @@ export function VideoSnippetPlayer({
             aria-label={`Play ${title}`}
             className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/35"
           >
-            <span className="aftloz-accent-bg flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105 active:scale-95">
-              <Play className="ml-0.5 h-6 w-6 fill-current" />
+            <span className="aftloz-accent-bg flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105 active:scale-95">
+              <Play className="ml-0.5 h-5 w-5 fill-current" />
             </span>
           </button>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] bg-[#0B0A0E] px-3 py-2 text-zinc-200">
+      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] bg-[var(--aftloz-bg)] px-3 py-2 text-zinc-200">
         <button
           type="button"
           onClick={handleTogglePlay}
@@ -251,7 +279,8 @@ export function VideoSnippetPlayer({
           <div className="relative flex h-6 items-center">
             <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="aftloz-accent-bg h-full transition-[width] duration-75"
+                ref={progressFillRef}
+                className="aftloz-accent-bg h-full"
                 style={{width: `${progressPercent}%`}}
               />
             </div>
@@ -269,7 +298,10 @@ export function VideoSnippetPlayer({
           </div>
         </div>
 
-        <span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
+        <span
+          ref={clockRef}
+          className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-400"
+        >
           {formatAudioTime(currentTime)} / {formatAudioTime(effectiveDuration)}
         </span>
 
@@ -281,7 +313,7 @@ export function VideoSnippetPlayer({
             className="flex h-7 w-7 items-center justify-center text-zinc-300 hover:text-white"
           >
             {isMuted || volume === 0 ? (
-              <VolumeX className="h-3.5 w-3.5 text-[#FF4D5A]" />
+              <VolumeX className="h-3.5 w-3.5 text-rose-500" />
             ) : (
               <Volume2 className="aftloz-accent-text h-3.5 w-3.5" />
             )}
@@ -312,7 +344,7 @@ export function VideoSnippetPlayer({
       </div>
 
       {videoError ? (
-        <p className="flex items-center gap-1.5 bg-[#FF4D5A]/15 px-3 py-2 text-xs text-rose-400">
+        <p className="flex items-center gap-1.5 bg-rose-500/15 px-3 py-2 text-xs text-rose-400">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{videoError}</span>
         </p>

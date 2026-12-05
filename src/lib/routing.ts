@@ -7,6 +7,7 @@ export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'; mediaTab?: FeedMediaFilter}
   | {kind: 'trades'; initialSubTab?: 'trades' | 'bounties'}
+  | {kind: 'sirens'}
   | {kind: 'crews'}
   | {kind: 'notifications'}
   | {kind: 'messages'}
@@ -44,6 +45,7 @@ export function parsePathname(pathname: string): AppRoute {
   if (lower === 'want-list' || lower === 'bounties') {
     return {kind: 'trades', initialSubTab: 'bounties'};
   }
+  if (lower === 'sirens' || lower === 'siren-battles') return {kind: 'sirens'};
   if (lower === 'crews' || lower === 'community-crew') return {kind: 'crews'};
   if (lower === 'notifications') return {kind: 'notifications'};
   if (lower === 'messages') return {kind: 'messages'};
@@ -78,6 +80,8 @@ export function buildPathForRoute(route: AppRoute): string {
     case 'trades':
       if (route.initialSubTab === 'bounties') return '/want-list';
       return '/trades';
+    case 'sirens':
+      return '/sirens';
     case 'crews':
       return '/crews';
     case 'notifications':

@@ -118,6 +118,8 @@ export const RESERVED_USERNAMES = new Set([
   'message',
   'dm',
   'dms',
+  'sirens',
+  'siren-battles',
   'members',
   'null',
   'undefined',

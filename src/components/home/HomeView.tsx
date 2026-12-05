@@ -12,7 +12,7 @@ import {
   ThumbsUp,
   Trophy,
 } from 'lucide-react';
-import {motion} from 'motion/react';
+import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
@@ -61,6 +61,7 @@ function HomeTrendingCard({
   index: number;
   onJumpToTrack: (trackId: string) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const {
     activeTrackId,
     isPlaying,
@@ -121,42 +122,30 @@ function HomeTrendingCard({
 
   return (
     <motion.div
-      initial={{opacity: 0, y: 10}}
+      initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
       animate={{opacity: 1, y: 0}}
-      transition={{duration: 0.24, delay: index * 0.04, ease: [0.22, 1, 0.36, 1]}}
-      whileHover={{y: -3}}
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border p-2.5 transition-all duration-200 ${
+      transition={{duration: 0.2, delay: Math.min(index * 0.03, 0.18), ease: [0.22, 1, 0.36, 1]}}
+      className={`group relative flex flex-col overflow-hidden rounded-xl border p-2.5 transition-colors duration-200 ${
         isActive
-          ? 'border-[var(--aftloz-accent)] bg-gradient-to-b from-amber-500/[0.14] via-[var(--aftloz-surface)] to-[var(--aftloz-surface)] shadow-[0_0_32px_-8px_rgba(245,158,11,0.55)] ring-1 ring-[#F59E0B]/40'
-          : 'border-zinc-200/80 bg-zinc-50/85 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/85 dark:hover:border-white/[0.16]'
+          ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)]'
+          : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/80 dark:hover:border-white/[0.14]'
       }`}
     >
-      {isActive ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-[#FBBF24] to-transparent opacity-90"
-        />
-      ) : null}
-
       {/* Cover Thumbnail Instant Play/Pause */}
-      <motion.button
+      <button
         type="button"
-        whileTap={{scale: 0.97}}
         onClick={() => void handleTogglePlay()}
         aria-label={isPlayingHere ? `Pause ${track.title}` : `Play ${track.title}`}
-        className={`relative aspect-[4/3] w-full overflow-hidden rounded-xl border transition-all ${
+        className={`relative aspect-[4/3] w-full overflow-hidden rounded-lg border transition-colors ${
           isActive
-            ? 'border-[var(--aftloz-accent)] shadow-[0_0_24px_-6px_rgba(245,158,11,0.65)]'
-            : 'border-white/10 group-hover:border-[var(--aftloz-accent-border)]'
+            ? 'border-[var(--aftloz-accent)]'
+            : 'border-black/5 dark:border-white/[0.08] group-hover:border-[var(--aftloz-accent-border)]'
         }`}
         style={
           safeCover
             ? undefined
             : {
                 background: themeOpt.gradient,
-                boxShadow: isActive
-                  ? '0 8px 28px -6px rgba(245, 158, 11, 0.65)'
-                  : `0 6px 20px -6px ${themeOpt.glow}`,
               }
         }
       >
@@ -164,12 +153,12 @@ function HomeTrendingCard({
           <img
             src={safeCover}
             alt=""
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <Disc3
-              className={`h-10 w-10 text-white/95 drop-shadow ${
+              className={`h-9 w-9 text-white/90 ${
                 isPlayingHere ? 'animate-spin' : ''
               }`}
               style={{animationDuration: '4s'}}
@@ -181,43 +170,43 @@ function HomeTrendingCard({
         <span
           className={`absolute inset-0 flex items-center justify-center transition-opacity ${
             isPlayingHere
-              ? 'bg-black/45 opacity-100'
+              ? 'bg-black/40 opacity-100'
               : isActive
-                ? 'bg-black/35 opacity-95'
-                : 'bg-black/40 opacity-0 group-hover:opacity-100'
+                ? 'bg-black/30 opacity-95'
+                : 'bg-black/35 opacity-0 group-hover:opacity-100'
           }`}
         >
           <span
-            className={`flex h-11 w-11 items-center justify-center rounded-full shadow-lg backdrop-blur-sm transition-transform group-hover:scale-105 ${
+            className={`flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-transform group-hover:scale-105 ${
               isActive
-                ? 'aftloz-accent-bg shadow-[0_0_20px_rgba(245,158,11,0.65)]'
-                : 'bg-black/70 text-white border border-white/20'
+                ? 'aftloz-accent-bg'
+                : 'border border-white/25 bg-black/75 text-white'
             }`}
           >
             {isPlayingHere ? (
-              <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
+              <Pause className="h-4.5 w-4.5 fill-current" aria-hidden="true" />
             ) : (
-              <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+              <Play className="ml-0.5 h-4.5 w-4.5 fill-current" aria-hidden="true" />
             )}
           </span>
         </span>
 
         {likes > 0 ? (
-          <span className="aftloz-glass absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-black/65 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-emerald-300">
-            <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white">
+            <ThumbsUp className="h-2.5 w-2.5" aria-hidden="true" />
             <span>{likes}</span>
           </span>
         ) : null}
 
         {isPlayingHere ? (
-          <span className="aftloz-glass absolute bottom-2 right-2 flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-black/75 px-2 py-1">
+          <span className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-md border border-white/15 bg-black/75 px-2 py-1">
             <EqualizerBars playing />
-            <span className="font-mono text-[9px] font-extrabold uppercase tracking-wider text-[#FBBF24]">
-              Live
+            <span className="aftloz-accent-text font-mono text-[9px] font-bold uppercase tracking-wider">
+              Playing
             </span>
           </span>
         ) : null}
-      </motion.button>
+      </button>
 
       {/* Track Title + Producer -> opens track in Feed */}
       <button
@@ -226,7 +215,7 @@ function HomeTrendingCard({
         className="mt-2.5 flex min-w-0 flex-1 flex-col text-left"
       >
         <p
-          className={`truncate text-sm font-extrabold transition-colors ${
+          className={`truncate text-sm font-bold transition-colors ${
             isActive
               ? 'text-[var(--aftloz-accent)]'
               : 'text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white'
@@ -234,7 +223,7 @@ function HomeTrendingCard({
         >
           {track.title}
         </p>
-        <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+        <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
           <span className="truncate">{authorName}</span>
           <span className="shrink-0 font-mono text-[10px] opacity-80">{track.genre}</span>
         </div>
@@ -334,7 +323,7 @@ export function HomeView({
       <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="aftloz-accent-soft flex h-8 w-8 items-center justify-center rounded-xl border">
+            <span className="aftloz-accent-soft flex h-8 w-8 items-center justify-center rounded-lg border">
               <Flame className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -342,22 +331,19 @@ export function HomeView({
                 Trending Demos
               </h1>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Tap any cover to stream live in the bottom bar.
+                Tap any cover to stream in the studio player.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {isSignedIn && profile && myRank ? (
-              <div className="flex items-center gap-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-3 py-1.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]/90">
-                <div className="flex items-center gap-1 text-xs font-extrabold text-amber-600 dark:text-amber-400">
-                  <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                  <span className="font-mono tabular-nums">
-                    {Math.max(1, profile.streak_days ?? 1)}d
-                  </span>
-                </div>
+              <div className="flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-zinc-50/80 px-3 py-1.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+                <span className="font-mono text-xs font-bold tabular-nums text-[var(--aftloz-accent)]">
+                  {Math.max(1, profile.streak_days ?? 1)}d
+                </span>
                 <span className="h-3.5 w-px bg-zinc-200 dark:bg-white/10" />
-                <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-100">
+                <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-100">
                   {myRank.title}
                 </span>
                 <span className="font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
@@ -366,17 +352,15 @@ export function HomeView({
               </div>
             ) : null}
 
-            <motion.button
+            <button
               type="button"
-              whileHover={{y: -1}}
-              whileTap={{scale: 0.96}}
               onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
-              className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-[0_8px_22px_-6px_var(--aftloz-glow)] transition-all hover:brightness-110"
+              className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition-all hover:brightness-110"
             >
               <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open Live Feed</span>
+              <span>Open Feed</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </motion.button>
+            </button>
           </div>
         </div>
 
@@ -414,7 +398,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
-                className="text-[11px] font-bold text-[var(--aftloz-accent)] hover:underline"
+                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
               >
                 Watch all
               </button>
@@ -437,7 +421,7 @@ export function HomeView({
                       className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-[var(--aftloz-accent)]"
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
+                    <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
                       {vid.title}
                     </span>
                     <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -453,7 +437,7 @@ export function HomeView({
           <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
             <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
               <div className="flex items-center gap-2">
-                <ArrowLeftRight className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                <ArrowLeftRight className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
                 <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
                   Live Trades
                 </h2>
@@ -461,7 +445,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
-                className="text-[11px] font-bold text-[var(--aftloz-accent)] hover:underline"
+                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
               >
                 All Trades
               </button>
@@ -481,7 +465,7 @@ export function HomeView({
                     className="group flex w-full items-center justify-between gap-2 py-2.5 text-left"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-emerald-400 dark:text-zinc-100">
+                      <p className="truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
                         {getDisplayName(trade.ownerProfile)} ↔{' '}
                         {getDisplayName(trade.requesterProfile)}
                       </p>
@@ -489,7 +473,7 @@ export function HomeView({
                         {trade.targetTrack?.title ?? 'Track Swap'}
                       </p>
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-500 transition-transform group-hover:translate-x-0.5 dark:text-emerald-300">
+                    <span className="shrink-0 font-mono text-[10px] font-semibold text-zinc-500 transition-all group-hover:translate-x-0.5 group-hover:text-[var(--aftloz-accent)] dark:text-zinc-400">
                       Open →
                     </span>
                   </button>
@@ -502,7 +486,7 @@ export function HomeView({
           <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
             <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
               <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <Trophy className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
                 <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
                   Top Crews
                 </h2>
@@ -510,7 +494,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate({kind: 'crews'})}
-                className="text-[11px] font-bold text-amber-500 hover:underline"
+                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
               >
                 All Crews
               </button>
@@ -534,9 +518,9 @@ export function HomeView({
                     className="group flex w-full items-center gap-2.5 py-2.5 text-left"
                   >
                     <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-extrabold ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-bold tabular-nums ${
                         idx === 0
-                          ? 'bg-amber-500/20 text-amber-400'
+                          ? 'aftloz-accent-soft'
                           : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
@@ -549,12 +533,12 @@ export function HomeView({
                         className="h-6 w-6 shrink-0 rounded-md object-cover"
                       />
                     ) : (
-                      <ShieldCheck className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                      <ShieldCheck className="aftloz-accent-text h-4 w-4 shrink-0" aria-hidden="true" />
                     )}
-                    <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-800 transition-colors group-hover:text-amber-400 dark:text-zinc-100">
+                    <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
                       {crew.crewName}
                     </span>
-                    <span className="font-mono text-[11px] font-extrabold tabular-nums text-amber-500">
+                    <span className="aftloz-accent-text font-mono text-[11px] font-bold tabular-nums">
                       {crew.points}
                     </span>
                   </button>
@@ -572,7 +556,7 @@ export function HomeView({
                   New Members
                 </h2>
               </div>
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                 Recent
               </span>
             </div>
@@ -601,7 +585,7 @@ export function HomeView({
                         isOwner={isOwnerMember}
                       />
                       <span
-                        className={`min-w-0 flex-1 truncate text-xs font-bold transition-colors group-hover:text-[var(--aftloz-accent)] ${
+                        className={`min-w-0 flex-1 truncate text-xs font-semibold transition-colors group-hover:text-[var(--aftloz-accent)] ${
                           isOwnerMember
                             ? 'aftloz-owner-rainbow font-extrabold'
                             : 'text-zinc-800 dark:text-zinc-100'

@@ -57,6 +57,7 @@ interface AudioPlayerContextValue {
   notifyPaused: (trackId: string) => void;
   handleTrackEnded: (trackId: string) => void;
   seekTo: (seconds: number) => void;
+  getLiveCurrentTime: (trackId?: string) => number;
   togglePlayPause: () => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -577,6 +578,21 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     [activeTrackId, duration],
   );
 
+  const getLiveCurrentTime = useCallback((trackId?: string): number => {
+    const activeId = activeTrackIdRef.current;
+    if (!activeId) return 0;
+    if (trackId && activeId !== trackId) return 0;
+    const video = mediaRegistryRef.current.get(activeId);
+    if (video) {
+      return Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    }
+    const audio = singletonAudioRef.current;
+    if (audio) {
+      return Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    }
+    return 0;
+  }, []);
+
   const togglePlayPause = useCallback(() => {
     if (!activeTrackId) return;
     const video = mediaRegistryRef.current.get(activeTrackId);
@@ -645,6 +661,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
       notifyPaused,
       handleTrackEnded,
       seekTo,
+      getLiveCurrentTime,
       togglePlayPause,
       playNext: () => playByOffset(1),
       playPrevious: () => playByOffset(-1),
@@ -669,6 +686,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
       notifyPaused,
       handleTrackEnded,
       seekTo,
+      getLiveCurrentTime,
       togglePlayPause,
       playByOffset,
       pauseAll,

@@ -8,6 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {
   useEffect,
   useRef,
@@ -23,14 +24,14 @@ import {
   siteRequestSchema,
   VIDEO_EXTENSION_REGEX,
 } from '../../lib/validation';
-
-const MAX_FEEDBACK_VIDEO_SECONDS = 60;
 import {siteFeedbackService} from '../../services/siteFeedbackService';
 import {uploadService} from '../../services/uploadService';
 import type {
   AuthProviderType,
   SiteRequestMediaType,
 } from '../../types/database';
+
+const MAX_FEEDBACK_VIDEO_SECONDS = 60;
 
 interface SiteFeedbackModalProps {
   isOpen: boolean;
@@ -47,10 +48,7 @@ function detectFeedbackAttachmentType(file: File): SiteRequestMediaType | null {
   const name = (file.name ?? '').trim().toLowerCase();
   const mime = (file.type ?? '').trim().toLowerCase();
 
-  if (
-    VIDEO_EXTENSION_REGEX.test(name) ||
-    mime.startsWith('video/')
-  ) {
+  if (VIDEO_EXTENSION_REGEX.test(name) || mime.startsWith('video/')) {
     return 'video';
   }
   if (
@@ -124,7 +122,7 @@ export function SiteFeedbackModal({
     const detected = detectFeedbackAttachmentType(file);
     if (!detected) {
       showError(
-        'Unsupported attachment',
+        'Unsupported file',
         'Attach an image (.jpg, .png, .webp, .gif) or short video (.mp4, .mov, .webm).',
       );
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -136,7 +134,7 @@ export function SiteFeedbackModal({
         ? uploadService.validateImageFile(file)
         : uploadService.validateVideoFile(file);
     if (!validation.valid) {
-      showError('Invalid attachment', validation.error);
+      showError('Invalid file', validation.error);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -160,7 +158,7 @@ export function SiteFeedbackModal({
     const parsed = siteRequestSchema.safeParse({category, description});
     if (!parsed.success) {
       showError(
-        'Check your details',
+        'Check details',
         parsed.error.issues[0]?.message ?? 'Add a few more details.',
       );
       return;
@@ -180,7 +178,7 @@ export function SiteFeedbackModal({
             'video',
           );
           if (localDur !== null && localDur > MAX_FEEDBACK_VIDEO_SECONDS + 0.5) {
-            throw new Error('Screen recordings must be 1:00 or shorter.');
+            throw new Error('Clips must be 1:00 or shorter.');
           }
         }
 
@@ -200,7 +198,7 @@ export function SiteFeedbackModal({
           typeof uploaded.duration === 'number' &&
           uploaded.duration > MAX_FEEDBACK_VIDEO_SECONDS + 0.5
         ) {
-          throw new Error('Screen recording exceeds the 1:00 maximum duration.');
+          throw new Error('Clip exceeds the 1:00 maximum duration.');
         }
 
         mediaUrl = uploaded.secure_url;
@@ -219,8 +217,8 @@ export function SiteFeedbackModal({
       });
 
       showSuccess(
-        category === 'bug' ? 'Bug report sent!' : 'Idea sent to Owner!',
-        'Thanks for helping improve AFTLOZ.',
+        category === 'bug' ? 'Report sent' : 'Feedback sent',
+        'Thank you for helping improve Aftloz.',
       );
       onClose();
     } catch (err) {
@@ -234,7 +232,7 @@ export function SiteFeedbackModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="site-feedback-title"
@@ -242,24 +240,27 @@ export function SiteFeedbackModal({
         if (!submitting) onClose();
       }}
     >
-      <div
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[#11141c]"
+      <motion.div
+        initial={{opacity: 0, y: 16, scale: 0.98}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
+        className="aftloz-card max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200/80 p-5 shadow-2xl sm:max-w-md sm:rounded-2xl sm:p-6 dark:border-white/[0.08]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 text-cyan-700 dark:text-[#00F0FF]">
-              <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
+            <div className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl border">
+              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
               <h2
                 id="site-feedback-title"
-                className="font-display text-base font-extrabold text-zinc-900 dark:text-white"
+                className="font-display text-base font-bold tracking-tight text-zinc-900 dark:text-white"
               >
-                Idea or Bug Report
+                Suggest or Report
               </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Goes straight to the AFTLOZ Owner Hub.
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Direct to the Aftloz team
               </p>
             </div>
           </div>
@@ -269,53 +270,61 @@ export function SiteFeedbackModal({
             onClick={onClose}
             disabled={submitting}
             aria-label="Close feedback modal"
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+            className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
             <button
               type="button"
               onClick={() => setCategory('idea')}
-              className={`flex min-h-[58px] items-center gap-2.5 rounded-2xl border p-3 text-left transition-all ${
+              className={`relative flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 category === 'idea'
-                  ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-cyan-800 shadow-[0_0_20px_-8px_rgba(0,240,255,0.6)] dark:text-[#00F0FF]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  ? 'text-zinc-900 dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              <Lightbulb className="h-5 w-5 shrink-0" />
-              <div>
-                <p className="text-xs font-extrabold">Share an Idea</p>
-                <p className="text-[11px] opacity-75">Feature or tweak</p>
-              </div>
+              {category === 'idea' ? (
+                <motion.span
+                  layoutId="feedback-kind-pill"
+                  transition={{type: 'spring', stiffness: 440, damping: 32}}
+                  className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-sm dark:bg-[var(--aftloz-surface)]"
+                />
+              ) : null}
+              <Lightbulb className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">Suggestion</span>
             </button>
 
             <button
               type="button"
               onClick={() => setCategory('bug')}
-              className={`flex min-h-[58px] items-center gap-2.5 rounded-2xl border p-3 text-left transition-all ${
+              className={`relative flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 category === 'bug'
-                  ? 'border-[#FF4D5A] bg-[#FF4D5A]/12 text-rose-700 shadow-[0_0_20px_-8px_rgba(255,77,90,0.6)] dark:text-[#FF4D5A]'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  ? 'text-zinc-900 dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              <Bug className="h-5 w-5 shrink-0" />
-              <div>
-                <p className="text-xs font-extrabold">Report a Bug</p>
-                <p className="text-[11px] opacity-75">Broken or glitchy</p>
-              </div>
+              {category === 'bug' ? (
+                <motion.span
+                  layoutId="feedback-kind-pill"
+                  transition={{type: 'spring', stiffness: 440, damping: 32}}
+                  className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-sm dark:bg-[var(--aftloz-surface)]"
+                />
+              ) : null}
+              <Bug className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">Bug Report</span>
             </button>
           </div>
 
           <div>
             <label
               htmlFor="site-feedback-desc"
-              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
             >
-              {category === 'bug' ? 'What happened?' : 'Your Idea'}
+              {category === 'bug' ? 'What happened?' : 'Your suggestion'}
             </label>
             <textarea
               id="site-feedback-desc"
@@ -326,26 +335,24 @@ export function SiteFeedbackModal({
               onChange={(e) => setDescription(e.target.value)}
               placeholder={
                 category === 'bug'
-                  ? 'Describe the issue and what phone/browser you were using...'
-                  : 'Tell us what feature or change would make AFTLOZ better...'
+                  ? 'Describe the issue and your device...'
+                  : 'Share a feature idea or improvement...'
               }
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
             />
           </div>
 
-          {/* Optional Screenshot / Screen Recording Attachment */}
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                Screenshot or Video{' '}
-                <span className="font-normal text-zinc-400">(optional)</span>
+              <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Attachment (optional)
               </span>
               {attachmentFile ? (
                 <button
                   type="button"
                   onClick={clearAttachment}
                   disabled={submitting}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D5A] hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 hover:underline"
                 >
                   <Trash2 className="h-3 w-3" />
                   <span>Remove</span>
@@ -364,20 +371,20 @@ export function SiteFeedbackModal({
             />
 
             {attachmentFile && previewUrl ? (
-              <div className="mt-1.5 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-[#090a0f]">
+              <div className="mt-1.5 overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50 p-2.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
                 {attachmentType === 'video' ? (
                   <video
                     src={previewUrl}
                     controls
                     playsInline
                     preload="metadata"
-                    className="max-h-44 w-full rounded-lg bg-black"
+                    className="max-h-40 w-full rounded-lg bg-black"
                   />
                 ) : (
                   <img
                     src={previewUrl}
                     alt="Feedback attachment preview"
-                    className="mx-auto max-h-44 w-auto rounded-lg object-contain"
+                    className="mx-auto max-h-40 w-auto rounded-lg object-contain"
                   />
                 )}
                 <p className="mt-2 truncate font-mono text-[11px] text-zinc-500">
@@ -387,29 +394,29 @@ export function SiteFeedbackModal({
             ) : (
               <label
                 htmlFor="site-feedback-attachment"
-                className="mt-1.5 flex min-h-[70px] cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-3 text-center transition-colors hover:border-[#00F0FF] dark:border-zinc-700 dark:bg-[#090a0f]"
+                className="mt-1.5 flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 transition-colors hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]"
               >
-                <ImagePlus className="h-5 w-5 shrink-0 text-[#00F0FF]" />
-                <div className="text-left">
-                  <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                    Attach screenshot or screen recording
+                <ImagePlus className="aftloz-accent-text h-4 w-4 shrink-0" />
+                <div className="min-w-0 flex-1 text-left">
+                  <p className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    Attach screenshot or clip
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    Images up to 8 MB · Videos up to 1:00 / 35 MB
+                    Image ≤8 MB · Video ≤1:00
                   </p>
                 </div>
               </label>
             )}
 
             {uploadProgress !== null ? (
-              <div className="mt-2 rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 p-2.5">
-                <div className="flex items-center justify-between text-[11px] font-bold text-cyan-800 dark:text-[#00F0FF]">
-                  <span>Uploading attachment...</span>
+              <div className="aftloz-accent-soft mt-2 rounded-xl border p-2.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold">
+                  <span>Uploading...</span>
                   <span className="font-mono tabular-nums">{uploadProgress}%</span>
                 </div>
                 <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                   <div
-                    className="h-full bg-[#00F0FF] transition-[width] duration-150"
+                    className="aftloz-accent-bg h-full transition-[width] duration-150"
                     style={{width: `${uploadProgress}%`}}
                   />
                 </div>
@@ -420,10 +427,10 @@ export function SiteFeedbackModal({
           <button
             type="submit"
             disabled={submitting}
-            className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold hover:brightness-110 disabled:opacity-50 ${
+            className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-all hover:brightness-105 disabled:opacity-50 ${
               category === 'bug'
-                ? 'bg-[#FF4D5A] text-white'
-                : 'bg-[#00F0FF] text-[#05080d]'
+                ? 'bg-rose-600 text-white'
+                : 'aftloz-accent-bg'
             }`}
           >
             {submitting ? (
@@ -435,12 +442,12 @@ export function SiteFeedbackModal({
               {submitting
                 ? 'Sending...'
                 : category === 'bug'
-                  ? 'Submit Bug Report'
-                  : 'Send Idea'}
+                  ? 'Submit Report'
+                  : 'Send Suggestion'}
             </span>
           </button>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }

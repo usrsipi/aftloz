@@ -88,6 +88,11 @@ const CrewsView = lazy(() =>
 const TradesView = lazy(() =>
   import('../components/trades/TradesView').then((m) => ({default: m.TradesView})),
 );
+const SirenBattlesView = lazy(() =>
+  import('../components/sirens/SirenBattlesView').then((m) => ({
+    default: m.SirenBattlesView,
+  })),
+);
 const CreditsView = lazy(() =>
   import('../components/layout/CreditsView').then((m) => ({default: m.CreditsView})),
 );
@@ -147,8 +152,8 @@ interface TradezPageProps {
 
 function LazyTabFallback() {
   return (
-    <div className="flex min-h-[260px] items-center justify-center rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-      <Loader2 className="h-6 w-6 animate-spin text-[#00F0FF]" />
+    <div className="flex min-h-[260px] items-center justify-center rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+      <Loader2 className="aftloz-accent-text h-6 w-6 animate-spin" />
     </div>
   );
 }
@@ -644,6 +649,8 @@ export function TradezPage({
         onNavigate({kind: 'tradez', mediaTab: 'all'});
       } else if (channel === 'trades') {
         onNavigate({kind: 'trades', initialSubTab: 'trades'});
+      } else if (channel === 'sirens') {
+        onNavigate({kind: 'sirens'});
       } else if (channel === 'crews') {
         onNavigate({kind: 'crews'});
       } else if (channel === 'notifications') {
@@ -1586,17 +1593,17 @@ export function TradezPage({
       onRequireSignIn={openSignInModal}
     >
       <div className="relative h-dvh overflow-hidden flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
-        {/* Ambient Studio Atmosphere */}
+        {/* Ambient Studio Atmosphere (desktop only for Android scroll fps) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          className="pointer-events-none fixed inset-0 z-0 hidden overflow-hidden md:block"
         >
           <div
-            className="absolute -left-28 -top-32 h-[420px] w-[420px] rounded-full opacity-25 blur-[110px]"
+            className="absolute -left-28 -top-32 h-[420px] w-[420px] rounded-full opacity-[0.06] blur-[110px]"
             style={{background: 'var(--aftloz-accent)'}}
           />
           <div
-            className="absolute -bottom-36 right-[-6%] h-[380px] w-[380px] rounded-full opacity-15 blur-[120px]"
+            className="absolute -bottom-36 right-[-6%] h-[380px] w-[380px] rounded-full opacity-[0.05] blur-[120px]"
             style={{background: 'var(--aftloz-secondary)'}}
           />
         </div>
@@ -1672,30 +1679,30 @@ export function TradezPage({
                   exit={{opacity: 0, y: -8, scale: 0.99}}
                   transition={{duration: 0.22}}
                   role="status"
-                  className={`relative mb-4 overflow-hidden rounded-2xl border px-4 py-3 text-xs shadow-lg backdrop-blur-md ${
+                  className={`relative mb-4 overflow-hidden rounded-2xl border px-4 py-3 text-xs shadow-sm ${
                     activeAnnouncement.tone === 'rose'
-                      ? 'border-red-500/55 bg-gradient-to-r from-red-500/18 via-red-500/8 to-transparent text-red-700 shadow-red-500/10 dark:text-red-100'
+                      ? 'border-rose-500/45 bg-rose-500/10 text-rose-700 dark:text-rose-100'
                       : activeAnnouncement.tone === 'cyan'
-                        ? 'border-[#00F0FF]/55 bg-gradient-to-r from-[#00F0FF]/18 via-[#00F0FF]/8 to-transparent text-cyan-900 shadow-cyan-500/10 dark:text-cyan-100'
+                        ? 'border-sky-500/45 bg-sky-500/10 text-sky-900 dark:text-sky-100'
                         : activeAnnouncement.tone === 'emerald'
-                          ? 'border-emerald-500/55 bg-gradient-to-r from-emerald-500/18 via-emerald-500/8 to-transparent text-emerald-900 shadow-emerald-500/10 dark:text-emerald-100'
-                          : 'border-amber-400/60 bg-gradient-to-r from-amber-500/20 via-amber-500/8 to-transparent text-amber-950 shadow-amber-500/15 dark:text-amber-100'
+                          ? 'border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100'
+                          : 'border-amber-500/45 bg-amber-500/10 text-amber-950 dark:text-amber-100'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                           activeAnnouncement.tone === 'rose'
-                            ? 'border-red-500/40 bg-red-500/20 text-red-500 dark:text-red-300'
+                            ? 'border-rose-500/35 bg-rose-500/15 text-rose-500 dark:text-rose-300'
                             : activeAnnouncement.tone === 'cyan'
-                              ? 'border-[#00F0FF]/40 bg-[#00F0FF]/20 text-cyan-600 dark:text-[#00F0FF]'
+                              ? 'border-sky-500/35 bg-sky-500/15 text-sky-600 dark:text-sky-300'
                               : activeAnnouncement.tone === 'emerald'
-                                ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
-                                : 'border-amber-400/50 bg-amber-400/20 text-amber-600 dark:text-amber-300'
+                                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                : 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300'
                         }`}
                       >
-                        <Megaphone className="h-4 w-4 animate-pulse" aria-hidden="true" />
+                        <Megaphone className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
                         <span className="inline-block rounded px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-widest opacity-80">
@@ -1822,6 +1829,10 @@ export function TradezPage({
                     onNavigateToProfile={navigateToProfile}
                     onOpenSignIn={openSignInModal}
                   />
+                </Suspense>
+              ) : route.kind === 'sirens' ? (
+                <Suspense fallback={<LazyTabFallback />}>
+                  <SirenBattlesView />
                 </Suspense>
               ) : route.kind === 'crews' ? (
                 <Suspense fallback={<LazyTabFallback />}>
@@ -2038,7 +2049,9 @@ export function TradezPage({
                               aria-label={mode.label}
                               aria-pressed={active}
                               title={mode.label}
-                              className={`relative flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg transition-colors ${
+                              className={`relative min-h-[32px] min-w-[32px] items-center justify-center rounded-lg transition-colors ${
+                                mode.id === 'grid' ? 'hidden md:flex' : 'flex'
+                              } ${
                                 active
                                   ? 'aftloz-accent-text'
                                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'

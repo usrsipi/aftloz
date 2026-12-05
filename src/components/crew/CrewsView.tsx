@@ -909,19 +909,19 @@ export function CrewsView({
       {subTab === 'request' ? (
         !userId || !provider ? (
           <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.08]">
-            <ShieldPlus className="mx-auto h-9 w-9 text-[#FFB800]" aria-hidden="true" />
-            <h2 className="mt-3 font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+            <ShieldPlus className="aftloz-accent-text mx-auto h-8 w-8" aria-hidden="true" />
+            <h2 className="mt-3 font-display text-lg font-bold text-zinc-900 dark:text-white">
               Sign in to Request a Crew
             </h2>
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Sign in with Discord or Google to submit your crew application.
+              Submit your crew details for review.
             </p>
             <button
               type="button"
               onClick={() =>
                 onOpenSignIn('Sign in with Discord or Google to submit a crew request.')
               }
-              className="aftloz-accent-bg mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110"
+              className="aftloz-accent-bg mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-xs font-bold hover:brightness-105"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>Sign In</span>
@@ -933,21 +933,21 @@ export function CrewsView({
             className="aftloz-card space-y-4 rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
           >
             <div>
-              <h2 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+              <h2 className="font-display text-base font-bold text-zinc-900 dark:text-white">
                 Request a Crew
               </h2>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Upload your Crew Logo image to apply for the community roster.
+                Submit your crew name, type, and logo image.
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="crew-name-input"
-                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
                 >
-                  Crew Name <span className="text-[#FF4D5A]">*</span>
+                  Crew Name
                 </label>
                 <input
                   id="crew-name-input"
@@ -958,14 +958,14 @@ export function CrewsView({
                   value={crewName}
                   onChange={(e) => setCrewName(e.target.value)}
                   placeholder="Crew name"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="crew-location-input"
-                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
                 >
                   Location{' '}
                   <span className="font-normal text-zinc-400">(Optional)</span>
@@ -977,8 +977,8 @@ export function CrewsView({
                   disabled={submitting}
                   value={crewLocation}
                   onChange={(e) => setCrewLocation(e.target.value)}
-                  placeholder="City or area (optional)"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  placeholder="City or area"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
             </div>
@@ -986,28 +986,27 @@ export function CrewsView({
             {nameStatus.hasPending || nameStatus.hasApproved ? (
               <div
                 role="status"
-                className="flex items-start gap-2.5 rounded-xl border border-[#FFB800]/55 bg-[#FFB800]/12 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200"
+                className="aftloz-accent-soft flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
               >
                 <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#FFB800]"
+                  className="mt-0.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
                 <p className="leading-relaxed">
-                  Heads up: A crew named &quot;{crewName.trim()}&quot; is{' '}
+                  A crew named &quot;{crewName.trim()}&quot; is{' '}
                   {nameStatus.hasApproved && nameStatus.hasPending
                     ? 'already listed and has a pending application'
                     : nameStatus.hasApproved
                       ? 'already listed in Community Crews'
                       : 'already pending review'}
-                  . You can still submit if yours is a separate crew.
+                  .
                 </p>
               </div>
             ) : null}
 
-            {/* Crew Type 3-Choice Selector */}
             <div>
-              <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                Crew Type <span className="text-[#FF4D5A]">*</span>
+              <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Crew Type
               </span>
               <div
                 role="radiogroup"
@@ -1024,10 +1023,10 @@ export function CrewsView({
                       aria-checked={selected}
                       disabled={submitting}
                       onClick={() => setCrewType(opt.value)}
-                      className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold transition-colors ${
+                      className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold transition-colors ${
                         selected
-                          ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
-                          : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:border-zinc-700'
+                          ? 'aftloz-accent-soft'
+                          : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:border-white/[0.14]'
                       }`}
                     >
                       {opt.label}
@@ -1038,12 +1037,17 @@ export function CrewsView({
             </div>
 
             <div>
-              <label
-                htmlFor="crew-bio-input"
-                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-              >
-                Tell us about your crew
-              </label>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="crew-bio-input"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  About
+                </label>
+                <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                  {description.length}/500
+                </span>
+              </div>
               <textarea
                 id="crew-bio-input"
                 rows={3}
@@ -1051,25 +1055,21 @@ export function CrewsView({
                 disabled={submitting}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Tell us about your crew"
-                className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                placeholder="Tell the community about your crew"
+                className="mt-1.5 w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
-              <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
-                {description.length}/500
-              </p>
             </div>
 
-            {/* Image Logo Upload Only */}
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  Crew Logo (Image) <span className="text-[#FF4D5A]">*</span>
+                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Crew Logo
                 </span>
                 {logoFile ? (
                   <button
                     type="button"
                     onClick={clearLogo}
-                    className="text-[11px] font-semibold text-zinc-500 hover:text-[#FF4D5A]"
+                    className="text-[11px] font-semibold text-rose-500 hover:underline"
                   >
                     Remove
                   </button>
@@ -1086,10 +1086,10 @@ export function CrewsView({
               />
               <label
                 htmlFor="crew-logo-upload"
-                className={`mt-1.5 flex min-h-[116px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-3 text-center transition-colors ${
+                className={`mt-1.5 flex min-h-[68px] cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
                   logoFile
-                    ? 'border-[#00F0FF]/65 bg-[#00F0FF]/5'
-                    : 'border-zinc-300 bg-zinc-50 hover:border-[#00F0FF]/60 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
+                    ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
+                    : 'border-zinc-200/80 bg-zinc-50 hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]'
                 } ${submitting ? 'pointer-events-none opacity-60' : ''}`}
               >
                 {logoFile && logoPreviewUrl ? (
@@ -1097,29 +1097,33 @@ export function CrewsView({
                     <img
                       src={logoPreviewUrl}
                       alt="Crew logo preview"
-                      className="h-14 w-14 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
+                      className="h-12 w-12 shrink-0 rounded-lg border border-zinc-200/80 object-cover dark:border-white/[0.08]"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                      <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
                         {logoFile.name}
                       </p>
                       <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
                         {formatFileSize(logoFile.size)}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-cyan-600 dark:text-[#00F0FF]">
+                    <span className="aftloz-accent-text text-xs font-semibold">
                       Change
                     </span>
                   </div>
                 ) : (
                   <>
-                    <ImageIcon className="h-5 w-5 text-zinc-400" aria-hidden="true" />
-                    <span className="mt-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                      Upload Crew Logo
-                    </span>
-                    <span className="mt-0.5 text-[11px] text-zinc-500">
-                      .jpg, .png, .webp, .gif · Max 8 MB
-                    </span>
+                    <div className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border">
+                      <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1 text-left">
+                      <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                        Upload Crew Logo
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        .jpg, .png, .webp, .gif · Max 8 MB
+                      </p>
+                    </div>
                   </>
                 )}
               </label>
@@ -1128,7 +1132,7 @@ export function CrewsView({
             {formError ? (
               <p
                 role="alert"
-                className="rounded-xl border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200"
+                className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200"
               >
                 {formError}
               </p>
@@ -1138,12 +1142,12 @@ export function CrewsView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#FFB800] px-5 text-sm font-extrabold text-[#05080d] transition-all hover:brightness-110 disabled:opacity-50"
+                className="aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-bold transition-all hover:brightness-105 disabled:opacity-50"
               >
                 {submitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Submitting... {uploadPercent}%</span>
+                    <span>Submitting {uploadPercent}%</span>
                   </>
                 ) : (
                   <>
@@ -1186,28 +1190,28 @@ export function CrewsView({
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
         >
-          <div className="aftloz-glass w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-surface)]/95 p-6 text-zinc-900 shadow-2xl dark:text-white">
+          <div className="aftloz-card w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] p-6 text-zinc-900 shadow-2xl dark:text-white">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="aftloz-accent-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border">
-                  <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                <span className="aftloz-accent-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-display text-sm font-extrabold">
+                  <p className="font-display text-sm font-bold">
                     {uploadStage || 'Uploading crew logo...'}
                   </p>
                   <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    Uploading to AFTLOZ
+                    Uploading to Aftloz
                   </p>
                 </div>
               </div>
-              <span className="aftloz-accent-text font-mono text-lg font-extrabold tabular-nums">
+              <span className="aftloz-accent-text font-mono text-lg font-bold tabular-nums">
                 {uploadPercent}%
               </span>
             </div>
-            <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
+            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
               <div
                 className="h-full rounded-full bg-[var(--aftloz-accent)] transition-[width] duration-150"
                 style={{width: `${uploadPercent}%`}}
