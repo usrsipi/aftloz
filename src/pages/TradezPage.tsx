@@ -2,6 +2,7 @@ import type {Session, User} from '@supabase/supabase-js';
 import {
   Check,
   ChevronDown,
+  Crown,
   LayoutGrid,
   List,
   Loader2,
@@ -48,7 +49,10 @@ import {playRewardSound} from '../lib/rewardSound';
 import type {AppRoute, FeedMediaFilter} from '../lib/routing';
 import {genreNameSchema, isSafeHttpUrl} from '../lib/validation';
 import {achievementService} from '../services/achievementService';
-import {announcementService} from '../services/announcementService';
+import {
+  announcementService,
+  type OwnerTypingState,
+} from '../services/announcementService';
 import {authService, isProfileTimedOut} from '../services/authService';
 import {crewService} from '../services/crewService';
 import {dmService} from '../services/dmService';
@@ -216,24 +220,39 @@ export function TradezPage({
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [inActiveTradeRoom, setInActiveTradeRoom] = useState(false);
 
   const savedDesktopSidebarRef = useRef<boolean | null>(null);
-  const prevRouteKindRef = useRef<AppRoute['kind']>(route.kind);
+  const savedMembersSidebarRef = useRef<boolean | null>(null);
+  const prevInTradeRoomRef = useRef(false);
 
   useEffect(() => {
-    const prevKind = prevRouteKindRef.current;
-    if (route.kind === 'trades' && prevKind !== 'trades') {
+    if (route.kind !== 'trades' && inActiveTradeRoom) {
+      setInActiveTradeRoom(false);
+    }
+  }, [route.kind, inActiveTradeRoom]);
+
+  const isInsideActiveTradeRoom = route.kind === 'trades' && inActiveTradeRoom;
+
+  useEffect(() => {
+    const wasInRoom = prevInTradeRoomRef.current;
+    if (isInsideActiveTradeRoom && !wasInRoom) {
       savedDesktopSidebarRef.current = desktopPanelOpen;
+      savedMembersSidebarRef.current = membersOpen;
       setDesktopPanelOpen(false);
       setMembersOpen(false);
-    } else if (route.kind !== 'trades' && prevKind === 'trades') {
+    } else if (!isInsideActiveTradeRoom && wasInRoom) {
       if (savedDesktopSidebarRef.current !== null) {
         setDesktopPanelOpen(savedDesktopSidebarRef.current);
         savedDesktopSidebarRef.current = null;
       }
+      if (savedMembersSidebarRef.current !== null) {
+        setMembersOpen(savedMembersSidebarRef.current);
+        savedMembersSidebarRef.current = null;
+      }
     }
-    prevRouteKindRef.current = route.kind;
-  }, [route.kind, desktopPanelOpen]);
+    prevInTradeRoomRef.current = isInsideActiveTradeRoom;
+  }, [isInsideActiveTradeRoom, desktopPanelOpen, membersOpen]);
 
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
@@ -253,6 +272,9 @@ export function TradezPage({
   const [timeoutNowMs, setTimeoutNowMs] = useState(() => Date.now());
   const [activeAnnouncement, setActiveAnnouncement] = useState<SiteAnnouncement | null>(null);
   const [dismissedAnnouncementId, setDismissedAnnouncementId] = useState<string | null>(null);
+  const [ownerTypingState, setOwnerTypingState] = useState<OwnerTypingState>({
+    isTyping: false,
+  });
 
   const tracksRef = useRef<TrackWithDetails[]>([]);
   tracksRef.current = tracks;
@@ -555,7 +577,13 @@ export function TradezPage({
     const unsubAnnouncements = announcementService.subscribeToAnnouncementRealtime(() => {
       syncAnnouncement();
     });
-    return unsubAnnouncements;
+    const unsubOwnerTyping = announcementService.subscribeToOwnerTyping(
+      setOwnerTypingState,
+    );
+    return () => {
+      unsubAnnouncements();
+      unsubOwnerTyping();
+    };
   }, []);
 
   useEffect(() => {
@@ -1670,54 +1698,153 @@ export function TradezPage({
             }`}
           >
             <AnimatePresence>
+              {ownerTypingState.isTyping ? (
+                <motion.div
+                  key="owner-typing-indicator"
+                  initial={{opacity: 0, y: -8}}
+                  animate={{opacity: 1, y: 0}}
+                  exit={{opacity: 0, y: -6}}
+                  transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
+                  role="status"
+                  className="relative mb-3 overflow-hidden rounded-xl border border-[var(--aftloz-accent-border)] bg-[#0b0b0f] px-3.5 py-2.5 text-xs text-white shadow-sm"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="aftloz-godly-beam pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[var(--aftloz-accent)]/15 to-transparent"
+                  />
+                  <div className="relative flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
+                        <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="truncate font-semibold text-zinc-100">
+                        Owner is typing an announcement...
+                      </span>
+                    </div>
+                    <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
+                      <span className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]" />
+                      <span
+                        className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                        style={{animationDelay: '140ms'}}
+                      />
+                      <span
+                        className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                        style={{animationDelay: '280ms'}}
+                      />
+                    </span>
+                  </div>
+                </motion.div>
+              ) : null}
+
               {activeAnnouncement &&
               activeAnnouncement.id !== dismissedAnnouncementId ? (
                 <motion.div
                   key={activeAnnouncement.id}
-                  initial={{opacity: 0, y: -10, scale: 0.99}}
+                  initial={{opacity: 0, y: -12, scale: 0.985}}
                   animate={{opacity: 1, y: 0, scale: 1}}
-                  exit={{opacity: 0, y: -8, scale: 0.99}}
-                  transition={{duration: 0.22}}
+                  exit={{opacity: 0, y: -8, scale: 0.985}}
+                  transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
                   role="status"
-                  className={`relative mb-4 overflow-hidden rounded-2xl border px-4 py-3 text-xs shadow-sm ${
+                  className={`relative mb-5 overflow-hidden rounded-2xl border bg-[#09090d] text-white shadow-[0_18px_42px_-22px_rgba(0,0,0,0.85)] ${
                     activeAnnouncement.tone === 'rose'
-                      ? 'border-rose-500/45 bg-rose-500/10 text-rose-700 dark:text-rose-100'
+                      ? 'border-rose-500/45'
                       : activeAnnouncement.tone === 'cyan'
-                        ? 'border-sky-500/45 bg-sky-500/10 text-sky-900 dark:text-sky-100'
+                        ? 'border-sky-400/45'
                         : activeAnnouncement.tone === 'emerald'
-                          ? 'border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100'
-                          : 'border-amber-500/45 bg-amber-500/10 text-amber-950 dark:text-amber-100'
+                          ? 'border-emerald-400/45'
+                          : 'border-amber-400/45'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
+                  {/* Top Luminous Metallic Rail + GPU Beam Sweep */}
+                  <div
+                    aria-hidden="true"
+                    className={`relative h-[2px] w-full overflow-hidden ${
+                      activeAnnouncement.tone === 'rose'
+                        ? 'bg-rose-500/25'
+                        : activeAnnouncement.tone === 'cyan'
+                          ? 'bg-sky-400/25'
+                          : activeAnnouncement.tone === 'emerald'
+                            ? 'bg-emerald-400/25'
+                            : 'bg-amber-400/25'
+                    }`}
+                  >
+                    <div
+                      className={`aftloz-godly-beam h-full w-1/3 bg-gradient-to-r from-transparent to-transparent ${
+                        activeAnnouncement.tone === 'rose'
+                          ? 'via-rose-300'
+                          : activeAnnouncement.tone === 'cyan'
+                            ? 'via-sky-200'
+                            : activeAnnouncement.tone === 'emerald'
+                              ? 'via-emerald-200'
+                              : 'via-amber-200'
+                      }`}
+                    />
+                  </div>
+
+                  {/* Subtle Radial Studio Atmosphere */}
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 ${
+                      activeAnnouncement.tone === 'rose'
+                        ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(244,63,94,0.16),transparent_48%)]'
+                        : activeAnnouncement.tone === 'cyan'
+                          ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(56,189,248,0.16),transparent_48%)]'
+                          : activeAnnouncement.tone === 'emerald'
+                            ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.16),transparent_48%)]'
+                            : 'bg-[radial-gradient(circle_at_10%_0%,rgba(229,169,60,0.18),transparent_48%)]'
+                    }`}
+                  />
+
+                  <div className="relative flex items-start justify-between gap-3 px-4 py-3.5 sm:items-center sm:px-5 sm:py-4">
+                    <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
                           activeAnnouncement.tone === 'rose'
-                            ? 'border-rose-500/35 bg-rose-500/15 text-rose-500 dark:text-rose-300'
+                            ? 'border-rose-400/40 bg-rose-500/15 text-rose-300'
                             : activeAnnouncement.tone === 'cyan'
-                              ? 'border-sky-500/35 bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                              ? 'border-sky-400/40 bg-sky-500/15 text-sky-300'
                               : activeAnnouncement.tone === 'emerald'
-                                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                                : 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                                : 'border-amber-400/40 bg-amber-400/15 text-amber-300'
                         }`}
                       >
-                        <Megaphone className="h-4 w-4" aria-hidden="true" />
+                        <Megaphone className="h-4.5 w-4.5" aria-hidden="true" />
                       </span>
-                      <div className="min-w-0">
-                        <span className="inline-block rounded px-1.5 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-widest opacity-80">
-                          Live Notice
-                        </span>
-                        <p className="min-w-0 text-xs font-bold leading-snug">
+
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                          <span
+                            className={`inline-flex items-center gap-1 font-mono font-bold uppercase tracking-[0.16em] ${
+                              activeAnnouncement.tone === 'rose'
+                                ? 'text-rose-300'
+                                : activeAnnouncement.tone === 'cyan'
+                                  ? 'text-sky-300'
+                                  : activeAnnouncement.tone === 'emerald'
+                                    ? 'text-emerald-300'
+                                    : 'text-amber-300'
+                            }`}
+                          >
+                            <Crown className="h-3 w-3" aria-hidden="true" />
+                            <span>Owner Broadcast</span>
+                          </span>
+                          <span className="text-zinc-600" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="font-mono uppercase tracking-wider text-zinc-400">
+                            Live Site Notice
+                          </span>
+                        </div>
+                        <p className="font-display text-sm font-bold leading-snug tracking-tight text-white sm:text-[15px]">
                           {activeAnnouncement.message}
                         </p>
                       </div>
                     </div>
+
                     <button
                       type="button"
                       onClick={() => setDismissedAnnouncementId(activeAnnouncement.id)}
                       aria-label="Dismiss announcement"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl opacity-75 transition-all hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-zinc-400 transition-colors hover:bg-white/[0.1] hover:text-white"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1813,6 +1940,7 @@ export function TradezPage({
                     initialSubTab={route.initialSubTab}
                     initialRoomId={initialTradeRoomId}
                     onClearInitialRoomId={() => setInitialTradeRoomId(null)}
+                    onActiveRoomChange={setInActiveTradeRoom}
                     onTradeCompleted={() => {
                       klipyAnalytics.trackEngagement('trade_completed');
                       if (user) {
@@ -1832,7 +1960,16 @@ export function TradezPage({
                 </Suspense>
               ) : route.kind === 'sirens' ? (
                 <Suspense fallback={<LazyTabFallback />}>
-                  <SirenBattlesView />
+                  <SirenBattlesView
+                    userId={user?.id ?? null}
+                    provider={activeProvider}
+                    profile={profile}
+                    initialRoomCode={route.roomCode}
+                    onNavigateRoomCode={(code) =>
+                      onNavigate(code ? {kind: 'sirens', roomCode: code} : {kind: 'sirens'})
+                    }
+                    onOpenSignIn={openSignInModal}
+                  />
                 </Suspense>
               ) : route.kind === 'crews' ? (
                 <Suspense fallback={<LazyTabFallback />}>

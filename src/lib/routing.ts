@@ -7,7 +7,7 @@ export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'; mediaTab?: FeedMediaFilter}
   | {kind: 'trades'; initialSubTab?: 'trades' | 'bounties'}
-  | {kind: 'sirens'}
+  | {kind: 'sirens'; roomCode?: string}
   | {kind: 'crews'}
   | {kind: 'notifications'}
   | {kind: 'messages'}
@@ -23,11 +23,25 @@ const HANDLE_SEGMENT_REGEX = /^[a-zA-Z0-9_.-]{3,20}$/;
 
 export function parsePathname(pathname: string): AppRoute {
   const trimmed = pathname.replace(/^\/+|\/+$/g, '');
-  if (!trimmed || trimmed.includes('/')) {
+  if (!trimmed) {
     return {kind: 'home'};
   }
 
   if (STATIC_ASSET_EXT_REGEX.test(trimmed)) {
+    return {kind: 'home'};
+  }
+
+  if (trimmed.includes('/')) {
+    const [head, code, ...rest] = trimmed.split('/');
+    const headLower = head.toLowerCase();
+    if (
+      (headLower === 'sirens' || headLower === 'siren-battles') &&
+      code &&
+      rest.length === 0 &&
+      /^[a-zA-Z0-9_-]{4,16}$/.test(code)
+    ) {
+      return {kind: 'sirens', roomCode: code.toUpperCase()};
+    }
     return {kind: 'home'};
   }
 
@@ -45,7 +59,14 @@ export function parsePathname(pathname: string): AppRoute {
   if (lower === 'want-list' || lower === 'bounties') {
     return {kind: 'trades', initialSubTab: 'bounties'};
   }
-  if (lower === 'sirens' || lower === 'siren-battles') return {kind: 'sirens'};
+  if (lower === 'sirens' || lower === 'siren-battles') {
+    const params =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const roomParam = params?.get('room')?.trim();
+    return roomParam && /^[a-zA-Z0-9_-]{4,16}$/.test(roomParam)
+      ? {kind: 'sirens', roomCode: roomParam.toUpperCase()}
+      : {kind: 'sirens'};
+  }
   if (lower === 'crews' || lower === 'community-crew') return {kind: 'crews'};
   if (lower === 'notifications') return {kind: 'notifications'};
   if (lower === 'messages') return {kind: 'messages'};
@@ -81,7 +102,7 @@ export function buildPathForRoute(route: AppRoute): string {
       if (route.initialSubTab === 'bounties') return '/want-list';
       return '/trades';
     case 'sirens':
-      return '/sirens';
+      return route.roomCode ? `/sirens/${encodeURIComponent(route.roomCode)}` : '/sirens';
     case 'crews':
       return '/crews';
     case 'notifications':

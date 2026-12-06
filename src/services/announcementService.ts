@@ -6,6 +6,13 @@ import type {
   SiteAnnouncement,
 } from '../types/database';
 
+const OWNER_TYPING_CHANNEL = 'site-announcements-typing';
+
+export interface OwnerTypingState {
+  isTyping: boolean;
+  ownerName?: string;
+}
+
 function isMissingAnnouncementInfra(err: {code?: string; message?: string} | null): boolean {
   if (!err) return false;
   const msg = (err.message ?? '').toLowerCase();
@@ -93,6 +100,123 @@ export const announcementService = {
         .subscribe();
 
       return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      return () => {};
+    }
+  },
+
+  /**
+   * Zero-DB-write Supabase Realtime Broadcast broadcaster for the Owner Hub announcement input.
+   */
+  createOwnerTypingBroadcaster(): {
+    sendTyping: (isTyping: boolean, ownerName?: string) => void;
+    destroy: () => void;
+  } {
+    if (!canConnectRealtime()) {
+      return {sendTyping: () => undefined, destroy: () => undefined};
+    }
+
+    const supabase = getSupabaseClient();
+    let subscribed = false;
+    let lastSentTyping = false;
+    let lastTrueSentAt = 0;
+
+    const channel = supabase.channel(OWNER_TYPING_CHANNEL, {
+      config: {broadcast: {self: false}},
+    });
+
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        subscribed = true;
+      }
+    });
+
+    const sendTyping = (isTyping: boolean, ownerName?: string) => {
+      if (!subscribed) return;
+      const now = Date.now();
+      if (isTyping) {
+        if (lastSentTyping && now - lastTrueSentAt < 900) return;
+        lastTrueSentAt = now;
+      } else if (!lastSentTyping) {
+        return;
+      }
+      lastSentTyping = isTyping;
+      void channel
+        .send({
+          type: 'broadcast',
+          event: 'owner_typing',
+          payload: {
+            isTyping,
+            ownerName: ownerName ?? 'Owner',
+            ts: now,
+          },
+        })
+        .catch(() => undefined);
+    };
+
+    const destroy = () => {
+      if (subscribed && lastSentTyping) {
+        void channel
+          .send({
+            type: 'broadcast',
+            event: 'owner_typing',
+            payload: {isTyping: false, ts: Date.now()},
+          })
+          .catch(() => undefined);
+      }
+      subscribed = false;
+      try {
+        void supabase.removeChannel(channel);
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+
+    return {sendTyping, destroy};
+  },
+
+  subscribeToOwnerTyping(
+    onTypingChange: (state: OwnerTypingState) => void,
+  ): () => void {
+    if (!canConnectRealtime()) return () => {};
+
+    try {
+      const supabase = getSupabaseClient();
+      let expireTimer: number | null = null;
+
+      const clearExpire = () => {
+        if (expireTimer !== null) {
+          window.clearTimeout(expireTimer);
+          expireTimer = null;
+        }
+      };
+
+      const channel = supabase
+        .channel(`${OWNER_TYPING_CHANNEL}-listener`)
+        .on('broadcast', {event: 'owner_typing'}, ({payload}) => {
+          const data = payload as {isTyping?: boolean; ownerName?: string} | null;
+          const isTyping = Boolean(data?.isTyping);
+          clearExpire();
+          onTypingChange({
+            isTyping,
+            ownerName: typeof data?.ownerName === 'string' ? data.ownerName : undefined,
+          });
+          if (isTyping) {
+            expireTimer = window.setTimeout(() => {
+              onTypingChange({isTyping: false});
+            }, 5000);
+          }
+        })
+        .subscribe();
+
+      return () => {
+        clearExpire();
         try {
           void supabase.removeChannel(channel);
         } catch {

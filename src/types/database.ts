@@ -677,3 +677,57 @@ export type DisplayNotificationItem =
       latestCreatedAt: string;
       items: NotificationRecord[];
     };
+
+export type SirenDeckSide = 'A' | 'B';
+
+export type SirenBattleRound =
+  | 'clearest'
+  | 'best_song'
+  | 'best_bass'
+  | 'drown_out'
+  | 'freestyle';
+
+export type SirenBattleStatus = 'open' | 'live' | 'finished';
+
+export interface SirenBattleRoomRecord {
+  id: string;
+  room_code: string;
+  title: string;
+  host_id: string;
+  host_provider: AuthProviderType;
+  host_name: string | null;
+  player_a_id: string | null;
+  player_a_provider: AuthProviderType | null;
+  player_a_name: string | null;
+  player_a_track_url: string | null;
+  player_a_track_title: string | null;
+  player_b_id: string | null;
+  player_b_provider: AuthProviderType | null;
+  player_b_name: string | null;
+  player_b_track_url: string | null;
+  player_b_track_title: string | null;
+  referee_id: string | null;
+  referee_provider: AuthProviderType | null;
+  referee_name: string | null;
+  require_referee: boolean;
+  voting_enabled: boolean;
+  allow_audience: boolean;
+  structured_rounds: boolean;
+  current_round: SirenBattleRound;
+  round_winners: Partial<Record<SirenBattleRound, SirenDeckSide>>;
+  winner_side: SirenDeckSide | null;
+  status: SirenBattleStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SirenBattleVoteRecord {
+  id: string;
+  room_id: string;
+  round_key: string;
+  voter_id: string;
+  voter_provider: AuthProviderType;
+  side: SirenDeckSide;
+  created_at: string;
+}
+

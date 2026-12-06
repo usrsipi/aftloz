@@ -186,10 +186,10 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('displayName', displayName)}
             placeholder="DJ Pasifika"
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           {fieldErrors.displayName ? (
-            <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.displayName}</p>
+            <p className="mt-1 text-xs text-rose-500">{fieldErrors.displayName}</p>
           ) : (
             <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               Shown on your posts &amp; profile without changing @{profile.username ?? 'handle'}.
@@ -208,7 +208,7 @@ export function SocialLinksEditor({
             className={`mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border bg-zinc-50 dark:bg-[var(--aftloz-bg)] ${
               cooldownInfo.isLocked
                 ? 'border-zinc-200 opacity-70 dark:border-zinc-800'
-                : 'border-zinc-200 focus-within:border-[#00F0FF] dark:border-zinc-800'
+                : 'border-zinc-200 focus-within:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           >
             <span className="pl-3.5 text-sm font-semibold text-zinc-400">@</span>
@@ -228,11 +228,15 @@ export function SocialLinksEditor({
             />
           </div>
           {fieldErrors.username ? (
-            <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.username}</p>
+            <p className="mt-1 text-xs text-rose-500">{fieldErrors.username}</p>
           ) : cooldownInfo.isLocked ? (
-            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-[#FFB800]">
+            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
               <Clock className="h-3 w-3 shrink-0" />
               <span>Next handle change available in {cooldownInfo.remainingLabel}</span>
+            </p>
+          ) : profile.is_owner === true ? (
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              3–20 chars · Unlimited changes enabled for Owner.
             </p>
           ) : (
             <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">

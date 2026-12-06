@@ -144,9 +144,9 @@ function sanitizeHandleCandidate(raw: string | null | undefined): string | null 
 }
 
 export function getHandleCooldownInfo(
-  profile: Pick<Profile, 'username' | 'handle_changed_at'> | null | undefined,
+  profile: Pick<Profile, 'username' | 'handle_changed_at' | 'is_owner'> | null | undefined,
 ): HandleCooldownInfo {
-  if (!profile?.username || !profile.handle_changed_at) {
+  if (!profile?.username || !profile.handle_changed_at || profile.is_owner === true) {
     return {
       isLocked: false,
       remainingMs: 0,
@@ -893,7 +893,7 @@ export const authService = {
       Boolean(nextUsername) &&
       (currentProfile.username ?? '').toLowerCase() !== nextUsername.toLowerCase();
 
-    if (handleChanged && currentProfile.username) {
+    if (handleChanged && currentProfile.username && currentProfile.is_owner !== true) {
       const cooldown = getHandleCooldownInfo(currentProfile);
       if (cooldown.isLocked) {
         throw new Error(
@@ -966,7 +966,7 @@ export const authService = {
       (existingProfile?.username ?? '').toLowerCase() !==
         validated.username.toLowerCase();
 
-    if (handleChanged) {
+    if (handleChanged && existingProfile?.is_owner !== true) {
       const cooldown = getHandleCooldownInfo(existingProfile);
       if (cooldown.isLocked) {
         throw new Error(

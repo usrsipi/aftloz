@@ -142,7 +142,12 @@ export function OwnerHubView({
   const [announcementMsg, setAnnouncementMsg] = useState('');
   const [announcementTone, setAnnouncementTone] = useState<AnnouncementTone>('gold');
   const [announcementBusy, setAnnouncementBusy] = useState(false);
+  const [isOwnerComposing, setIsOwnerComposing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const typingBroadcasterRef = useRef<ReturnType<
+    typeof announcementService.createOwnerTypingBroadcaster
+  > | null>(null);
+  const typingIdleTimerRef = useRef<number | null>(null);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [flagRoomId, setFlagRoomId] = useState<string | null>(null);
@@ -165,6 +170,19 @@ export function OwnerHubView({
   const [directCrewLogoPreview, setDirectCrewLogoPreview] = useState<string | null>(null);
   const [creatingDirectCrew, setCreatingDirectCrew] = useState(false);
   const directCrewLogoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const broadcaster = announcementService.createOwnerTypingBroadcaster();
+    typingBroadcasterRef.current = broadcaster;
+    return () => {
+      if (typingIdleTimerRef.current !== null) {
+        window.clearTimeout(typingIdleTimerRef.current);
+        typingIdleTimerRef.current = null;
+      }
+      broadcaster.destroy();
+      typingBroadcasterRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -737,9 +755,32 @@ export function OwnerHubView({
     }
   };
 
+  const emitTypingStatus = useCallback(
+    (active: boolean) => {
+      if (typingIdleTimerRef.current !== null) {
+        window.clearTimeout(typingIdleTimerRef.current);
+        typingIdleTimerRef.current = null;
+      }
+      const ownerLabel = profile ? getDisplayName(profile, 'Owner') : 'Owner';
+      if (active) {
+        setIsOwnerComposing(true);
+        typingBroadcasterRef.current?.sendTyping(true, ownerLabel);
+        typingIdleTimerRef.current = window.setTimeout(() => {
+          setIsOwnerComposing(false);
+          typingBroadcasterRef.current?.sendTyping(false, ownerLabel);
+        }, 3200);
+      } else {
+        setIsOwnerComposing(false);
+        typingBroadcasterRef.current?.sendTyping(false, ownerLabel);
+      }
+    },
+    [profile],
+  );
+
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
     if (!provider || announcementBusy) return;
+    emitTypingStatus(false);
     const parsed = siteAnnouncementSchema.safeParse({
       message: announcementMsg,
       tone: announcementTone,
@@ -771,6 +812,7 @@ export function OwnerHubView({
 
   const handleClearAnnouncement = async () => {
     if (announcementBusy) return;
+    emitTypingStatus(false);
     setAnnouncementBusy(true);
     try {
       await announcementService.clearAnnouncements();
@@ -900,7 +942,12 @@ export function OwnerHubView({
               type="text"
               maxLength={320}
               value={announcementMsg}
-              onChange={(e) => setAnnouncementMsg(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setAnnouncementMsg(next);
+                emitTypingStatus(next.trim().length > 0);
+              }}
+              onBlur={() => emitTypingStatus(false)}
               placeholder="Broadcast a live notice across every user's screen..."
               className="min-h-[40px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-amber-400 focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
             />
@@ -917,6 +964,12 @@ export function OwnerHubView({
               <span>Broadcast Live</span>
             </button>
           </div>
+
+          {isOwnerComposing ? (
+            <p className="font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+              Live signal: active users see &ldquo;Owner is typing an announcement...&rdquo;
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">

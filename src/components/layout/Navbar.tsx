@@ -15,6 +15,7 @@ import type {AppRoute} from '../../lib/routing';
 import type {AuthProviderType, NotificationRecord, Profile} from '../../types/database';
 import {NotificationBell} from '../notifications/NotificationBell';
 import {AftlozLogo} from './AftlozLogo';
+import {DiscordLogoIcon} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
 interface NavbarProps {
@@ -142,6 +143,17 @@ export function Navbar({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <a
+            href="https://discord.gg/3djsa4egSN"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Join AFTLOZ Discord"
+            title="Join AFTLOZ Discord"
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-zinc-200/80 bg-white/70 text-[#5865F2] transition-colors hover:border-[#5865F2]/50 hover:bg-[#5865F2]/10 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-[#8E9BFF] dark:hover:border-[#5865F2]/50 dark:hover:bg-[#5865F2]/15"
+          >
+            <DiscordLogoIcon className="h-4 w-4" />
+          </a>
+
           <NotificationBell
             isSignedIn={isSignedIn}
             notifications={notifications}

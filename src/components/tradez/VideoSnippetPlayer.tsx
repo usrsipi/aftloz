@@ -210,7 +210,7 @@ export function VideoSnippetPlayer({
           : 'border-zinc-200/80 bg-black dark:border-white/[0.08]'
       }`}
     >
-      <div className="relative flex aspect-video max-h-[300px] w-full items-center justify-center overflow-hidden bg-black sm:max-h-[380px]">
+      <div className="relative flex aspect-video max-h-[260px] w-full items-center justify-center overflow-hidden bg-black/80 sm:max-h-[340px]">
         <video
           ref={videoRef}
           src={effectiveSrc}
@@ -244,7 +244,7 @@ export function VideoSnippetPlayer({
             notifyPaused(trackId);
             setVideoError('Video failed to load.');
           }}
-          className="h-full max-h-[300px] w-full cursor-pointer object-contain sm:max-h-[380px]"
+          className="h-full max-h-[260px] w-full cursor-pointer bg-black/80 object-contain sm:max-h-[340px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none"
         />
 
         {!isPlaying && !videoError ? (

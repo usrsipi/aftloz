@@ -70,6 +70,7 @@ interface TradesViewProps {
   initialRoomId?: string | null;
   onClearInitialRoomId?: () => void;
   onTradeCompleted?: () => void;
+  onActiveRoomChange?: (isOpen: boolean) => void;
   onNavigateToProfile: (username: string) => void;
   onOpenSignIn: (reason: string) => void;
   embedded?: boolean;
@@ -110,6 +111,7 @@ export function TradesView({
   initialRoomId = null,
   onClearInitialRoomId,
   onTradeCompleted,
+  onActiveRoomChange,
   onNavigateToProfile,
   onOpenSignIn,
   embedded = false,
@@ -318,6 +320,16 @@ export function TradesView({
         : null,
     [rooms, publicTrades, activeRoomId],
   );
+
+  useEffect(() => {
+    onActiveRoomChange?.(Boolean(selectedRoom));
+  }, [selectedRoom, onActiveRoomChange]);
+
+  useEffect(() => {
+    return () => {
+      onActiveRoomChange?.(false);
+    };
+  }, [onActiveRoomChange]);
 
   const resetBountyMedia = () => {
     bountyEpochRef.current += 1;

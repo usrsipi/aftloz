@@ -213,6 +213,20 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
   will-change: transform;
 }
 
+@keyframes aftlozGodlyBeam {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.aftloz-godly-beam {
+  animation: aftlozGodlyBeam 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform;
+}
+
 @keyframes aftlozEqBar {
   0%, 100% {
     transform: scaleY(0.28);
@@ -231,7 +245,8 @@ input[type="range"].aftloz-scrub::-moz-range-thumb {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aftloz-studio-sweep {
+  .aftloz-studio-sweep,
+  .aftloz-godly-beam {
     animation: none;
     transform: translateX(0%);
   }

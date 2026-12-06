@@ -1,16 +1,16 @@
 import type {Session, User} from '@supabase/supabase-js';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Check,
   Clock,
+  Crown,
   LogIn,
   Moon,
-  Palette,
   RefreshCw,
   Save,
   Sun,
   Trash2,
-  UserCog,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useEffect, useState, type FormEvent} from 'react';
@@ -19,8 +19,8 @@ import {useToast} from '../../context/ToastContext';
 import {displayNameSchema, usernameSchema} from '../../lib/validation';
 import {authService, getHandleCooldownInfo} from '../../services/authService';
 import type {AuthProviderType, Profile} from '../../types/database';
-import {DiscordLogoIcon, ProviderBadge} from '../layout/ProviderBadge';
 import {CreditsView} from '../layout/CreditsView';
+import {DiscordLogoIcon, ProviderBadge} from '../layout/ProviderBadge';
 
 interface SettingsViewProps {
   user: User | null;
@@ -32,6 +32,30 @@ interface SettingsViewProps {
   onOpenSignIn: (reason?: string) => void;
   onNavigateToProfile?: (username: string) => void;
 }
+
+const OFFICIAL_SOCIALS = [
+  {
+    id: 'discord',
+    label: 'Discord',
+    handle: 'discord.gg/3djsa4egSN',
+    href: 'https://discord.gg/3djsa4egSN',
+    description: 'Community lobby, live siren battles & trade support',
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    handle: '@aftloz.official',
+    href: 'https://www.instagram.com/aftloz.official/',
+    description: 'Clips, showcases & community highlights',
+  },
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    handle: '@aftloz.official',
+    href: 'https://www.tiktok.com/@aftloz.official',
+    description: 'Short drops, battle highlights & sound checks',
+  },
+] as const;
 
 export function SettingsView({
   user,
@@ -63,6 +87,7 @@ export function SettingsView({
     setAccountError(null);
   }, [profile]);
 
+  const isOwnerUser = profile?.is_owner === true;
   const cooldownInfo = getHandleCooldownInfo(profile);
   const expectedHandle = profile?.username ? `@${profile.username}` : '';
   const isConfirmed =
@@ -86,7 +111,7 @@ export function SettingsView({
       trimmedHandle.toLowerCase() !== (profile.username ?? '').toLowerCase();
 
     if (handleChanged) {
-      if (cooldownInfo.isLocked) {
+      if (!isOwnerUser && cooldownInfo.isLocked) {
         setAccountError(
           `@handle can only be changed once every 7 days. Next change available in ${cooldownInfo.remainingLabel}.`,
         );
@@ -166,29 +191,24 @@ export function SettingsView({
 
   return (
     <motion.div
-      initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
+      initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
       animate={{opacity: 1, y: 0}}
-      transition={{duration: 0.22, ease: [0.16, 1, 0.3, 1]}}
-      className="mx-auto max-w-3xl space-y-6"
+      transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
+      className="mx-auto max-w-3xl divide-y divide-zinc-200/80 dark:divide-white/[0.07]"
     >
-      <div>
+      {/* Page Header */}
+      <header className="pb-6">
         <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
           Settings
         </h1>
-        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Theme Studio, display name, @handle, and account controls.
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          Studio appearance, account identity, official links, and platform credits.
         </p>
-      </div>
+      </header>
 
-      {/* Theme Studio (5 Themes) */}
-      <section
-        aria-labelledby="settings-appearance-heading"
-        className="aftloz-card rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
-      >
-        <div className="flex items-center gap-2.5">
-          <div className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl border">
-            <Palette className="h-4 w-4" aria-hidden="true" />
-          </div>
+      {/* 01 · Theme Studio */}
+      <section aria-labelledby="settings-appearance-heading" className="py-7">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2
               id="settings-appearance-heading"
@@ -196,68 +216,59 @@ export function SettingsView({
             >
               Theme Studio
             </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              5 sound-system palettes — switches instantly across surfaces &amp; players.
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Five studio palettes that update all surfaces and players immediately.
             </p>
           </div>
+          <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
+            5 themes
+          </span>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {AFTLOZ_THEMES.map((opt) => {
             const active = theme === opt.id;
             const ModeIcon = opt.isDark ? Moon : Sun;
             return (
-              <motion.button
+              <button
                 key={opt.id}
                 type="button"
-                whileHover={prefersReducedMotion ? undefined : {y: -2}}
-                whileTap={prefersReducedMotion ? undefined : {scale: 0.98}}
                 onClick={() => {
                   setTheme(opt.id);
                   showSuccess('Theme updated', opt.label);
                 }}
                 aria-pressed={active}
-                style={
+                style={active ? {borderColor: opt.accentHex} : undefined}
+                className={`group flex min-h-[96px] flex-col justify-between rounded-xl border p-3.5 text-left transition-colors ${
                   active
-                    ? {
-                        borderColor: opt.accentHex,
-                        boxShadow: `0 0 26px -12px ${opt.accentHex}`,
-                      }
-                    : undefined
-                }
-                className={`group flex min-h-[106px] flex-col justify-between rounded-2xl border p-3.5 text-left transition-colors ${
-                  active
-                    ? 'bg-zinc-50 dark:bg-[var(--aftloz-bg)]'
-                    : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]/60 dark:hover:border-white/[0.16]'
+                    ? 'bg-white dark:bg-[var(--aftloz-surface)]'
+                    : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/50 dark:hover:border-white/[0.15]'
                 }`}
               >
-                {/* Live Mini Preview Bar */}
                 <div className="flex w-full items-center justify-between gap-2">
                   <div
-                    className="flex items-center gap-1.5 rounded-lg border border-black/10 px-2 py-1 dark:border-white/10"
+                    className="flex items-center gap-1.5 rounded-md border border-black/10 px-2 py-1 dark:border-white/10"
                     style={{backgroundColor: opt.bgHex}}
                   >
                     <span
-                      className="h-3.5 w-3.5 rounded-full border border-white/20"
+                      className="h-3 w-3 rounded-full border border-white/20"
                       style={{backgroundColor: opt.surfaceHex}}
                       aria-hidden="true"
                     />
                     <span
-                      className="h-3.5 w-3.5 rounded-full"
+                      className="h-3 w-3 rounded-full"
                       style={{backgroundColor: opt.accentHex}}
                       aria-hidden="true"
                     />
                     <span
-                      className="h-3.5 w-3.5 rounded-full"
+                      className="h-3 w-3 rounded-full"
                       style={{backgroundColor: opt.secondaryHex}}
                       aria-hidden="true"
                     />
                   </div>
 
                   {active ? (
-                    <motion.span
-                      layoutId="settings-theme-check"
-                      transition={{type: 'spring', stiffness: 450, damping: 28}}
+                    <span
                       className="flex h-5 w-5 items-center justify-center rounded-full"
                       style={{
                         backgroundColor: opt.accentHex,
@@ -265,50 +276,52 @@ export function SettingsView({
                       }}
                     >
                       <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
-                    </motion.span>
+                    </span>
                   ) : (
                     <ModeIcon
-                      className="h-4 w-4 text-zinc-400 dark:text-zinc-500"
+                      className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500"
                       aria-hidden="true"
                     />
                   )}
                 </div>
 
-                <div className="mt-3">
-                  <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                <div className="mt-2.5">
+                  <p className="text-xs font-bold text-zinc-900 dark:text-white">
                     {opt.label}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
                     {opt.subtitle}
                   </p>
                 </div>
-              </motion.button>
+              </button>
             );
           })}
         </div>
       </section>
 
-      {/* Account Identity */}
-      <section
-        aria-labelledby="settings-account-heading"
-        className="aftloz-card rounded-2xl border border-zinc-200/80 p-5 sm:p-6 dark:border-white/[0.08]"
-      >
+      {/* 02 · Account & Identity */}
+      <section aria-labelledby="settings-account-heading" className="py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB800]/15 text-amber-600 dark:text-[#FFB800]">
-              <UserCog className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
+          <div>
+            <div className="flex items-center gap-2">
               <h2
                 id="settings-account-heading"
                 className="font-display text-base font-bold text-zinc-900 dark:text-white"
               >
-                Account & Identity
+                Account &amp; Identity
               </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Display Name has 0 cooldown; @handle changes once every 7 days.
-              </p>
+              {isOwnerUser ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--aftloz-accent)]">
+                  <Crown className="h-3 w-3" aria-hidden="true" />
+                  <span>Owner Unlimited</span>
+                </span>
+              ) : null}
             </div>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {isOwnerUser
+                ? 'Display Name and @handle can be changed anytime with zero cooldown.'
+                : 'Display Name updates anytime; @handle changes once every 7 days.'}
+            </p>
           </div>
 
           {provider ? <ProviderBadge provider={provider} /> : null}
@@ -334,10 +347,10 @@ export function SettingsView({
                     setAccountError(null);
                   }}
                   placeholder="Optional public name"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Shown on posts &amp; profile without changing @{profile.username ?? 'handle'}.
+                  Shown alongside @{profile.username ?? 'handle'} across the feed.
                 </p>
               </div>
 
@@ -349,9 +362,9 @@ export function SettingsView({
                   Unique @handle
                 </label>
                 <div
-                  className={`mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border bg-zinc-50 dark:bg-[var(--aftloz-bg)] ${
-                    cooldownInfo.isLocked
-                      ? 'border-zinc-200 opacity-70 dark:border-white/[0.08]'
+                  className={`mt-1.5 flex min-h-[42px] items-center overflow-hidden rounded-xl border bg-white dark:bg-[var(--aftloz-surface)] ${
+                    !isOwnerUser && cooldownInfo.isLocked
+                      ? 'border-zinc-200 opacity-65 dark:border-white/[0.07]'
                       : 'border-zinc-200/80 focus-within:border-[var(--aftloz-accent)] dark:border-white/[0.08]'
                   }`}
                 >
@@ -360,7 +373,7 @@ export function SettingsView({
                     id="settings-handle"
                     type="text"
                     maxLength={20}
-                    disabled={cooldownInfo.isLocked}
+                    disabled={!isOwnerUser && cooldownInfo.isLocked}
                     value={handleInput}
                     onChange={(e) => {
                       setHandleInput(e.target.value);
@@ -369,12 +382,16 @@ export function SettingsView({
                     className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none disabled:cursor-not-allowed dark:text-zinc-100"
                   />
                 </div>
-                {cooldownInfo.isLocked ? (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-[#FFB800]">
+                {!isOwnerUser && cooldownInfo.isLocked ? (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
                     <Clock className="h-3 w-3 shrink-0" />
                     <span>
-                      Next handle change available in {cooldownInfo.remainingLabel}
+                      Next change available in {cooldownInfo.remainingLabel}
                     </span>
+                  </p>
+                ) : isOwnerUser ? (
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    3–20 chars · Owner bypass active (no cooldown).
                   </p>
                 ) : (
                   <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -385,7 +402,7 @@ export function SettingsView({
             </div>
 
             {accountError ? (
-              <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+              <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
                 {accountError}
               </p>
             ) : null}
@@ -396,12 +413,12 @@ export function SettingsView({
                   type="button"
                   onClick={() => void handleSyncDiscord()}
                   disabled={syncingDiscord}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#5865F2]/45 bg-[#5865F2]/15 px-4 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/25 disabled:opacity-50 dark:text-[#9AA4FF]"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#5865F2]/35 bg-[#5865F2]/10 px-4 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/20 disabled:opacity-50 dark:text-[#9AA4FF]"
                 >
                   {syncingDiscord ? (
-                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <DiscordLogoIcon className="h-4 w-4" />
+                    <DiscordLogoIcon className="h-3.5 w-3.5" />
                   )}
                   <span>
                     {syncingDiscord ? 'Syncing Discord...' : 'Sync from Discord'}
@@ -414,15 +431,15 @@ export function SettingsView({
               <button
                 type="submit"
                 disabled={savingAccount}
-                className="aftloz-accent-bg inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-50"
+                className="aftloz-accent-bg inline-flex min-h-[40px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-50"
               >
-                <Save className="h-4 w-4" />
+                <Save className="h-3.5 w-3.5" />
                 <span>{savingAccount ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </div>
           </form>
         ) : (
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/60">
             <p className="text-xs text-zinc-600 dark:text-zinc-300">
               Sign in with Discord or Google to customize your Display Name or @handle.
             </p>
@@ -431,122 +448,157 @@ export function SettingsView({
               onClick={() =>
                 onOpenSignIn('Sign in with Discord or Google to manage your account.')
               }
-              className="aftloz-accent-bg inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
+              className="aftloz-accent-bg inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign In</span>
             </button>
           </div>
         )}
       </section>
 
-      {/* Danger Zone */}
-      <section
-        aria-labelledby="settings-danger-heading"
-        className="rounded-2xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/[0.06] p-5 sm:p-6 dark:border-[#FF4D5A]/40 dark:bg-[#FF4D5A]/[0.07]"
-      >
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF4D5A]/20 text-[#FF4D5A]">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div>
-            <h2
-              id="settings-danger-heading"
-              className="font-display text-base font-extrabold text-rose-700 dark:text-[#FF4D5A]"
-            >
-              Danger Zone
-            </h2>
-            <p className="text-xs text-rose-700/80 dark:text-rose-200/80">
-              Permanent account deletion cannot be undone.
-            </p>
-          </div>
+      {/* 03 · Community & Credits */}
+      <section aria-labelledby="settings-credits-heading" className="space-y-6 py-7">
+        <div>
+          <h2
+            id="settings-credits-heading"
+            className="font-display text-base font-bold text-zinc-900 dark:text-white"
+          >
+            Community &amp; Credits
+          </h2>
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            Official AFTLOZ social channels, creator credits, and platform stack.
+          </p>
         </div>
 
-        {user && profile ? (
-          <form onSubmit={handleDeleteAccount} className="mt-4 space-y-4">
-            <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-              Deleting your{' '}
-              <span className="font-bold capitalize">
-                {provider ?? 'AFTLOZ'}
-              </span>{' '}
-              account will permanently delete{' '}
-              <span className="font-mono font-bold text-rose-700 dark:text-rose-300">
-                {expectedHandle}
-              </span>
-              , all of your demos, comments, and reactions.
-            </p>
-
-            <div>
-              <label
-                htmlFor="confirm-delete-handle"
-                className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
-              >
-                Type{' '}
-                <span className="rounded bg-[#FF4D5A]/15 px-1.5 py-0.5 font-mono font-bold text-rose-700 dark:text-rose-300">
-                  {expectedHandle}
-                </span>{' '}
-                to confirm
-              </label>
-              <input
-                id="confirm-delete-handle"
-                type="text"
-                value={confirmInput}
-                onChange={(e) => {
-                  setConfirmInput(e.target.value);
-                  setDeleteError(null);
-                }}
-                placeholder={expectedHandle}
-                disabled={deleting}
-                autoComplete="off"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#FF4D5A]/40 bg-white px-3.5 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#FF4D5A] focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-600"
-              />
-            </div>
-
-            {deleteError ? (
-              <p className="rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
-                {deleteError}
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={!isConfirmed || deleting}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#FF4D5A] px-5 text-xs font-extrabold text-white shadow-lg shadow-[#FF4D5A]/25 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+        {/* Official Socials */}
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          {OFFICIAL_SOCIALS.map((social) => (
+            <a
+              key={social.id}
+              href={social.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group flex flex-col justify-between rounded-xl border border-zinc-200/80 bg-white p-3.5 transition-colors hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/80"
             >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>{deleting ? 'Deleting Account...' : 'Delete My Account'}</span>
-            </button>
-          </form>
-        ) : (
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-zinc-600 dark:text-zinc-300">
-              Sign in with Discord or Google to manage or delete an account.
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                onOpenSignIn(
-                  'Sign in with Discord or Google to manage account settings.',
-                )
-              }
-              className="aftloz-accent-bg inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
-            >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>Sign In</span>
-            </button>
-          </div>
-        )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
+                  {social.id === 'discord' ? (
+                    <DiscordLogoIcon className="h-4 w-4 text-[#5865F2] dark:text-[#8E9BFF]" />
+                  ) : null}
+                  <span>{social.label}</span>
+                </span>
+                <ArrowUpRight
+                  className="h-3.5 w-3.5 text-zinc-400 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--aftloz-accent)]"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="mt-2.5">
+                <p className="truncate font-mono text-[11px] font-semibold text-[var(--aftloz-accent)]">
+                  {social.handle}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                  {social.description}
+                </p>
+              </div>
+            </a>
+          ))}
+        </div>
+
+        <CreditsView onNavigateToProfile={onNavigateToProfile ?? (() => undefined)} />
       </section>
 
-      {/* Credits & Platform Stack (moved from main sidebar) */}
-      <section aria-labelledby="settings-credits-heading" className="space-y-3 pt-2">
-        <h2
-          id="settings-credits-heading"
-          className="font-display text-base font-bold text-zinc-900 dark:text-white"
-        >
-          Credits &amp; Platform
-        </h2>
-        <CreditsView onNavigateToProfile={onNavigateToProfile ?? (() => undefined)} />
+      {/* 04 · Danger Zone */}
+      <section aria-labelledby="settings-danger-heading" className="py-7">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/[0.04] p-5">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
+            <div>
+              <h2
+                id="settings-danger-heading"
+                className="font-display text-sm font-bold text-rose-600 dark:text-rose-400"
+              >
+                Danger Zone
+              </h2>
+              <p className="text-xs text-rose-600/80 dark:text-rose-200/75">
+                Permanent account deletion cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          {user && profile ? (
+            <form onSubmit={handleDeleteAccount} className="mt-4 space-y-4">
+              <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                Deleting your{' '}
+                <span className="font-bold capitalize">{provider ?? 'AFTLOZ'}</span>{' '}
+                account permanently removes{' '}
+                <span className="font-mono font-bold text-rose-600 dark:text-rose-300">
+                  {expectedHandle}
+                </span>
+                , your demos, comments, and reactions.
+              </p>
+
+              <div>
+                <label
+                  htmlFor="confirm-delete-handle"
+                  className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+                >
+                  Type{' '}
+                  <span className="rounded bg-rose-500/12 px-1.5 py-0.5 font-mono font-bold text-rose-600 dark:text-rose-300">
+                    {expectedHandle}
+                  </span>{' '}
+                  to confirm
+                </label>
+                <input
+                  id="confirm-delete-handle"
+                  type="text"
+                  value={confirmInput}
+                  onChange={(e) => {
+                    setConfirmInput(e.target.value);
+                    setDeleteError(null);
+                  }}
+                  placeholder={expectedHandle}
+                  disabled={deleting}
+                  autoComplete="off"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-rose-500/35 bg-white px-3.5 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-rose-500 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-600"
+                />
+              </div>
+
+              {deleteError ? (
+                <p className="rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-200">
+                  {deleteError}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={!isConfirmed || deleting}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white transition-all hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{deleting ? 'Deleting Account...' : 'Delete My Account'}</span>
+              </button>
+            </form>
+          ) : (
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-zinc-600 dark:text-zinc-300">
+                Sign in with Discord or Google to manage or delete an account.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenSignIn(
+                    'Sign in with Discord or Google to manage account settings.',
+                  )
+                }
+                className="aftloz-accent-bg inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign In</span>
+              </button>
+            </div>
+          )}
+        </div>
       </section>
     </motion.div>
   );
