@@ -33,6 +33,7 @@ import {
   type FormEvent,
   type MouseEvent,
 } from 'react';
+import {usePerformance} from '../../context/PerformanceContext';
 import {useToast} from '../../context/ToastContext';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
@@ -51,6 +52,10 @@ import type {
   SirenBattleVoteRecord,
   SirenDeckSide,
 } from '../../types/database';
+import {
+  ThreeBandIsolator,
+  type IsolatorTrackSource,
+} from '../audio/ThreeBandIsolator';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 
 type ArenaMode = 'practice' | 'rooms';
@@ -207,6 +212,7 @@ function SirenDeckCard({
   onBroadcastPause,
   onBroadcastSeek,
 }: SirenDeckCardProps) {
+  const {isLiteMode} = usePerformance();
   const prefersReducedMotion = useReducedMotion();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -346,15 +352,20 @@ function SirenDeckCard({
     }
 
     let cancelled = false;
-    const tick = () => {
+    let lastPaint = 0;
+    const minIntervalMs = isLiteMode ? 110 : 0;
+    const tick = (now: number) => {
       if (cancelled) return;
-      const audioEl = audioRef.current;
-      if (audioEl) {
-        const dur =
-          Number.isFinite(audioEl.duration) && audioEl.duration > 0
-            ? audioEl.duration
-            : deck.duration;
-        updateDomProgress(audioEl.currentTime, dur);
+      if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
+        lastPaint = now;
+        const audioEl = audioRef.current;
+        if (audioEl) {
+          const dur =
+            Number.isFinite(audioEl.duration) && audioEl.duration > 0
+              ? audioEl.duration
+              : deck.duration;
+          updateDomProgress(audioEl.currentTime, dur);
+        }
       }
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -367,7 +378,7 @@ function SirenDeckCard({
         rafRef.current = null;
       }
     };
-  }, [deck.isPlaying, deck.duration]);
+  }, [deck.isPlaying, deck.duration, isLiteMode]);
 
   useEffect(() => {
     return () => {
@@ -586,7 +597,7 @@ function SirenDeckCard({
           src={deck.url ?? undefined}
           crossOrigin={isRemoteHttp ? 'anonymous' : undefined}
           loop={deck.loop}
-          preload="metadata"
+          preload="none"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) {
@@ -1467,6 +1478,32 @@ export function SirenBattlesView({
   const winnerSide: SirenDeckSide | null =
     arenaMode === 'rooms' && activeRoom ? activeRoom.winner_side : practiceWinner;
 
+  const isolatorSources = useMemo<IsolatorTrackSource[]>(() => {
+    const list: IsolatorTrackSource[] = [];
+    if (deckA.url) {
+      list.push({
+        id: 'deck-a',
+        label: 'Deck A',
+        title: deckA.title || 'Deck A Audio',
+        url: deckA.url,
+      });
+    }
+    if (deckB.url) {
+      list.push({
+        id: 'deck-b',
+        label: 'Deck B',
+        title: deckB.title || 'Deck B Audio',
+        url: deckB.url,
+      });
+    }
+    return list;
+  }, [deckA.url, deckA.title, deckB.url, deckB.title]);
+
+  const handleIsolatorPlaybackStart = useCallback(() => {
+    setPauseSignalA((c) => c + 1);
+    setPauseSignalB((c) => c + 1);
+  }, []);
+
   const showingLobby = arenaMode === 'rooms' && !activeRoom;
 
   return (
@@ -2089,6 +2126,13 @@ export function SirenBattlesView({
               onBroadcastSeek={handleBroadcastSeek}
             />
           </div>
+
+          {/* 3-Band Frequency Isolator Studio Deck */}
+          <ThreeBandIsolator
+            sources={isolatorSources}
+            subtitle="Siren Studio · 3-Band Isolator"
+            onPlaybackStart={handleIsolatorPlaybackStart}
+          />
 
           {/* Voting & Crown Winner Bar */}
           {arenaMode === 'practice' || activeRoom?.voting_enabled !== false ? (

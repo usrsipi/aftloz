@@ -17,7 +17,11 @@ import {
 } from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useTheme} from '../../context/ThemeContext';
-import {buildVideoPosterUrl, optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
+import {
+  buildVideoPosterUrl,
+  optimizeAudioStreamUrl,
+  optimizeVideoStreamUrl,
+} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {MediaType} from '../../types/database';
@@ -80,7 +84,7 @@ export function VerifyVaultPlayer({
   const safeUrl = isSafeHttpUrl(mediaUrl)
     ? mediaType === 'audio'
       ? optimizeAudioStreamUrl(mediaUrl)
-      : mediaUrl
+      : optimizeVideoStreamUrl(mediaUrl)
     : '';
 
   const waveformRef = useRef<HTMLDivElement | null>(null);
@@ -168,8 +172,11 @@ export function VerifyVaultPlayer({
   spotsLockedRef.current = spotsLocked;
 
   const posterUrl = useMemo(
-    () => (mediaType === 'video' && safeUrl ? buildVideoPosterUrl(safeUrl) : undefined),
-    [mediaType, safeUrl],
+    () =>
+      mediaType === 'video' && isSafeHttpUrl(mediaUrl)
+        ? buildVideoPosterUrl(mediaUrl)
+        : undefined,
+    [mediaType, mediaUrl],
   );
 
   const seekToClamped = useCallback(

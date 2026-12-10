@@ -552,7 +552,7 @@ function InlineTradeOfferPreviewPlayer({
             ref={videoRef}
             src={safeUrl}
             playsInline
-            preload="metadata"
+            preload="none"
             controlsList="nodownload"
             onLoadedMetadata={(e) => {
               const d = e.currentTarget.duration;
@@ -576,7 +576,7 @@ function InlineTradeOfferPreviewPlayer({
         <audio
           ref={audioRef}
           src={safeUrl}
-          preload="metadata"
+          preload="none"
           controlsList="nodownload"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;

@@ -535,7 +535,7 @@ function BellInlineTradePreview({
       <audio
         ref={mediaRef}
         src={safeUrl}
-        preload="metadata"
+        preload="none"
         controlsList="nodownload"
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;

@@ -465,3 +465,31 @@ html[data-theme='daylight-minimal'] .aftloz-owner-rainbow {
     background-position: 0% 50%;
   }
 }
+
+/* Entry-level Android / Lite Mode overrides: strip GPU-heavy blurs, shadows & ambient loops */
+html.aftloz-lite *,
+html.aftloz-lite *::before,
+html.aftloz-lite *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.aftloz-lite .aftloz-card,
+html.aftloz-lite .aftloz-glass,
+html.aftloz-lite [class*='shadow-'] {
+  box-shadow: none !important;
+}
+
+html.aftloz-lite .aftloz-studio-sweep,
+html.aftloz-lite .aftloz-godly-beam,
+html.aftloz-lite .aftloz-shimmer::after,
+html.aftloz-lite .aftloz-owner-rainbow,
+html.aftloz-lite .aftloz-eq-bar,
+html.aftloz-lite .animate-spin {
+  animation: none !important;
+}
+
+html.aftloz-lite .aftloz-ambient-glow {
+  display: none !important;
+}
+

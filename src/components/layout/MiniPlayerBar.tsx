@@ -12,6 +12,7 @@ import {
 import {AnimatePresence, motion} from 'motion/react';
 import {useEffect, useRef, type PointerEvent as ReactPointerEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
+import {usePerformance} from '../../context/PerformanceContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {EqualizerBars} from './MotionPrimitives';
@@ -45,6 +46,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
     pauseAll,
   } = useAudioPlayer();
 
+  const {isLiteMode} = usePerformance();
   const scrubbingRef = useRef(false);
   const fillRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
@@ -60,9 +62,12 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   useEffect(() => {
     if (!isPlaying || !activeTrackId) return;
     let rafId = 0;
+    let lastPaint = 0;
+    const minIntervalMs = isLiteMode ? 110 : 0;
 
-    const tick = () => {
-      if (!scrubbingRef.current) {
+    const tick = (now: number) => {
+      if (!scrubbingRef.current && (minIntervalMs === 0 || now - lastPaint >= minIntervalMs)) {
+        lastPaint = now;
         const live = getLiveCurrentTime(activeTrackId);
         const livePct = maxDuration > 0 ? Math.min(100, Math.max(0, (live / maxDuration) * 100)) : 0;
         if (fillRef.current) {
@@ -80,7 +85,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, activeTrackId, maxDuration, getLiveCurrentTime]);
+  }, [isPlaying, isLiteMode, activeTrackId, maxDuration, getLiveCurrentTime]);
 
   const scrubFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

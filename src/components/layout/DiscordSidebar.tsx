@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Crown,
+  Heart,
   Home,
   LogIn,
   LogOut,
@@ -51,6 +52,7 @@ interface DiscordSidebarProps {
   onSelectChannel: (channel: SidebarChannel) => void;
   onOpenSignIn: (reason?: string) => void;
   onOpenSiteFeedback: () => void;
+  onOpenSupportModal: () => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -71,6 +73,7 @@ export function DiscordSidebar({
   onSelectChannel,
   onOpenSignIn,
   onOpenSiteFeedback,
+  onOpenSupportModal,
   onSignOut,
 }: DiscordSidebarProps) {
   const activeChannel: SidebarChannel | 'public' =
@@ -308,8 +311,20 @@ export function DiscordSidebar({
         ) : null}
       </nav>
 
-      {/* Subtle Site Feedback Trigger */}
-      <div className="px-3 pb-2">
+      {/* Subtle Footer Actions: Support & Feedback */}
+      <div className="space-y-0.5 px-3 pb-2">
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobileDrawer();
+            onOpenSupportModal();
+          }}
+          className="flex min-h-[34px] w-full items-center gap-2 rounded-xl px-3 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
+        >
+          <Heart className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">Support Aftloz</span>
+        </button>
+
         <button
           type="button"
           onClick={() => {

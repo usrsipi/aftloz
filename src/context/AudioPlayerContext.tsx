@@ -111,7 +111,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     if (typeof window === 'undefined') return null;
     if (!singletonAudioRef.current) {
       const audio = new Audio();
-      audio.preload = 'auto';
+      audio.preload = 'none';
       audio.crossOrigin = 'anonymous';
       audio.volume = prefsRef.current.defaultVolume;
       singletonAudioRef.current = audio;
@@ -362,6 +362,10 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
         const nextVideo = mediaRegistryRef.current.get(nextId);
         const nextMeta = metaRegistryRef.current.get(nextId);
         if (nextVideo) {
+          const deferredSrc = nextVideo.getAttribute('data-deferred-src');
+          if (!nextVideo.getAttribute('src') && deferredSrc) {
+            nextVideo.src = deferredSrc;
+          }
           nextVideo.currentTime = 0;
           requestPlay(nextId, nextMeta, 0);
           void nextVideo.play().catch(() => {
@@ -415,6 +419,10 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
         const nextVideo = mediaRegistryRef.current.get(nextId);
         const nextMeta = metaRegistryRef.current.get(nextId);
         if (nextVideo) {
+          const deferredSrc = nextVideo.getAttribute('data-deferred-src');
+          if (!nextVideo.getAttribute('src') && deferredSrc) {
+            nextVideo.src = deferredSrc;
+          }
           nextVideo.currentTime = 0;
           requestPlay(nextId, nextMeta, 0);
           void nextVideo.play().catch(() => {

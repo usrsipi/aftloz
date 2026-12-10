@@ -36,8 +36,11 @@ export function buildVideoPosterUrl(videoUrl: string): string | undefined {
   const [prefix, rest] = videoUrl.split('/upload/');
   if (!rest) return undefined;
 
-  const withoutExistingTrim = rest.replace(/^so_[^/]+,eo_[^/]+\//, '');
-  const withThumb = `${prefix}/upload/so_${offset},f_jpg,q_auto/${withoutExistingTrim}`;
+  const withoutExistingTransforms = rest.replace(
+    /^(?:so_[^/]+,eo_[^/]+\/|q_[^/]+\/|f_[^/]+\/)+/,
+    '',
+  );
+  const withThumb = `${prefix}/upload/so_${offset},f_jpg,q_auto/${withoutExistingTransforms}`;
   return withThumb.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg');
 }
 
@@ -72,19 +75,57 @@ export function buildAttachmentDownloadUrl(
 }
 
 /**
- * Optimizes heavy lossless Cloudinary audio uploads (.wav/.flac/.aiff) into a
- * crisp 192kbps MP3 stream for instant mobile playback, without affecting Vault downloads.
+ * Optimizes Cloudinary audio delivery URLs into lightweight 128kbps MP3 streams
+ * for feed previews/playback (~80% bandwidth reduction) while keeping Vault downloads untouched.
  */
 export function optimizeAudioStreamUrl(rawUrl: string): string {
-  if (!rawUrl || !rawUrl.includes('res.cloudinary.com') || !rawUrl.includes('/upload/')) {
+  if (
+    !rawUrl ||
+    !rawUrl.includes('res.cloudinary.com') ||
+    !rawUrl.includes('/upload/') ||
+    rawUrl.includes('/raw/upload/') ||
+    rawUrl.includes('fl_attachment')
+  ) {
     return rawUrl;
   }
-  const isLossless = /\.(wav|flac|aif|aiff)(\?.*)?$/i.test(rawUrl);
-  if (!isLossless) return rawUrl;
 
   const [prefix, rest] = rawUrl.split('/upload/');
-  if (!rest || rest.startsWith('f_')) return rawUrl;
+  if (!rest || /(^|[\/,])f_mp3\b/.test(rest)) return rawUrl;
 
-  const mp3Rest = rest.replace(/\.(wav|flac|aif|aiff)(\?.*)?$/i, '.mp3$2');
-  return `${prefix}/upload/f_mp3,br_192k/${mp3Rest}`;
+  const trimMatch = rest.match(/^(so_[^/]+,eo_[^/]+\/)(.*)$/);
+  const trimPrefix = trimMatch ? trimMatch[1] : '';
+  const body = trimMatch ? trimMatch[2] : rest;
+
+  if (!body) return rawUrl;
+
+  const mp3Body = body.replace(
+    /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff)(\?.*)?$/i,
+    '.mp3$2',
+  );
+  return `${prefix}/upload/${trimPrefix}f_mp3,br_128k/${mp3Body}`;
+}
+
+/**
+ * Optimizes Cloudinary video delivery URLs using automatic quality & codec compression
+ * (`q_auto,vc_auto`) while preserving any existing `so_,eo_` trim bounds.
+ */
+export function optimizeVideoStreamUrl(rawUrl: string): string {
+  if (
+    !rawUrl ||
+    !rawUrl.includes('res.cloudinary.com') ||
+    !rawUrl.includes('/video/upload/') ||
+    rawUrl.includes('fl_attachment')
+  ) {
+    return rawUrl;
+  }
+
+  const [prefix, rest] = rawUrl.split('/upload/');
+  if (!rest || /(^|[\/,])q_auto\b/.test(rest)) return rawUrl;
+
+  const trimMatch = rest.match(/^(so_[^/]+,eo_[^/]+\/)(.*)$/);
+  const trimPrefix = trimMatch ? trimMatch[1] : '';
+  const body = trimMatch ? trimMatch[2] : rest;
+
+  if (!body) return rawUrl;
+  return `${prefix}/upload/${trimPrefix}q_auto,vc_auto/${body}`;
 }

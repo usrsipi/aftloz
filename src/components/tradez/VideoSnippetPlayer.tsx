@@ -8,8 +8,9 @@ import {
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
+import {usePerformance} from '../../context/PerformanceContext';
 import {useTheme} from '../../context/ThemeContext';
-import {buildVideoPosterUrl} from '../../lib/cloudinaryUrl';
+import {buildVideoPosterUrl, optimizeVideoStreamUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -38,6 +39,7 @@ export function VideoSnippetPlayer({
     notifyPaused,
     handleTrackEnded,
   } = useAudioPlayer();
+  const {isLiteMode} = usePerformance();
   const {activeThemeMeta} = useTheme();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
@@ -53,12 +55,9 @@ export function VideoSnippetPlayer({
   );
   const [videoError, setVideoError] = useState<string | null>(null);
 
-  const safeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
-  const posterUrl = useMemo(() => buildVideoPosterUrl(safeUrl), [safeUrl]);
-  const effectiveSrc = useMemo(() => {
-    if (!safeUrl) return '';
-    return safeUrl.includes('#') ? safeUrl : `${safeUrl}#t=0.1`;
-  }, [safeUrl]);
+  const rawSafeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
+  const safeUrl = useMemo(() => optimizeVideoStreamUrl(rawSafeUrl), [rawSafeUrl]);
+  const posterUrl = useMemo(() => buildVideoPosterUrl(rawSafeUrl), [rawSafeUrl]);
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -105,17 +104,22 @@ export function VideoSnippetPlayer({
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
+    let lastPaint = 0;
+    const minIntervalMs = isLiteMode ? 110 : 0;
 
-    const tick = () => {
-      const el = videoRef.current;
-      if (el) {
-        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
-        const pct = dur > 0 ? Math.min(100, Math.max(0, (el.currentTime / dur) * 100)) : 0;
-        if (progressFillRef.current) {
-          progressFillRef.current.style.width = `${pct}%`;
-        }
-        if (clockRef.current) {
-          clockRef.current.textContent = `${formatAudioTime(el.currentTime)} / ${formatAudioTime(dur)}`;
+    const tick = (now: number) => {
+      if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
+        lastPaint = now;
+        const el = videoRef.current;
+        if (el) {
+          const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+          const pct = dur > 0 ? Math.min(100, Math.max(0, (el.currentTime / dur) * 100)) : 0;
+          if (progressFillRef.current) {
+            progressFillRef.current.style.width = `${pct}%`;
+          }
+          if (clockRef.current) {
+            clockRef.current.textContent = `${formatAudioTime(el.currentTime)} / ${formatAudioTime(dur)}`;
+          }
         }
       }
       rafId = window.requestAnimationFrame(tick);
@@ -123,7 +127,7 @@ export function VideoSnippetPlayer({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, duration]);
+  }, [isPlaying, isLiteMode, duration]);
 
   const handleTogglePlay = async () => {
     const el = videoRef.current;
@@ -134,6 +138,9 @@ export function VideoSnippetPlayer({
 
     setHasInteracted(true);
     setVideoError(null);
+    if (!el.getAttribute('src')) {
+      el.src = safeUrl;
+    }
     if (el.paused) {
       requestPlay(trackId, trackMeta);
       try {
@@ -182,6 +189,10 @@ export function VideoSnippetPlayer({
     const el = videoRef.current;
     const rawTarget = Number(e.target.value);
     if (!el || !Number.isFinite(rawTarget)) return;
+    if (!el.getAttribute('src') && safeUrl) {
+      setHasInteracted(true);
+      el.src = safeUrl;
+    }
     el.currentTime = rawTarget;
     setCurrentTime(rawTarget);
   };
@@ -213,9 +224,10 @@ export function VideoSnippetPlayer({
       <div className="relative flex aspect-video max-h-[260px] w-full items-center justify-center overflow-hidden bg-black/80 sm:max-h-[340px]">
         <video
           ref={videoRef}
-          src={effectiveSrc}
+          src={hasInteracted ? safeUrl : undefined}
+          data-deferred-src={safeUrl}
           poster={posterUrl}
-          preload={hasInteracted ? 'auto' : 'none'}
+          preload="none"
           playsInline
           onClick={handleTogglePlay}
           onLoadedMetadata={(e) => {

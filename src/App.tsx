@@ -6,6 +6,7 @@ import {SuspendedScreen} from './components/auth/SuspendedScreen';
 import {BassLoaderScreen} from './components/layout/BassLoaderScreen';
 import {MissingEnvScreen} from './components/layout/MissingEnvScreen';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
+import {PerformanceProvider} from './context/PerformanceContext';
 import {ThemeProvider} from './context/ThemeContext';
 import {ToastProvider, useToast} from './context/ToastContext';
 import {buildPathForRoute, parsePathname, type AppRoute} from './lib/routing';
@@ -313,12 +314,14 @@ function AFTLOZShell() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <ToastProvider>
-        <AudioPlayerProvider>
-          <AFTLOZShell />
-        </AudioPlayerProvider>
-      </ToastProvider>
-    </ThemeProvider>
+    <PerformanceProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <AudioPlayerProvider>
+            <AFTLOZShell />
+          </AudioPlayerProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </PerformanceProvider>
   );
 }

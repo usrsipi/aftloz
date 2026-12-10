@@ -41,6 +41,7 @@ import {PublicProfileView} from '../components/profile/PublicProfileView';
 import {SettingsView} from '../components/settings/SettingsView';
 import {AudioTradezList} from '../components/tradez/AudioTradezList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
+import {usePerformance} from '../context/PerformanceContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
@@ -138,6 +139,11 @@ const SiteFeedbackModal = lazy(() =>
     default: m.SiteFeedbackModal,
   })),
 );
+const SupportAftlozModal = lazy(() =>
+  import('../components/support/SupportAftlozModal').then((m) => ({
+    default: m.SupportAftlozModal,
+  })),
+);
 
 const FEED_PAGE_SIZE = 15;
 
@@ -176,10 +182,12 @@ export function TradezPage({
 }: TradezPageProps) {
   const {showError, showSuccess} = useToast();
   const {activeTrackId, autoPlayNext, setAutoPlayNext, setTrackOrder} = useAudioPlayer();
+  const {isLiteMode, bannerDismissed, dismissBanner} = usePerformance();
 
   const [activeMediaTab, setActiveMediaTab] = useState<FeedMediaFilter>(
     route.kind === 'tradez' && route.mediaTab ? route.mediaTab : 'all',
   );
+  const [liteVisibleLimit, setLiteVisibleLimit] = useState(8);
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -216,6 +224,7 @@ export function TradezPage({
     Profile | MemberProfile | (ProfileSummary & Partial<MemberProfile>) | null
   >(null);
   const [siteFeedbackOpen, setSiteFeedbackOpen] = useState(false);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
 
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -696,6 +705,12 @@ export function TradezPage({
     [handleOpenDMInbox, handleOpenOwnProfile, onNavigate],
   );
 
+  useEffect(() => {
+    setLiteVisibleLimit(8);
+  }, [activeMediaTab, isLiteMode]);
+
+  const feedPageSize = isLiteMode ? 8 : FEED_PAGE_SIZE;
+
   const loadFeed = useCallback(
     async (tab: FeedMediaFilter, isManualRefresh = false) => {
       if (isManualRefresh) setRefreshing(true);
@@ -708,7 +723,7 @@ export function TradezPage({
             currentUserId: user?.id ?? null,
             currentProvider: activeProvider,
             mediaType: tab,
-            limit: FEED_PAGE_SIZE,
+            limit: feedPageSize,
             offset: 0,
           }),
           tradezService.fetchMediaCounts().catch(() => null),
@@ -741,7 +756,7 @@ export function TradezPage({
         setRefreshing(false);
       }
     },
-    [user?.id, activeProvider, showError],
+    [user?.id, activeProvider, feedPageSize, showError],
   );
 
   useEffect(() => {
@@ -751,7 +766,21 @@ export function TradezPage({
   }, [activeMediaTab, loadFeed, user?.id, activeProvider]);
 
   const handleLoadMore = useCallback(async () => {
-    if (loadingMore || !hasMoreByTab[activeMediaTab]) return;
+    if (loadingMore) return;
+
+    if (isLiteMode) {
+      const nextLimit = liteVisibleLimit + 8;
+      setLiteVisibleLimit(nextLimit);
+      const matchingLoadedCount = tracksRef.current.filter((t) =>
+        activeMediaTab === 'all' ? true : t.media_type === activeMediaTab,
+      ).length;
+      if (matchingLoadedCount >= nextLimit || !hasMoreByTab[activeMediaTab]) {
+        return;
+      }
+    } else if (!hasMoreByTab[activeMediaTab]) {
+      return;
+    }
+
     setLoadingMore(true);
     const offset =
       activeMediaTab === 'all'
@@ -763,7 +792,7 @@ export function TradezPage({
         currentUserId: user?.id ?? null,
         currentProvider: activeProvider,
         mediaType: activeMediaTab,
-        limit: FEED_PAGE_SIZE,
+        limit: feedPageSize,
         offset,
       });
 
@@ -778,7 +807,17 @@ export function TradezPage({
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, hasMoreByTab, activeMediaTab, user?.id, activeProvider, showError]);
+  }, [
+    loadingMore,
+    isLiteMode,
+    liteVisibleLimit,
+    hasMoreByTab,
+    activeMediaTab,
+    user?.id,
+    activeProvider,
+    feedPageSize,
+    showError,
+  ]);
 
   // Live Supabase Realtime updates for tracks, reactions, and comments
   useEffect(() => {
@@ -1277,6 +1316,11 @@ export function TradezPage({
     });
   }, [tracks, activeMediaTab, selectedGenre, searchQuery]);
 
+  const visibleFeedTracks = useMemo(
+    () => (isLiteMode ? filteredTracks.slice(0, liteVisibleLimit) : filteredTracks),
+    [isLiteMode, filteredTracks, liteVisibleLimit],
+  );
+
   const ownTracks = useMemo(
     () =>
       user
@@ -1293,9 +1337,9 @@ export function TradezPage({
     if (route.kind === 'profile') {
       setTrackOrder(ownTracks.map((t) => t.id));
     } else {
-      setTrackOrder(filteredTracks.map((t) => t.id));
+      setTrackOrder(visibleFeedTracks.map((t) => t.id));
     }
-  }, [route.kind, filteredTracks, ownTracks, setTrackOrder]);
+  }, [route.kind, visibleFeedTracks, ownTracks, setTrackOrder]);
 
   const handleAddComment = async (
     trackId: string,
@@ -1621,10 +1665,10 @@ export function TradezPage({
       onRequireSignIn={openSignInModal}
     >
       <div className="relative h-dvh overflow-hidden flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
-        {/* Ambient Studio Atmosphere (desktop only for Android scroll fps) */}
+        {/* Ambient Studio Atmosphere (desktop only for Android scroll fps, disabled in Lite Mode) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 hidden overflow-hidden md:block"
+          className="aftloz-ambient-glow pointer-events-none fixed inset-0 z-0 hidden overflow-hidden md:block"
         >
           <div
             className="absolute -left-28 -top-32 h-[420px] w-[420px] rounded-full opacity-[0.06] blur-[110px]"
@@ -1689,6 +1733,7 @@ export function TradezPage({
               }
               setSiteFeedbackOpen(true);
             }}
+            onOpenSupportModal={() => setSupportModalOpen(true)}
             onSignOut={onSignOut}
           />
 
@@ -1697,6 +1742,25 @@ export function TradezPage({
               activeTrackId ? 'pb-40 md:pb-28' : 'pb-22 md:pb-6'
             }`}
           >
+            {isLiteMode && !bannerDismissed ? (
+              <div
+                role="status"
+                className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-100/90 px-3.5 py-2 text-xs text-zinc-700 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+              >
+                <p className="min-w-0 flex-1 leading-snug">
+                  ⚡ Lite Mode active for smoother performance on your device — dedicated Android app planned!
+                </p>
+                <button
+                  type="button"
+                  onClick={dismissBanner}
+                  aria-label="Dismiss Lite Mode notice"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+
             <AnimatePresence>
               {ownerTypingState.isTyping ? (
                 <motion.div
@@ -2055,6 +2119,7 @@ export function TradezPage({
                   onAccountDeleted={onAccountDeleted}
                   onOpenSignIn={openSignInModal}
                   onNavigateToProfile={navigateToProfile}
+                  onOpenSupportModal={() => setSupportModalOpen(true)}
                 />
               ) : route.kind === 'profile' && user && profile ? (
                 <ProfileView
@@ -2357,7 +2422,7 @@ export function TradezPage({
                   </div>
 
                   <AudioTradezList
-                    tracks={filteredTracks}
+                    tracks={visibleFeedTracks}
                     loading={loadingFeed}
                     error={feedError}
                     searchQuery={searchQuery}
@@ -2370,7 +2435,12 @@ export function TradezPage({
                     highlightedTrackId={highlightedTrackId}
                     expandCommentsTrackId={expandCommentsTrackId}
                     allowCommentLikes
-                    hasMore={hasMoreByTab[activeMediaTab]}
+                    hasMore={
+                      isLiteMode
+                        ? filteredTracks.length > liteVisibleLimit ||
+                          hasMoreByTab[activeMediaTab]
+                        : hasMoreByTab[activeMediaTab]
+                    }
                     loadingMore={loadingMore}
                     onLoadMore={() => void handleLoadMore()}
                     onRetry={() => void loadFeed(activeMediaTab, false)}
@@ -2572,6 +2642,15 @@ export function TradezPage({
               isOwnerActor={profile?.is_owner === true}
               onClose={() => setSiteFeedbackOpen(false)}
               onRequireSignIn={openSignInModal}
+            />
+          </Suspense>
+        ) : null}
+
+        {supportModalOpen ? (
+          <Suspense fallback={null}>
+            <SupportAftlozModal
+              isOpen={supportModalOpen}
+              onClose={() => setSupportModalOpen(false)}
             />
           </Suspense>
         ) : null}

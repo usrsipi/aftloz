@@ -19,6 +19,7 @@ import {
 } from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
+import {usePerformance} from '../../context/PerformanceContext';
 import {useTheme} from '../../context/ThemeContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
@@ -37,10 +38,19 @@ interface WaveformPlayerProps {
   variant?: 'default' | 'compact';
 }
 
-const FALLBACK_WAVE_BARS = Array.from({length: 48}, (_, idx) => {
-  const wave = Math.sin(idx * 0.65) * 0.35 + Math.cos(idx * 1.35) * 0.25 + 0.55;
-  return Math.max(22, Math.min(96, Math.round(wave * 75)));
-});
+function buildTrackWaveBars(trackId: string): number[] {
+  let seed = 2166136261;
+  for (let i = 0; i < trackId.length; i += 1) {
+    seed ^= trackId.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  return Array.from({length: 48}, (_, idx) => {
+    const a = Math.sin((idx + (seed & 31)) * 0.65) * 0.34;
+    const b = Math.cos(idx * 1.35 + ((seed >> 5) & 15)) * 0.24;
+    const envelope = 0.38 + 0.28 * Math.sin((idx / 47) * Math.PI);
+    return Math.max(20, Math.min(96, Math.round((a + b + envelope) * 78)));
+  });
+}
 
 export function WaveformPlayer({
   trackId,
@@ -67,10 +77,12 @@ export function WaveformPlayer({
     seekTo,
     getLiveCurrentTime,
   } = useAudioPlayer();
+  const {isLiteMode} = usePerformance();
   const {isDarkSurface, activeThemeMeta} = useTheme();
 
   const isCompact = variant === 'compact';
   const waveHeight = isCompact ? 28 : 46;
+  const staticWaveBars = useMemo(() => buildTrackWaveBars(trackId), [trackId]);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const waveformRef = useRef<HTMLDivElement | null>(null);
@@ -83,6 +95,7 @@ export function WaveformPlayer({
   const prevNonZeroVolRef = useRef<number>(defaultVolume > 0 ? defaultVolume : 0.85);
 
   const [isVisible, setIsVisible] = useState(false);
+  const [hasRequestedLoad, setHasRequestedLoad] = useState(false);
   const [waveformReady, setWaveformReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
   const [localDuration, setLocalDuration] = useState<number>(
@@ -102,6 +115,12 @@ export function WaveformPlayer({
         : initialDurationSeconds && initialDurationSeconds > 0
           ? initialDurationSeconds
           : 0;
+
+  useEffect(() => {
+    if (isActive) {
+      setHasRequestedLoad(true);
+    }
+  }, [isActive]);
 
   useEffect(() => {
     if (defaultVolume > 0) {
@@ -146,30 +165,6 @@ export function WaveformPlayer({
   const effectiveDurationRef = useRef(effectiveDuration);
   effectiveDurationRef.current = effectiveDuration;
 
-  // Probe audio duration eagerly from metadata when no duration prop is known yet
-  useEffect(() => {
-    if (!safeUrl || localDuration > 0 || (initialDurationSeconds && initialDurationSeconds > 0)) {
-      return;
-    }
-    let cancelled = false;
-    const probe = new Audio();
-    probe.preload = 'metadata';
-    probe.crossOrigin = 'anonymous';
-    const onMeta = () => {
-      if (cancelled) return;
-      if (Number.isFinite(probe.duration) && probe.duration > 0) {
-        setLocalDuration(probe.duration);
-      }
-    };
-    probe.addEventListener('loadedmetadata', onMeta);
-    probe.src = safeUrl;
-    return () => {
-      cancelled = true;
-      probe.removeEventListener('loadedmetadata', onMeta);
-      probe.src = '';
-    };
-  }, [safeUrl, localDuration, initialDurationSeconds]);
-
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
@@ -181,15 +176,19 @@ export function WaveformPlayer({
           observer.disconnect();
         }
       },
-      {rootMargin: '400px 0px'},
+      {rootMargin: '250px 0px'},
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
+  // Only decode full waveform with WaveSurfer AFTER playback is requested (never eagerly on scroll),
+  // and skip duplicate WaveSurfer fetch completely in Lite Mode to save RAM & bandwidth.
   useEffect(() => {
-    if (!isVisible || !safeUrl || fallbackMode) return;
+    if (isLiteMode || !hasRequestedLoad || !isVisible || !safeUrl || fallbackMode) {
+      return;
+    }
     const container = waveformRef.current;
     if (!container) return;
 
@@ -252,7 +251,7 @@ export function WaveformPlayer({
       ws.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVisible, safeUrl, trackId, fallbackMode, waveHeight]);
+  }, [isLiteMode, hasRequestedLoad, isVisible, safeUrl, trackId, fallbackMode, waveHeight]);
 
   useEffect(() => {
     wavesurferRef.current?.setOptions({
@@ -286,15 +285,20 @@ export function WaveformPlayer({
     }
   };
 
-  // Smooth 60fps rAF progress loop while actively playing
+  // Smooth progress rAF loop while actively playing (throttled in Lite Mode to save CPU/battery)
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
+    let lastPaint = 0;
+    const minIntervalMs = isLiteMode ? 110 : 0;
 
-    const tick = () => {
-      if (!isScrubbingRef.current) {
-        const live = getLiveCurrentTime(trackId);
-        paintProgressAtTime(live);
+    const tick = (now: number) => {
+      if (!isScrubbingRef.current && document.visibilityState === 'visible') {
+        if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
+          lastPaint = now;
+          const live = getLiveCurrentTime(trackId);
+          paintProgressAtTime(live);
+        }
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -302,7 +306,7 @@ export function WaveformPlayer({
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, trackId, waveformReady]);
+  }, [isPlaying, isLiteMode, trackId, waveformReady]);
 
   // Sync paused / seeked / inactive state immediately
   useEffect(() => {
@@ -317,6 +321,7 @@ export function WaveformPlayer({
       return;
     }
     setAudioError(null);
+    setHasRequestedLoad(true);
     if (isActive) {
       togglePlayPause();
     } else {
@@ -326,6 +331,7 @@ export function WaveformPlayer({
 
   const handleSeekToStart = () => {
     if (!safeUrl) return;
+    setHasRequestedLoad(true);
     if (isActive) {
       seekTo(0);
     } else {
@@ -336,6 +342,7 @@ export function WaveformPlayer({
 
   const seekByClientX = (clientX: number, el: HTMLDivElement | null) => {
     if (!el || effectiveDuration <= 0) return;
+    setHasRequestedLoad(true);
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
@@ -377,6 +384,7 @@ export function WaveformPlayer({
     if (effectiveDuration <= 0) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
+      setHasRequestedLoad(true);
       const delta = e.key === 'ArrowRight' ? 2 : -2;
       const base = isActive ? getLiveCurrentTime(trackId) : 0;
       const next = Math.min(effectiveDuration, Math.max(0, base + delta));
@@ -412,7 +420,7 @@ export function WaveformPlayer({
     );
   }
 
-  const waveformNode = !fallbackMode ? (
+  const waveformNode = !fallbackMode && !isLiteMode ? (
     <div
       role={effectiveDuration > 0 ? 'slider' : undefined}
       tabIndex={effectiveDuration > 0 ? 0 : undefined}
@@ -437,7 +445,7 @@ export function WaveformPlayer({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 flex items-center gap-[2px] px-0.5"
         >
-          {FALLBACK_WAVE_BARS.map((heightPct, idx) => (
+          {staticWaveBars.map((heightPct, idx) => (
             <span
               key={idx}
               className="flex-1 rounded-full bg-zinc-200 dark:bg-zinc-800/80"
@@ -484,7 +492,7 @@ export function WaveformPlayer({
         isCompact ? 'h-7' : 'h-11'
       }`}
     >
-      {FALLBACK_WAVE_BARS.map((heightPct, idx) => (
+      {staticWaveBars.map((heightPct, idx) => (
         <span
           key={idx}
           className="flex-1 rounded-full bg-zinc-200 dark:bg-zinc-800"

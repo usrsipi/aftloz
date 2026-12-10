@@ -5,15 +5,18 @@ import {
   Check,
   Clock,
   Crown,
+  Heart,
   LogIn,
   Moon,
   RefreshCw,
   Save,
   Sun,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useEffect, useState, type FormEvent} from 'react';
+import {usePerformance, type LiteModePreference} from '../../context/PerformanceContext';
 import {AFTLOZ_THEMES, useTheme} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
 import {displayNameSchema, usernameSchema} from '../../lib/validation';
@@ -31,6 +34,7 @@ interface SettingsViewProps {
   onAccountDeleted: () => void;
   onOpenSignIn: (reason?: string) => void;
   onNavigateToProfile?: (username: string) => void;
+  onOpenSupportModal?: () => void;
 }
 
 const OFFICIAL_SOCIALS = [
@@ -66,8 +70,15 @@ export function SettingsView({
   onAccountDeleted,
   onOpenSignIn,
   onNavigateToProfile,
+  onOpenSupportModal,
 }: SettingsViewProps) {
   const prefersReducedMotion = useReducedMotion();
+  const {
+    isLiteMode,
+    liteModePreference,
+    isAutoDetectedLowEnd,
+    setLiteModePreference,
+  } = usePerformance();
   const {theme, setTheme} = useTheme();
   const {showError, showSuccess} = useToast();
 
@@ -299,6 +310,93 @@ export function SettingsView({
         </div>
       </section>
 
+      {/* Performance & Lite Mode */}
+      <section aria-labelledby="settings-lite-mode-heading" className="py-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2
+                id="settings-lite-mode-heading"
+                className="font-display text-base font-bold text-zinc-900 dark:text-white"
+              >
+                Performance &amp; Lite Mode
+              </h2>
+              <span className="font-mono text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                · {isLiteMode ? 'Active' : 'Standard'}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Strips backdrop blurs and heavy shadows, throttles canvas animations, sets media
+              preload to none, and paginates Live Feed to 8 items for smoother scrolling on
+              entry-level phones.
+            </p>
+            {isAutoDetectedLowEnd ? (
+              <p className="mt-1.5 font-mono text-[11px] text-[var(--aftloz-accent)]">
+                Auto-detected entry-level device specs on this browser.
+              </p>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isLiteMode}
+            aria-label="Toggle Lite Mode"
+            onClick={() => {
+              const next: LiteModePreference = isLiteMode ? 'off' : 'on';
+              setLiteModePreference(next);
+              showSuccess(
+                next === 'on' ? 'Lite Mode enabled' : 'Lite Mode disabled',
+                next === 'on'
+                  ? 'Blurs disabled and feed paginated to 8 items.'
+                  : 'Full studio visuals restored.',
+              );
+            }}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+              isLiteMode
+                ? 'aftloz-accent-soft'
+                : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{isLiteMode ? 'Lite Mode On' : 'Lite Mode Off'}</span>
+          </button>
+        </div>
+
+        <div className="mt-4 inline-flex flex-wrap items-center gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100/80 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+          {(
+            [
+              {
+                id: 'auto',
+                label: isAutoDetectedLowEnd ? 'Auto (Lite)' : 'Auto (Standard)',
+              },
+              {id: 'on', label: 'Always On'},
+              {id: 'off', label: 'Always Off'},
+            ] as const
+          ).map((opt) => {
+            const selected = liteModePreference === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  setLiteModePreference(opt.id);
+                  showSuccess('Performance preference saved', opt.label);
+                }}
+                className={`min-h-[32px] rounded-lg px-3 text-xs font-bold transition-colors ${
+                  selected
+                    ? 'aftloz-accent-bg'
+                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 02 · Account & Identity */}
       <section aria-labelledby="settings-account-heading" className="py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -459,16 +557,29 @@ export function SettingsView({
 
       {/* 03 · Community & Credits */}
       <section aria-labelledby="settings-credits-heading" className="space-y-6 py-7">
-        <div>
-          <h2
-            id="settings-credits-heading"
-            className="font-display text-base font-bold text-zinc-900 dark:text-white"
-          >
-            Community &amp; Credits
-          </h2>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Official AFTLOZ social channels, creator credits, and platform stack.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2
+              id="settings-credits-heading"
+              className="font-display text-base font-bold text-zinc-900 dark:text-white"
+            >
+              Community &amp; Credits
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              Official AFTLOZ social channels, creator credits, and platform stack.
+            </p>
+          </div>
+
+          {onOpenSupportModal ? (
+            <button
+              type="button"
+              onClick={onOpenSupportModal}
+              className="aftloz-accent-soft inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors hover:brightness-110"
+            >
+              <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Support Aftloz</span>
+            </button>
+          ) : null}
         </div>
 
         {/* Official Socials */}

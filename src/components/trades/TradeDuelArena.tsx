@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   Eye,
@@ -18,6 +19,7 @@ import {
   Send,
   Share2,
   ShieldCheck,
+  Sliders,
   Tag,
   Unlock,
   UploadCloud,
@@ -72,6 +74,10 @@ import {SuggestGenreModal} from '../tradez/SuggestGenreModal';
 import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
 import {VideoTrimStudio} from '../tradez/VideoTrimStudio';
 import {WaveformPlayer} from '../tradez/WaveformPlayer';
+import {
+  ThreeBandIsolator,
+  type IsolatorTrackSource,
+} from '../audio/ThreeBandIsolator';
 import {VerifyVaultPlayer} from './VerifyVaultPlayer';
 
 interface TradeDuelArenaProps {
@@ -216,6 +222,7 @@ export function TradeDuelArena({
   ]);
   const [suggestingGenreTrack, setSuggestingGenreTrack] =
     useState<TrackWithDetails | null>(null);
+  const [isolatorOpen, setIsolatorOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const vaultFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -242,6 +249,7 @@ export function TradeDuelArena({
     setVaultFile(null);
     setVaultDuration(null);
     setVaultUploadPct(null);
+    setIsolatorOpen(false);
     prevStageRef.current = getEffectiveStage(initialRoom);
     notifiedCompletedRef.current =
       initialRoom.status === 'completed' || initialRoom.stage === 'revealed';
@@ -521,6 +529,68 @@ export function TradeDuelArena({
     room.requester_full_title || acceptedOffer?.title || 'Partner Full Track';
   const requesterFullMediaType: MediaType =
     room.requester_full_media_type ?? acceptedOffer?.media_type ?? 'audio';
+
+  // Safe audio preview sources for the collapsible 3-Band Isolator (NEVER expose locked full tracks before isRevealed)
+  const isolatorSources = useMemo<IsolatorTrackSource[]>(() => {
+    const list: IsolatorTrackSource[] = [];
+    if (targetPreviewUrl && targetPreviewMediaType === 'audio') {
+      list.push({
+        id: 'owner-demo',
+        label: 'Owner Demo',
+        title: targetDisplayTitle,
+        url: targetPreviewUrl,
+      });
+    }
+    const previewOffer =
+      acceptedOffer && acceptedOffer.media_type === 'audio' && acceptedOffer.media_url
+        ? acceptedOffer
+        : [...room.offers]
+            .reverse()
+            .find((o) => o.media_type === 'audio' && Boolean(o.media_url));
+    if (previewOffer) {
+      list.push({
+        id: `offer-${previewOffer.id}`,
+        label:
+          previewOffer.id === acceptedOffer?.id
+            ? 'Partner Demo'
+            : `Offer #${previewOffer.attempt_number}`,
+        title: previewOffer.title,
+        url: previewOffer.media_url,
+      });
+    }
+    if (isRevealed) {
+      if (ownerFullUrl && ownerFullMediaType === 'audio') {
+        list.push({
+          id: 'owner-full',
+          label: 'Owner Full',
+          title: ownerFullTitle,
+          url: ownerFullUrl,
+        });
+      }
+      if (requesterFullUrl && requesterFullMediaType === 'audio') {
+        list.push({
+          id: 'partner-full',
+          label: 'Partner Full',
+          title: requesterFullTitle,
+          url: requesterFullUrl,
+        });
+      }
+    }
+    return list;
+  }, [
+    targetPreviewUrl,
+    targetPreviewMediaType,
+    targetDisplayTitle,
+    acceptedOffer,
+    room.offers,
+    isRevealed,
+    ownerFullUrl,
+    ownerFullMediaType,
+    ownerFullTitle,
+    requesterFullUrl,
+    requesterFullMediaType,
+    requesterFullTitle,
+  ]);
 
   const handleShareTrade = async () => {
     const shareUrl = `${window.location.origin}/?trade=${room.id}`;
@@ -2505,6 +2575,49 @@ export function TradeDuelArena({
               </div>
               </div>
             ) : null}
+
+            {/* Collapsible 3-Band Isolator Audio Preview Panel */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
+              <button
+                type="button"
+                aria-expanded={isolatorOpen}
+                onClick={() => setIsolatorOpen((prev) => !prev)}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-white/[0.02]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="aftloz-accent-soft flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border">
+                    <Sliders className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-extrabold text-zinc-900 dark:text-white">
+                      3-Band Isolator
+                    </span>
+                    <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                      Solo Low, Mid, or High frequencies on room previews or local audio
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="font-mono text-[10px] font-bold uppercase text-zinc-400">
+                    {isolatorOpen ? 'Hide' : 'Open'}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ${
+                      isolatorOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
+
+              {isolatorOpen ? (
+                <div className="border-t border-zinc-200/80 p-3 dark:border-white/[0.07]">
+                  <ThreeBandIsolator
+                    sources={isolatorSources}
+                    subtitle="Trade Preview · 3-Band Isolator"
+                  />
+                </div>
+              ) : null}
+            </div>
           </div>
 
           {/* Pinned Minimal Stage 1 Action Bar */}
