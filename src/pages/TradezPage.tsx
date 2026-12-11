@@ -2667,6 +2667,7 @@ export function TradezPage({
               userId={user?.id ?? null}
               provider={activeProvider}
               username={profile?.username ?? null}
+              userEmail={user?.email ?? session?.user?.email ?? null}
               onClose={() => setSiteFeedbackOpen(false)}
               onRequireSignIn={openSignInModal}
             />

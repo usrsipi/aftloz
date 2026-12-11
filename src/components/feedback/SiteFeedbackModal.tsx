@@ -27,23 +27,28 @@ interface SiteFeedbackModalProps {
   userId: string | null;
   provider: AuthProviderType | null;
   username?: string | null;
+  userEmail?: string | null;
   onClose: () => void;
   onRequireSignIn: (reason: string) => void;
 }
 
 type FeedbackKind = 'idea' | 'bug';
 
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function SiteFeedbackModal({
   isOpen,
   userId,
   provider,
   username = null,
+  userEmail = null,
   onClose,
   onRequireSignIn,
 }: SiteFeedbackModalProps) {
   const {showError, showSuccess} = useToast();
 
   const [category, setCategory] = useState<FeedbackKind>('idea');
+  const [replyEmail, setReplyEmail] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [fallbackResult, setFallbackResult] = useState<DirectFeedbackResult | null>(null);
@@ -55,11 +60,12 @@ export function SiteFeedbackModal({
   useEffect(() => {
     if (!isOpen) return;
     setCategory('idea');
+    setReplyEmail((userEmail ?? '').trim());
     setDescription('');
     setFallbackResult(null);
     setCopiedEmail(false);
     setCopiedBody(false);
-  }, [isOpen]);
+  }, [isOpen, userEmail]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -95,6 +101,12 @@ export function SiteFeedbackModal({
       return;
     }
 
+    const trimmedEmail = replyEmail.trim();
+    if (trimmedEmail && !SIMPLE_EMAIL_REGEX.test(trimmedEmail)) {
+      showError('Invalid email', 'Enter a valid reply email address or leave it blank.');
+      return;
+    }
+
     const parsed = siteRequestSchema.safeParse({category, description});
     if (!parsed.success) {
       showError(
@@ -110,6 +122,7 @@ export function SiteFeedbackModal({
         userId,
         provider,
         username,
+        replyEmail: trimmedEmail || null,
         category: parsed.data.category,
         description: parsed.data.description,
       });
@@ -128,20 +141,14 @@ export function SiteFeedbackModal({
       const cleanHandle = (username ?? '').trim().replace(/^@+/, '') || 'member';
       const categoryLabel = parsed.data.category === 'bug' ? 'Bug Report' : 'Suggestion';
       const subject = `[Aftloz Request] ${categoryLabel} from @${cleanHandle}`;
-      const formattedMessage = [
-        `Category: ${categoryLabel}`,
-        `User: @${cleanHandle} (${provider})`,
-        '',
-        'Message:',
-        parsed.data.description,
-      ].join('\n');
+      const messageBody = parsed.data.description;
 
       setFallbackResult({
         deliveredVia: 'fallback',
         fallbackEmail: AFTLOZ_SUPPORT_EMAIL,
-        mailtoUrl: buildSupportMailtoUrl(subject, formattedMessage),
+        mailtoUrl: buildSupportMailtoUrl(subject, messageBody),
         subject,
-        formattedMessage,
+        messageBody,
       });
       showError('Direct delivery unavailable', err);
     } finally {
@@ -247,7 +254,7 @@ export function SiteFeedbackModal({
                 type="button"
                 onClick={() =>
                   void handleCopy(
-                    `${fallbackResult.subject}\n\n${fallbackResult.formattedMessage}`,
+                    `${fallbackResult.subject}\n\n${fallbackResult.messageBody}`,
                     'body',
                   )
                 }
@@ -317,6 +324,29 @@ export function SiteFeedbackModal({
                 <Bug className="relative z-10 h-3.5 w-3.5" />
                 <span className="relative z-10">Bug Report</span>
               </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="site-feedback-reply-email"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              >
+                Your Email (for a reply){' '}
+                <span className="font-normal text-zinc-400 dark:text-zinc-500">
+                  — optional
+                </span>
+              </label>
+              <input
+                id="site-feedback-reply-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={replyEmail}
+                onChange={(e) => setReplyEmail(e.target.value)}
+                placeholder="you@example.com"
+                disabled={submitting}
+                className="mt-1.5 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+              />
             </div>
 
             <div>

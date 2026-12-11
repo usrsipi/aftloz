@@ -10,7 +10,7 @@ export interface DirectFeedbackResult {
   fallbackEmail: string;
   mailtoUrl: string;
   subject: string;
-  formattedMessage: string;
+  messageBody: string;
 }
 
 function readWeb3FormsKey(): string {
@@ -32,6 +32,7 @@ export const siteFeedbackService = {
     userId: string;
     provider: AuthProviderType;
     username?: string | null;
+    replyEmail?: string | null;
     category: 'idea' | 'bug';
     description: string;
   }): Promise<DirectFeedbackResult> {
@@ -43,15 +44,10 @@ export const siteFeedbackService = {
     const cleanHandle = (params.username ?? '').trim().replace(/^@+/, '') || 'member';
     const categoryLabel = validated.category === 'bug' ? 'Bug Report' : 'Suggestion';
     const subject = `[Aftloz Request] ${categoryLabel} from @${cleanHandle}`;
-    const formattedMessage = [
-      `Category: ${categoryLabel}`,
-      `User: @${cleanHandle} (${params.provider})`,
-      '',
-      'Message:',
-      validated.description,
-    ].join('\n');
+    const messageBody = validated.description;
+    const replyTo = (params.replyEmail ?? '').trim();
 
-    const mailtoUrl = buildSupportMailtoUrl(subject, formattedMessage);
+    const mailtoUrl = buildSupportMailtoUrl(subject, messageBody);
     const accessKey = readWeb3FormsKey();
 
     if (!accessKey) {
@@ -60,7 +56,7 @@ export const siteFeedbackService = {
         fallbackEmail: AFTLOZ_SUPPORT_EMAIL,
         mailtoUrl,
         subject,
-        formattedMessage,
+        messageBody,
       };
     }
 
@@ -69,6 +65,16 @@ export const siteFeedbackService = {
       ? window.setTimeout(() => controller.abort(), 10000)
       : null;
 
+    const payloadBody: Record<string, string> = {
+      access_key: accessKey,
+      subject,
+      from_name: `Aftloz (@${cleanHandle})`,
+      ...(replyTo ? {replyto: replyTo} : {}),
+      category: categoryLabel,
+      handle: `@${cleanHandle}`,
+      message: messageBody,
+    };
+
     try {
       const response = await fetch('https://api.web3forms.com/submit', {
         method: 'POST',
@@ -76,15 +82,7 @@ export const siteFeedbackService = {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          access_key: accessKey,
-          subject,
-          from_name: `Aftloz (@${cleanHandle})`,
-          category: categoryLabel,
-          handle: `@${cleanHandle}`,
-          provider: params.provider,
-          message: formattedMessage,
-        }),
+        body: JSON.stringify(payloadBody),
         signal: controller?.signal,
       });
 
@@ -107,7 +105,7 @@ export const siteFeedbackService = {
         fallbackEmail: AFTLOZ_SUPPORT_EMAIL,
         mailtoUrl,
         subject,
-        formattedMessage,
+        messageBody,
       };
     } catch (err) {
       if (err instanceof Error && err.message.includes(AFTLOZ_SUPPORT_EMAIL)) {
