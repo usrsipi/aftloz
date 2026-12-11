@@ -2051,6 +2051,7 @@ export function TradezPage({
                     onNavigateRoomCode={(code) =>
                       onNavigate(code ? {kind: 'sirens', roomCode: code} : {kind: 'sirens'})
                     }
+                    onBackToFeed={() => onNavigate({kind: 'tradez'})}
                     onOpenSignIn={openSignInModal}
                   />
                 </Suspense>

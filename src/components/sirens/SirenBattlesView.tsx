@@ -3,10 +3,12 @@ import {
   Check,
   Copy,
   Crown,
+  ExternalLink,
   Eye,
   Flame,
   Gavel,
   Loader2,
+  Lock,
   Pause,
   Play,
   Plus,
@@ -66,6 +68,7 @@ interface SirenBattlesViewProps {
   profile?: Profile | null;
   initialRoomCode?: string;
   onNavigateRoomCode?: (code?: string) => void;
+  onBackToFeed?: () => void;
   onOpenSignIn?: (reason?: string) => void;
 }
 
@@ -860,10 +863,15 @@ export function SirenBattlesView({
   profile = null,
   initialRoomCode,
   onNavigateRoomCode,
+  onBackToFeed,
   onOpenSignIn,
 }: SirenBattlesViewProps) {
   const prefersReducedMotion = useReducedMotion();
+  const {isLiteMode} = usePerformance();
   const {showError, showSuccess} = useToast();
+
+  const isOwner = profile?.is_owner === true;
+  const [ownerPreviewUnlocked, setOwnerPreviewUnlocked] = useState(false);
 
   const [arenaMode, setArenaMode] = useState<ArenaMode>(
     initialRoomCode ? 'rooms' : 'practice',
@@ -893,6 +901,8 @@ export function SirenBattlesView({
   const [roomVotes, setRoomVotes] = useState<SirenBattleVoteRecord[]>([]);
   const [roomPresenceCount, setRoomPresenceCount] = useState(1);
   const [rulesPanelOpen, setRulesPanelOpen] = useState(false);
+  const [roomIsolatorOpen, setRoomIsolatorOpen] = useState(false);
+  const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
 
   // Create / Join controls
   const [createTitle, setCreateTitle] = useState('');
@@ -945,13 +955,13 @@ export function SirenBattlesView({
   }, []);
 
   useEffect(() => {
-    if (arenaMode !== 'rooms') return;
+    if (!isOwner || !ownerPreviewUnlocked || arenaMode !== 'rooms') return;
     void loadRoomsLobby();
     const unsub = sirenBattleService.subscribeToRoomsLobby(() => {
       void loadRoomsLobby();
     });
     return unsub;
-  }, [arenaMode, loadRoomsLobby]);
+  }, [isOwner, ownerPreviewUnlocked, arenaMode, loadRoomsLobby]);
 
   const enterRoomRecord = useCallback(
     async (room: SirenBattleRoomRecord) => {
@@ -970,6 +980,7 @@ export function SirenBattlesView({
       setArenaMode('rooms');
       setActiveRoom(room);
       setRulesPanelOpen(false);
+      setRoomIsolatorOpen(false);
       onNavigateRoomCode?.(room.room_code);
 
       const votes = await sirenBattleService.fetchVotes(room.id).catch(() => []);
@@ -980,7 +991,7 @@ export function SirenBattlesView({
 
   // Sync room track URLs cleanly into Deck A / Deck B when in a Live Room
   useEffect(() => {
-    if (arenaMode !== 'rooms' || !activeRoom) return;
+    if (!isOwner || !ownerPreviewUnlocked || arenaMode !== 'rooms' || !activeRoom) return;
     setDeckA((prev) => ({
       ...prev,
       url: activeRoom.player_a_track_url ?? null,
@@ -995,11 +1006,11 @@ export function SirenBattlesView({
       sizeBytes: null,
       error: null,
     }));
-  }, [arenaMode, activeRoom]);
+  }, [isOwner, ownerPreviewUnlocked, arenaMode, activeRoom]);
 
-  // Auto-open room if URL contained /sirens/CODE
+  // Auto-open room if URL contained /sirens/CODE (Owner Preview only)
   useEffect(() => {
-    if (!initialRoomCode) return;
+    if (!isOwner || !ownerPreviewUnlocked || !initialRoomCode) return;
     let cancelled = false;
     void sirenBattleService
       .fetchRoomByCode(initialRoomCode)
@@ -1012,11 +1023,11 @@ export function SirenBattlesView({
     return () => {
       cancelled = true;
     };
-  }, [initialRoomCode, enterRoomRecord]);
+  }, [isOwner, ownerPreviewUnlocked, initialRoomCode, enterRoomRecord]);
 
   // Realtime room sync (DB changes + transport sync + spectator presence)
   useEffect(() => {
-    if (arenaMode !== 'rooms' || !activeRoom?.id) {
+    if (!isOwner || !ownerPreviewUnlocked || arenaMode !== 'rooms' || !activeRoom?.id) {
       roomChannelRef.current?.destroy();
       roomChannelRef.current = null;
       return;
@@ -1069,7 +1080,7 @@ export function SirenBattlesView({
       sub.destroy();
       if (roomChannelRef.current === sub) roomChannelRef.current = null;
     };
-  }, [arenaMode, activeRoom?.id, onNavigateRoomCode, showSuccess]);
+  }, [isOwner, ownerPreviewUnlocked, arenaMode, activeRoom?.id, onNavigateRoomCode, showSuccess]);
 
   const handleSelectFile = useCallback(
     async (deckId: SirenDeckSide, file: File) => {
@@ -1406,6 +1417,24 @@ export function SirenBattlesView({
     }
   };
 
+  const handleDeleteRoom = async (roomId: string) => {
+    if (deletingRoomId) return;
+    setDeletingRoomId(roomId);
+    try {
+      await sirenBattleService.deleteRoom(roomId);
+      setRooms((prev) => prev.filter((r) => r.id !== roomId));
+      if (activeRoom?.id === roomId) {
+        setActiveRoom(null);
+        onNavigateRoomCode?.(undefined);
+      }
+      showSuccess('Battle room deleted');
+    } catch (err) {
+      showError('Could not delete room', err);
+    } finally {
+      setDeletingRoomId(null);
+    }
+  };
+
   const isHost = Boolean(
     activeRoom &&
       userId &&
@@ -1493,66 +1522,157 @@ export function SirenBattlesView({
 
   const showingLobby = arenaMode === 'rooms' && !activeRoom;
 
+  // Public "Coming Soon" Gate (Owner can unlock privately via Owner Preview)
+  if (!isOwner || !ownerPreviewUnlocked) {
+    return (
+      <section aria-label="Siren Battles — Coming Soon" className="mx-auto max-w-2xl py-6 sm:py-10">
+        <div className="relative overflow-hidden rounded-2xl border border-zinc-200/80 bg-[#0b0b0f] p-7 text-center text-white shadow-2xl sm:p-10 dark:border-white/[0.08]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(229,169,60,0.12),transparent_58%)]"
+          />
+
+          <div className="relative mx-auto flex max-w-md flex-col items-center">
+            {/* Pulsing Studio Audio Icon */}
+            <div className="relative mb-5 flex h-16 w-16 items-center justify-center">
+              {!prefersReducedMotion && !isLiteMode ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 animate-ping rounded-2xl border border-[var(--aftloz-accent)]/40 bg-[var(--aftloz-accent)]/10 [animation-duration:2.6s]"
+                />
+              ) : null}
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
+                <Radio className="h-7 w-7" aria-hidden="true" />
+              </div>
+            </div>
+
+            <h1 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+              Siren Battles — Coming Soon
+            </h1>
+
+            <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-zinc-400">
+              3-Band Audio Isolator &amp; Live 1v1 Drown-Out Battles launching soon.
+            </p>
+
+            <div className="mt-6 flex w-full flex-col items-center justify-center gap-2.5 sm:w-auto sm:flex-row">
+              <a
+                href="https://discord.gg/3djsa4egSN"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="aftloz-accent-bg inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 sm:w-auto"
+              >
+                <span>Get Early Access in Discord</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+
+              {onBackToFeed ? (
+                <button
+                  type="button"
+                  onClick={onBackToFeed}
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-zinc-300 transition-colors hover:bg-white/[0.08] hover:text-white sm:w-auto"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Back to Live Feed</span>
+                </button>
+              ) : null}
+            </div>
+
+            {isOwner ? (
+              <button
+                type="button"
+                onClick={() => setOwnerPreviewUnlocked(true)}
+                className="mt-7 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-400 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-zinc-200"
+              >
+                <Lock className="h-3 w-3 text-[var(--aftloz-accent)]" aria-hidden="true" />
+                <span>Owner Preview</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Siren Battles" className="mx-auto max-w-6xl space-y-5">
-      {/* Cinematic Dark Studio Header */}
+      {/* Cinematic Dark Studio Header (Owner Preview) */}
       <div className="relative overflow-hidden rounded-2xl border border-zinc-200/80 bg-[#0b0b0f] p-4 text-white sm:p-5 dark:border-white/[0.08]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_92%_10%,rgba(229,169,60,0.12),transparent_46%),radial-gradient(circle_at_8%_95%,rgba(255,255,255,0.04),transparent_42%)]"
         />
 
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
               <Radio className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="font-display text-lg font-extrabold tracking-tight text-white sm:text-xl">
-                Siren Battles
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-lg font-extrabold tracking-tight text-white sm:text-xl">
+                  Siren Battles
+                </h1>
+                <span className="rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[var(--aftloz-accent)]">
+                  Owner Preview
+                </span>
+              </div>
               <p className="text-xs text-zinc-400">
-                Solo practice studio &amp; flexible live 1v1 arenas with real-time EQ boost.
+                {arenaMode === 'practice'
+                  ? 'Solo 3-band frequency isolator studio.'
+                  : 'Private live 1v1 siren arenas & room controls.'}
               </p>
             </div>
           </div>
 
-          {/* Mode Switcher */}
-          <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-white/[0.04] p-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Mode Switcher */}
+            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-white/[0.04] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setArenaMode('practice');
+                  setActiveRoom(null);
+                  onNavigateRoomCode?.(undefined);
+                }}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
+                  arenaMode === 'practice'
+                    ? 'aftloz-accent-bg'
+                    : 'text-zinc-300 hover:text-white'
+                }`}
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                <span>Solo Practice</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setArenaMode('rooms')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
+                  arenaMode === 'rooms'
+                    ? 'aftloz-accent-bg'
+                    : 'text-zinc-300 hover:text-white'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Live Battle Rooms</span>
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setArenaMode('practice');
-                setActiveRoom(null);
-                onNavigateRoomCode?.(undefined);
-              }}
-              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
-                arenaMode === 'practice'
-                  ? 'aftloz-accent-bg'
-                  : 'text-zinc-300 hover:text-white'
-              }`}
+              onClick={() => setOwnerPreviewUnlocked(false)}
+              className="inline-flex min-h-[34px] items-center rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-semibold text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
             >
-              <Sliders className="h-3.5 w-3.5" />
-              <span>Solo Practice</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setArenaMode('rooms')}
-              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
-                arenaMode === 'rooms'
-                  ? 'aftloz-accent-bg'
-                  : 'text-zinc-300 hover:text-white'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>Live Battle Rooms</span>
+              Exit Preview
             </button>
           </div>
         </div>
       </div>
 
-      {/* LIVE BATTLE ROOMS LOBBY */}
-      {showingLobby ? (
+      {/* SOLO PRACTICE MODE — Clean 3-Band Audio Isolator Switches Only (No Voting UI) */}
+      {arenaMode === 'practice' ? (
+        <ThreeBandIsolator subtitle="Solo Practice · 3-Band Audio Isolator" />
+      ) : showingLobby ? (
+        /* LIVE BATTLE ROOMS LOBBY */
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Create Flexible Room Card */}
           <form
@@ -1564,7 +1684,7 @@ export function SirenBattlesView({
                 Create Battle Room
               </h2>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Every rule below is optional. Start solo, invite a challenger, or host live.
+                Configure optional room rules and launch an arena.
               </p>
             </div>
 
@@ -1588,7 +1708,7 @@ export function SirenBattlesView({
 
             <div className="space-y-2 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]">
               <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Optional Rules (Toggle Anytime)
+                Room Options
               </p>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
@@ -1679,7 +1799,7 @@ export function SirenBattlesView({
             <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]">
               <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.07]">
                 <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                  Open &amp; Live Battle Rooms
+                  Battle Rooms
                 </h2>
                 <button
                   type="button"
@@ -1705,57 +1825,79 @@ export function SirenBattlesView({
                     No active rooms right now
                   </p>
                   <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                    Launch a battle room on the left and share the code with a challenger or crowd.
+                    Launch a battle room on the left to start testing.
                   </p>
                 </div>
               ) : (
                 <div className="mt-3 space-y-2.5">
-                  {rooms.map((room) => (
-                    <div
-                      key={room.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 sm:flex-row sm:items-center dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                            {room.title}
-                          </span>
-                          <span className="rounded-md border border-zinc-300/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-600 dark:border-white/[0.12] dark:text-zinc-300">
-                            {room.room_code}
-                          </span>
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--aftloz-accent)]">
-                            {room.status}
-                          </span>
-                        </div>
-                        <p className="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                          {room.player_a_name || 'Open Deck A'} vs{' '}
-                          {room.player_b_name || 'Open Deck B'} ·{' '}
-                          {room.allow_audience ? 'Audience Open' : 'Battlers Only'}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => void enterRoomRecord(room)}
-                        className="aftloz-accent-soft inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-4 text-xs font-bold transition-colors hover:brightness-110"
+                  {rooms.map((room) => {
+                    const isDeleting = deletingRoomId === room.id;
+                    return (
+                      <div
+                        key={room.id}
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 sm:flex-row sm:items-center dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]"
                       >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>{room.player_b_id ? 'Watch / Enter' : 'Enter Arena'}</span>
-                      </button>
-                    </div>
-                  ))}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                              {room.title}
+                            </span>
+                            <span className="rounded-md border border-zinc-300/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-600 dark:border-white/[0.12] dark:text-zinc-300">
+                              {room.room_code}
+                            </span>
+                            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--aftloz-accent)]">
+                              {room.status}
+                            </span>
+                          </div>
+                          <p className="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {room.player_a_name || 'Open Deck A'} vs{' '}
+                            {room.player_b_name || 'Open Deck B'} ·{' '}
+                            {room.allow_audience ? 'Audience Open' : 'Battlers Only'}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void enterRoomRecord(room)}
+                            className="aftloz-accent-soft inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors hover:brightness-110"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>{room.player_b_id ? 'Watch / Enter' : 'Enter'}</span>
+                          </button>
+
+                          {isOwner ? (
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => void handleDeleteRoom(room.id)}
+                              aria-label={`Delete room ${room.title}`}
+                              title="Delete battle room"
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                            >
+                              {isDeleting ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
           </div>
         </div>
       ) : (
-        /* ACTIVE ARENA WORKSPACE (Solo Practice OR Inside Live Room) */
+        /* ACTIVE LIVE BATTLE ROOM (Streamlined Layout) */
         <div className="space-y-4">
-          {/* Live Room Top Strip */}
-          {arenaMode === 'rooms' && activeRoom ? (
-            <div className="aftloz-card space-y-3 rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {activeRoom ? (
+            <div className="aftloz-card overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-white/[0.08]">
+              {/* Unified Room Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 p-4">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
@@ -1763,27 +1905,27 @@ export function SirenBattlesView({
                       setActiveRoom(null);
                       onNavigateRoomCode?.(undefined);
                     }}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>Lobby</span>
                   </button>
+
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 sm:text-base dark:text-white">
                         {activeRoom.title}
                       </h2>
                       <span className="rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--aftloz-accent)]">
                         {activeRoom.room_code}
                       </span>
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                        {activeRoom.status}
+                      </span>
                     </div>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {roomPresenceCount} in arena
-                      {activeRoom.referee_name
-                        ? ` · Ref: ${activeRoom.referee_name}`
-                        : activeRoom.require_referee
-                          ? ' · Referee optional/open'
-                          : ' · No referee needed'}
+                      {roomPresenceCount} in room
+                      {activeRoom.referee_name ? ` · Ref: ${activeRoom.referee_name}` : ''}
                     </p>
                   </div>
                 </div>
@@ -1792,17 +1934,17 @@ export function SirenBattlesView({
                   <button
                     type="button"
                     onClick={() => void handleCopyInviteLink()}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Invite Link</span>
+                    <span>Invite</span>
                   </button>
 
                   {!isReferee && (!activeRoom.referee_id || isHost) ? (
                     <button
                       type="button"
                       onClick={() => void handleClaimSeat('referee')}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-semibold text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-semibold text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white"
                     >
                       <Gavel className="h-3.5 w-3.5" />
                       <span>Take Ref</span>
@@ -1811,18 +1953,31 @@ export function SirenBattlesView({
                     <button
                       type="button"
                       onClick={() => void handleReleaseSeat('referee')}
-                      className="aftloz-accent-soft inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
+                      className="aftloz-accent-soft inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
                     >
                       <Gavel className="h-3.5 w-3.5" />
-                      <span>Referee (Leave)</span>
+                      <span>Leave Ref</span>
                     </button>
                   ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => setRoomIsolatorOpen((p) => !p)}
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                      roomIsolatorOpen
+                        ? 'aftloz-accent-soft'
+                        : 'border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white'
+                    }`}
+                  >
+                    <Sliders className="h-3.5 w-3.5" />
+                    <span>Isolator</span>
+                  </button>
 
                   {isHost ? (
                     <button
                       type="button"
                       onClick={() => setRulesPanelOpen((p) => !p)}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
                         rulesPanelOpen
                           ? 'aftloz-accent-soft'
                           : 'border-zinc-200/80 text-zinc-600 dark:border-white/[0.08] dark:text-zinc-300'
@@ -1832,12 +1987,28 @@ export function SirenBattlesView({
                       <span>Rules</span>
                     </button>
                   ) : null}
+
+                  {isOwner || isHost ? (
+                    <button
+                      type="button"
+                      disabled={deletingRoomId === activeRoom.id}
+                      onClick={() => void handleDeleteRoom(activeRoom.id)}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 text-xs font-bold text-rose-500 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                    >
+                      {deletingRoomId === activeRoom.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      <span>Delete Room</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
               {/* Host Optional Rules Drawer */}
               {isHost && rulesPanelOpen ? (
-                <div className="space-y-3 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]">
+                <div className="space-y-3 border-t border-zinc-200/70 bg-zinc-50/50 p-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {(
                       [
@@ -1873,135 +2044,110 @@ export function SirenBattlesView({
                     })}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="text-zinc-500 dark:text-zinc-400">Status:</span>
-                      {(['open', 'live', 'finished'] as SirenBattleStatus[]).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => void handleUpdateRoomPatch({status: st})}
-                          className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-bold uppercase ${
-                            activeRoom.status === st
-                              ? 'aftloz-accent-soft'
-                              : 'border-zinc-200/80 text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400'
-                          }`}
-                        >
-                          {st}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void sirenBattleService
-                          .deleteRoom(activeRoom.id)
-                          .then(() => {
-                            setActiveRoom(null);
-                            onNavigateRoomCode?.(undefined);
-                            showSuccess('Room closed');
-                          })
-                          .catch((err) => showError('Could not close room', err));
-                      }}
-                      className="text-xs font-bold text-rose-500 hover:underline"
-                    >
-                      Close Room
-                    </button>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-zinc-500 dark:text-zinc-400">Status:</span>
+                    {(['open', 'live', 'finished'] as SirenBattleStatus[]).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => void handleUpdateRoomPatch({status: st})}
+                        className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] font-bold uppercase ${
+                          activeRoom.status === st
+                            ? 'aftloz-accent-soft'
+                            : 'border-zinc-200/80 text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
                   </div>
                 </div>
               ) : null}
+
+              {/* Compact Battle Transport & Rounds Strip */}
+              <div className="flex flex-col gap-3 border-t border-zinc-200/70 bg-zinc-50/40 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.02]">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--aftloz-accent)]">
+                      {activeRoom.structured_rounds
+                        ? `Round ${currentRoundMeta.index} · ${currentRoundMeta.label}`
+                        : 'Freestyle 1v1'}
+                    </p>
+                    <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                      {activeRoundKey === 'freestyle'
+                        ? 'Switch decks, tweak EQ, or blast both decks simultaneously.'
+                        : currentRoundMeta.shortDesc}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDrownOutBlastBoth}
+                      className="aftloz-accent-bg inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold transition-all hover:brightness-110"
+                    >
+                      <Flame className="h-3.5 w-3.5" />
+                      <span>Blast Both</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSoloAB((prev) => !prev)}
+                      aria-pressed={soloAB}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                        soloAB
+                          ? 'aftloz-accent-soft'
+                          : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                      }`}
+                    >
+                      <span>Solo A/B: {soloAB ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {activeRoom.structured_rounds ? (
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {BATTLE_ROUNDS.map((r) => {
+                      const selected = activeRoundKey === r.id;
+                      const rWinner = activeRoom.round_winners?.[r.id] ?? null;
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            void handleUpdateRoomPatch({
+                              current_round: r.id,
+                              status: activeRoom.status === 'open' ? 'live' : activeRoom.status,
+                            });
+                          }}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                            selected
+                              ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)]'
+                              : 'border-zinc-200/80 bg-white hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:hover:border-white/[0.15]'
+                          }`}
+                        >
+                          <span className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                            <span className="mr-1.5 font-mono text-[10px] text-zinc-400">
+                              {r.index}
+                            </span>
+                            {r.label}
+                          </span>
+                          {rWinner ? (
+                            <span className="shrink-0 font-mono text-[10px] font-extrabold text-[var(--aftloz-accent)]">
+                              {rWinner}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
-          {/* Soundcheck Controls (Practice) or Round Selector (Live Rooms) */}
-          <div className="aftloz-card space-y-3 rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--aftloz-accent)]">
-                  {arenaMode === 'practice'
-                    ? 'Practice Soundcheck'
-                    : activeRoom?.structured_rounds
-                      ? `Round ${currentRoundMeta.index} · ${currentRoundMeta.label}`
-                      : 'Freestyle 1v1 Session'}
-                </p>
-                <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  {arenaMode === 'practice'
-                    ? 'Load tracks on Deck A & Deck B to test EQ boost, looping, and 3-band isolation.'
-                    : activeRoundKey === 'freestyle'
-                      ? 'Free play — switch tracks, tweak EQ, or blast both decks anytime.'
-                      : currentRoundMeta.shortDesc}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDrownOutBlastBoth}
-                  className="aftloz-accent-bg inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold transition-all hover:brightness-110"
-                >
-                  <Flame className="h-3.5 w-3.5" />
-                  <span>Blast Both (Drown-Out)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSoloAB((prev) => !prev)}
-                  aria-pressed={soloAB}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                    soloAB
-                      ? 'aftloz-accent-soft'
-                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
-                  }`}
-                >
-                  <span>Solo A/B: {soloAB ? 'ON' : 'OFF'}</span>
-                </button>
-              </div>
-            </div>
-
-            {arenaMode === 'rooms' && activeRoom?.structured_rounds ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {BATTLE_ROUNDS.map((r) => {
-                  const selected = activeRoundKey === r.id;
-                  const rWinner = activeRoom.round_winners?.[r.id] ?? null;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => {
-                        void handleUpdateRoomPatch({
-                          current_round: r.id,
-                          status: activeRoom.status === 'open' ? 'live' : activeRoom.status,
-                        });
-                      }}
-                      className={`flex flex-col justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
-                        selected
-                          ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)]'
-                          : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:hover:border-white/[0.15]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-[10px] font-bold text-zinc-400">
-                          {r.index}
-                        </span>
-                        {rWinner ? (
-                          <span className="font-mono text-[10px] font-extrabold text-[var(--aftloz-accent)]">
-                            {rWinner} Won
-                          </span>
-                        ) : null}
-                      </div>
-                      <span className="mt-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
-                        {r.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-
           {/* Winner Banner (Live Battle Rooms only) */}
-          {arenaMode === 'rooms' && activeRoom && winnerSide ? (
+          {activeRoom && winnerSide ? (
             <motion.div
               initial={prefersReducedMotion ? false : {opacity: 0, scale: 0.985}}
               animate={{opacity: 1, scale: 1}}
@@ -2045,15 +2191,14 @@ export function SirenBattlesView({
             <SirenDeckCard
               deckId="A"
               deck={deckA}
-              seatOwnerLabel={arenaMode === 'rooms' ? activeRoom?.player_a_name : null}
+              seatOwnerLabel={activeRoom?.player_a_name}
               isMySeat={isPlayerA}
-              canClaimSeat={arenaMode === 'rooms' && Boolean(activeRoom && !activeRoom.player_a_id)}
-              canReleaseSeat={arenaMode === 'rooms' && isPlayerA}
+              canClaimSeat={Boolean(activeRoom && !activeRoom.player_a_id)}
+              canReleaseSeat={isPlayerA}
               canEditTrack={
-                arenaMode === 'practice' ||
                 isPlayerA ||
                 isHost ||
-                Boolean(arenaMode === 'rooms' && activeRoom && !activeRoom.player_a_id)
+                Boolean(activeRoom && !activeRoom.player_a_id)
               }
               isWinner={winnerSide === 'A'}
               onClaimSeat={() => void handleClaimSeat('A')}
@@ -2076,15 +2221,14 @@ export function SirenBattlesView({
             <SirenDeckCard
               deckId="B"
               deck={deckB}
-              seatOwnerLabel={arenaMode === 'rooms' ? activeRoom?.player_b_name : null}
+              seatOwnerLabel={activeRoom?.player_b_name}
               isMySeat={isPlayerB}
-              canClaimSeat={arenaMode === 'rooms' && Boolean(activeRoom && !activeRoom.player_b_id)}
-              canReleaseSeat={arenaMode === 'rooms' && isPlayerB}
+              canClaimSeat={Boolean(activeRoom && !activeRoom.player_b_id)}
+              canReleaseSeat={isPlayerB}
               canEditTrack={
-                arenaMode === 'practice' ||
                 isPlayerB ||
                 isHost ||
-                Boolean(arenaMode === 'rooms' && activeRoom && !activeRoom.player_b_id)
+                Boolean(activeRoom && !activeRoom.player_b_id)
               }
               isWinner={winnerSide === 'B'}
               onClaimSeat={() => void handleClaimSeat('B')}
@@ -2105,15 +2249,17 @@ export function SirenBattlesView({
             />
           </div>
 
-          {/* 3-Band Frequency Isolator Studio Deck */}
-          <ThreeBandIsolator
-            sources={isolatorSources}
-            subtitle="Siren Studio · 3-Band Isolator"
-            onPlaybackStart={handleIsolatorPlaybackStart}
-          />
+          {/* Collapsible 3-Band Frequency Isolator inside Battle Room */}
+          {roomIsolatorOpen ? (
+            <ThreeBandIsolator
+              sources={isolatorSources}
+              subtitle="Room Deck · 3-Band Isolator"
+              onPlaybackStart={handleIsolatorPlaybackStart}
+            />
+          ) : null}
 
           {/* Voting & Crown Winner Bar (Live Battle Rooms only) */}
-          {arenaMode === 'rooms' && activeRoom && activeRoom.voting_enabled !== false ? (
+          {activeRoom && activeRoom.voting_enabled !== false ? (
             <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
