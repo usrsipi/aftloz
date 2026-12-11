@@ -15,6 +15,7 @@ export type AppRoute =
   | {kind: 'profile'}
   | {kind: 'settings'}
   | {kind: 'credits'}
+  | {kind: 'terms'; section?: 'terms' | 'dmca'}
   | {kind: 'public-profile'; username: string};
 
 const STATIC_ASSET_EXT_REGEX =
@@ -74,6 +75,12 @@ export function parsePathname(pathname: string): AppRoute {
   if (lower === 'profile') return {kind: 'profile'};
   if (lower === 'settings') return {kind: 'settings'};
   if (lower === 'credits') return {kind: 'credits'};
+  if (lower === 'terms' || lower === 'tos' || lower === 'legal') {
+    return {kind: 'terms', section: 'terms'};
+  }
+  if (lower === 'dmca' || lower === 'copyright') {
+    return {kind: 'terms', section: 'dmca'};
+  }
 
   const handle = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
 
@@ -117,6 +124,8 @@ export function buildPathForRoute(route: AppRoute): string {
       return '/settings';
     case 'credits':
       return '/credits';
+    case 'terms':
+      return route.section === 'dmca' ? '/dmca' : '/terms';
     case 'public-profile':
       return `/${encodeURIComponent(route.username)}`;
   }

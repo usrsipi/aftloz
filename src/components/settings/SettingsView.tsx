@@ -5,8 +5,10 @@ import {
   Check,
   Clock,
   Crown,
+  FileText,
   Heart,
   LogIn,
+  Mail,
   Moon,
   RefreshCw,
   Save,
@@ -23,7 +25,12 @@ import {displayNameSchema, usernameSchema} from '../../lib/validation';
 import {authService, getHandleCooldownInfo} from '../../services/authService';
 import type {AuthProviderType, Profile} from '../../types/database';
 import {CreditsView} from '../layout/CreditsView';
-import {DiscordLogoIcon, ProviderBadge} from '../layout/ProviderBadge';
+import {
+  DiscordLogoIcon,
+  InstagramLogoIcon,
+  ProviderBadge,
+  TikTokLogoIcon,
+} from '../layout/ProviderBadge';
 
 interface SettingsViewProps {
   user: User | null;
@@ -35,6 +42,7 @@ interface SettingsViewProps {
   onOpenSignIn: (reason?: string) => void;
   onNavigateToProfile?: (username: string) => void;
   onOpenSupportModal?: () => void;
+  onOpenTerms?: (section?: 'terms' | 'dmca') => void;
 }
 
 const OFFICIAL_SOCIALS = [
@@ -71,6 +79,7 @@ export function SettingsView({
   onOpenSignIn,
   onNavigateToProfile,
   onOpenSupportModal,
+  onOpenTerms,
 }: SettingsViewProps) {
   const prefersReducedMotion = useReducedMotion();
   const {
@@ -596,6 +605,10 @@ export function SettingsView({
                 <span className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
                   {social.id === 'discord' ? (
                     <DiscordLogoIcon className="h-4 w-4 text-[#5865F2] dark:text-[#8E9BFF]" />
+                  ) : social.id === 'instagram' ? (
+                    <InstagramLogoIcon className="h-4 w-4 text-pink-500 dark:text-pink-400" />
+                  ) : social.id === 'tiktok' ? (
+                    <TikTokLogoIcon className="h-4 w-4 text-zinc-900 dark:text-white" />
                   ) : null}
                   <span>{social.label}</span>
                 </span>
@@ -614,6 +627,37 @@ export function SettingsView({
               </div>
             </a>
           ))}
+        </div>
+
+        {/* Support Email & Legal / DMCA */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-4 py-3 text-xs dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/70">
+          <a
+            href="mailto:aftloz-support@googlegroups.com"
+            className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold text-zinc-700 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-300"
+          >
+            <Mail className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>aftloz-support@googlegroups.com</span>
+          </a>
+
+          {onOpenTerms ? (
+            <div className="flex items-center gap-3 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => onOpenTerms('terms')}
+                className="inline-flex items-center gap-1 text-zinc-600 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
+              >
+                <FileText className="h-3 w-3" aria-hidden="true" />
+                <span>Terms</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenTerms('dmca')}
+                className="inline-flex items-center gap-1 text-zinc-600 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
+              >
+                <span>DMCA Policy</span>
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <CreditsView onNavigateToProfile={onNavigateToProfile ?? (() => undefined)} />

@@ -10,7 +10,7 @@ import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {usePerformance} from '../../context/PerformanceContext';
 import {useTheme} from '../../context/ThemeContext';
-import {buildVideoPosterUrl, optimizeVideoStreamUrl} from '../../lib/cloudinaryUrl';
+import {buildVideoPosterUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {apiLogger} from '../../lib/logger';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -55,9 +55,9 @@ export function VideoSnippetPlayer({
   );
   const [videoError, setVideoError] = useState<string | null>(null);
 
-  const rawSafeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
-  const safeUrl = useMemo(() => optimizeVideoStreamUrl(rawSafeUrl), [rawSafeUrl]);
-  const posterUrl = useMemo(() => buildVideoPosterUrl(rawSafeUrl), [rawSafeUrl]);
+  // Stream the original MP4 directly so first-click playback never stalls on on-the-fly vc_auto transcoding.
+  const safeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
+  const posterUrl = useMemo(() => buildVideoPosterUrl(safeUrl), [safeUrl]);
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -101,25 +101,21 @@ export function VideoSnippetPlayer({
     }
   }, [activeTrackId, trackId, isPlaying]);
 
+  // Smooth 60fps progress loop in standard mode; in Lite Mode skip rAF and rely on native timeupdate + CSS transitions.
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || isLiteMode) return;
     let rafId = 0;
-    let lastPaint = 0;
-    const minIntervalMs = isLiteMode ? 110 : 0;
 
-    const tick = (now: number) => {
-      if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
-        lastPaint = now;
-        const el = videoRef.current;
-        if (el) {
-          const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
-          const pct = dur > 0 ? Math.min(100, Math.max(0, (el.currentTime / dur) * 100)) : 0;
-          if (progressFillRef.current) {
-            progressFillRef.current.style.width = `${pct}%`;
-          }
-          if (clockRef.current) {
-            clockRef.current.textContent = `${formatAudioTime(el.currentTime)} / ${formatAudioTime(dur)}`;
-          }
+    const tick = () => {
+      const el = videoRef.current;
+      if (el) {
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+        const pct = dur > 0 ? Math.min(100, Math.max(0, (el.currentTime / dur) * 100)) : 0;
+        if (progressFillRef.current) {
+          progressFillRef.current.style.width = `${pct}%`;
+        }
+        if (clockRef.current) {
+          clockRef.current.textContent = `${formatAudioTime(el.currentTime)} / ${formatAudioTime(dur)}`;
         }
       }
       rafId = window.requestAnimationFrame(tick);
@@ -138,15 +134,20 @@ export function VideoSnippetPlayer({
 
     setHasInteracted(true);
     setVideoError(null);
-    if (!el.getAttribute('src')) {
+    if (el.getAttribute('src') !== safeUrl) {
       el.src = safeUrl;
+      el.load();
     }
     if (el.paused) {
       requestPlay(trackId, trackMeta);
       try {
         await el.play();
+        setVideoError(null);
         setIsPlaying(true);
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
         apiLogger.error('VideoSnippetPlayer', 'Video playback failed', err, {trackId});
         setIsPlaying(false);
         notifyPaused(trackId);
@@ -179,9 +180,14 @@ export function VideoSnippetPlayer({
   };
 
   const handleFullscreen = () => {
-    const el = videoRef.current;
-    if (el?.requestFullscreen) {
-      void el.requestFullscreen();
+    const el = videoRef.current as
+      | (HTMLVideoElement & {webkitEnterFullscreen?: () => void})
+      | null;
+    if (!el) return;
+    if (el.requestFullscreen) {
+      void el.requestFullscreen().catch(() => undefined);
+    } else if (typeof el.webkitEnterFullscreen === 'function') {
+      el.webkitEnterFullscreen();
     }
   };
 
@@ -189,9 +195,10 @@ export function VideoSnippetPlayer({
     const el = videoRef.current;
     const rawTarget = Number(e.target.value);
     if (!el || !Number.isFinite(rawTarget)) return;
-    if (!el.getAttribute('src') && safeUrl) {
+    if (el.getAttribute('src') !== safeUrl && safeUrl) {
       setHasInteracted(true);
       el.src = safeUrl;
+      el.load();
     }
     el.currentTime = rawTarget;
     setCurrentTime(rawTarget);
@@ -221,18 +228,22 @@ export function VideoSnippetPlayer({
           : 'border-zinc-200/80 bg-black dark:border-white/[0.08]'
       }`}
     >
-      <div className="relative flex aspect-video max-h-[260px] w-full items-center justify-center overflow-hidden bg-black/80 sm:max-h-[340px]">
+      <div className="relative flex max-h-[240px] w-full items-center justify-center overflow-hidden rounded-lg bg-black sm:max-h-[300px]">
         <video
           ref={videoRef}
-          src={hasInteracted ? safeUrl : undefined}
+          src={!isLiteMode || hasInteracted ? safeUrl : undefined}
           data-deferred-src={safeUrl}
           poster={posterUrl}
-          preload="none"
+          preload={isLiteMode ? 'none' : 'metadata'}
           playsInline
           onClick={handleTogglePlay}
           onLoadedMetadata={(e) => {
+            setVideoError(null);
             const raw = e.currentTarget.duration;
             if (Number.isFinite(raw) && raw > 0) setDuration(raw);
+          }}
+          onCanPlay={() => {
+            setVideoError(null);
           }}
           onTimeUpdate={(e) => {
             setCurrentTime(e.currentTarget.currentTime);
@@ -243,6 +254,7 @@ export function VideoSnippetPlayer({
           }}
           onPlay={() => {
             setHasInteracted(true);
+            setVideoError(null);
             requestPlay(trackId, trackMeta);
             setIsPlaying(true);
           }}
@@ -252,11 +264,12 @@ export function VideoSnippetPlayer({
             handleTrackEnded(trackId);
           }}
           onError={() => {
+            if (!videoRef.current?.getAttribute('src')) return;
             setIsPlaying(false);
             notifyPaused(trackId);
-            setVideoError('Video failed to load.');
+            setVideoError('Could not play this video demo.');
           }}
-          className="h-full max-h-[260px] w-full cursor-pointer bg-black/80 object-contain sm:max-h-[340px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none"
+          className="max-h-[240px] w-full cursor-pointer bg-black object-contain sm:max-h-[300px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none"
         />
 
         {!isPlaying && !videoError ? (
@@ -292,7 +305,9 @@ export function VideoSnippetPlayer({
             <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
               <div
                 ref={progressFillRef}
-                className="aftloz-accent-bg h-full"
+                className={`aftloz-accent-bg h-full ${
+                  isLiteMode ? 'transition-[width] duration-150 ease-linear' : ''
+                }`}
                 style={{width: `${progressPercent}%`}}
               />
             </div>

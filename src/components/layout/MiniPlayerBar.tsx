@@ -60,14 +60,11 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   const pct = maxDuration > 0 ? Math.min(100, (currentTime / maxDuration) * 100) : 0;
 
   useEffect(() => {
-    if (!isPlaying || !activeTrackId) return;
+    if (!isPlaying || !activeTrackId || isLiteMode) return;
     let rafId = 0;
-    let lastPaint = 0;
-    const minIntervalMs = isLiteMode ? 110 : 0;
 
-    const tick = (now: number) => {
-      if (!scrubbingRef.current && (minIntervalMs === 0 || now - lastPaint >= minIntervalMs)) {
-        lastPaint = now;
+    const tick = () => {
+      if (!scrubbingRef.current) {
         const live = getLiveCurrentTime(activeTrackId);
         const livePct = maxDuration > 0 ? Math.min(100, Math.max(0, (live / maxDuration) * 100)) : 0;
         if (fillRef.current) {
@@ -157,7 +154,9 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               <div className="relative h-1 w-full overflow-hidden rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-1.5 dark:bg-white/[0.1]">
                 <div
                   ref={fillRef}
-                  className="h-full rounded-full"
+                  className={`h-full rounded-full ${
+                    isLiteMode ? 'transition-[width] duration-150 ease-linear' : ''
+                  }`}
                   style={{
                     width: `${pct}%`,
                     backgroundColor: 'var(--aftloz-accent)',
@@ -167,7 +166,11 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               <span
                 ref={thumbRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#09090B]"
+                className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm group-hover/scrub:scale-100 dark:border-[#09090B] ${
+                  isLiteMode
+                    ? 'transition-[left,transform] duration-150 ease-linear'
+                    : 'transition-transform duration-150'
+                }`}
                 style={{
                   left: `${pct}%`,
                   backgroundColor: 'var(--aftloz-accent)',
@@ -193,7 +196,9 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                     />
                   ) : (
                     <Disc3
-                      className={`h-4 w-4 text-white/95 ${isPlaying ? 'animate-spin' : ''}`}
+                      className={`h-4 w-4 text-white/95 ${
+                        isPlaying && !isLiteMode ? 'animate-spin' : ''
+                      }`}
                       style={{animationDuration: '4s'}}
                       aria-hidden="true"
                     />

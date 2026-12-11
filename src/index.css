@@ -480,12 +480,17 @@ html.aftloz-lite [class*='shadow-'] {
   box-shadow: none !important;
 }
 
+html.aftloz-lite .aftloz-glass {
+  background-color: var(--aftloz-surface) !important;
+}
+
 html.aftloz-lite .aftloz-studio-sweep,
 html.aftloz-lite .aftloz-godly-beam,
 html.aftloz-lite .aftloz-shimmer::after,
 html.aftloz-lite .aftloz-owner-rainbow,
 html.aftloz-lite .aftloz-eq-bar,
-html.aftloz-lite .animate-spin {
+html.aftloz-lite .aftloz-bass-bounce,
+html.aftloz-lite .aftloz-float-emoji {
   animation: none !important;
 }
 

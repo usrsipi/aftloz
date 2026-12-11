@@ -143,6 +143,13 @@ export function OwnerHubView({
   const [announcementTone, setAnnouncementTone] = useState<AnnouncementTone>('gold');
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [isOwnerComposing, setIsOwnerComposing] = useState(false);
+  const [typingSignalEnabled, setTypingSignalEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('aftloz_owner_typing_signal') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [loading, setLoading] = useState(true);
   const typingBroadcasterRef = useRef<ReturnType<
     typeof announcementService.createOwnerTypingBroadcaster
@@ -762,7 +769,7 @@ export function OwnerHubView({
         typingIdleTimerRef.current = null;
       }
       const ownerLabel = profile ? getDisplayName(profile, 'Owner') : 'Owner';
-      if (active) {
+      if (active && typingSignalEnabled) {
         setIsOwnerComposing(true);
         typingBroadcasterRef.current?.sendTyping(true, ownerLabel);
         typingIdleTimerRef.current = window.setTimeout(() => {
@@ -774,8 +781,35 @@ export function OwnerHubView({
         typingBroadcasterRef.current?.sendTyping(false, ownerLabel);
       }
     },
-    [profile],
+    [profile, typingSignalEnabled],
   );
+
+  const handleToggleTypingSignal = () => {
+    setTypingSignalEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('aftloz_owner_typing_signal', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      if (!next) {
+        if (typingIdleTimerRef.current !== null) {
+          window.clearTimeout(typingIdleTimerRef.current);
+          typingIdleTimerRef.current = null;
+        }
+        setIsOwnerComposing(false);
+        typingBroadcasterRef.current?.sendTyping(
+          false,
+          profile ? getDisplayName(profile, 'Owner') : 'Owner',
+        );
+      } else if (announcementMsg.trim().length > 0) {
+        const ownerLabel = profile ? getDisplayName(profile, 'Owner') : 'Owner';
+        setIsOwnerComposing(true);
+        typingBroadcasterRef.current?.sendTyping(true, ownerLabel);
+      }
+      return next;
+    });
+  };
 
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
@@ -911,21 +945,37 @@ export function OwnerHubView({
               Live Site Announcement
             </h2>
           </div>
-          {activeAnnouncement ? (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={announcementBusy}
-              onClick={() => void handleClearAnnouncement()}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+              role="switch"
+              aria-checked={typingSignalEnabled}
+              onClick={handleToggleTypingSignal}
+              className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+                typingSignalEnabled
+                  ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
+              }`}
             >
-              <X className="h-3.5 w-3.5" />
-              <span>Clear Active Banner</span>
+              <span>Typing Signal: {typingSignalEnabled ? 'ON' : 'OFF'}</span>
             </button>
-          ) : (
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              No active banner
-            </span>
-          )}
+
+            {activeAnnouncement ? (
+              <button
+                type="button"
+                disabled={announcementBusy}
+                onClick={() => void handleClearAnnouncement()}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Clear Active Banner</span>
+              </button>
+            ) : (
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                No active banner
+              </span>
+            )}
+          </div>
         </div>
 
         {activeAnnouncement ? (
@@ -965,9 +1015,13 @@ export function OwnerHubView({
             </button>
           </div>
 
-          {isOwnerComposing ? (
+          {isOwnerComposing && typingSignalEnabled ? (
             <p className="font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-300">
-              Live signal: active users see &ldquo;Owner is typing an announcement...&rdquo;
+              Live signal ON: active users see &ldquo;Owner is typing an announcement...&rdquo;
+            </p>
+          ) : !typingSignalEnabled ? (
+            <p className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+              Typing signal OFF — drafting privately until you press Broadcast Live.
             </p>
           ) : null}
 

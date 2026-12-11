@@ -15,6 +15,7 @@ import {
 import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
+import {usePerformance} from '../../context/PerformanceContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {formatRelativeTime} from '../../lib/formatters';
@@ -62,6 +63,7 @@ function HomeTrendingCard({
   onJumpToTrack: (trackId: string) => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const {isLiteMode} = usePerformance();
   const {
     activeTrackId,
     isPlaying,
@@ -153,13 +155,14 @@ function HomeTrendingCard({
           <img
             src={safeCover}
             alt=""
+            loading="lazy"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <Disc3
               className={`h-9 w-9 text-white/90 ${
-                isPlayingHere ? 'animate-spin' : ''
+                isPlayingHere && !isLiteMode ? 'animate-spin' : ''
               }`}
               style={{animationDuration: '4s'}}
               aria-hidden="true"

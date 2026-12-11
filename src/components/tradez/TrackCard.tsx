@@ -15,6 +15,7 @@ import {
 import {motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
+import {usePerformance} from '../../context/PerformanceContext';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
@@ -95,6 +96,7 @@ export function TrackCard({
   onRequireSignIn,
 }: TrackCardProps) {
   const {activeTrackId, isPlaying} = useAudioPlayer();
+  const {isLiteMode} = usePerformance();
   const popover = useProfilePopover();
   const {showError} = useToast();
   const isPlayingLive = activeTrackId === track.id && isPlaying;
@@ -221,9 +223,9 @@ export function TrackCard({
     return (
       <motion.article
         id={`track-${track.id}`}
-        initial={{opacity: 0, y: 6}}
+        initial={isLiteMode ? false : {opacity: 0, y: 6}}
         animate={{opacity: 1, y: 0}}
-        transition={{duration: 0.18, ease: [0.22, 1, 0.36, 1]}}
+        transition={{duration: isLiteMode ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1]}}
         className={`aftloz-card rounded-xl border px-3.5 py-3 transition-colors ${
           isHighlighted
             ? 'border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/35'
@@ -458,9 +460,9 @@ export function TrackCard({
   return (
     <motion.article
       id={`track-${track.id}`}
-      initial={{opacity: 0, y: 10}}
+      initial={isLiteMode ? false : {opacity: 0, y: 10}}
       animate={{opacity: 1, y: 0}}
-      transition={{duration: 0.22, ease: [0.22, 1, 0.36, 1]}}
+      transition={{duration: isLiteMode ? 0.1 : 0.22, ease: [0.22, 1, 0.36, 1]}}
       className={`aftloz-card rounded-2xl border transition-colors duration-150 ${
         viewMode === 'grid' ? 'flex flex-col justify-between p-4' : 'p-4 sm:p-5'
       } ${
@@ -668,13 +670,14 @@ export function TrackCard({
                 <img
                   src={safeCoverUrl}
                   alt={track.title}
+                  loading="lazy"
                   className="h-full w-full object-cover"
                 />
               ) : track.media_type === 'video' ? (
                 <Film className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
               ) : (
                 <Disc3
-                  className={`h-5 w-5 ${isPlayingLive ? 'animate-spin' : ''}`}
+                  className={`h-5 w-5 ${isPlayingLive && !isLiteMode ? 'animate-spin' : ''}`}
                   style={{color: coverThemeMeta.accentText, animationDuration: '4s'}}
                 />
               )}

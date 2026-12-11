@@ -123,6 +123,7 @@ function mapKlipyItems(rawList: unknown, mediaType: KlipyMediaType): KlipyMediaI
     if (item.type === 'ad') {
       const adHtml = typeof item.content === 'string' ? item.content : '';
       if (!adHtml.trim()) continue;
+      const rawHeight = typeof item.height === 'number' && item.height > 0 ? item.height : 110;
       results.push({
         kind: 'ad',
         id: item.id ?? `ad-${i}`,
@@ -132,8 +133,8 @@ function mapKlipyItems(rawList: unknown, mediaType: KlipyMediaType): KlipyMediaI
         previewUrl: '',
         shareUrl: '',
         adHtml,
-        adWidth: typeof item.width === 'number' ? item.width : 320,
-        adHeight: typeof item.height === 'number' ? item.height : 110,
+        adWidth: typeof item.width === 'number' && item.width > 0 ? item.width : 320,
+        adHeight: Math.min(250, Math.max(90, rawHeight)),
       });
       continue;
     }

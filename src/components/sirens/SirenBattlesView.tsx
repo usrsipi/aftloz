@@ -341,7 +341,7 @@ function SirenDeckCard({
       }
     };
 
-    if (!deck.isPlaying) {
+    if (!deck.isPlaying || isLiteMode) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -352,20 +352,15 @@ function SirenDeckCard({
     }
 
     let cancelled = false;
-    let lastPaint = 0;
-    const minIntervalMs = isLiteMode ? 110 : 0;
-    const tick = (now: number) => {
+    const tick = () => {
       if (cancelled) return;
-      if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
-        lastPaint = now;
-        const audioEl = audioRef.current;
-        if (audioEl) {
-          const dur =
-            Number.isFinite(audioEl.duration) && audioEl.duration > 0
-              ? audioEl.duration
-              : deck.duration;
-          updateDomProgress(audioEl.currentTime, dur);
-        }
+      const audioEl = audioRef.current;
+      if (audioEl) {
+        const dur =
+          Number.isFinite(audioEl.duration) && audioEl.duration > 0
+            ? audioEl.duration
+            : deck.duration;
+        updateDomProgress(audioEl.currentTime, dur);
       }
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -604,6 +599,19 @@ function SirenDeckCard({
               onDurationChange(deckId, d);
             }
           }}
+          onTimeUpdate={(e) => {
+            if (!isLiteMode) return;
+            const audioEl = e.currentTarget;
+            const dur =
+              Number.isFinite(audioEl.duration) && audioEl.duration > 0
+                ? audioEl.duration
+                : deck.duration;
+            const pct = dur > 0 ? Math.min(100, Math.max(0, (audioEl.currentTime / dur) * 100)) : 0;
+            if (fillRef.current) fillRef.current.style.width = `${pct}%`;
+            if (clockRef.current) {
+              clockRef.current.textContent = `${formatAudioTime(audioEl.currentTime)} / ${formatAudioTime(dur)}`;
+            }
+          }}
           onPlay={() => onPlayStateChange(deckId, true)}
           onPause={() => onPlayStateChange(deckId, false)}
           onEnded={() => onPlayStateChange(deckId, false)}
@@ -704,7 +712,9 @@ function SirenDeckCard({
               >
                 <div
                   ref={fillRef}
-                  className="h-full w-0 rounded-full bg-[var(--aftloz-accent)] transition-none"
+                  className={`h-full w-0 rounded-full bg-[var(--aftloz-accent)] ${
+                    isLiteMode ? 'transition-[width] duration-150 ease-linear' : 'transition-none'
+                  }`}
                 />
               </div>
 
@@ -875,15 +885,6 @@ export function SirenBattlesView({
     action: 'play' | 'pause' | 'seek' | 'drown_out';
     timeSec?: number;
   }>({seq: 0, action: 'pause'});
-
-  // Practice round + local scoreboard state
-  const [practiceRound, setPracticeRound] = useState<SirenBattleRound>('clearest');
-  const [practiceVotes, setPracticeVotes] = useState<{A: number; B: number}>({
-    A: 0,
-    B: 0,
-  });
-  const [practiceMyVote, setPracticeMyVote] = useState<SirenDeckSide | null>(null);
-  const [practiceWinner, setPracticeWinner] = useState<SirenDeckSide | null>(null);
 
   // Live Battle Rooms Lobby + Room state
   const [rooms, setRooms] = useState<SirenBattleRoomRecord[]>([]);
@@ -1434,9 +1435,9 @@ export function SirenBattlesView({
       activeRoom.referee_provider === provider,
   );
 
-  // Vote totals for active context (either Live Room round or Solo Practice)
+  // Vote totals for active Live Room round (Solo Practice stays purely focused on soundcheck & EQ)
   const activeRoundKey: SirenBattleRound =
-    arenaMode === 'rooms' && activeRoom ? activeRoom.current_round : practiceRound;
+    arenaMode === 'rooms' && activeRoom ? activeRoom.current_round : 'freestyle';
 
   const liveVotesForRound = useMemo(() => {
     if (arenaMode !== 'rooms' || !activeRoom) return {A: 0, B: 0, myVote: null as SirenDeckSide | null};
@@ -1451,9 +1452,9 @@ export function SirenBattlesView({
     return {A: a, B: b, myVote: mine};
   }, [arenaMode, activeRoom, roomVotes, activeRoundKey, userId, provider]);
 
-  const votesA = arenaMode === 'rooms' ? liveVotesForRound.A : practiceVotes.A;
-  const votesB = arenaMode === 'rooms' ? liveVotesForRound.B : practiceVotes.B;
-  const myVote = arenaMode === 'rooms' ? liveVotesForRound.myVote : practiceMyVote;
+  const votesA = liveVotesForRound.A;
+  const votesB = liveVotesForRound.B;
+  const myVote = liveVotesForRound.myVote;
   const totalVotes = votesA + votesB;
   const pctA = totalVotes > 0 ? Math.round((votesA / totalVotes) * 100) : 50;
   const pctB = totalVotes > 0 ? 100 - pctA : 50;
@@ -1461,22 +1462,8 @@ export function SirenBattlesView({
   const currentRoundMeta =
     BATTLE_ROUNDS.find((r) => r.id === activeRoundKey) ?? BATTLE_ROUNDS[0];
 
-  const handlePracticeVote = (choice: SirenDeckSide) => {
-    setPracticeVotes((prev) => {
-      if (practiceMyVote === choice) {
-        setPracticeMyVote(null);
-        return {...prev, [choice]: Math.max(0, prev[choice] - 1)};
-      }
-      const next = {...prev};
-      if (practiceMyVote) next[practiceMyVote] = Math.max(0, next[practiceMyVote] - 1);
-      next[choice] += 1;
-      setPracticeMyVote(choice);
-      return next;
-    });
-  };
-
   const winnerSide: SirenDeckSide | null =
-    arenaMode === 'rooms' && activeRoom ? activeRoom.winner_side : practiceWinner;
+    arenaMode === 'rooms' && activeRoom ? activeRoom.winner_side : null;
 
   const isolatorSources = useMemo<IsolatorTrackSource[]>(() => {
     const list: IsolatorTrackSource[] = [];
@@ -1927,21 +1914,23 @@ export function SirenBattlesView({
             </div>
           ) : null}
 
-          {/* Round Selector + Simultaneous Drown-Out Controls */}
+          {/* Soundcheck Controls (Practice) or Round Selector (Live Rooms) */}
           <div className="aftloz-card space-y-3 rounded-2xl border border-zinc-200/80 p-4 dark:border-white/[0.08]">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--aftloz-accent)]">
                   {arenaMode === 'practice'
-                    ? 'Practice Round Structure'
+                    ? 'Practice Soundcheck'
                     : activeRoom?.structured_rounds
                       ? `Round ${currentRoundMeta.index} · ${currentRoundMeta.label}`
                       : 'Freestyle 1v1 Session'}
                 </p>
                 <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  {activeRoundKey === 'freestyle'
-                    ? 'Free play — switch tracks, tweak EQ, or blast both decks anytime.'
-                    : currentRoundMeta.shortDesc}
+                  {arenaMode === 'practice'
+                    ? 'Load tracks on Deck A & Deck B to test EQ boost, looping, and 3-band isolation.'
+                    : activeRoundKey === 'freestyle'
+                      ? 'Free play — switch tracks, tweak EQ, or blast both decks anytime.'
+                      : currentRoundMeta.shortDesc}
                 </p>
               </div>
 
@@ -1970,27 +1959,20 @@ export function SirenBattlesView({
               </div>
             </div>
 
-            {arenaMode === 'practice' || activeRoom?.structured_rounds ? (
+            {arenaMode === 'rooms' && activeRoom?.structured_rounds ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {BATTLE_ROUNDS.map((r) => {
                   const selected = activeRoundKey === r.id;
-                  const rWinner =
-                    arenaMode === 'rooms' && activeRoom
-                      ? activeRoom.round_winners?.[r.id]
-                      : null;
+                  const rWinner = activeRoom.round_winners?.[r.id] ?? null;
                   return (
                     <button
                       key={r.id}
                       type="button"
                       onClick={() => {
-                        if (arenaMode === 'rooms' && activeRoom) {
-                          void handleUpdateRoomPatch({
-                            current_round: r.id,
-                            status: activeRoom.status === 'open' ? 'live' : activeRoom.status,
-                          });
-                        } else {
-                          setPracticeRound(r.id);
-                        }
+                        void handleUpdateRoomPatch({
+                          current_round: r.id,
+                          status: activeRoom.status === 'open' ? 'live' : activeRoom.status,
+                        });
                       }}
                       className={`flex flex-col justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
                         selected
@@ -2018,8 +2000,8 @@ export function SirenBattlesView({
             ) : null}
           </div>
 
-          {/* Winner Banner (if crowned) */}
-          {winnerSide ? (
+          {/* Winner Banner (Live Battle Rooms only) */}
+          {arenaMode === 'rooms' && activeRoom && winnerSide ? (
             <motion.div
               initial={prefersReducedMotion ? false : {opacity: 0, scale: 0.985}}
               animate={{opacity: 1, scale: 1}}
@@ -2035,25 +2017,21 @@ export function SirenBattlesView({
                   </p>
                   <p className="font-display text-base font-extrabold">
                     Deck {winnerSide} Wins
-                    {winnerSide === 'A' && (activeRoom?.player_a_name || deckA.title)
-                      ? ` · ${activeRoom?.player_a_name || deckA.title}`
+                    {winnerSide === 'A' && (activeRoom.player_a_name || deckA.title)
+                      ? ` · ${activeRoom.player_a_name || deckA.title}`
                       : ''}
-                    {winnerSide === 'B' && (activeRoom?.player_b_name || deckB.title)
-                      ? ` · ${activeRoom?.player_b_name || deckB.title}`
+                    {winnerSide === 'B' && (activeRoom.player_b_name || deckB.title)
+                      ? ` · ${activeRoom.player_b_name || deckB.title}`
                       : ''}
                   </p>
                 </div>
               </div>
-              {arenaMode === 'practice' || isHost || isReferee ? (
+              {isHost || isReferee ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (arenaMode === 'rooms' && activeRoom) {
-                      void handleUpdateRoomPatch({winner_side: null, status: 'live'});
-                    } else {
-                      setPracticeWinner(null);
-                    }
-                  }}
+                  onClick={() =>
+                    void handleUpdateRoomPatch({winner_side: null, status: 'live'})
+                  }
                   className="rounded-xl border border-white/15 px-3 py-1.5 text-xs font-bold text-zinc-300 hover:text-white"
                 >
                   Rematch
@@ -2134,15 +2112,13 @@ export function SirenBattlesView({
             onPlaybackStart={handleIsolatorPlaybackStart}
           />
 
-          {/* Voting & Crown Winner Bar */}
-          {arenaMode === 'practice' || activeRoom?.voting_enabled !== false ? (
+          {/* Voting & Crown Winner Bar (Live Battle Rooms only) */}
+          {arenaMode === 'rooms' && activeRoom && activeRoom.voting_enabled !== false ? (
             <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                    {arenaMode === 'rooms'
-                      ? `${currentRoundMeta.label} Voting`
-                      : 'Battle Scoreboard'}
+                    {currentRoundMeta.label} Voting
                   </h3>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {totalVotes === 0
@@ -2151,75 +2127,48 @@ export function SirenBattlesView({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {(arenaMode === 'practice' || isHost || isReferee) && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (arenaMode === 'rooms' && activeRoom) {
-                            void handleUpdateRoomPatch({
-                              winner_side: 'A',
-                              status: 'finished',
-                              round_winners: {
-                                ...activeRoom.round_winners,
-                                [activeRoundKey]: 'A',
-                              },
-                            });
-                          } else {
-                            setPracticeWinner('A');
-                          }
-                        }}
-                        className="rounded-lg border border-zinc-200/80 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.08] dark:text-zinc-200"
-                      >
-                        Crown A
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (arenaMode === 'rooms' && activeRoom) {
-                            void handleUpdateRoomPatch({
-                              winner_side: 'B',
-                              status: 'finished',
-                              round_winners: {
-                                ...activeRoom.round_winners,
-                                [activeRoundKey]: 'B',
-                              },
-                            });
-                          } else {
-                            setPracticeWinner('B');
-                          }
-                        }}
-                        className="rounded-lg border border-zinc-200/80 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.08] dark:text-zinc-200"
-                      >
-                        Crown B
-                      </button>
-                    </>
-                  )}
-
-                  {arenaMode === 'practice' && totalVotes > 0 ? (
+                {(isHost || isReferee) && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setPracticeVotes({A: 0, B: 0});
-                        setPracticeMyVote(null);
-                      }}
-                      className="text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                      onClick={() =>
+                        void handleUpdateRoomPatch({
+                          winner_side: 'A',
+                          status: 'finished',
+                          round_winners: {
+                            ...activeRoom.round_winners,
+                            [activeRoundKey]: 'A',
+                          },
+                        })
+                      }
+                      className="rounded-lg border border-zinc-200/80 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.08] dark:text-zinc-200"
                     >
-                      Reset
+                      Crown A
                     </button>
-                  ) : null}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleUpdateRoomPatch({
+                          winner_side: 'B',
+                          status: 'finished',
+                          round_winners: {
+                            ...activeRoom.round_winners,
+                            [activeRoundKey]: 'B',
+                          },
+                        })
+                      }
+                      className="rounded-lg border border-zinc-200/80 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.08] dark:text-zinc-200"
+                    >
+                      Crown B
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    arenaMode === 'rooms'
-                      ? void handleRoomVote('A')
-                      : handlePracticeVote('A')
-                  }
+                  onClick={() => void handleRoomVote('A')}
                   className={`flex min-h-[44px] items-center justify-between rounded-xl border px-4 text-xs font-bold transition-colors ${
                     myVote === 'A'
                       ? 'aftloz-accent-soft'
@@ -2239,11 +2188,7 @@ export function SirenBattlesView({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    arenaMode === 'rooms'
-                      ? void handleRoomVote('B')
-                      : handlePracticeVote('B')
-                  }
+                  onClick={() => void handleRoomVote('B')}
                   className={`flex min-h-[44px] items-center justify-between rounded-xl border px-4 text-xs font-bold transition-colors ${
                     myVote === 'B'
                       ? 'aftloz-accent-soft'

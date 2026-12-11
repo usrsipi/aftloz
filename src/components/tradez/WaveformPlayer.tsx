@@ -285,20 +285,15 @@ export function WaveformPlayer({
     }
   };
 
-  // Smooth progress rAF loop while actively playing (throttled in Lite Mode to save CPU/battery)
+  // Smooth progress rAF loop while actively playing (disabled in Lite Mode; relies on timeupdate + CSS transitions)
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || isLiteMode) return;
     let rafId = 0;
-    let lastPaint = 0;
-    const minIntervalMs = isLiteMode ? 110 : 0;
 
-    const tick = (now: number) => {
+    const tick = () => {
       if (!isScrubbingRef.current && document.visibilityState === 'visible') {
-        if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
-          lastPaint = now;
-          const live = getLiveCurrentTime(trackId);
-          paintProgressAtTime(live);
-        }
+        const live = getLiveCurrentTime(trackId);
+        paintProgressAtTime(live);
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -492,33 +487,46 @@ export function WaveformPlayer({
         isCompact ? 'h-7' : 'h-11'
       }`}
     >
-      {staticWaveBars.map((heightPct, idx) => (
-        <span
-          key={idx}
-          className="flex-1 rounded-full bg-zinc-200 dark:bg-zinc-800"
+      {staticWaveBars.map((heightPct, idx) => {
+        const barProgress = (idx + 0.5) / staticWaveBars.length;
+        const isPlayed = isActive && progressRatio > 0 && barProgress <= progressRatio;
+        return (
+          <span
+            key={idx}
+            className={`flex-1 rounded-full transition-colors duration-150 ${
+              isPlayed ? '' : 'bg-zinc-200 dark:bg-zinc-800'
+            }`}
+            style={{
+              height: `${Math.max(
+                isCompact ? 6 : 12,
+                Math.round(heightPct * (isCompact ? 0.24 : 0.42)),
+              )}px`,
+              backgroundColor: isPlayed ? activeThemeMeta.accentHex : undefined,
+            }}
+          />
+        );
+      })}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/[0.08]">
+        <div
+          ref={fallbackFillRef}
+          aria-hidden="true"
           style={{
-            height: `${Math.max(
-              isCompact ? 6 : 12,
-              Math.round(heightPct * (isCompact ? 0.24 : 0.42)),
-            )}px`,
+            transform: `scaleX(${progressRatio})`,
+            backgroundColor: activeThemeMeta.accentHex,
           }}
+          className={`h-full w-full origin-left ${
+            isLiteMode ? 'transition-transform duration-150 ease-linear' : ''
+          }`}
         />
-      ))}
-      <div
-        ref={fallbackFillRef}
-        aria-hidden="true"
-        style={{
-          transform: `scaleX(${progressRatio})`,
-          backgroundColor: activeThemeMeta.accentHex,
-        }}
-        className="pointer-events-none absolute inset-y-0 left-0 w-full origin-left opacity-25 mix-blend-screen"
-      />
+      </div>
       {isActive && effectiveDuration > 0 ? (
         <span
           ref={playheadRef}
           aria-hidden="true"
           style={{left: `${progressRatio * 100}%`, backgroundColor: activeThemeMeta.accentHex}}
-          className="pointer-events-none absolute inset-y-0.5 z-20 w-[1.5px] -translate-x-1/2 rounded-full"
+          className={`pointer-events-none absolute inset-y-0.5 z-20 w-[1.5px] -translate-x-1/2 rounded-full ${
+            isLiteMode ? 'transition-[left] duration-150 ease-linear' : ''
+          }`}
         />
       ) : null}
     </div>

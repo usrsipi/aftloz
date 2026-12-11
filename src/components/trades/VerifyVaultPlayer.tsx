@@ -17,11 +17,7 @@ import {
 } from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import {useTheme} from '../../context/ThemeContext';
-import {
-  buildVideoPosterUrl,
-  optimizeAudioStreamUrl,
-  optimizeVideoStreamUrl,
-} from '../../lib/cloudinaryUrl';
+import {buildVideoPosterUrl, optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {MediaType} from '../../types/database';
@@ -84,7 +80,7 @@ export function VerifyVaultPlayer({
   const safeUrl = isSafeHttpUrl(mediaUrl)
     ? mediaType === 'audio'
       ? optimizeAudioStreamUrl(mediaUrl)
-      : optimizeVideoStreamUrl(mediaUrl)
+      : mediaUrl
     : '';
 
   const waveformRef = useRef<HTMLDivElement | null>(null);

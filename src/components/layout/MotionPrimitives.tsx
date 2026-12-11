@@ -1,4 +1,5 @@
 import {motion, useReducedMotion} from 'motion/react';
+import {usePerformance} from '../../context/PerformanceContext';
 
 export function EqualizerBars({
   playing = false,
@@ -10,6 +11,7 @@ export function EqualizerBars({
   barClassName?: string;
 }) {
   const reduced = useReducedMotion();
+  const {isLiteMode} = usePerformance();
 
   if (!playing) {
     return (
@@ -20,6 +22,20 @@ export function EqualizerBars({
         <span className={`h-[35%] ${barClassName}`} />
         <span className={`h-[65%] ${barClassName}`} />
         <span className={`h-[45%] ${barClassName}`} />
+      </span>
+    );
+  }
+
+  if (isLiteMode || reduced) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-3.5 items-end gap-[2px] ${className}`}
+      >
+        <span className={`h-[70%] ${barClassName}`} />
+        <span className={`h-[100%] ${barClassName}`} />
+        <span className={`h-[60%] ${barClassName}`} />
+        <span className={`h-[85%] ${barClassName}`} />
       </span>
     );
   }
@@ -37,7 +53,7 @@ export function EqualizerBars({
       ].map((bar, idx) => (
         <span
           key={idx}
-          className={`${reduced ? '' : 'aftloz-eq-bar'} ${barClassName}`}
+          className={`aftloz-eq-bar ${barClassName}`}
           style={{
             height: bar.h,
             animationDelay: bar.delay,

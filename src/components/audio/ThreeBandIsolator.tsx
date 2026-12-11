@@ -128,10 +128,15 @@ export function ThreeBandIsolator({
   const rawUid = useId();
   const uid = useMemo(() => rawUid.replace(/[^a-zA-Z0-9_-]/g, ''), [rawUid]);
 
+  const initialSource = sources[0] ?? null;
   const [bands, setBands] = useState<Record<BandId, BandState>>(INITIAL_BANDS);
   const [masterVolume, setMasterVolume] = useState(0.85);
-  const [sourceMode, setSourceMode] = useState<string>('demo');
-  const [trackTitle, setTrackTitle] = useState('Soft Ambient Groove');
+  const [sourceMode, setSourceMode] = useState<string>(
+    initialSource ? `ext:${initialSource.id}` : 'none',
+  );
+  const [trackTitle, setTrackTitle] = useState(
+    initialSource ? initialSource.title || initialSource.label : 'No audio loaded',
+  );
   const [isPlaying, setIsPlaying] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -147,6 +152,8 @@ export function ThreeBandIsolator({
   isLiteModeRef.current = isLiteMode;
   const sourceModeRef = useRef(sourceMode);
   sourceModeRef.current = sourceMode;
+  const sourcesRef = useRef(sources);
+  sourcesRef.current = sources;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -159,16 +166,8 @@ export function ThreeBandIsolator({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const objectUrlRef = useRef<string | null>(null);
-  const demoTimerRef = useRef<number | null>(null);
-  const demoStepRef = useRef(0);
+  const boundUrlRef = useRef<string>('');
   const rafIdRef = useRef<number | null>(null);
-
-  const clearDemoTimer = useCallback(() => {
-    if (demoTimerRef.current !== null) {
-      window.clearInterval(demoTimerRef.current);
-      demoTimerRef.current = null;
-    }
-  }, []);
 
   const syncBandGain = useCallback((id: BandId, state: BandState) => {
     const ctx = audioCtxRef.current;
@@ -274,116 +273,64 @@ export function ThreeBandIsolator({
     [ensureAudioGraph],
   );
 
-  const triggerSoftDemoStep = useCallback(() => {
-    const ctx = audioCtxRef.current;
-    const sourceBus = sourceBusRef.current;
-    if (!ctx || !sourceBus) return;
-
-    const now = ctx.currentTime;
-    const step = demoStepRef.current % 8;
-
-    // Soft warm sub kick (LOW)
-    if (step === 0 || step === 3 || step === 4) {
-      const kick = ctx.createOscillator();
-      const kg = ctx.createGain();
-      kick.type = 'sine';
-      kick.frequency.setValueAtTime(92, now);
-      kick.frequency.exponentialRampToValueAtTime(42, now + 0.22);
-      kg.gain.setValueAtTime(0.001, now);
-      kg.gain.linearRampToValueAtTime(0.65, now + 0.015);
-      kg.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-      kick.connect(kg);
-      kg.connect(sourceBus);
-      kick.start(now);
-      kick.stop(now + 0.35);
-    }
-
-    // Lush warm Rhodes-like triangle pad chord (MID)
-    if (step === 0 || step === 4) {
-      const chord =
-        step === 0
-          ? [220.0, 261.63, 329.63, 392.0]
-          : [196.0, 246.94, 293.66, 349.23];
-      chord.forEach((freq) => {
-        const osc = ctx.createOscillator();
-        const lp = ctx.createBiquadFilter();
-        const g = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
-        lp.type = 'lowpass';
-        lp.frequency.value = 1100;
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.09, now + 0.06);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-        osc.connect(lp);
-        lp.connect(g);
-        g.connect(sourceBus);
-        osc.start(now);
-        osc.stop(now + 0.9);
-      });
-    }
-
-    // Silky brushed shaker (HIGH)
-    if (step % 2 === 1) {
-      const bufSize = Math.max(1, Math.floor(ctx.sampleRate * 0.06));
-      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < bufSize; i += 1) data[i] = Math.random() * 2 - 1;
-      const noise = ctx.createBufferSource();
-      noise.buffer = buf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 4200;
-      bp.Q.value = 1.2;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.001, now);
-      ng.gain.linearRampToValueAtTime(0.11, now + 0.012);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-      noise.connect(bp);
-      bp.connect(ng);
-      ng.connect(sourceBus);
-      noise.start(now);
-    }
-
-    demoStepRef.current += 1;
-  }, []);
-
   const stopPlayback = useCallback(() => {
     setIsPlaying(false);
-    clearDemoTimer();
     if (audioElRef.current && !audioElRef.current.paused) {
       audioElRef.current.pause();
     }
-  }, [clearDemoTimer]);
+  }, []);
 
   const startPlayback = useCallback(
     (overrideMode?: string) => {
       const targetMode = overrideMode ?? sourceModeRef.current;
+      if (targetMode === 'none') {
+        fileInputRef.current?.click();
+        return;
+      }
+
       const ctx = ensureAudioGraph();
       if (!ctx || !sourceBusRef.current) return;
+
+      const audioEl = ensureAudioElement();
+      if (!audioEl) return;
+
+      if (targetMode.startsWith('ext:')) {
+        const extId = targetMode.slice(4);
+        const match = sourcesRef.current.find((s) => s.id === extId);
+        const resolved = match ? resolvePlayableAudioUrl(match.url) : '';
+        if (!resolved) {
+          setIsPlaying(false);
+          setAudioError('This track URL cannot be streamed in the isolator.');
+          return;
+        }
+        if (boundUrlRef.current !== resolved) {
+          audioEl.crossOrigin = 'anonymous';
+          audioEl.src = resolved;
+          boundUrlRef.current = resolved;
+        }
+      } else if (targetMode === 'file') {
+        if (!objectUrlRef.current) {
+          setIsPlaying(false);
+          fileInputRef.current?.click();
+          return;
+        }
+        if (boundUrlRef.current !== objectUrlRef.current) {
+          audioEl.crossOrigin = 'anonymous';
+          audioEl.src = objectUrlRef.current;
+          boundUrlRef.current = objectUrlRef.current;
+        }
+      }
+
+      if (!audioEl.src) {
+        setIsPlaying(false);
+        setAudioError('Load a track or attach a local audio file first.');
+        return;
+      }
 
       setAudioError(null);
       pauseGlobalPlayer();
       onPlaybackStart?.();
       setIsPlaying(true);
-
-      if (targetMode === 'demo') {
-        if (audioElRef.current && !audioElRef.current.paused) {
-          audioElRef.current.pause();
-        }
-        clearDemoTimer();
-        triggerSoftDemoStep();
-        demoTimerRef.current = window.setInterval(triggerSoftDemoStep, 260);
-        return;
-      }
-
-      clearDemoTimer();
-      const audioEl = ensureAudioElement();
-      if (!audioEl || !audioEl.src) {
-        setIsPlaying(false);
-        setAudioError('No audio source loaded yet.');
-        return;
-      }
 
       if (!mediaSourceRef.current) {
         try {
@@ -404,30 +351,56 @@ export function ThreeBandIsolator({
       });
     },
     [
-      clearDemoTimer,
       ensureAudioElement,
       ensureAudioGraph,
       onPlaybackStart,
       pauseGlobalPlayer,
-      triggerSoftDemoStep,
     ],
   );
 
-  // Sync external source deletion cleanly back to demo mode
+  // Sync external source additions and deletions cleanly without autoplaying
   useEffect(() => {
+    if (sourceMode === 'none' && sources.length > 0) {
+      const first = sources[0];
+      setSourceMode(`ext:${first.id}`);
+      setTrackTitle(first.title || first.label);
+      return;
+    }
     if (sourceMode.startsWith('ext:')) {
       const extId = sourceMode.slice(4);
-      const stillExists = sources.some((s) => s.id === extId);
-      if (!stillExists) {
+      const match = sources.find((s) => s.id === extId);
+      if (!match) {
         stopPlayback();
-        setSourceMode('demo');
-        setTrackTitle('Soft Ambient Groove');
+        boundUrlRef.current = '';
+        if (objectUrlRef.current) {
+          setSourceMode('file');
+          setTrackTitle(attachedFileTitle || 'Attached Audio');
+        } else if (sources[0]) {
+          setSourceMode(`ext:${sources[0].id}`);
+          setTrackTitle(sources[0].title || sources[0].label);
+        } else {
+          setSourceMode('none');
+          setTrackTitle('No audio loaded');
+        }
+      } else {
+        const nextLabel = match.title || match.label;
+        if (nextLabel && nextLabel !== trackTitle) {
+          setTrackTitle(nextLabel);
+        }
       }
     }
-  }, [sources, sourceMode, stopPlayback]);
+  }, [sources, sourceMode, stopPlayback, attachedFileTitle, trackTitle]);
 
-  // 3-band wave visualizer canvas loop (Lite Mode aware + clean rAF cancellation)
+  // 3-band wave visualizer canvas loop (disabled in Lite Mode and idle when paused)
   useEffect(() => {
+    if (isLiteMode) {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      return;
+    }
+
     const canvas = waveCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -439,26 +412,14 @@ export function ThreeBandIsolator({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     let phase = 0;
-    let lastDrawTs = 0;
     const smoothEnergy = [0.08, 0.08, 0.08];
     let freqData: Uint8Array<ArrayBuffer> | null = null;
     let active = true;
 
-    const draw = (ts: number) => {
-      if (!active) return;
-      rafIdRef.current = window.requestAnimationFrame(draw);
-
-      const lite = isLiteModeRef.current;
-      const minInterval = lite ? (isPlayingRef.current ? 80 : 180) : 0;
-      if (minInterval > 0 && ts - lastDrawTs < minInterval) {
-        return;
-      }
-      lastDrawTs = ts;
-
+    const renderFrame = (playing: boolean) => {
       ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
       const analyser = analyserRef.current;
-      const playing = isPlayingRef.current;
       if (analyser && playing) {
         if (!freqData || freqData.length !== analyser.frequencyBinCount) {
           freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -484,10 +445,9 @@ export function ThreeBandIsolator({
       const bandList = [currentBands.low, currentBands.mid, currentBands.high];
       for (let b = 0; b < 3; b += 1) {
         const goal = bandList[b].on ? targets[b] : 0.02;
-        smoothEnergy[b] += (goal - smoothEnergy[b]) * (lite ? 0.28 : 0.14);
+        smoothEnergy[b] += (goal - smoothEnergy[b]) * 0.14;
       }
 
-      // Subtle center baseline
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -501,8 +461,7 @@ export function ThreeBandIsolator({
 
         ctx.save();
         ctx.beginPath();
-        const stepX = lite ? 8 : 4;
-        for (let x = 0; x <= CANVAS_W; x += stepX) {
+        for (let x = 0; x <= CANVAS_W; x += 4) {
           const envelope = Math.sin((x / CANVAS_W) * Math.PI);
           const y =
             CANVAS_H / 2 +
@@ -514,7 +473,7 @@ export function ThreeBandIsolator({
         }
         ctx.strokeStyle = isBandOn ? cfg.accent : 'rgba(255, 255, 255, 0.08)';
         ctx.lineWidth = isBandOn ? 2 : 1;
-        if (isBandOn && !lite) {
+        if (isBandOn) {
           ctx.shadowColor = cfg.accent;
           ctx.shadowBlur = 10;
         }
@@ -523,7 +482,18 @@ export function ThreeBandIsolator({
         ctx.restore();
       });
 
-      phase += playing ? (lite ? 0.16 : 0.075) : lite ? 0.04 : 0.02;
+      phase += 0.075;
+    };
+
+    if (!isPlaying) {
+      renderFrame(false);
+      return;
+    }
+
+    const draw = () => {
+      if (!active) return;
+      renderFrame(true);
+      rafIdRef.current = window.requestAnimationFrame(draw);
     };
 
     rafIdRef.current = window.requestAnimationFrame(draw);
@@ -534,12 +504,11 @@ export function ThreeBandIsolator({
         rafIdRef.current = null;
       }
     };
-  }, []);
+  }, [isLiteMode, isPlaying, bands]);
 
   // Full Web Audio + timers + ObjectURL cleanup on unmount
   useEffect(() => {
     return () => {
-      clearDemoTimer();
       if (rafIdRef.current !== null) {
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
@@ -574,22 +543,13 @@ export function ThreeBandIsolator({
       }
       audioCtxRef.current = null;
     };
-  }, [clearDemoTimer]);
+  }, []);
 
   const handleTogglePlay = () => {
     if (isPlaying) {
       stopPlayback();
     } else {
       startPlayback();
-    }
-  };
-
-  const handleSelectDemo = () => {
-    setAudioError(null);
-    setSourceMode('demo');
-    setTrackTitle('Soft Ambient Groove');
-    if (isPlaying) {
-      startPlayback('demo');
     }
   };
 
@@ -605,6 +565,7 @@ export function ThreeBandIsolator({
     setAudioError(null);
     audioEl.crossOrigin = 'anonymous';
     audioEl.src = resolved;
+    boundUrlRef.current = resolved;
     const nextMode = `ext:${src.id}`;
     setSourceMode(nextMode);
     setTrackTitle(src.title || src.label);
@@ -625,6 +586,7 @@ export function ThreeBandIsolator({
     setAudioError(null);
     audioEl.crossOrigin = 'anonymous';
     audioEl.src = objectUrl;
+    boundUrlRef.current = objectUrl;
     setSourceMode('file');
     setAttachedFileTitle(file.name);
     setTrackTitle(file.name);
@@ -739,20 +701,8 @@ export function ThreeBandIsolator({
             </div>
           </div>
 
-          {/* Source Pills: Demo, Optional Track Sources, + Attach */}
+          {/* Source Pills: Loaded Deck Sources + Attach File */}
           <div className="flex max-w-full flex-wrap items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5">
-            <button
-              type="button"
-              onClick={handleSelectDemo}
-              className={`h-6 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
-                sourceMode === 'demo'
-                  ? 'bg-white/[0.14] text-white'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              Demo
-            </button>
-
             {sources.map((src) => {
               const isSelected = sourceMode === `ext:${src.id}`;
               return (
@@ -778,12 +728,12 @@ export function ThreeBandIsolator({
               title={attachedFileTitle ? `Attached: ${attachedFileTitle}` : 'Attach local audio file'}
               className={`inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
                 sourceMode === 'file'
-                  ? 'bg-white/[0.14] text-white'
+                  ? 'bg-[var(--aftloz-accent)] text-[var(--aftloz-accent-contrast)]'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
               <Upload className="h-3 w-3" />
-              <span>Attach</span>
+              <span>{sources.length === 0 && sourceMode === 'none' ? 'Attach Audio' : 'Attach'}</span>
             </button>
 
             <input
@@ -796,12 +746,40 @@ export function ThreeBandIsolator({
           </div>
         </div>
 
-        <canvas
-          ref={waveCanvasRef}
-          width={CANVAS_W}
-          height={CANVAS_H}
-          className="block h-[54px] w-full rounded-lg"
-        />
+        {isLiteMode ? (
+          <div className="grid h-[54px] grid-cols-3 items-center gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3">
+            {BAND_CONFIGS.map((cfg) => {
+              const band = bands[cfg.id];
+              const pct = band.on ? Math.min(100, Math.round((band.gain / 1.6) * 100)) : 0;
+              return (
+                <div key={cfg.id} className="space-y-1">
+                  <div className="flex items-center justify-between font-mono text-[9px] font-bold uppercase tracking-wider">
+                    <span className="text-zinc-400">{cfg.label}</span>
+                    <span style={{color: band.on ? cfg.accent : '#71717a'}}>
+                      {band.on ? (isPlaying ? `${pct}%` : 'ON') : 'OFF'}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                    <div
+                      className="h-full rounded-full transition-[width] duration-150 ease-linear"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: band.on ? cfg.accent : '#3f3f46',
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <canvas
+            ref={waveCanvasRef}
+            width={CANVAS_W}
+            height={CANVAS_H}
+            className="block h-[54px] w-full rounded-lg"
+          />
+        )}
 
         {audioError ? (
           <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300">

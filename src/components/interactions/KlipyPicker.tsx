@@ -357,24 +357,43 @@ export function KlipyPicker({
             ) : (
               <div className="space-y-2.5">
                 <div className="grid grid-cols-3 gap-1.5">
-                  {items.map((item, idx) =>
-                    item.kind === 'ad' && item.adHtml ? (
-                      <div
-                        key={`ad-${item.id}-${idx}`}
-                        className="col-span-full my-1 overflow-hidden rounded-xl border border-white/[0.08] bg-black/30 p-1"
-                      >
-                        <iframe
-                          title={item.title || 'Sponsored'}
-                          sandbox="allow-scripts allow-popups"
-                          srcDoc={item.adHtml}
-                          style={{
-                            width: '100%',
-                            height: Math.min(250, Math.max(50, item.adHeight ?? 110)),
-                          }}
-                          className="w-full rounded-lg border-0"
-                        />
-                      </div>
-                    ) : (
+                  {items.map((item, idx) => {
+                    if (item.kind === 'ad' && item.adHtml) {
+                      const trimmedAd = item.adHtml.trim();
+                      const isDirectUrl =
+                        /^https?:\/\/\S+$/i.test(trimmedAd) && !trimmedAd.includes('<');
+                      const adHeight = Math.min(250, Math.max(92, item.adHeight ?? 110));
+                      const adSrcDoc = isDirectUrl
+                        ? undefined
+                        : `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><style>html,body{margin:0;padding:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:transparent;overflow:hidden;}img,iframe{max-width:100%;height:auto;border:0;}</style></head><body>${trimmedAd}</body></html>`;
+
+                      return (
+                        <div
+                          key={`ad-${item.id}-${idx}`}
+                          className="col-span-full my-1.5 overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-100/85 p-1.5 dark:border-white/[0.1] dark:bg-zinc-900/75"
+                        >
+                          <div className="mb-1 flex items-center justify-between px-1">
+                            <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-400">
+                              Sponsored
+                            </span>
+                          </div>
+                          <iframe
+                            title={item.title || 'Sponsored'}
+                            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                            src={isDirectUrl ? trimmedAd : undefined}
+                            srcDoc={adSrcDoc}
+                            style={{
+                              width: '100%',
+                              height: adHeight,
+                              minHeight: 92,
+                            }}
+                            className="block w-full rounded-lg border-0 bg-transparent"
+                          />
+                        </div>
+                      );
+                    }
+
+                    return (
                       <button
                         key={`${item.id}-${idx}`}
                         type="button"
@@ -394,8 +413,8 @@ export function KlipyPicker({
                           }`}
                         />
                       </button>
-                    ),
-                  )}
+                    );
+                  })}
                 </div>
 
                 {hasMore ? (

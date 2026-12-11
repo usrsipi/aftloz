@@ -98,6 +98,9 @@ const SirenBattlesView = lazy(() =>
     default: m.SirenBattlesView,
   })),
 );
+const TermsView = lazy(() =>
+  import('../components/legal/TermsView').then((m) => ({default: m.TermsView})),
+);
 const CreditsView = lazy(() =>
   import('../components/layout/CreditsView').then((m) => ({default: m.CreditsView})),
 );
@@ -1734,6 +1737,7 @@ export function TradezPage({
               setSiteFeedbackOpen(true);
             }}
             onOpenSupportModal={() => setSupportModalOpen(true)}
+            onOpenTerms={(section) => onNavigate({kind: 'terms', section})}
             onSignOut={onSignOut}
           />
 
@@ -1761,41 +1765,58 @@ export function TradezPage({
               </div>
             ) : null}
 
-            <AnimatePresence>
+            <AnimatePresence initial={false}>
               {ownerTypingState.isTyping ? (
                 <motion.div
                   key="owner-typing-indicator"
-                  initial={{opacity: 0, y: -8}}
-                  animate={{opacity: 1, y: 0}}
-                  exit={{opacity: 0, y: -6}}
+                  initial={isLiteMode ? {opacity: 0} : {opacity: 0, y: -8}}
+                  animate={isLiteMode ? {opacity: 1} : {opacity: 1, y: 0}}
+                  exit={isLiteMode ? {opacity: 0} : {opacity: 0, y: -6}}
                   transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
                   role="status"
-                  className="relative mb-3 overflow-hidden rounded-xl border border-[var(--aftloz-accent-border)] bg-[#0b0b0f] px-3.5 py-2.5 text-xs text-white shadow-sm"
+                  className="relative mb-3 overflow-hidden rounded-xl border border-[var(--aftloz-accent-border)] bg-[#0b0b0f] px-3.5 py-2.5 text-xs text-white"
                 >
-                  <div
-                    aria-hidden="true"
-                    className="aftloz-godly-beam pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[var(--aftloz-accent)]/15 to-transparent"
-                  />
+                  {!isLiteMode ? (
+                    <div
+                      aria-hidden="true"
+                      className="aftloz-godly-beam pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[var(--aftloz-accent)]/15 to-transparent"
+                    />
+                  ) : null}
                   <div className="relative flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
                         <Crown className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
-                      <span className="truncate font-semibold text-zinc-100">
-                        Owner is typing an announcement...
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-semibold text-zinc-100">
+                          {ownerTypingState.ownerName
+                            ? `${ownerTypingState.ownerName} is typing an announcement...`
+                            : 'Owner is typing an announcement...'}
+                        </span>
+                        <span className="hidden rounded border border-white/[0.1] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-400 sm:inline">
+                          Live
+                        </span>
+                      </div>
                     </div>
-                    <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
-                      <span className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]" />
-                      <span
-                        className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
-                        style={{animationDelay: '140ms'}}
-                      />
-                      <span
-                        className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
-                        style={{animationDelay: '280ms'}}
-                      />
-                    </span>
+                    {isLiteMode ? (
+                      <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)]" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)] opacity-70" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)] opacity-45" />
+                      </span>
+                    ) : (
+                      <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
+                        <span className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]" />
+                        <span
+                          className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                          style={{animationDelay: '140ms'}}
+                        />
+                        <span
+                          className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                          style={{animationDelay: '280ms'}}
+                        />
+                      </span>
+                    )}
                   </div>
                 </motion.div>
               ) : null}
@@ -1804,60 +1825,65 @@ export function TradezPage({
               activeAnnouncement.id !== dismissedAnnouncementId ? (
                 <motion.div
                   key={activeAnnouncement.id}
-                  initial={{opacity: 0, y: -12, scale: 0.985}}
-                  animate={{opacity: 1, y: 0, scale: 1}}
-                  exit={{opacity: 0, y: -8, scale: 0.985}}
-                  transition={{duration: 0.28, ease: [0.16, 1, 0.3, 1]}}
+                  initial={isLiteMode ? {opacity: 0} : {opacity: 0, y: -10, scale: 0.99}}
+                  animate={isLiteMode ? {opacity: 1} : {opacity: 1, y: 0, scale: 1}}
+                  exit={isLiteMode ? {opacity: 0} : {opacity: 0, y: -8, scale: 0.99}}
+                  transition={{duration: 0.24, ease: [0.16, 1, 0.3, 1]}}
                   role="status"
-                  className={`relative mb-5 overflow-hidden rounded-2xl border bg-[#09090d] text-white shadow-[0_18px_42px_-22px_rgba(0,0,0,0.85)] ${
+                  className={`relative mb-5 overflow-hidden rounded-2xl border bg-[#0b0b0f] text-white ${
+                    isLiteMode ? '' : 'shadow-[0_18px_42px_-22px_rgba(0,0,0,0.85)]'
+                  } ${
                     activeAnnouncement.tone === 'rose'
                       ? 'border-rose-500/45'
                       : activeAnnouncement.tone === 'cyan'
                         ? 'border-sky-400/45'
                         : activeAnnouncement.tone === 'emerald'
                           ? 'border-emerald-400/45'
-                          : 'border-amber-400/45'
+                          : 'border-[var(--aftloz-accent-border)]'
                   }`}
                 >
-                  {/* Top Luminous Metallic Rail + GPU Beam Sweep */}
+                  {/* Top Studio Accent Rail */}
                   <div
                     aria-hidden="true"
                     className={`relative h-[2px] w-full overflow-hidden ${
                       activeAnnouncement.tone === 'rose'
-                        ? 'bg-rose-500/25'
+                        ? 'bg-rose-500/30'
                         : activeAnnouncement.tone === 'cyan'
-                          ? 'bg-sky-400/25'
+                          ? 'bg-sky-400/30'
                           : activeAnnouncement.tone === 'emerald'
-                            ? 'bg-emerald-400/25'
-                            : 'bg-amber-400/25'
+                            ? 'bg-emerald-400/30'
+                            : 'bg-[var(--aftloz-accent)]/35'
                     }`}
                   >
-                    <div
-                      className={`aftloz-godly-beam h-full w-1/3 bg-gradient-to-r from-transparent to-transparent ${
-                        activeAnnouncement.tone === 'rose'
-                          ? 'via-rose-300'
-                          : activeAnnouncement.tone === 'cyan'
-                            ? 'via-sky-200'
-                            : activeAnnouncement.tone === 'emerald'
-                              ? 'via-emerald-200'
-                              : 'via-amber-200'
-                      }`}
-                    />
+                    {!isLiteMode ? (
+                      <div
+                        className={`aftloz-godly-beam h-full w-1/3 bg-gradient-to-r from-transparent to-transparent ${
+                          activeAnnouncement.tone === 'rose'
+                            ? 'via-rose-300'
+                            : activeAnnouncement.tone === 'cyan'
+                              ? 'via-sky-200'
+                              : activeAnnouncement.tone === 'emerald'
+                                ? 'via-emerald-200'
+                                : 'via-[var(--aftloz-accent)]'
+                        }`}
+                      />
+                    ) : null}
                   </div>
 
-                  {/* Subtle Radial Studio Atmosphere */}
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 ${
-                      activeAnnouncement.tone === 'rose'
-                        ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(244,63,94,0.16),transparent_48%)]'
-                        : activeAnnouncement.tone === 'cyan'
-                          ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(56,189,248,0.16),transparent_48%)]'
-                          : activeAnnouncement.tone === 'emerald'
-                            ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.16),transparent_48%)]'
-                            : 'bg-[radial-gradient(circle_at_10%_0%,rgba(229,169,60,0.18),transparent_48%)]'
-                    }`}
-                  />
+                  {!isLiteMode ? (
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-0 ${
+                        activeAnnouncement.tone === 'rose'
+                          ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(244,63,94,0.14),transparent_48%)]'
+                          : activeAnnouncement.tone === 'cyan'
+                            ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(56,189,248,0.14),transparent_48%)]'
+                            : activeAnnouncement.tone === 'emerald'
+                              ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.14),transparent_48%)]'
+                              : 'bg-[radial-gradient(circle_at_10%_0%,rgba(229,169,60,0.16),transparent_48%)]'
+                      }`}
+                    />
+                  ) : null}
 
                   <div className="relative flex items-start justify-between gap-3 px-4 py-3.5 sm:items-center sm:px-5 sm:py-4">
                     <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
@@ -1869,7 +1895,7 @@ export function TradezPage({
                               ? 'border-sky-400/40 bg-sky-500/15 text-sky-300'
                               : activeAnnouncement.tone === 'emerald'
                                 ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                                : 'border-amber-400/40 bg-amber-400/15 text-amber-300'
+                                : 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                         }`}
                       >
                         <Megaphone className="h-4.5 w-4.5" aria-hidden="true" />
@@ -1885,7 +1911,7 @@ export function TradezPage({
                                   ? 'text-sky-300'
                                   : activeAnnouncement.tone === 'emerald'
                                     ? 'text-emerald-300'
-                                    : 'text-amber-300'
+                                    : 'text-[var(--aftloz-accent)]'
                             }`}
                           >
                             <Crown className="h-3 w-3" aria-hidden="true" />
@@ -1895,7 +1921,7 @@ export function TradezPage({
                             ·
                           </span>
                           <span className="font-mono uppercase tracking-wider text-zinc-400">
-                            Live Site Notice
+                            Live Notice
                           </span>
                         </div>
                         <p className="font-display text-sm font-bold leading-snug tracking-tight text-white sm:text-[15px]">
@@ -2109,6 +2135,13 @@ export function TradezPage({
                 <Suspense fallback={<LazyTabFallback />}>
                   <CreditsView onNavigateToProfile={navigateToProfile} />
                 </Suspense>
+              ) : route.kind === 'terms' ? (
+                <Suspense fallback={<LazyTabFallback />}>
+                  <TermsView
+                    initialSection={route.section}
+                    onBack={() => onNavigate({kind: 'home'})}
+                  />
+                </Suspense>
               ) : route.kind === 'settings' ? (
                 <SettingsView
                   user={user}
@@ -2120,6 +2153,7 @@ export function TradezPage({
                   onOpenSignIn={openSignInModal}
                   onNavigateToProfile={navigateToProfile}
                   onOpenSupportModal={() => setSupportModalOpen(true)}
+                  onOpenTerms={(section) => onNavigate({kind: 'terms', section})}
                 />
               ) : route.kind === 'profile' && user && profile ? (
                 <ProfileView
@@ -2651,6 +2685,7 @@ export function TradezPage({
             <SupportAftlozModal
               isOpen={supportModalOpen}
               onClose={() => setSupportModalOpen(false)}
+              onOpenTerms={(section) => onNavigate({kind: 'terms', section})}
             />
           </Suspense>
         ) : null}

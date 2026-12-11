@@ -122,60 +122,32 @@ export const announcementService = {
       return {sendTyping: () => undefined, destroy: () => undefined};
     }
 
-    const supabase = getSupabaseClient();
-    let subscribed = false;
+    const release = acquireTypingChannel();
     let lastSentTyping = false;
     let lastTrueSentAt = 0;
 
-    const channel = supabase.channel(OWNER_TYPING_CHANNEL, {
-      config: {broadcast: {self: false}},
-    });
-
-    channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        subscribed = true;
-      }
-    });
-
     const sendTyping = (isTyping: boolean, ownerName?: string) => {
-      if (!subscribed) return;
       const now = Date.now();
       if (isTyping) {
-        if (lastSentTyping && now - lastTrueSentAt < 900) return;
+        if (lastSentTyping && now - lastTrueSentAt < 1000) return;
         lastTrueSentAt = now;
       } else if (!lastSentTyping) {
         return;
       }
       lastSentTyping = isTyping;
-      void channel
-        .send({
-          type: 'broadcast',
-          event: 'owner_typing',
-          payload: {
-            isTyping,
-            ownerName: ownerName ?? 'Owner',
-            ts: now,
-          },
-        })
-        .catch(() => undefined);
+      broadcastOwnerTyping({
+        isTyping,
+        ownerName: ownerName ?? 'Owner',
+        ts: now,
+      });
     };
 
     const destroy = () => {
-      if (subscribed && lastSentTyping) {
-        void channel
-          .send({
-            type: 'broadcast',
-            event: 'owner_typing',
-            payload: {isTyping: false, ts: Date.now()},
-          })
-          .catch(() => undefined);
+      if (lastSentTyping) {
+        lastSentTyping = false;
+        broadcastOwnerTyping({isTyping: false, ts: Date.now()});
       }
-      subscribed = false;
-      try {
-        void supabase.removeChannel(channel);
-      } catch {
-        // Ignore cleanup errors
-      }
+      release();
     };
 
     return {sendTyping, destroy};
@@ -187,7 +159,7 @@ export const announcementService = {
     if (!canConnectRealtime()) return () => {};
 
     try {
-      const supabase = getSupabaseClient();
+      const release = acquireTypingChannel();
       let expireTimer: number | null = null;
 
       const clearExpire = () => {
@@ -197,34 +169,106 @@ export const announcementService = {
         }
       };
 
-      const channel = supabase
-        .channel(`${OWNER_TYPING_CHANNEL}-listener`)
-        .on('broadcast', {event: 'owner_typing'}, ({payload}) => {
-          const data = payload as {isTyping?: boolean; ownerName?: string} | null;
-          const isTyping = Boolean(data?.isTyping);
-          clearExpire();
-          onTypingChange({
-            isTyping,
-            ownerName: typeof data?.ownerName === 'string' ? data.ownerName : undefined,
-          });
-          if (isTyping) {
-            expireTimer = window.setTimeout(() => {
-              onTypingChange({isTyping: false});
-            }, 5000);
-          }
-        })
-        .subscribe();
+      const listener: TypingListener = (payload) => {
+        clearExpire();
+        onTypingChange(payload);
+        if (payload.isTyping) {
+          expireTimer = window.setTimeout(() => {
+            onTypingChange({isTyping: false});
+          }, 5500);
+        }
+      };
+
+      typingListeners.add(listener);
 
       return () => {
         clearExpire();
-        try {
-          void supabase.removeChannel(channel);
-        } catch {
-          // Ignore cleanup errors
-        }
+        typingListeners.delete(listener);
+        release();
       };
     } catch {
       return () => {};
     }
   },
 };
+
+type TypingListener = (state: OwnerTypingState) => void;
+
+let sharedTypingChannel: ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null =
+  null;
+let sharedTypingSubscribed = false;
+let sharedTypingRefs = 0;
+let pendingTypingPayload: {isTyping: boolean; ownerName?: string; ts: number} | null = null;
+const typingListeners = new Set<TypingListener>();
+
+function broadcastOwnerTyping(payload: {
+  isTyping: boolean;
+  ownerName?: string;
+  ts: number;
+}) {
+  if (!sharedTypingChannel || !sharedTypingSubscribed) {
+    pendingTypingPayload = payload;
+    return;
+  }
+  pendingTypingPayload = null;
+  void sharedTypingChannel
+    .send({
+      type: 'broadcast',
+      event: 'owner_typing',
+      payload,
+    })
+    .catch(() => undefined);
+}
+
+function acquireTypingChannel(): () => void {
+  const supabase = getSupabaseClient();
+  sharedTypingRefs += 1;
+
+  if (!sharedTypingChannel) {
+    sharedTypingSubscribed = false;
+    const channel = supabase.channel(OWNER_TYPING_CHANNEL, {
+      config: {broadcast: {self: false}},
+    });
+    channel
+      .on('broadcast', {event: 'owner_typing'}, ({payload}) => {
+        const data = payload as {isTyping?: boolean; ownerName?: string} | null;
+        const nextState: OwnerTypingState = {
+          isTyping: Boolean(data?.isTyping),
+          ownerName: typeof data?.ownerName === 'string' ? data.ownerName : undefined,
+        };
+        typingListeners.forEach((cb) => cb(nextState));
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          sharedTypingSubscribed = true;
+          if (pendingTypingPayload) {
+            const flush = pendingTypingPayload;
+            pendingTypingPayload = null;
+            broadcastOwnerTyping(flush);
+          }
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+          sharedTypingSubscribed = false;
+        }
+      });
+
+    sharedTypingChannel = channel;
+  }
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    sharedTypingRefs = Math.max(0, sharedTypingRefs - 1);
+    if (sharedTypingRefs === 0 && sharedTypingChannel) {
+      const ch = sharedTypingChannel;
+      sharedTypingChannel = null;
+      sharedTypingSubscribed = false;
+      pendingTypingPayload = null;
+      try {
+        void supabase.removeChannel(ch);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  };
+}

@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Crown,
+  FileText,
   Heart,
   Home,
   LogIn,
@@ -53,6 +54,7 @@ interface DiscordSidebarProps {
   onOpenSignIn: (reason?: string) => void;
   onOpenSiteFeedback: () => void;
   onOpenSupportModal: () => void;
+  onOpenTerms?: (section?: 'terms' | 'dmca') => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -74,6 +76,7 @@ export function DiscordSidebar({
   onOpenSignIn,
   onOpenSiteFeedback,
   onOpenSupportModal,
+  onOpenTerms,
   onSignOut,
 }: DiscordSidebarProps) {
   const activeChannel: SidebarChannel | 'public' =
@@ -311,7 +314,7 @@ export function DiscordSidebar({
         ) : null}
       </nav>
 
-      {/* Subtle Footer Actions: Support & Feedback */}
+      {/* Subtle Footer Actions: Support, Feedback & Terms / DMCA */}
       <div className="space-y-0.5 px-3 pb-2">
         <button
           type="button"
@@ -336,6 +339,20 @@ export function DiscordSidebar({
           <MessageSquarePlus className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Suggest / Report</span>
         </button>
+
+        {onOpenTerms ? (
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobileDrawer();
+              onOpenTerms('dmca');
+            }}
+            className="flex min-h-[30px] w-full items-center gap-2 rounded-xl px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-200/60 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200"
+          >
+            <FileText className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+            <span className="truncate">Terms &amp; DMCA</span>
+          </button>
+        ) : null}
       </div>
 
       {/* Bottom user dock */}
