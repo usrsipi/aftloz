@@ -171,39 +171,39 @@ export function LobbyChatPanel({
       className={
         isSidebar
           ? 'flex h-full min-h-0 flex-col'
-          : 'flex h-full flex-col rounded-2xl border border-zinc-200/75 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]'
+          : 'flex h-full flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]'
       }
     >
       <div
         className={
           isSidebar
             ? 'flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/70 px-3.5 py-2.5 dark:border-white/[0.06]'
-            : 'flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]'
+            : 'flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]'
         }
       >
         <div className="flex items-center gap-2">
-          <MessageSquare className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-          <h2 className="font-display text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-white">
+          <MessageSquare className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+          <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
             Lobby Chat
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <span
             title="Lobby chat clears automatically every 24 hours at 00:00 UTC"
-            className="font-mono text-[10px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400"
+            className="font-mono text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500"
           >
-            {isSidebar ? resetLabel : `Resets in ${resetLabel}`}
+            {isSidebar ? resetLabel : `Resets ${resetLabel}`}
           </span>
 
           {isOwner ? (
             confirmReset ? (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={resetting}
                   onClick={() => void handleResetLobby()}
-                  className="inline-flex min-h-[24px] items-center gap-1 rounded-md bg-red-500 px-2 text-[10px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-md bg-rose-600 px-2 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {resetting ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                   <span>Clear</span>
@@ -212,7 +212,7 @@ export function LobbyChatPanel({
                   type="button"
                   disabled={resetting}
                   onClick={() => setConfirmReset(false)}
-                  className="inline-flex min-h-[24px] items-center rounded-md border border-zinc-300 px-1.5 text-[10px] font-bold text-zinc-600 dark:border-white/10 dark:text-zinc-300"
+                  className="min-h-[26px] px-1.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
                 >
                   Cancel
                 </button>
@@ -222,10 +222,11 @@ export function LobbyChatPanel({
                 type="button"
                 onClick={() => setConfirmReset(true)}
                 title="Reset Lobby Chat now"
-                className="inline-flex min-h-[24px] items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 text-[10px] font-bold text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300"
+                aria-label="Reset Lobby Chat"
+                className="inline-flex min-h-[26px] items-center gap-1 text-[11px] font-medium text-zinc-500 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
               >
-                <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Reset Lobby</span>
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Reset</span>
               </button>
             )
           ) : null}

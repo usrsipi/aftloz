@@ -8,49 +8,52 @@ export interface CoverThemeOption {
 
 export const COVER_THEMES: CoverThemeOption[] = [
   {
-    id: 'volcanic-gold',
-    label: 'Volcanic Gold',
-    gradient: 'linear-gradient(135deg, #1b1106 0%, #f59e0b 48%, #991b1b 100%)',
-    glow: 'rgba(245, 158, 11, 0.42)',
-    accentText: '#fef3c7',
+    id: 'obsidian',
+    label: 'Obsidian',
+    gradient: 'linear-gradient(145deg, #09090b 0%, #1c1c22 55%, #111114 100%)',
+    glow: 'rgba(161, 161, 170, 0.2)',
+    accentText: '#e4e4e7',
   },
   {
-    id: 'sub-bass-crimson',
-    label: 'Sub Bass Crimson',
-    gradient: 'linear-gradient(135deg, #16050a 0%, #ef4444 52%, #7f1d1d 100%)',
-    glow: 'rgba(239, 68, 68, 0.42)',
-    accentText: '#fee2e2',
+    id: 'warm-gold',
+    label: 'Warm Gold',
+    gradient: 'linear-gradient(145deg, #100d08 0%, #5c3f14 55%, #18130c 100%)',
+    glow: 'rgba(229, 169, 60, 0.24)',
+    accentText: '#f5deb3',
   },
   {
-    id: 'siren-cyan',
-    label: 'Siren Cyan',
-    gradient: 'linear-gradient(135deg, #04131c 0%, #06b6d4 52%, #1d4ed8 100%)',
-    glow: 'rgba(6, 182, 212, 0.42)',
-    accentText: '#cffafe',
+    id: 'slate',
+    label: 'Slate',
+    gradient: 'linear-gradient(145deg, #0b0e14 0%, #262e3d 55%, #121620 100%)',
+    glow: 'rgba(148, 163, 184, 0.22)',
+    accentText: '#e2e8f0',
   },
   {
-    id: 'acid-emerald',
-    label: 'Acid Emerald',
-    gradient: 'linear-gradient(135deg, #04160e 0%, #10b981 52%, #065f46 100%)',
-    glow: 'rgba(16, 185, 129, 0.4)',
-    accentText: '#d1fae5',
+    id: 'crimson',
+    label: 'Crimson',
+    gradient: 'linear-gradient(145deg, #13090b 0%, #4a1820 55%, #190c0f 100%)',
+    glow: 'rgba(225, 29, 72, 0.22)',
+    accentText: '#fecdd3',
   },
   {
-    id: 'midnight-violet',
-    label: 'Midnight Violet',
-    gradient: 'linear-gradient(135deg, #0d0719 0%, #a855f7 52%, #4c1d95 100%)',
-    glow: 'rgba(168, 85, 247, 0.42)',
-    accentText: '#f3e8ff',
-  },
-  {
-    id: 'obsidian-chrome',
-    label: 'Obsidian Chrome',
-    gradient: 'linear-gradient(135deg, #09090b 0%, #3f3f46 50%, #18181b 100%)',
-    glow: 'rgba(161, 161, 170, 0.35)',
-    accentText: '#f4f4f5',
+    id: 'midnight',
+    label: 'Midnight',
+    gradient: 'linear-gradient(145deg, #090b14 0%, #1d2442 55%, #101322 100%)',
+    glow: 'rgba(99, 102, 241, 0.22)',
+    accentText: '#e0e7ff',
   },
 ];
 
+const LEGACY_THEME_MAP: Record<string, string> = {
+  'volcanic-gold': 'warm-gold',
+  'sub-bass-crimson': 'crimson',
+  'siren-cyan': 'slate',
+  'acid-emerald': 'slate',
+  'midnight-violet': 'midnight',
+  'obsidian-chrome': 'obsidian',
+};
+
 export function getCoverThemeOption(id: string | null | undefined): CoverThemeOption {
-  return COVER_THEMES.find((t) => t.id === id) ?? COVER_THEMES[0];
+  const mappedId = id ? LEGACY_THEME_MAP[id] ?? id : null;
+  return COVER_THEMES.find((t) => t.id === mappedId) ?? COVER_THEMES[0];
 }

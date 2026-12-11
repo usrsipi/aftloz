@@ -3,14 +3,13 @@ import {
   ArrowRight,
   Disc3,
   Film,
-  Flame,
   Music2,
   Pause,
   Play,
   ShieldCheck,
-  Sparkles,
   ThumbsUp,
   Trophy,
+  Users,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -25,13 +24,14 @@ import type {AppRoute} from '../../lib/routing';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {communityService} from '../../services/communityService';
 import {tradeService} from '../../services/tradeService';
-import type {
-  AuthProviderType,
-  CrewLeaderboardEntry,
-  MemberProfile,
-  Profile,
-  TrackWithDetails,
-  TradeRoomWithDetails,
+import {
+  UNDETERMINED_GENRE,
+  type AuthProviderType,
+  type CrewLeaderboardEntry,
+  type MemberProfile,
+  type Profile,
+  type TrackWithDetails,
+  type TradeRoomWithDetails,
 } from '../../types/database';
 import {LobbyChatPanel} from '../community/LobbyChatPanel';
 import {EqualizerBars} from '../layout/MotionPrimitives';
@@ -78,6 +78,9 @@ function HomeTrendingCard({
   const safeCover = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const themeOpt = getCoverThemeOption(track.cover_theme);
   const likes = track.reactions.find((r) => r.emoji === 'like')?.count ?? 0;
+  const genreLabel = track.genre?.trim();
+  const showGenre = Boolean(genreLabel && genreLabel !== UNDETERMINED_GENRE);
+
   const optimizedAudioUrl = useMemo(
     () => (isSafeHttpUrl(track.audio_url) ? optimizeAudioStreamUrl(track.audio_url) : ''),
     [track.audio_url],
@@ -129,22 +132,18 @@ function HomeTrendingCard({
       initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
       animate={{opacity: 1, y: 0}}
       transition={{duration: 0.2, delay: Math.min(index * 0.03, 0.18), ease: [0.22, 1, 0.36, 1]}}
-      className={`group relative flex flex-col overflow-hidden rounded-xl border p-2.5 transition-colors duration-200 ${
+      className={`group flex flex-col overflow-hidden rounded-2xl border p-3 transition-colors duration-200 ${
         isActive
-          ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)]'
-          : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/80 dark:hover:border-white/[0.14]'
+          ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
+          : 'border-zinc-200/75 bg-white hover:border-zinc-300 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:hover:border-white/[0.12]'
       }`}
     >
-      {/* Cover Thumbnail Instant Play/Pause */}
+      {/* Restrained Dark-Studio Vinyl / Album Cover */}
       <button
         type="button"
         onClick={() => void handleTogglePlay()}
         aria-label={isPlayingHere ? `Pause ${track.title}` : `Play ${track.title}`}
-        className={`relative aspect-[4/3] w-full overflow-hidden rounded-lg border transition-colors ${
-          isActive
-            ? 'border-[var(--aftloz-accent)]'
-            : 'border-black/5 dark:border-white/[0.08] group-hover:border-[var(--aftloz-accent-border)]'
-        }`}
+        className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-black/10 bg-[#09090b] dark:border-white/[0.06]"
         style={
           safeCover
             ? undefined
@@ -161,12 +160,16 @@ function HomeTrendingCard({
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
+          <div className="relative flex h-full w-full items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute h-20 w-20 rounded-full border border-white/[0.07] bg-black/30"
+            />
             <Disc3
-              className={`h-9 w-9 text-white/90 ${
+              className={`relative h-8 w-8 opacity-75 ${
                 isPlayingHere && !isLiteMode ? 'animate-spin' : ''
               }`}
-              style={{animationDuration: '4s'}}
+              style={{color: themeOpt.accentText, animationDuration: '5s'}}
               aria-hidden="true"
             />
           </div>
@@ -175,9 +178,9 @@ function HomeTrendingCard({
         <span
           className={`absolute inset-0 flex items-center justify-center transition-opacity ${
             isPlayingHere
-              ? 'bg-black/40 opacity-100'
+              ? 'bg-black/45 opacity-100'
               : isActive
-                ? 'bg-black/30 opacity-95'
+                ? 'bg-black/35 opacity-95'
                 : 'bg-black/35 opacity-0 group-hover:opacity-100'
           }`}
         >
@@ -185,7 +188,7 @@ function HomeTrendingCard({
             className={`flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-transform group-hover:scale-105 ${
               isActive
                 ? 'aftloz-accent-bg'
-                : 'border border-white/25 bg-black/75 text-white'
+                : 'border border-white/20 bg-black/80 text-white'
             }`}
           >
             {isPlayingHere ? (
@@ -197,14 +200,14 @@ function HomeTrendingCard({
         </span>
 
         {likes > 0 ? (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white">
+          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-zinc-200">
             <ThumbsUp className="h-2.5 w-2.5" aria-hidden="true" />
             <span>{likes}</span>
           </span>
         ) : null}
 
         {isPlayingHere ? (
-          <span className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-md border border-white/15 bg-black/75 px-2 py-1">
+          <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-md bg-black/80 px-2 py-1">
             <EqualizerBars playing />
             <span className="aftloz-accent-text font-mono text-[9px] font-bold uppercase tracking-wider">
               Playing
@@ -213,14 +216,14 @@ function HomeTrendingCard({
         ) : null}
       </button>
 
-      {/* Track Title + Producer -> opens track in Feed */}
+      {/* Track Title + Producer */}
       <button
         type="button"
         onClick={() => onJumpToTrack(track.id)}
-        className="mt-2.5 flex min-w-0 flex-1 flex-col text-left"
+        className="mt-3 flex min-w-0 flex-1 flex-col text-left"
       >
         <p
-          className={`truncate text-sm font-bold transition-colors ${
+          className={`truncate text-sm font-bold tracking-tight transition-colors ${
             isActive
               ? 'text-[var(--aftloz-accent)]'
               : 'text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white'
@@ -228,9 +231,11 @@ function HomeTrendingCard({
         >
           {track.title}
         </p>
-        <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="truncate">{authorName}</span>
-          <span className="shrink-0 font-mono text-[10px] opacity-80">{track.genre}</span>
+          {showGenre ? (
+            <span className="shrink-0 text-[11px] opacity-75">{genreLabel}</span>
+          ) : null}
         </div>
       </button>
     </motion.div>
@@ -324,48 +329,58 @@ export function HomeView({
     );
   }, [profile, myOwnTracksCount]);
 
-  return (
-    <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-5">
-      {/* Studio Grid Header + Trending Demos */}
-      <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="aftloz-accent-soft flex h-8 w-8 items-center justify-center rounded-lg border">
-              <Flame className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h1 className="font-display text-base font-extrabold tracking-tight text-zinc-900 sm:text-lg dark:text-white">
-                Trending Demos
-              </h1>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Tap any cover to stream in the studio player.
-              </p>
-            </div>
-          </div>
+  // Only show secondary widgets when loading or populated — hide empty placeholders cleanly
+  const showRecentVideos =
+    (loadingTracks && recentVideos.length === 0) || recentVideos.length > 0;
+  const showLiveTrades =
+    (loadingWidgets && publicTrades.length === 0) || publicTrades.length > 0;
+  const showTopCrews = loadingWidgets || crewLeaders.length > 0;
+  const showNewMembers =
+    (loadingMembers && recentlyJoinedMembers.length === 0) ||
+    recentlyJoinedMembers.length > 0;
 
-          <div className="flex flex-wrap items-center gap-2">
+  const visibleWidgetsCount = [
+    showRecentVideos,
+    showLiveTrades,
+    showTopCrews,
+    showNewMembers,
+  ].filter(Boolean).length;
+
+  return (
+    <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-8">
+      {/* Trending Demos Showcase (Single elevation on canvas, no double-nested outer card) */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+            Trending Demos
+          </h1>
+
+          <div className="flex flex-wrap items-center gap-3">
             {isSignedIn && profile && myRank ? (
-              <div className="flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-zinc-50/80 px-3 py-1.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
-                <span className="font-mono text-xs font-bold tabular-nums text-[var(--aftloz-accent)]">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="font-mono font-bold tabular-nums text-[var(--aftloz-accent)]">
                   {Math.max(1, profile.streak_days ?? 1)}d
                 </span>
-                <span className="h-3.5 w-px bg-zinc-200 dark:bg-white/10" />
-                <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-100">
+                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                  ·
+                </span>
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                   {myRank.title}
                 </span>
-                <span className="font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                  {myRank.points}pt
+                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+                  ·
                 </span>
+                <span className="font-mono tabular-nums">{myRank.points}pt</span>
               </div>
             ) : null}
 
             <button
               type="button"
               onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
-              className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition-all hover:brightness-110"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-white px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.14] dark:hover:text-white"
             >
               <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open Feed</span>
+              <span>Live Feed</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
@@ -375,27 +390,29 @@ export function HomeView({
           <div
             aria-busy="true"
             aria-label="Loading trending demos"
-            className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
           >
             {Array.from({length: 4}).map((_, idx) => (
               <div
                 key={idx}
-                className="aftloz-shimmer rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/80"
+                className="aftloz-shimmer rounded-2xl border border-zinc-200/75 bg-white p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]"
               >
-                <div className="aspect-[4/3] w-full rounded-lg bg-zinc-200/70 dark:bg-white/[0.06]" />
-                <div className="mt-2.5 space-y-1.5">
-                  <div className="h-3.5 w-3/4 rounded bg-zinc-200/80 dark:bg-white/[0.08]" />
-                  <div className="h-2.5 w-1/2 rounded bg-zinc-200/60 dark:bg-white/[0.05]" />
+                <div className="aspect-[4/3] w-full rounded-xl bg-zinc-200/70 dark:bg-white/[0.05]" />
+                <div className="mt-3 space-y-1.5">
+                  <div className="h-3.5 w-3/4 rounded bg-zinc-200/80 dark:bg-white/[0.07]" />
+                  <div className="h-2.5 w-1/2 rounded bg-zinc-200/60 dark:bg-white/[0.04]" />
                 </div>
               </div>
             ))}
           </div>
         ) : trendingDemos.length === 0 ? (
-          <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
-            No audio demos dropped yet — be the first to drop a track.
-          </p>
+          <div className="rounded-2xl border border-zinc-200/75 bg-white p-8 text-center dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+            <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
+              No demos dropped yet.
+            </p>
+          </div>
         ) : (
-          <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
             {trendingDemos.map((track, idx) => (
               <HomeTrendingCard
                 key={track.id}
@@ -408,257 +425,250 @@ export function HomeView({
         )}
       </div>
 
-      {/* Secondary Studio Bento — balanced 2x2 studio grid beside Lobby Chat */}
+      {/* Populated Activity Widgets + Lobby Chat */}
       <div className="grid items-stretch gap-5 lg:grid-cols-12">
-        {/* Left 7 Cols: 2x2 Studio Activity Cards */}
-        <div className="grid gap-5 sm:grid-cols-2 lg:col-span-7">
-          {/* Recent Video Clips */}
-          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Film className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                  Recent Video Clips
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
-                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
-              >
-                Watch all
-              </button>
-            </div>
-
-            {loadingTracks && recentVideos.length === 0 ? (
-              <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading video clips">
-                {Array.from({length: 3}).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="aftloz-shimmer h-9 rounded-lg border border-zinc-200/60 bg-zinc-50/70 dark:border-white/[0.05] dark:bg-white/[0.03]"
-                  />
-                ))}
-              </div>
-            ) : recentVideos.length === 0 ? (
-              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                No video clips uploaded yet.
-              </p>
-            ) : (
-              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                {recentVideos.map((vid) => (
+        {visibleWidgetsCount > 0 ? (
+          <div
+            className={`grid gap-5 lg:col-span-7 ${
+              visibleWidgetsCount === 1 ? 'grid-cols-1' : 'sm:grid-cols-2'
+            }`}
+          >
+            {showRecentVideos ? (
+              <div className="flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <Film className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                    <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                      Recent Videos
+                    </h2>
+                  </div>
                   <button
-                    key={vid.id}
                     type="button"
-                    onClick={() => onJumpToTrack(vid.id)}
-                    className="group flex w-full items-center gap-2.5 py-2.5 text-left transition-colors"
+                    onClick={() => onNavigate({kind: 'tradez', mediaTab: 'video'})}
+                    className="text-xs font-medium text-zinc-500 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
                   >
-                    <Film
-                      className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-[var(--aftloz-accent)]"
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
-                      {vid.title}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {getDisplayName(vid.profile, 'Producer')}
-                    </span>
+                    Watch all
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
+                </div>
 
-          {/* Live Trades */}
-          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <ArrowLeftRight className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                  Live Trades
-                </h2>
+                {loadingTracks && recentVideos.length === 0 ? (
+                  <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading video clips">
+                    {Array.from({length: 3}).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="aftloz-shimmer h-9 rounded-lg bg-zinc-100 dark:bg-white/[0.03]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
+                    {recentVideos.map((vid) => (
+                      <button
+                        key={vid.id}
+                        type="button"
+                        onClick={() => onJumpToTrack(vid.id)}
+                        className="group flex w-full items-center gap-2.5 py-2.5 text-left transition-colors"
+                      >
+                        <Film
+                          className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-[var(--aftloz-accent)]"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
+                          {vid.title}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          {getDisplayName(vid.profile, 'Producer')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
-                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
-              >
-                All Trades
-              </button>
-            </div>
+            ) : null}
 
-            {loadingWidgets && publicTrades.length === 0 ? (
-              <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading live trades">
-                {Array.from({length: 3}).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="aftloz-shimmer h-10 rounded-lg border border-zinc-200/60 bg-zinc-50/70 dark:border-white/[0.05] dark:bg-white/[0.03]"
-                  />
-                ))}
-              </div>
-            ) : publicTrades.length === 0 ? (
-              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                No active trades right now.
-              </p>
-            ) : (
-              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                {publicTrades.slice(0, 4).map((trade) => (
+            {showLiveTrades ? (
+              <div className="flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <ArrowLeftRight className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                    <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                      Live Trades
+                    </h2>
+                  </div>
                   <button
-                    key={trade.id}
                     type="button"
-                    onClick={() => onOpenTrade(trade.id)}
-                    className="group flex w-full items-center justify-between gap-2 py-2.5 text-left"
+                    onClick={() => onNavigate({kind: 'trades', initialSubTab: 'trades'})}
+                    className="text-xs font-medium text-zinc-500 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
-                        {getDisplayName(trade.ownerProfile)} ↔{' '}
-                        {getDisplayName(trade.requesterProfile)}
-                      </p>
-                      <p className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                        {trade.targetTrack?.title ?? 'Track Swap'}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-mono text-[10px] font-semibold text-zinc-500 transition-all group-hover:translate-x-0.5 group-hover:text-[var(--aftloz-accent)] dark:text-zinc-400">
-                      Open →
-                    </span>
+                    View all
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
+                </div>
 
-          {/* Top Crews */}
-          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Trophy className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                  Top Crews
-                </h2>
+                {loadingWidgets && publicTrades.length === 0 ? (
+                  <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading live trades">
+                    {Array.from({length: 3}).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="aftloz-shimmer h-10 rounded-lg bg-zinc-100 dark:bg-white/[0.03]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
+                    {publicTrades.slice(0, 4).map((trade) => (
+                      <button
+                        key={trade.id}
+                        type="button"
+                        onClick={() => onOpenTrade(trade.id)}
+                        className="group flex w-full items-center justify-between gap-2 py-2.5 text-left"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
+                            {getDisplayName(trade.ownerProfile)} ↔{' '}
+                            {getDisplayName(trade.requesterProfile)}
+                          </p>
+                          <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {trade.targetTrack?.title ?? 'Track Swap'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] font-medium text-zinc-500 transition-all group-hover:translate-x-0.5 group-hover:text-[var(--aftloz-accent)] dark:text-zinc-400">
+                          Open →
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate({kind: 'crews'})}
-                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
-              >
-                All Crews
-              </button>
-            </div>
+            ) : null}
 
-            {loadingWidgets ? (
-              <div className="mt-3">
-                <LeaderboardSkeleton />
-              </div>
-            ) : crewLeaders.length === 0 ? (
-              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                No crews ranked yet.
-              </p>
-            ) : (
-              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                {crewLeaders.slice(0, 4).map((crew, idx) => (
+            {showTopCrews ? (
+              <div className="flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                    <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                      Top Crews
+                    </h2>
+                  </div>
                   <button
-                    key={crew.crewId}
                     type="button"
                     onClick={() => onNavigate({kind: 'crews'})}
-                    className="group flex w-full items-center gap-2.5 py-2.5 text-left"
+                    className="text-xs font-medium text-zinc-500 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
                   >
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-bold tabular-nums ${
-                        idx === 0
-                          ? 'aftloz-accent-soft'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      {idx + 1}
-                    </span>
-                    {isSafeHttpUrl(crew.logoUrl) ? (
-                      <img
-                        src={crew.logoUrl!}
-                        alt=""
-                        className="h-6 w-6 shrink-0 rounded-md object-cover"
-                      />
-                    ) : (
-                      <ShieldCheck className="aftloz-accent-text h-4 w-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
-                      {crew.crewName}
-                    </span>
-                    <span className="aftloz-accent-text font-mono text-[11px] font-bold tabular-nums">
-                      {crew.points}
-                    </span>
+                    All crews
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
+                </div>
 
-          {/* New Members */}
-          <div className="aftloz-card flex flex-col rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.07]">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5 dark:border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Sparkles className="aftloz-accent-text h-4 w-4" aria-hidden="true" />
-                <h2 className="font-display text-xs font-extrabold uppercase tracking-[0.12em] text-zinc-900 dark:text-white">
-                  New Members
-                </h2>
-              </div>
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                Recent
-              </span>
-            </div>
-
-            {loadingMembers && recentlyJoinedMembers.length === 0 ? (
-              <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading new members">
-                {Array.from({length: 4}).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="aftloz-shimmer h-9 rounded-lg border border-zinc-200/60 bg-zinc-50/70 dark:border-white/[0.05] dark:bg-white/[0.03]"
-                  />
-                ))}
-              </div>
-            ) : recentlyJoinedMembers.length === 0 ? (
-              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
-                No members yet.
-              </p>
-            ) : (
-              <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.05]">
-                {recentlyJoinedMembers.slice(0, 4).map((member) => {
-                  const isOwnerMember = member.is_owner === true;
-                  return (
-                    <button
-                      key={`${member.id}:${member.provider ?? 'google'}`}
-                      type="button"
-                      onClick={() =>
-                        member.username && onNavigateToProfile(member.username)
-                      }
-                      className="group flex w-full items-center gap-2.5 py-2.5 text-left"
-                    >
-                      <UserAvatar
-                        username={member.username}
-                        avatarUrl={member.avatar_url}
-                        size="xs"
-                        isOwner={isOwnerMember}
-                      />
-                      <span
-                        className={`min-w-0 flex-1 truncate text-xs font-semibold transition-colors group-hover:text-[var(--aftloz-accent)] ${
-                          isOwnerMember
-                            ? 'aftloz-owner-rainbow font-extrabold'
-                            : 'text-zinc-800 dark:text-zinc-100'
-                        }`}
+                {loadingWidgets ? (
+                  <div className="mt-3">
+                    <LeaderboardSkeleton />
+                  </div>
+                ) : (
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
+                    {crewLeaders.slice(0, 4).map((crew, idx) => (
+                      <button
+                        key={crew.crewId}
+                        type="button"
+                        onClick={() => onNavigate({kind: 'crews'})}
+                        className="group flex w-full items-center gap-2.5 py-2.5 text-left"
                       >
-                        {getDisplayName(member)}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
-                        {formatRelativeTime(member.created_at)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-bold tabular-nums ${
+                            idx === 0
+                              ? 'text-[var(--aftloz-accent)]'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        {isSafeHttpUrl(crew.logoUrl) ? (
+                          <img
+                            src={crew.logoUrl!}
+                            alt=""
+                            className="h-6 w-6 shrink-0 rounded-md object-cover"
+                          />
+                        ) : (
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
+                          {crew.crewName}
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {crew.points}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
+            ) : null}
 
-        {/* Right 5 Cols: Full-Height Lobby Chat */}
-        <div className="lg:col-span-5">
+            {showNewMembers ? (
+              <div className="flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                    <h2 className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                      New Members
+                    </h2>
+                  </div>
+                  <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                    Recent
+                  </span>
+                </div>
+
+                {loadingMembers && recentlyJoinedMembers.length === 0 ? (
+                  <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading new members">
+                    {Array.from({length: 4}).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="aftloz-shimmer h-9 rounded-lg bg-zinc-100 dark:bg-white/[0.03]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
+                    {recentlyJoinedMembers.slice(0, 4).map((member) => {
+                      const isOwnerMember = member.is_owner === true;
+                      return (
+                        <button
+                          key={`${member.id}:${member.provider ?? 'google'}`}
+                          type="button"
+                          onClick={() =>
+                            member.username && onNavigateToProfile(member.username)
+                          }
+                          className="group flex w-full items-center gap-2.5 py-2.5 text-left"
+                        >
+                          <UserAvatar
+                            username={member.username}
+                            avatarUrl={member.avatar_url}
+                            size="xs"
+                            isOwner={isOwnerMember}
+                          />
+                          <span
+                            className={`min-w-0 flex-1 truncate text-xs font-semibold transition-colors group-hover:text-[var(--aftloz-accent)] ${
+                              isOwnerMember
+                                ? 'aftloz-owner-rainbow font-extrabold'
+                                : 'text-zinc-800 dark:text-zinc-100'
+                            }`}
+                          >
+                            {getDisplayName(member)}
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                            {formatRelativeTime(member.created_at)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Lobby Chat */}
+        <div className={visibleWidgetsCount > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}>
           <LobbyChatPanel
             isSignedIn={isSignedIn}
             userId={userId}

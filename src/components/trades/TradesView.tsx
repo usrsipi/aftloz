@@ -832,39 +832,21 @@ export function TradesView({
       className={embedded ? 'space-y-4' : 'mx-auto max-w-5xl space-y-5'}
     >
       {!embedded ? (
-        <div className="aftloz-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 p-5 dark:border-white/[0.08]">
-          <div className="flex items-center gap-3">
-            <div className="aftloz-accent-soft flex h-11 w-11 items-center justify-center rounded-xl border">
-              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h1 className="font-display text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                Trades &amp; Want List
-              </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Single-upload escrow swaps, Want List bounties, and unlocked full tracks.
-              </p>
-            </div>
-          </div>
-
-          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2">
-            <Handshake className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Completed Trades
-              </p>
-              <p className="font-mono text-sm font-extrabold tabular-nums text-emerald-600 dark:text-emerald-300">
-                {resolvedCompletedCount}
-              </p>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+            Trades &amp; Want List
+          </h1>
+          <span className="font-mono text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
+            Completed:{' '}
+            <strong className="text-zinc-900 dark:text-white">{resolvedCompletedCount}</strong>
+          </span>
         </div>
       ) : null}
 
       <div
         role="tablist"
         aria-label="Trade categories"
-        className="aftloz-card grid grid-cols-3 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 sm:grid-cols-5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card grid grid-cols-3 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 sm:grid-cols-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]"
       >
         {(
           [
@@ -1132,7 +1114,7 @@ export function TradesView({
                         </div>
                       </div>
 
-                      <div className="mt-3 space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                      <div className="mt-3 space-y-2.5 border-t border-zinc-200/70 pt-3 dark:border-white/[0.06]">
                         <div>
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
                             Looking For
@@ -1288,7 +1270,7 @@ export function TradesView({
                 return (
                   <article
                     key={offer.id}
-                    className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.08]"
+                    className="aftloz-card rounded-2xl border border-zinc-200/80 p-4 sm:p-5 dark:border-white/[0.06]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <button
@@ -1341,7 +1323,7 @@ export function TradesView({
                     </div>
 
                     <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           {hasAttachedMedia ? 'Initial Offer' : 'Trade Request'}
                         </p>
@@ -1387,7 +1369,7 @@ export function TradesView({
                         )}
                       </div>
 
-                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                      <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           Requested Demo
                         </p>
@@ -1451,7 +1433,7 @@ export function TradesView({
             transition={{duration: 0.16}}
             role="dialog"
             aria-modal="true"
-            aria-label="Post Want List Bounty"
+            aria-label="Post to Want List"
             onClick={() => {
               if (!postingBounty && !readingBountyMedia) setShowBountyForm(false);
             }}
@@ -1465,19 +1447,14 @@ export function TradesView({
               onClick={(e) => e.stopPropagation()}
               className="aftloz-card relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xl sm:p-6 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]"
             >
-              <div className="mb-4 flex items-center justify-between gap-3 border-b border-zinc-200/70 pb-3 dark:border-white/[0.08]">
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2.5">
-                  <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+                  <span className="aftloz-accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border">
                     <ListMusic className="h-4 w-4" />
                   </span>
-                  <div>
-                    <h2 className="font-display text-base font-extrabold text-zinc-900 dark:text-white">
-                      Post Want List Bounty
-                    </h2>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Describe what you&apos;re hunting for and optionally attach what you&apos;ll swap.
-                    </p>
-                  </div>
+                  <h2 className="font-display text-base font-extrabold text-zinc-900 dark:text-white">
+                    Post to Want List
+                  </h2>
                 </div>
                 <button
                   type="button"
@@ -1559,9 +1536,9 @@ export function TradesView({
               ) : (
                 <form onSubmit={handleCreateBounty} className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                    <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
                       <label className="block text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                        1. Looking For
+                        Looking For
                       </label>
                       <input
                         type="text"
@@ -1610,9 +1587,9 @@ export function TradesView({
                       </div>
                     </div>
 
-                    <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+                    <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
                       <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                        2. Offering in Return
+                        Offering in Return
                       </label>
                       <input
                         type="text"
@@ -1752,7 +1729,7 @@ export function TradesView({
                             ? 'Uploading...'
                             : readingBountyMedia
                               ? 'Reading Media...'
-                              : 'Post Want List Bounty'}
+                              : 'Post to Want List'}
                         </span>
                       </button>
                     </div>

@@ -880,21 +880,16 @@ export function OwnerHubView({
   return (
     <section aria-label="Owner Hub" className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Crown className="h-5 w-5 text-amber-400" aria-hidden="true" />
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-              Owner Hub
-            </h1>
-          </div>
-          <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Broadcast live site banners, resolve trade disputes, and manage crew &amp; genre queues
-          </p>
+        <div className="flex items-center gap-2">
+          <Crown className="h-5 w-5 text-amber-400" aria-hidden="true" />
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+            Owner Hub
+          </h1>
         </div>
       </div>
 
       {/* Live Site Announcement Broadcaster */}
-      <div className="rounded-2xl border border-amber-500/35 bg-white p-4 sm:p-5 dark:bg-[var(--aftloz-surface)]">
+      <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Megaphone className="h-4 w-4 text-amber-400" aria-hidden="true" />

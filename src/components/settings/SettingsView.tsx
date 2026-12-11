@@ -214,35 +214,23 @@ export function SettingsView({
       initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
       animate={{opacity: 1, y: 0}}
       transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
-      className="mx-auto max-w-3xl divide-y divide-zinc-200/80 dark:divide-white/[0.07]"
+      className="mx-auto max-w-3xl divide-y divide-zinc-200/75 dark:divide-white/[0.06]"
     >
-      {/* Page Header */}
-      <header className="pb-6">
+      <header className="pb-5">
         <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
           Settings
         </h1>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Studio appearance, account identity, official links, and platform credits.
-        </p>
       </header>
 
-      {/* 01 · Theme Studio */}
+      {/* Theme Studio */}
       <section aria-labelledby="settings-appearance-heading" className="py-7">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2
-              id="settings-appearance-heading"
-              className="font-display text-base font-bold text-zinc-900 dark:text-white"
-            >
-              Theme Studio
-            </h2>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Five studio palettes that update all surfaces and players immediately.
-            </p>
-          </div>
-          <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
-            5 themes
-          </span>
+        <div>
+          <h2
+            id="settings-appearance-heading"
+            className="font-display text-base font-bold text-zinc-900 dark:text-white"
+          >
+            Theme Studio
+          </h2>
         </div>
 
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -564,7 +552,7 @@ export function SettingsView({
         )}
       </section>
 
-      {/* 03 · Community & Credits */}
+      {/* Community & Credits */}
       <section aria-labelledby="settings-credits-heading" className="space-y-6 py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -574,9 +562,6 @@ export function SettingsView({
             >
               Community &amp; Credits
             </h2>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Official AFTLOZ social channels, creator credits, and platform stack.
-            </p>
           </div>
 
           {onOpenSupportModal ? (

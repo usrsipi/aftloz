@@ -20,7 +20,7 @@ import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
-import {formatAudioTime, formatFileSize, formatRelativeTime} from '../../lib/formatters';
+import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -269,10 +269,14 @@ export function TrackCard({
               <h2 className="truncate font-display text-sm font-bold text-zinc-900 dark:text-white">
                 {track.title}
               </h2>
-              <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
-              <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                {genreLabel}
-              </span>
+              {!isUndeterminedGenre ? (
+                <>
+                  <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {genreLabel}
+                  </span>
+                </>
+              ) : null}
               <span className="hidden text-[11px] text-zinc-400 sm:inline">
                 · {formatRelativeTime(track.created_at)}
               </span>
@@ -470,7 +474,7 @@ export function TrackCard({
           ? 'border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/35'
           : isPlayingHere
             ? 'border-[var(--aftloz-accent-border)]'
-            : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.14]'
+            : 'border-zinc-200/75 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.12]'
       }`}
     >
       <div>
@@ -546,17 +550,12 @@ export function TrackCard({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
-                isUndeterminedGenre
-                  ? 'border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400'
-                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300'
-              }`}
-            >
-              <Tag className="h-2.5 w-2.5 opacity-70" aria-hidden="true" />
-              <span>{genreLabel}</span>
-            </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {!isUndeterminedGenre ? (
+              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                {genreLabel}
+              </span>
+            ) : null}
 
             {hasOverflowActions ? (
               <div ref={menuRef} className="relative">
@@ -750,13 +749,6 @@ export function TrackCard({
                 void onToggleReaction(track.id, emoji);
               }}
             />
-
-            {track.file_size_bytes ? (
-              <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
-                {track.media_type === 'video' ? 'Video' : 'Audio'} ·{' '}
-                {formatFileSize(track.file_size_bytes)}
-              </span>
-            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

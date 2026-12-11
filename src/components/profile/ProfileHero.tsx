@@ -200,7 +200,7 @@ export function ProfileHero({
   const streakDays = profile.streak_days ?? 0;
   const completedTrades = profile.successful_trades_count ?? 0;
   const socialChipClass =
-    'inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3 text-xs font-semibold text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.06] dark:hover:text-white whitespace-nowrap';
+    'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.06] dark:hover:text-white whitespace-nowrap';
 
   return (
     <>
@@ -601,7 +601,7 @@ export function ProfileHero({
         ) : null}
 
         {/* Editorial Inline Stats + Slim XP Strip */}
-        <div className="mt-5 border-t border-zinc-200/75 pt-4 dark:border-white/[0.07]">
+        <div className="mt-5 border-t border-zinc-200/75 pt-4 dark:border-white/[0.06]">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
               <span>

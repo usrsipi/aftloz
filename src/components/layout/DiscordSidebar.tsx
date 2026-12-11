@@ -1,14 +1,12 @@
 import type {User} from '@supabase/supabase-js';
 import {
   ArrowLeftRight,
-  Bell,
   Crown,
   FileText,
   Heart,
   Home,
   LogIn,
   LogOut,
-  MessageCircle,
   MessageSquarePlus,
   Music2,
   Radio,
@@ -42,8 +40,6 @@ interface DiscordSidebarProps {
   provider: AuthProviderType | null;
   route: AppRoute;
   totalDemosCount: number;
-  unreadNotificationsCount: number;
-  unreadDmsCount: number;
   incomingTradesCount?: number;
   ongoingDisputesCount?: number;
   ownerPendingCount: number;
@@ -64,8 +60,6 @@ export function DiscordSidebar({
   provider,
   route,
   totalDemosCount,
-  unreadNotificationsCount,
-  unreadDmsCount,
   incomingTradesCount = 0,
   ongoingDisputesCount = 0,
   ownerPendingCount,
@@ -255,29 +249,10 @@ export function DiscordSidebar({
         <div className="my-3.5 border-t border-zinc-200/70 dark:border-white/[0.06]" />
 
         <div className="space-y-1">
-          <p className="px-3 pb-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
-            Connect
-          </p>
           {renderNavItem({
             id: 'crews',
             label: 'Community Crew',
             icon: ShieldCheck,
-            isMobileDrawer,
-          })}
-          {renderNavItem({
-            id: 'notifications',
-            label: 'Notifications',
-            icon: Bell,
-            badge: unreadNotificationsCount,
-            badgeTone: 'danger',
-            isMobileDrawer,
-          })}
-          {renderNavItem({
-            id: 'messages',
-            label: 'Messages',
-            icon: MessageCircle,
-            badge: unreadDmsCount,
-            badgeTone: 'accent',
             isMobileDrawer,
           })}
         </div>
@@ -314,17 +289,17 @@ export function DiscordSidebar({
         ) : null}
       </nav>
 
-      {/* Subtle Footer Actions: Support, Feedback & Terms / DMCA */}
-      <div className="space-y-0.5 px-3 pb-2">
+      {/* Muted Footer Links */}
+      <div className="space-y-0.5 border-t border-zinc-200/70 px-3 py-2 dark:border-white/[0.06]">
         <button
           type="button"
           onClick={() => {
             onCloseMobileDrawer();
             onOpenSupportModal();
           }}
-          className="flex min-h-[34px] w-full items-center gap-2 rounded-xl px-3 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
+          className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
         >
-          <Heart className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Heart className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
           <span className="truncate">Support Aftloz</span>
         </button>
 
@@ -334,9 +309,9 @@ export function DiscordSidebar({
             onCloseMobileDrawer();
             onOpenSiteFeedback();
           }}
-          className="flex min-h-[34px] w-full items-center gap-2 rounded-xl px-3 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100"
+          className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
         >
-          <MessageSquarePlus className="aftloz-accent-text h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <MessageSquarePlus className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
           <span className="truncate">Suggest / Report</span>
         </button>
 
@@ -347,7 +322,7 @@ export function DiscordSidebar({
               onCloseMobileDrawer();
               onOpenTerms('dmca');
             }}
-            className="flex min-h-[30px] w-full items-center gap-2 rounded-xl px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-200/60 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200"
+            className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
           >
             <FileText className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
             <span className="truncate">Terms &amp; DMCA</span>

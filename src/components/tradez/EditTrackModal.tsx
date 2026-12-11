@@ -152,21 +152,16 @@ export function EditTrackModal({
     >
       <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="aftloz-accent-soft flex h-9 w-9 items-center justify-center rounded-xl">
+          <div className="flex items-center gap-2.5">
+            <span className="aftloz-accent-soft flex h-8 w-8 items-center justify-center rounded-xl">
               <Pencil className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div>
-              <h2
-                id="edit-track-title"
-                className="font-display text-lg font-extrabold text-zinc-900 dark:text-white"
-              >
-                Edit {track.media_type === 'video' ? 'Video Demo' : 'Audio Demo'}
-              </h2>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {isOwner ? 'Owner edit control' : 'Update post title, notes, or genre'}
-              </p>
-            </div>
+            <h2
+              id="edit-track-title"
+              className="font-display text-lg font-extrabold text-zinc-900 dark:text-white"
+            >
+              Edit {track.media_type === 'video' ? 'Video Demo' : 'Audio Demo'}
+            </h2>
           </div>
           <button
             type="button"
@@ -220,7 +215,7 @@ export function EditTrackModal({
           <div>
             <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
               <Palette className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
-              <span>Glow Theme</span>
+              <span>Artwork</span>
             </span>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {COVER_THEMES.map((theme) => (
@@ -231,8 +226,8 @@ export function EditTrackModal({
                   title={theme.label}
                   className={`h-8 w-8 rounded-lg border transition-transform hover:scale-105 ${
                     coverTheme === theme.id
-                      ? 'scale-105 border-white ring-2 ring-[var(--aftloz-accent)]'
-                      : 'border-white/20 opacity-80'
+                      ? 'scale-105 border-white/80 ring-2 ring-[var(--aftloz-accent)]'
+                      : 'border-white/[0.08] opacity-85'
                   }`}
                   style={{background: theme.gradient}}
                 />

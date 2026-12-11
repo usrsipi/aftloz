@@ -456,14 +456,9 @@ export function CrewsView({
   return (
     <section aria-label="Community Crew" className="mx-auto max-w-4xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-            Community Crew
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Find your sound crew, rep your squad, or register a new one.
-          </p>
-        </div>
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+          Community Crew
+        </h1>
 
         {isOwner && onOpenOwnerHub ? (
           <button
@@ -486,7 +481,7 @@ export function CrewsView({
       <div
         role="tablist"
         aria-label="Community Crew sections"
-        className="aftloz-card grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
@@ -663,7 +658,7 @@ export function CrewsView({
                       className={`aftloz-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
                         isJoined
                           ? 'border-[var(--aftloz-accent-border)] ring-1 ring-[var(--aftloz-accent-border)]'
-                          : 'border-zinc-200/80 dark:border-white/[0.08]'
+                          : 'border-zinc-200/80 dark:border-white/[0.06]'
                       }`}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -757,7 +752,7 @@ export function CrewsView({
                     className={`aftloz-card flex flex-col justify-between rounded-2xl border p-5 ${
                       isJoined
                         ? 'border-[var(--aftloz-accent-border)] ring-1 ring-[var(--aftloz-accent-border)]'
-                        : 'border-zinc-200/80 dark:border-white/[0.08]'
+                        : 'border-zinc-200/80 dark:border-white/[0.06]'
                     }`}
                   >
                     <div>
@@ -788,7 +783,7 @@ export function CrewsView({
                           </div>
                           {locationText ? (
                             <p className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#00F0FF]" />
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                               <span className="truncate">{locationText}</span>
                             </p>
                           ) : null}

@@ -1,4 +1,4 @@
-import {ArrowLeftRight, Award, ChevronRight, Lock, X} from 'lucide-react';
+import {ArrowLeftRight, Award, Lock, X} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {
@@ -79,7 +79,7 @@ export function TradeAchievements({
     const remainingUnlocked = Math.max(0, unlocked.length - previewBadges.length);
 
     return (
-      <div className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+      <div className="mt-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
             <ArrowLeftRight
@@ -130,49 +130,16 @@ export function TradeAchievements({
   }
 
   const overallPct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
-  const topEarned = unlocked.slice(0, 4);
 
   return (
     <>
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/75 pt-3.5 dark:border-white/[0.07]">
+      <div className="mt-2.5 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => setShowcaseOpen(true)}
-          className="group flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          className="text-xs font-medium text-zinc-500 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400 dark:hover:text-[var(--aftloz-accent)]"
         >
-          <Award className="aftloz-accent-text h-4 w-4 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                Achievements
-              </span>
-              <span className="font-mono text-[11px] font-bold tabular-nums text-[var(--aftloz-accent)]">
-                {unlockedCount}/{totalCount}
-              </span>
-              {topEarned.length > 0 ? (
-                <span className="hidden items-center gap-1 text-xs sm:inline-flex">
-                  {topEarned.map(({def}) => (
-                    <span
-                      key={def.id}
-                      title={`${def.title}: ${def.description}`}
-                      aria-hidden="true"
-                    >
-                      {def.emoji}
-                    </span>
-                  ))}
-                </span>
-              ) : nextToUnlock ? (
-                <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Next: {nextToUnlock.def.emoji} {nextToUnlock.def.title} ({nextToUnlock.current}/
-                  {nextToUnlock.target})
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-zinc-500 transition-colors group-hover:text-zinc-900 dark:text-zinc-400 dark:group-hover:text-white">
-            <span>Showcase</span>
-            <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </span>
+          Badges ({unlockedCount}/{totalCount})
         </button>
       </div>
 

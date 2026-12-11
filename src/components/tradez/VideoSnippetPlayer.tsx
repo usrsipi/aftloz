@@ -230,10 +230,10 @@ export function VideoSnippetPlayer({
       className={`overflow-hidden rounded-xl border transition-colors duration-150 ${
         isPlaying
           ? 'border-[var(--aftloz-accent-border)] bg-black'
-          : 'border-zinc-200/80 bg-black dark:border-white/[0.08]'
+          : 'border-zinc-200/75 bg-black dark:border-white/[0.06]'
       }`}
     >
-      <div className="relative flex min-h-[180px] max-h-[240px] w-full items-center justify-center overflow-hidden rounded-lg bg-zinc-950 sm:max-h-[300px]">
+      <div className="relative flex min-h-[180px] max-h-[260px] w-full items-center justify-center overflow-hidden bg-black sm:max-h-[320px]">
         {!hasInteracted && posterUrl && !posterFailed ? (
           <img
             src={posterUrl}
@@ -241,7 +241,7 @@ export function VideoSnippetPlayer({
             loading="lazy"
             onClick={handleTogglePlay}
             onError={() => setPosterFailed(true)}
-            className="max-h-[240px] w-full cursor-pointer bg-black object-contain sm:max-h-[300px]"
+            className="max-h-[260px] w-full cursor-pointer bg-black object-contain sm:max-h-[320px]"
           />
         ) : null}
 
@@ -285,7 +285,7 @@ export function VideoSnippetPlayer({
             notifyPaused(trackId);
             setVideoError('Could not play this video demo.');
           }}
-          className={`max-h-[240px] w-full cursor-pointer bg-black object-contain sm:max-h-[300px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none ${
+          className={`max-h-[260px] w-full cursor-pointer bg-black object-contain sm:max-h-[320px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none ${
             !hasInteracted && posterUrl && !posterFailed ? 'hidden' : 'block'
           }`}
         />

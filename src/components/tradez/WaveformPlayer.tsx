@@ -1,19 +1,10 @@
-import {
-  AlertCircle,
-  Pause,
-  Play,
-  Repeat,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import {AlertCircle, Pause, Play} from 'lucide-react';
 import {motion} from 'motion/react';
 import {
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -65,12 +56,8 @@ export function WaveformPlayer({
   const {
     activeTrackId,
     isPlaying: globalIsPlaying,
-    isLooping,
     currentTime: globalCurrentTime,
     duration: globalDuration,
-    defaultVolume,
-    setDefaultVolume,
-    toggleLoop,
     updateTrackMeta,
     requestPlay,
     togglePlayPause,
@@ -92,7 +79,6 @@ export function WaveformPlayer({
   const fallbackFillRef = useRef<HTMLDivElement | null>(null);
   const clockRef = useRef<HTMLSpanElement | null>(null);
   const isScrubbingRef = useRef(false);
-  const prevNonZeroVolRef = useRef<number>(defaultVolume > 0 ? defaultVolume : 0.85);
 
   const [isVisible, setIsVisible] = useState(false);
   const [hasRequestedLoad, setHasRequestedLoad] = useState(false);
@@ -121,12 +107,6 @@ export function WaveformPlayer({
       setHasRequestedLoad(true);
     }
   }, [isActive]);
-
-  useEffect(() => {
-    if (defaultVolume > 0) {
-      prevNonZeroVolRef.current = defaultVolume;
-    }
-  }, [defaultVolume]);
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -324,17 +304,6 @@ export function WaveformPlayer({
     }
   };
 
-  const handleSeekToStart = () => {
-    if (!safeUrl) return;
-    setHasRequestedLoad(true);
-    if (isActive) {
-      seekTo(0);
-    } else {
-      requestPlay(trackId, trackMeta, 0);
-    }
-    paintProgressAtTime(0);
-  };
-
   const seekByClientX = (clientX: number, el: HTMLDivElement | null) => {
     if (!el || effectiveDuration <= 0) return;
     setHasRequestedLoad(true);
@@ -386,20 +355,6 @@ export function WaveformPlayer({
       paintProgressAtTime(next);
       if (isActive) seekTo(next);
       else requestPlay(trackId, trackMeta, next);
-    }
-  };
-
-  const handleVolumeChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const next = Number(e.target.value);
-    if (!Number.isFinite(next)) return;
-    setDefaultVolume(Math.min(1, Math.max(0, next)));
-  };
-
-  const handleToggleMute = () => {
-    if (defaultVolume === 0) {
-      setDefaultVolume(prevNonZeroVolRef.current > 0 ? prevNonZeroVolRef.current : 0.75);
-    } else {
-      setDefaultVolume(0);
     }
   };
 
@@ -587,10 +542,10 @@ export function WaveformPlayer({
       className={`rounded-xl border px-3 py-2.5 transition-colors duration-150 ${
         isPlaying
           ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
-          : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
+          : 'border-zinc-200/75 bg-zinc-50/70 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]/80'
       }`}
     >
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-3">
         <motion.button
           type="button"
           whileTap={{scale: 0.92}}
@@ -604,10 +559,10 @@ export function WaveformPlayer({
                 }
               : undefined
           }
-          className={`aftloz-touch flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          className={`aftloz-touch flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 ${
             isPlaying
               ? 'hover:brightness-105'
-              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700'
+              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white/[0.08] dark:text-zinc-100 dark:hover:bg-white/[0.14]'
           }`}
         >
           {isPlaying ? (
@@ -617,77 +572,15 @@ export function WaveformPlayer({
           )}
         </motion.button>
 
-        <div className="min-w-0 flex-1">
-          {waveformNode}
+        <div className="min-w-0 flex-1">{waveformNode}</div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-              {isPlaying ? <EqualizerBars playing className="shrink-0" /> : null}
-              <span ref={clockRef} className="text-zinc-800 dark:text-zinc-200">
-                {formatAudioTime(currentTime)}
-              </span>
-              <span>/</span>
-              <span>{formatAudioTime(effectiveDuration)}</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleSeekToStart}
-                aria-label={`Restart ${trackTitle} from 0:00`}
-                title="Restart from 0:00"
-                className="aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-[var(--aftloz-accent)]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleLoop}
-                aria-pressed={isLooping}
-                aria-label={isLooping ? `Disable loop for ${trackTitle}` : `Loop ${trackTitle}`}
-                title={isLooping ? 'Loop ON' : 'Loop OFF'}
-                className={`aftloz-touch flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
-                  isLooping
-                    ? 'aftloz-accent-soft'
-                    : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
-              >
-                <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-
-              <div className="group/vol relative flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
-                <button
-                  type="button"
-                  onClick={handleToggleMute}
-                  aria-label={defaultVolume === 0 ? 'Unmute track' : 'Mute track'}
-                  title={defaultVolume === 0 ? 'Unmute' : 'Volume'}
-                  className="flex h-7 w-7 items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-                >
-                  {defaultVolume === 0 ? (
-                    <VolumeX className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
-                  ) : (
-                    <Volume2 className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
-                <div className="pointer-events-none absolute bottom-full right-0 z-20 translate-y-1 pb-2 opacity-0 transition-all duration-150 group-hover/vol:pointer-events-auto group-hover/vol:translate-y-0 group-hover/vol:opacity-100 group-focus-within/vol:pointer-events-auto group-focus-within/vol:translate-y-0 group-focus-within/vol:opacity-100">
-                  <div className="aftloz-glass flex items-center rounded-xl border border-zinc-200/90 px-2.5 py-2 dark:border-white/[0.1]">
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={defaultVolume}
-                      onChange={handleVolumeChange}
-                      aria-label={`Volume for ${trackTitle}`}
-                      style={{accentColor: activeThemeMeta.accentHex}}
-                      className="aftloz-scrub h-2 w-24 cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+          {isPlaying ? <EqualizerBars playing className="shrink-0" /> : null}
+          <span ref={clockRef} className="text-zinc-800 dark:text-zinc-200">
+            {formatAudioTime(currentTime)}
+          </span>
+          <span>/</span>
+          <span>{formatAudioTime(effectiveDuration)}</span>
         </div>
       </div>
 

@@ -1741,8 +1741,6 @@ export function TradezPage({
             provider={activeProvider}
             route={route}
             totalDemosCount={counts.audio + counts.video}
-            unreadNotificationsCount={unreadNotificationsCount}
-            unreadDmsCount={unreadDmsCount}
             incomingTradesCount={incomingTradesCount}
             ongoingDisputesCount={ongoingDisputesCount}
             ownerPendingCount={ownerPendingCount}
@@ -2213,14 +2211,9 @@ export function TradezPage({
                 <section aria-label="Live Feed" className="min-w-0 space-y-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-3">
-                      <div>
-                        <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                          Live Feed
-                        </h1>
-                        <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                          Audio &amp; Video Demos
-                        </p>
-                      </div>
+                      <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                        Live Feed
+                      </h1>
 
                       <div
                         role="tablist"
