@@ -22,10 +22,85 @@ function profileKey(id: string, provider: string): string {
   return `${id}:${provider}`;
 }
 
+async function sendFeedbackEmailViaWeb3Forms(params: {
+  requestId: string;
+  category: 'idea' | 'bug';
+  username?: string | null;
+  provider: AuthProviderType;
+  description: string;
+  mediaUrl?: string | null;
+  mediaType?: 'image' | 'video' | null;
+}): Promise<void> {
+  const accessKey =
+    typeof import.meta.env.VITE_WEB3FORMS_KEY === 'string'
+      ? import.meta.env.VITE_WEB3FORMS_KEY.trim()
+      : '';
+  if (!accessKey) return;
+
+  const cleanHandle = (params.username ?? '').trim().replace(/^@+/, '') || 'member';
+  const categoryLabel = params.category === 'bug' ? 'Bug Report' : 'Suggestion';
+  const subject = `[Aftloz Request] ${categoryLabel} from @${cleanHandle}`;
+  const attachmentLine = params.mediaUrl
+    ? `${params.mediaType === 'video' ? 'Video' : 'Image'}: ${params.mediaUrl}`
+    : 'None';
+
+  const message = [
+    `Category: ${categoryLabel}`,
+    `Submitter: @${cleanHandle} (${params.provider})`,
+    `Request ID: ${params.requestId}`,
+    '',
+    'Description:',
+    params.description,
+    '',
+    `Attached Media: ${attachmentLine}`,
+  ].join('\n');
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller
+    ? window.setTimeout(() => controller.abort(), 6000)
+    : null;
+
+  try {
+    const response = await fetch('https://api.web3forms.com/submit', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        access_key: accessKey,
+        subject,
+        from_name: `Aftloz (@${cleanHandle})`,
+        category: categoryLabel,
+        submitter: `@${cleanHandle} (${params.provider})`,
+        request_id: params.requestId,
+        attachment_url: params.mediaUrl ?? '',
+        message,
+      }),
+      signal: controller?.signal,
+    });
+
+    if (!response.ok) {
+      apiLogger.warn('SiteFeedback', 'Web3Forms email delivery returned non-OK status', {
+        status: response.status,
+      });
+    }
+  } catch (err) {
+    apiLogger.warn('SiteFeedback', 'Optional Web3Forms email delivery failed', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
+  } finally {
+    if (timeoutId !== null) {
+      window.clearTimeout(timeoutId);
+    }
+  }
+}
+
 export const siteFeedbackService = {
   async submitSiteRequest(params: {
     userId: string;
     provider: AuthProviderType;
+    username?: string | null;
     category: 'idea' | 'bug';
     description: string;
     mediaUrl?: string | null;
@@ -110,6 +185,16 @@ export const siteFeedbackService = {
         reason: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
       });
     }
+
+    await sendFeedbackEmailViaWeb3Forms({
+      requestId: record.id,
+      category: validated.category,
+      username: params.username,
+      provider: params.provider,
+      description: validated.description,
+      mediaUrl: params.mediaUrl,
+      mediaType: params.mediaType,
+    });
 
     return record;
   },

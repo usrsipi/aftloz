@@ -2673,6 +2673,7 @@ export function TradezPage({
               isOpen={siteFeedbackOpen}
               userId={user?.id ?? null}
               provider={activeProvider}
+              username={profile?.username ?? null}
               isOwnerActor={profile?.is_owner === true}
               onClose={() => setSiteFeedbackOpen(false)}
               onRequireSignIn={openSignInModal}

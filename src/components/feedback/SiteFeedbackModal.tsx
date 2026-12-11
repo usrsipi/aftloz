@@ -37,6 +37,7 @@ interface SiteFeedbackModalProps {
   isOpen: boolean;
   userId: string | null;
   provider: AuthProviderType | null;
+  username?: string | null;
   isOwnerActor?: boolean;
   onClose: () => void;
   onRequireSignIn: (reason: string) => void;
@@ -65,6 +66,7 @@ export function SiteFeedbackModal({
   isOpen,
   userId,
   provider,
+  username = null,
   isOwnerActor = false,
   onClose,
   onRequireSignIn,
@@ -209,6 +211,7 @@ export function SiteFeedbackModal({
       await siteFeedbackService.submitSiteRequest({
         userId,
         provider,
+        username,
         category: parsed.data.category,
         description: parsed.data.description,
         mediaUrl,
