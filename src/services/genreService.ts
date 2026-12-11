@@ -44,7 +44,7 @@ export const genreService = {
 
     const dbNames = ((data as GenreRecord[] | null) ?? [])
       .map((g) => g.name.trim())
-      .filter(Boolean);
+      .filter((name) => Boolean(name) && name.toLowerCase() !== 'troll');
 
     if (dbNames.length === 0) {
       return [...DEFAULT_GENRES];

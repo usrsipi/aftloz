@@ -8,9 +8,17 @@ export const MIN_SNIPPET_SECONDS = 15;
 export const MAX_SNIPPET_SECONDS = 20;
 export const DEFAULT_SNIPPET_SECONDS = 20;
 
+const CONVERTER_TAG_PATTERN =
+  /(?:\s*[\[(]\s*(?:[^\]()]*\.(?:net|com|org|cc|io|co|tools|pro|app|xyz|me)|mp3cut|y2mate|ytmp3|yt1s|savefrom|cobalt|convertio|clideo|kapwing|ssyoutube|ezmp3|getmp3|audio[-_ ]?extractor|online[-_ ]?audio[-_ ]?converter)\s*[\])]|\s+-\s*(?:[^/\\]*\.(?:net|com|org|cc|io|co|tools|pro)|mp3cut(?:\.net)?|y2mate(?:\.com)?))\s*$/i;
+
 export function buildAutoTitleFromFilename(fileName: string): string {
-  const withoutExt = fileName.trim().replace(/\.[^/.]+$/, '');
-  const spaced = withoutExt.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let base = fileName.trim().replace(/\.[^/.]+$/, '');
+  for (let i = 0; i < 3; i += 1) {
+    const stripped = base.replace(CONVERTER_TAG_PATTERN, '').trim();
+    if (stripped === base) break;
+    base = stripped;
+  }
+  const spaced = base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   return spaced.slice(0, 80);
 }
 

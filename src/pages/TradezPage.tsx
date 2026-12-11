@@ -270,6 +270,7 @@ export function TradezPage({
 
   // Community state: Members, Online Presence, Notifications, Trades, Owner Queue, DMs, Highlight
   const [members, setMembers] = useState<MemberProfile[]>([]);
+  const [loadingMembers, setLoadingMembers] = useState(true);
   const [onlineKeys, setOnlineKeys] = useState<Set<string>>(() => new Set());
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [ownerRequestsPendingCount, setOwnerRequestsPendingCount] = useState(0);
@@ -492,6 +493,30 @@ export function TradezPage({
     }
   }, [user, route.kind]);
 
+  // Clear all signed-in / owner badges, modals, and protected routes immediately on sign-out
+  useEffect(() => {
+    if (!user) {
+      setOwnerRequestsPendingCount(0);
+      setNotifications([]);
+      setUnreadDmsCount(0);
+      setIncomingTradesCount(0);
+      setOngoingDisputesCount(0);
+      setDmPartner(null);
+      setModerationTarget(null);
+      setDropModalOpen(false);
+      setEditingTrack(null);
+      setSuggestingGenreTrack(null);
+      setTradeTargetTrack(null);
+      setSiteFeedbackOpen(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (route.kind === 'owner' && (!user || (profile && profile.is_owner !== true))) {
+      onNavigate({kind: 'home'});
+    }
+  }, [route.kind, user, profile, onNavigate]);
+
   // Reset loaded tab cache when signed-in identity changes so reactedByMe recalculates
   useEffect(() => {
     loadedTabsRef.current.clear();
@@ -499,8 +524,12 @@ export function TradezPage({
 
   // Fetch members directory + subscribe to real-time Supabase Presence ("online-users")
   const loadMembers = useCallback(async () => {
-    const list = await memberService.fetchAllMembers();
-    setMembers(list);
+    try {
+      const list = await memberService.fetchAllMembers();
+      setMembers(list);
+    } finally {
+      setLoadingMembers(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -1983,6 +2012,8 @@ export function TradezPage({
                   profile={profile}
                   tracks={tracks}
                   members={members}
+                  loadingTracks={loadingFeed}
+                  loadingMembers={loadingMembers}
                   isTimedOut={timeoutInfo.timedOut}
                   onNavigate={onNavigate}
                   onOpenSignIn={openSignInModal}
@@ -2094,25 +2125,27 @@ export function TradezPage({
                   />
                 </Suspense>
               ) : route.kind === 'owner' ? (
-                <Suspense fallback={<LazyTabFallback />}>
-                  <OwnerHubView
-                    userId={user?.id ?? null}
-                    provider={activeProvider}
-                    profile={profile}
-                    ownerAlerts={ownerRequestAlerts}
-                    onMarkAlertRead={handleMarkNotificationRead}
-                    onMarkAllAlertsRead={handleMarkAllOwnerAlertsRead}
-                    onDeleteAlert={handleDeleteNotification}
-                    onDeleteAllAlerts={handleDeleteAllOwnerAlerts}
-                    onNavigateToProfile={navigateToProfile}
-                    onJumpToTrack={jumpToTrack}
-                    onDataChanged={() => {
-                      void loadApprovedGenres();
-                      void refreshOwnerPendingCounts();
-                      void loadFeed(activeMediaTab, false);
-                    }}
-                  />
-                </Suspense>
+                profile?.is_owner === true ? (
+                  <Suspense fallback={<LazyTabFallback />}>
+                    <OwnerHubView
+                      userId={user?.id ?? null}
+                      provider={activeProvider}
+                      profile={profile}
+                      ownerAlerts={ownerRequestAlerts}
+                      onMarkAlertRead={handleMarkNotificationRead}
+                      onMarkAllAlertsRead={handleMarkAllOwnerAlertsRead}
+                      onDeleteAlert={handleDeleteNotification}
+                      onDeleteAllAlerts={handleDeleteAllOwnerAlerts}
+                      onNavigateToProfile={navigateToProfile}
+                      onJumpToTrack={jumpToTrack}
+                      onDataChanged={() => {
+                        void loadApprovedGenres();
+                        void refreshOwnerPendingCounts();
+                        void loadFeed(activeMediaTab, false);
+                      }}
+                    />
+                  </Suspense>
+                ) : null
               ) : route.kind === 'messages' ? (
                 <DirectMessagesView
                   userId={user?.id ?? null}
@@ -2127,7 +2160,10 @@ export function TradezPage({
                 />
               ) : route.kind === 'credits' ? (
                 <Suspense fallback={<LazyTabFallback />}>
-                  <CreditsView onNavigateToProfile={navigateToProfile} />
+                  <CreditsView
+                    currentProfile={profile}
+                    onNavigateToProfile={navigateToProfile}
+                  />
                 </Suspense>
               ) : route.kind === 'terms' ? (
                 <Suspense fallback={<LazyTabFallback />}>

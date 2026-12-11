@@ -192,6 +192,11 @@ function AFTLOZShell() {
         recordedStreakKeyRef.current = null;
         setSession(null);
         setProfile(null);
+        setRoute((curr) =>
+          curr.kind === 'owner' || curr.kind === 'profile' || curr.kind === 'messages'
+            ? {kind: 'home'}
+            : curr,
+        );
       } else if (event === 'INITIAL_SESSION' && nextSession?.user) {
         setSession(nextSession);
       }

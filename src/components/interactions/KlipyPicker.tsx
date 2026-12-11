@@ -1,4 +1,4 @@
-import {Clapperboard, Loader2, Search, Sparkles, X} from 'lucide-react';
+import {AlertCircle, Clapperboard, Loader2, RotateCcw, Search, Sparkles, X} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {
   klipyAnalytics,
@@ -46,6 +46,7 @@ export function KlipyPicker({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const adMaxWidthRef = useRef(310);
   const customerIdRef = useRef(customerId);
@@ -187,7 +188,7 @@ export function KlipyPicker({
     return () => {
       controller.abort();
     };
-  }, [isOpen, configured, mediaTab, debouncedQuery]);
+  }, [isOpen, configured, mediaTab, debouncedQuery, retryNonce]);
 
   const handleLoadMore = async () => {
     if (loading || loadingMore || !hasMore || !configured) return;
@@ -339,19 +340,42 @@ export function KlipyPicker({
                 </p>
               </div>
             ) : loading ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader2 className="aftloz-accent-text h-5 w-5 animate-spin" />
+              <div
+                aria-busy="true"
+                aria-label="Loading KLIPY media"
+                className="grid grid-cols-3 gap-1.5"
+              >
+                {Array.from({length: 9}).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aftloz-shimmer aspect-square rounded-xl border border-zinc-200/70 bg-zinc-100/80 dark:border-white/[0.07] dark:bg-white/[0.04]"
+                  />
+                ))}
               </div>
             ) : errorMsg ? (
               <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <p className="text-xs font-semibold text-amber-500 dark:text-amber-300">
+                <AlertCircle className="h-5 w-5 text-amber-500 dark:text-amber-300" aria-hidden="true" />
+                <p className="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
                   {errorMsg}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="mt-3 inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 text-[11px] font-bold text-zinc-700 transition-colors hover:border-[var(--aftloz-accent)] hover:text-[var(--aftloz-accent)] dark:border-white/[0.1] dark:bg-[#0B0A0E] dark:text-zinc-200"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Try Again</span>
+                </button>
               </div>
             ) : items.length === 0 ? (
-              <div className="flex h-full items-center justify-center px-4 text-center">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  No {mediaTab === 'sticker' ? 'stickers' : 'GIFs'} found.
+              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                <Clapperboard className="h-5 w-5 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
+                <p className="mt-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                  No {mediaTab === 'sticker' ? 'stickers' : 'GIFs'} found
+                  {trimmedQuery ? ` for "${trimmedQuery}"` : ''}.
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+                  Try another search term or switch tabs.
                 </p>
               </div>
             ) : (

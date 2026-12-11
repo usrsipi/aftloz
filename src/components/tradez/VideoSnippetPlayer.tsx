@@ -54,10 +54,15 @@ export function VideoSnippetPlayer({
     initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
   );
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [posterFailed, setPosterFailed] = useState(false);
 
   // Stream the original MP4 directly so first-click playback never stalls on on-the-fly vc_auto transcoding.
   const safeUrl = isSafeHttpUrl(videoUrl) ? videoUrl : '';
   const posterUrl = useMemo(() => buildVideoPosterUrl(safeUrl), [safeUrl]);
+
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [posterUrl]);
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -228,13 +233,24 @@ export function VideoSnippetPlayer({
           : 'border-zinc-200/80 bg-black dark:border-white/[0.08]'
       }`}
     >
-      <div className="relative flex max-h-[240px] w-full items-center justify-center overflow-hidden rounded-lg bg-black sm:max-h-[300px]">
+      <div className="relative flex min-h-[180px] max-h-[240px] w-full items-center justify-center overflow-hidden rounded-lg bg-zinc-950 sm:max-h-[300px]">
+        {!hasInteracted && posterUrl && !posterFailed ? (
+          <img
+            src={posterUrl}
+            alt={title}
+            loading="lazy"
+            onClick={handleTogglePlay}
+            onError={() => setPosterFailed(true)}
+            className="max-h-[240px] w-full cursor-pointer bg-black object-contain sm:max-h-[300px]"
+          />
+        ) : null}
+
         <video
           ref={videoRef}
-          src={!isLiteMode || hasInteracted ? safeUrl : undefined}
+          src={hasInteracted ? safeUrl : undefined}
           data-deferred-src={safeUrl}
           poster={posterUrl}
-          preload={isLiteMode ? 'none' : 'metadata'}
+          preload="none"
           playsInline
           onClick={handleTogglePlay}
           onLoadedMetadata={(e) => {
@@ -269,7 +285,9 @@ export function VideoSnippetPlayer({
             notifyPaused(trackId);
             setVideoError('Could not play this video demo.');
           }}
-          className="max-h-[240px] w-full cursor-pointer bg-black object-contain sm:max-h-[300px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none"
+          className={`max-h-[240px] w-full cursor-pointer bg-black object-contain sm:max-h-[300px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none ${
+            !hasInteracted && posterUrl && !posterFailed ? 'hidden' : 'block'
+          }`}
         />
 
         {!isPlaying && !videoError ? (

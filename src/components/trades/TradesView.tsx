@@ -136,6 +136,11 @@ export function TradesView({
   const [offeringSummary, setOfferingSummary] = useState('');
   const [bountyGenre, setBountyGenre] = useState<string>(UNDETERMINED_GENRE);
   const [postingBounty, setPostingBounty] = useState(false);
+  const [readingBountyMedia, setReadingBountyMedia] = useState(false);
+  const [bountyUploadProgress, setBountyUploadProgress] = useState<{
+    pct: number;
+    label: string;
+  } | null>(null);
 
   // Offering snippet + vault upload state for Want List
   const [offeringSnippetFile, setOfferingSnippetFile] = useState<File | null>(null);
@@ -157,6 +162,7 @@ export function TradesView({
   const lookingInputRef = useRef<HTMLInputElement | null>(null);
   const offeringInputRef = useRef<HTMLInputElement | null>(null);
   const bountyEpochRef = useRef(0);
+  const bountySubmittingRef = useRef(false);
   const bountyFullUploadPromiseRef = useRef<Promise<CloudinaryUploadResult | null> | null>(
     null,
   );
@@ -447,6 +453,7 @@ export function TradesView({
       if (lookingInputRef.current) lookingInputRef.current.value = '';
       return;
     }
+    setReadingBountyMedia(true);
     try {
       await uploadService.verifyFileReadable(file);
       const dur = await uploadService.extractDurationSeconds(file, detected);
@@ -463,6 +470,8 @@ export function TradesView({
     } catch (err) {
       showError('Could not read clip', err);
       if (lookingInputRef.current) lookingInputRef.current.value = '';
+    } finally {
+      setReadingBountyMedia(false);
     }
   };
 
@@ -488,6 +497,7 @@ export function TradesView({
       if (offeringInputRef.current) offeringInputRef.current.value = '';
       return;
     }
+    setReadingBountyMedia(true);
     try {
       await uploadService.verifyFileReadable(file);
       const dur = await uploadService.extractDurationSeconds(file, detected);
@@ -524,6 +534,8 @@ export function TradesView({
     } catch (err) {
       showError('Could not read file', err);
       if (offeringInputRef.current) offeringInputRef.current.value = '';
+    } finally {
+      setReadingBountyMedia(false);
     }
   };
 
@@ -537,13 +549,15 @@ export function TradesView({
       showError('Timed out', 'You are currently muted.');
       return;
     }
-    if (postingBounty) return;
+    if (bountySubmittingRef.current || postingBounty || readingBountyMedia) return;
 
     const toastId =
       lookingFile || offeringSnippetFile || offeringVideoTrimmedAsset
         ? 'wantlist-upload'
         : null;
+    bountySubmittingRef.current = true;
     setPostingBounty(true);
+    setBountyUploadProgress({pct: 5, label: 'Preparing bounty...'});
     try {
       let lookingForMediaUrl: string | null = null;
       let offeringMediaUrl: string | null = null;
@@ -551,9 +565,23 @@ export function TradesView({
       let offeringFullCloudinaryPublicId: string | null = null;
 
       if (lookingFile) {
+        setBountyUploadProgress({pct: 12, label: 'Uploading reference clip...'});
         upsertProgressToast(toastId, 'Uploading Want List clip...', 'Uploading preview', 15);
         const signed = await uploadService.fetchSignedUploadPayload();
-        const uploaded = await uploadService.uploadMediaToCloudinary(lookingFile, signed);
+        const uploaded = await uploadService.uploadMediaToCloudinary(
+          lookingFile,
+          signed,
+          (pct) => {
+            const clamped = Math.max(12, Math.min(96, pct));
+            setBountyUploadProgress({pct: clamped, label: 'Uploading reference clip...'});
+            upsertProgressToast(
+              toastId,
+              'Uploading Want List clip...',
+              `Uploading preview (${clamped}%)`,
+              clamped,
+            );
+          },
+        );
         lookingForMediaUrl = uploaded.secure_url;
       }
 
@@ -564,15 +592,27 @@ export function TradesView({
           offeringFullCloudinaryPublicId = offeringFullAsset.public_id;
         }
       } else if (offeringSnippetFile) {
-        upsertProgressToast(toastId, 'Uploading offering demo...', 'Uploading snippet', 55);
+        setBountyUploadProgress({pct: 20, label: 'Uploading offering demo...'});
+        upsertProgressToast(toastId, 'Uploading offering demo...', 'Uploading snippet', 25);
         const signed = await uploadService.fetchSignedUploadPayload();
         const uploadedSnippet = await uploadService.uploadMediaToCloudinary(
           offeringSnippetFile,
           signed,
+          (pct) => {
+            const clamped = Math.max(20, Math.min(98, pct));
+            setBountyUploadProgress({pct: clamped, label: 'Uploading offering demo...'});
+            upsertProgressToast(
+              toastId,
+              'Uploading offering demo...',
+              `Uploading snippet (${clamped}%)`,
+              clamped,
+            );
+          },
         );
         offeringMediaUrl = uploadedSnippet.secure_url;
       }
 
+      setBountyUploadProgress({pct: 100, label: 'Saving Want List bounty...'});
       if (toastId) dismissToast(toastId);
 
       await tradeService.createBounty({
@@ -602,7 +642,9 @@ export function TradesView({
       if (toastId) dismissToast(toastId);
       showError('Could not post bounty', err);
     } finally {
+      bountySubmittingRef.current = false;
       setPostingBounty(false);
+      setBountyUploadProgress(null);
     }
   };
 
@@ -1411,7 +1453,7 @@ export function TradesView({
             aria-modal="true"
             aria-label="Post Want List Bounty"
             onClick={() => {
-              if (!postingBounty) setShowBountyForm(false);
+              if (!postingBounty && !readingBountyMedia) setShowBountyForm(false);
             }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           >
@@ -1439,7 +1481,7 @@ export function TradesView({
                 </div>
                 <button
                   type="button"
-                  disabled={postingBounty}
+                  disabled={postingBounty || readingBountyMedia}
                   onClick={() => setShowBountyForm(false)}
                   aria-label="Close bounty modal"
                   className="flex h-8 w-8 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-40 dark:hover:bg-white/[0.08] dark:hover:text-white"
@@ -1640,6 +1682,32 @@ export function TradesView({
                     </div>
                   </div>
 
+                  {readingBountyMedia || bountyUploadProgress ? (
+                    <div className="rounded-xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] p-3">
+                      <div className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-100">
+                        <span className="flex items-center gap-1.5">
+                          <Loader2 className="aftloz-accent-text h-3.5 w-3.5 animate-spin" />
+                          <span>
+                            {bountyUploadProgress?.label ?? 'Inspecting attached audio/video...'}
+                          </span>
+                        </span>
+                        {bountyUploadProgress ? (
+                          <span className="font-mono text-[11px] tabular-nums">
+                            {bountyUploadProgress.pct}%
+                          </span>
+                        ) : null}
+                      </div>
+                      {bountyUploadProgress ? (
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/15 dark:bg-white/10">
+                          <div
+                            className="aftloz-accent-bg h-full transition-[width] duration-150"
+                            style={{width: `${bountyUploadProgress.pct}%`}}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
                   <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
                     <div className="min-w-[200px] flex-1 sm:max-w-xs">
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
@@ -1647,8 +1715,9 @@ export function TradesView({
                       </label>
                       <select
                         value={bountyGenre}
+                        disabled={postingBounty}
                         onChange={(e) => setBountyGenre(e.target.value)}
-                        className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
                       >
                         <option value={UNDETERMINED_GENRE}>{UNDETERMINED_GENRE}</option>
                         {approvedGenres.map((g) => (
@@ -1662,7 +1731,7 @@ export function TradesView({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={postingBounty}
+                        disabled={postingBounty || readingBountyMedia}
                         onClick={() => setShowBountyForm(false)}
                         className="min-h-[40px] rounded-xl border border-zinc-200 px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                       >
@@ -1670,15 +1739,21 @@ export function TradesView({
                       </button>
                       <button
                         type="submit"
-                        disabled={postingBounty}
+                        disabled={postingBounty || readingBountyMedia}
                         className="aftloz-accent-bg inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
                       >
-                        {postingBounty ? (
+                        {postingBounty || readingBountyMedia ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <Send className="h-3.5 w-3.5" />
                         )}
-                        <span>Post Want List Bounty</span>
+                        <span>
+                          {postingBounty
+                            ? 'Uploading...'
+                            : readingBountyMedia
+                              ? 'Reading Media...'
+                              : 'Post Want List Bounty'}
+                        </span>
                       </button>
                     </div>
                   </div>

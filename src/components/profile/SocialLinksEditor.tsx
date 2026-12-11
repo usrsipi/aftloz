@@ -172,7 +172,7 @@ export function SocialLinksEditor({
             htmlFor="profile-display-name"
             className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
           >
-            Display Name <span className="font-normal text-zinc-400">(0 cooldown)</span>
+            Display Name <span className="font-normal text-zinc-400">(No cooldown)</span>
           </label>
           <input
             id="profile-display-name"

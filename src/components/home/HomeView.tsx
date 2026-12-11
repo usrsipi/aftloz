@@ -45,6 +45,8 @@ interface HomeViewProps {
   profile: Profile | null;
   tracks: TrackWithDetails[];
   members: MemberProfile[];
+  loadingTracks?: boolean;
+  loadingMembers?: boolean;
   isTimedOut?: boolean;
   onNavigate: (route: AppRoute) => void;
   onOpenSignIn: (reason?: string) => void;
@@ -242,6 +244,8 @@ export function HomeView({
   profile,
   tracks,
   members,
+  loadingTracks = false,
+  loadingMembers = false,
   isTimedOut = false,
   onNavigate,
   onOpenSignIn,
@@ -367,7 +371,26 @@ export function HomeView({
           </div>
         </div>
 
-        {trendingDemos.length === 0 ? (
+        {loadingTracks && trendingDemos.length === 0 ? (
+          <div
+            aria-busy="true"
+            aria-label="Loading trending demos"
+            className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            {Array.from({length: 4}).map((_, idx) => (
+              <div
+                key={idx}
+                className="aftloz-shimmer rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]/80"
+              >
+                <div className="aspect-[4/3] w-full rounded-lg bg-zinc-200/70 dark:bg-white/[0.06]" />
+                <div className="mt-2.5 space-y-1.5">
+                  <div className="h-3.5 w-3/4 rounded bg-zinc-200/80 dark:bg-white/[0.08]" />
+                  <div className="h-2.5 w-1/2 rounded bg-zinc-200/60 dark:bg-white/[0.05]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : trendingDemos.length === 0 ? (
           <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
             No audio demos dropped yet — be the first to drop a track.
           </p>
@@ -407,7 +430,16 @@ export function HomeView({
               </button>
             </div>
 
-            {recentVideos.length === 0 ? (
+            {loadingTracks && recentVideos.length === 0 ? (
+              <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading video clips">
+                {Array.from({length: 3}).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aftloz-shimmer h-9 rounded-lg border border-zinc-200/60 bg-zinc-50/70 dark:border-white/[0.05] dark:bg-white/[0.03]"
+                  />
+                ))}
+              </div>
+            ) : recentVideos.length === 0 ? (
               <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
                 No video clips uploaded yet.
               </p>
@@ -454,7 +486,16 @@ export function HomeView({
               </button>
             </div>
 
-            {publicTrades.length === 0 ? (
+            {loadingWidgets && publicTrades.length === 0 ? (
+              <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading live trades">
+                {Array.from({length: 3}).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aftloz-shimmer h-10 rounded-lg border border-zinc-200/60 bg-zinc-50/70 dark:border-white/[0.05] dark:bg-white/[0.03]"
+                  />
+                ))}
+              </div>
+            ) : publicTrades.length === 0 ? (
               <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
                 No active trades right now.
               </p>
@@ -564,7 +605,16 @@ export function HomeView({
               </span>
             </div>
 
-            {recentlyJoinedMembers.length === 0 ? (
+            {loadingMembers && recentlyJoinedMembers.length === 0 ? (
+              <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading new members">
+                {Array.from({length: 4}).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aftloz-shimmer h-9 rounded-lg border border-zinc-200/60 bg-zinc-50/70 dark:border-white/[0.05] dark:bg-white/[0.03]"
+                  />
+                ))}
+              </div>
+            ) : recentlyJoinedMembers.length === 0 ? (
               <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
                 No members yet.
               </p>

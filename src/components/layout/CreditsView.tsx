@@ -10,9 +10,11 @@ import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {useEffect, useState} from 'react';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {getSupabaseClient} from '../../lib/supabase';
+import type {Profile} from '../../types/database';
 import {SiteLimitsBanner} from './SiteLimitsBanner';
 
 interface CreditsViewProps {
+  currentProfile?: Profile | null;
   onNavigateToProfile: (username: string) => void;
 }
 
@@ -31,8 +33,6 @@ interface OwnerCreditProfile {
   avatar_url: string | null;
   is_owner?: boolean;
 }
-
-const FALLBACK_OWNER_USERNAME = 'User_Sipi';
 
 const BUILT_WITH_TOOLS: BuiltWithTool[] = [
   {
@@ -72,12 +72,22 @@ const BUILT_WITH_TOOLS: BuiltWithTool[] = [
   },
 ];
 
-export function CreditsView({onNavigateToProfile}: CreditsViewProps) {
+export function CreditsView({
+  currentProfile,
+  onNavigateToProfile,
+}: CreditsViewProps) {
   const prefersReducedMotion = useReducedMotion();
   const [selectedToolId, setSelectedToolId] = useState<string>(BUILT_WITH_TOOLS[0].id);
-  const [ownerProfile, setOwnerProfile] = useState<OwnerCreditProfile | null>(null);
+  const [ownerProfile, setOwnerProfile] = useState<OwnerCreditProfile | null>(() =>
+    currentProfile?.is_owner === true ? currentProfile : null,
+  );
 
   useEffect(() => {
+    if (currentProfile?.is_owner === true) {
+      setOwnerProfile(currentProfile);
+      return;
+    }
+
     let cancelled = false;
     const loadActiveOwner = async () => {
       try {
@@ -101,12 +111,12 @@ export function CreditsView({onNavigateToProfile}: CreditsViewProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [currentProfile]);
 
-  const ownerHandle = ownerProfile?.username?.trim() || FALLBACK_OWNER_USERNAME;
+  const ownerHandle = ownerProfile?.username?.trim() || null;
   const ownerDisplay = ownerProfile
-    ? getDisplayName(ownerProfile, `@${ownerHandle}`)
-    : `@${ownerHandle}`;
+    ? getDisplayName(ownerProfile, ownerHandle ? `@${ownerHandle}` : 'Platform Owner')
+    : 'Platform Owner';
 
   const selectedTool =
     BUILT_WITH_TOOLS.find((t) => t.id === selectedToolId) ?? BUILT_WITH_TOOLS[0];
@@ -149,25 +159,31 @@ export function CreditsView({onNavigateToProfile}: CreditsViewProps) {
             </p>
             <h3 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
               Created by{' '}
-              <button
-                type="button"
-                onClick={() => onNavigateToProfile(ownerHandle)}
-                className="inline-flex items-center gap-1 text-[var(--aftloz-accent)] underline decoration-[var(--aftloz-accent)]/50 decoration-2 underline-offset-4 transition-colors hover:brightness-110"
-              >
-                <span>{ownerDisplay}</span>
-                <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
-              </button>
+              {ownerHandle ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToProfile(ownerHandle)}
+                  className="inline-flex items-center gap-1 text-[var(--aftloz-accent)] underline decoration-[var(--aftloz-accent)]/50 decoration-2 underline-offset-4 transition-colors hover:brightness-110"
+                >
+                  <span>{ownerDisplay}</span>
+                  <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              ) : (
+                <span className="text-[var(--aftloz-accent)]">{ownerDisplay}</span>
+              )}
             </h3>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigateToProfile(ownerHandle)}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-white/15 bg-white/[0.06] px-4 font-mono text-xs font-bold text-white transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] sm:self-auto"
-          >
-            <span>@{ownerHandle}</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          {ownerHandle ? (
+            <button
+              type="button"
+              onClick={() => onNavigateToProfile(ownerHandle)}
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-white/15 bg-white/[0.06] px-4 font-mono text-xs font-bold text-white transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] sm:self-auto"
+            >
+              <span>@{ownerHandle}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       </motion.div>
 

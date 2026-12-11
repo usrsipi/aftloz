@@ -31,7 +31,7 @@ export function extractVideoTrimBounds(
 export function buildVideoPosterUrl(videoUrl: string): string | undefined {
   if (!videoUrl || !videoUrl.includes('/video/upload/')) return undefined;
   const trim = extractVideoTrimBounds(videoUrl);
-  const offset = trim ? trim.startSec : 0.1;
+  const offset = trim ? trim.startSec : 1;
 
   const [prefix, rest] = videoUrl.split('/upload/');
   if (!rest) return undefined;
@@ -40,7 +40,7 @@ export function buildVideoPosterUrl(videoUrl: string): string | undefined {
     /^(?:so_[^/]+,eo_[^/]+\/|q_[^/]+\/|f_[^/]+\/)+/,
     '',
   );
-  const withThumb = `${prefix}/upload/so_${offset},f_jpg,q_auto/${withoutExistingTransforms}`;
+  const withThumb = `${prefix}/upload/so_${offset},w_480,f_jpg,q_auto/${withoutExistingTransforms}`;
   return withThumb.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg');
 }
 

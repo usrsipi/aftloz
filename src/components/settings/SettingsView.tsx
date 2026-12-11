@@ -660,7 +660,10 @@ export function SettingsView({
           ) : null}
         </div>
 
-        <CreditsView onNavigateToProfile={onNavigateToProfile ?? (() => undefined)} />
+        <CreditsView
+          currentProfile={profile}
+          onNavigateToProfile={onNavigateToProfile ?? (() => undefined)}
+        />
       </section>
 
       {/* 04 · Danger Zone */}

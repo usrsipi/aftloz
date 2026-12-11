@@ -135,6 +135,7 @@ export function OwnerHubView({
   const [announcementMsg, setAnnouncementMsg] = useState('');
   const [announcementTone, setAnnouncementTone] = useState<AnnouncementTone>('gold');
   const [announcementBusy, setAnnouncementBusy] = useState(false);
+  const [confirmUrgentOpen, setConfirmUrgentOpen] = useState(false);
   const [isOwnerComposing, setIsOwnerComposing] = useState(false);
   const [typingSignalEnabled, setTypingSignalEnabled] = useState<boolean>(() => {
     try {
@@ -753,6 +754,29 @@ export function OwnerHubView({
     });
   };
 
+  const executePublishAnnouncement = async (
+    message: string,
+    tone: AnnouncementTone,
+  ) => {
+    if (!provider || announcementBusy) return;
+    setAnnouncementBusy(true);
+    try {
+      const created = await announcementService.publishAnnouncement({
+        message,
+        tone,
+        provider,
+      });
+      setActiveAnnouncement(created);
+      setAnnouncementMsg('');
+      setConfirmUrgentOpen(false);
+      showSuccess('Live announcement broadcasted', 'Visible site-wide immediately.');
+    } catch (err) {
+      showError('Could not broadcast announcement', err);
+    } finally {
+      setAnnouncementBusy(false);
+    }
+  };
+
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
     if (!provider || announcementBusy) return;
@@ -769,21 +793,12 @@ export function OwnerHubView({
       return;
     }
 
-    setAnnouncementBusy(true);
-    try {
-      const created = await announcementService.publishAnnouncement({
-        message: parsed.data.message,
-        tone: parsed.data.tone,
-        provider,
-      });
-      setActiveAnnouncement(created);
-      setAnnouncementMsg('');
-      showSuccess('Live announcement broadcasted', 'Visible site-wide immediately.');
-    } catch (err) {
-      showError('Could not broadcast announcement', err);
-    } finally {
-      setAnnouncementBusy(false);
+    if (parsed.data.tone === 'rose' && !confirmUrgentOpen) {
+      setConfirmUrgentOpen(true);
+      return;
     }
+
+    await executePublishAnnouncement(parsed.data.message, parsed.data.tone);
   };
 
   const handleClearAnnouncement = async () => {
@@ -937,6 +952,7 @@ export function OwnerHubView({
               onChange={(e) => {
                 const next = e.target.value;
                 setAnnouncementMsg(next);
+                setConfirmUrgentOpen(false);
                 emitTypingStatus(next.trim().length > 0);
               }}
               onBlur={() => emitTypingStatus(false)}
@@ -953,7 +969,9 @@ export function OwnerHubView({
               ) : (
                 <Megaphone className="h-3.5 w-3.5" />
               )}
-              <span>Broadcast Live</span>
+              <span>
+                {announcementTone === 'rose' ? 'Preview & Broadcast' : 'Broadcast Live'}
+              </span>
             </button>
           </div>
 
@@ -982,7 +1000,10 @@ export function OwnerHubView({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setAnnouncementTone(t.id)}
+                onClick={() => {
+                  setAnnouncementTone(t.id);
+                  if (t.id !== 'rose') setConfirmUrgentOpen(false);
+                }}
                 className={`min-h-[28px] rounded-lg border px-2.5 text-[11px] font-bold transition-all ${
                   announcementTone === t.id
                     ? `${t.cls} ring-1 ring-current`
@@ -993,6 +1014,45 @@ export function OwnerHubView({
               </button>
             ))}
           </div>
+
+          {confirmUrgentOpen && announcementTone === 'rose' ? (
+            <div className="mt-2 rounded-xl border border-rose-500/50 bg-rose-950/35 p-3.5 text-xs">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                Urgent Red Preview · Confirm Site-Wide Broadcast
+              </p>
+              <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-rose-500/45 bg-[#0b0b0f] px-3.5 py-2.5 text-white">
+                <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                <p className="min-w-0 flex-1 break-words font-display text-sm font-bold leading-snug">
+                  {announcementMsg.trim()}
+                </p>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={announcementBusy}
+                  onClick={() => setConfirmUrgentOpen(false)}
+                  className="min-h-[34px] rounded-lg border border-white/10 bg-white/[0.05] px-3 text-[11px] font-bold text-zinc-300 hover:bg-white/[0.1] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={announcementBusy}
+                  onClick={() =>
+                    void executePublishAnnouncement(announcementMsg.trim(), 'rose')
+                  }
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 text-[11px] font-extrabold text-white hover:bg-rose-500 disabled:opacity-50"
+                >
+                  {announcementBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                  )}
+                  <span>Confirm Urgent Broadcast</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
         </form>
       </div>
 
