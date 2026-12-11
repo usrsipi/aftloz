@@ -66,7 +66,6 @@ import {
   isOwnerRequestNotification,
   notificationService,
 } from '../services/notificationService';
-import {siteFeedbackService} from '../services/siteFeedbackService';
 import {tradeService} from '../services/tradeService';
 import {tradezService} from '../services/tradezService';
 import {
@@ -537,12 +536,11 @@ export function TradezPage({
       return;
     }
     try {
-      const [crews, edits, gReqs, gSugs, sReqs, disputes] = await Promise.all([
+      const [crews, edits, gReqs, gSugs, disputes] = await Promise.all([
         crewService.fetchCrewRequests().catch(() => []),
         crewService.fetchCrewEditRequests().catch(() => []),
         genreService.fetchGenreRequests().catch(() => []),
         genreService.fetchGenreSuggestions().catch(() => []),
-        siteFeedbackService.fetchSiteRequests().catch(() => []),
         tradeService.fetchDisputedTradeRoomsForOwner().catch(() => []),
       ]);
       const pendingTotal =
@@ -550,7 +548,6 @@ export function TradezPage({
         edits.filter((e) => e.status === 'pending').length +
         gReqs.filter((g) => g.status === 'pending').length +
         gSugs.filter((s) => s.status === 'pending').length +
-        sReqs.filter((s) => s.status === 'pending').length +
         disputes.length;
       setOwnerRequestsPendingCount(pendingTotal);
     } catch {
@@ -568,13 +565,9 @@ export function TradezPage({
     const unsubCrews = crewService.subscribeToCrewRequests(() => {
       void refreshOwnerPendingCounts();
     });
-    const unsubSite = siteFeedbackService.subscribeToSiteRequestsRealtime(() => {
-      void refreshOwnerPendingCounts();
-    });
     return () => {
       unsubGenres();
       unsubCrews();
-      unsubSite();
     };
   }, [loadApprovedGenres, refreshOwnerPendingCounts]);
 
@@ -2674,7 +2667,6 @@ export function TradezPage({
               userId={user?.id ?? null}
               provider={activeProvider}
               username={profile?.username ?? null}
-              isOwnerActor={profile?.is_owner === true}
               onClose={() => setSiteFeedbackOpen(false)}
               onRequireSignIn={openSignInModal}
             />

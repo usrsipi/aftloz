@@ -13,7 +13,6 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
-  MessageSquarePlus,
   Pencil,
   Plus,
   ShieldCheck,
@@ -46,7 +45,6 @@ import {
 import {announcementService} from '../../services/announcementService';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
-import {siteFeedbackService} from '../../services/siteFeedbackService';
 import {tradeService} from '../../services/tradeService';
 import {uploadService} from '../../services/uploadService';
 import type {
@@ -61,8 +59,6 @@ import type {
   NotificationRecord,
   Profile,
   SiteAnnouncement,
-  SiteRequestRecord,
-  SiteRequestStatus,
   TradeRoomWithDetails,
   ModerationDurationUnit,
 } from '../../types/database';
@@ -72,10 +68,9 @@ import {RichMediaAttachment} from '../interactions/RichMediaAttachment';
 import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
 import {WaveformPlayer} from '../tradez/WaveformPlayer';
 
-type OwnerMainTab = 'crews' | 'genres' | 'disputes' | 'site_requests' | 'alerts';
+type OwnerMainTab = 'crews' | 'genres' | 'disputes' | 'alerts';
 type CrewFilterTab = 'pending' | 'approved' | 'rejected';
 type GenreFilterTab = 'pending' | 'reviewed';
-type SiteRequestFilterTab = 'pending' | 'reviewed' | 'resolved';
 
 interface OwnerHubViewProps {
   userId: string | null;
@@ -126,7 +121,6 @@ export function OwnerHubView({
   const [mainTab, setMainTab] = useState<OwnerMainTab>('crews');
   const [crewTab, setCrewTab] = useState<CrewFilterTab>('pending');
   const [genreTab, setGenreTab] = useState<GenreFilterTab>('pending');
-  const [siteTab, setSiteTab] = useState<SiteRequestFilterTab>('pending');
 
   const [crewRequests, setCrewRequests] = useState<CrewRequestRecord[]>([]);
   const [crewEdits, setCrewEdits] = useState<CrewEditRequestRecord[]>([]);
@@ -136,7 +130,6 @@ export function OwnerHubView({
   const [newDirectGenre, setNewDirectGenre] = useState('');
   const [addingGenre, setAddingGenre] = useState(false);
   const [deletingGenreName, setDeletingGenreName] = useState<string | null>(null);
-  const [siteRequests, setSiteRequests] = useState<SiteRequestRecord[]>([]);
   const [disputedRooms, setDisputedRooms] = useState<TradeRoomWithDetails[]>([]);
   const [activeAnnouncement, setActiveAnnouncement] = useState<SiteAnnouncement | null>(null);
   const [announcementMsg, setAnnouncementMsg] = useState('');
@@ -207,13 +200,12 @@ export function OwnerHubView({
       }
       if (!silent) setLoading(true);
       try {
-        const [crews, edits, gReqs, gSugs, sReqs, genresList, disputes, liveBanner] =
+        const [crews, edits, gReqs, gSugs, genresList, disputes, liveBanner] =
           await Promise.all([
             crewService.fetchCrewRequests(),
             crewService.fetchCrewEditRequests().catch(() => []),
             genreService.fetchGenreRequests().catch(() => []),
             genreService.fetchGenreSuggestions().catch(() => []),
-            siteFeedbackService.fetchSiteRequests().catch(() => []),
             genreService.fetchApprovedGenres().catch(() => []),
             tradeService.fetchDisputedTradeRoomsForOwner().catch(() => []),
             announcementService.fetchActiveAnnouncement().catch(() => null),
@@ -222,7 +214,6 @@ export function OwnerHubView({
         setCrewEdits(edits);
         setGenreRequests(gReqs);
         setGenreSuggestions(gSugs);
-        setSiteRequests(sReqs);
         setApprovedGenres(genresList);
         setDisputedRooms(disputes);
         setActiveAnnouncement(liveBanner);
@@ -245,16 +236,12 @@ export function OwnerHubView({
     const unsubGenres = genreService.subscribeToGenresRealtime(() => {
       void loadAllOwnerData(true);
     });
-    const unsubSite = siteFeedbackService.subscribeToSiteRequestsRealtime(() => {
-      void loadAllOwnerData(true);
-    });
     const unsubAnnouncements = announcementService.subscribeToAnnouncementRealtime(() => {
       void loadAllOwnerData(true);
     });
     return () => {
       unsubCrews();
       unsubGenres();
-      unsubSite();
       unsubAnnouncements();
     };
   }, [loadAllOwnerData]);
@@ -331,14 +318,6 @@ export function OwnerHubView({
 
   const crewPendingTotal = pendingCrews.length + pendingCrewEdits.length;
   const genrePendingTotal = pendingGenreRequests.length + pendingGenreSuggestions.length;
-  const sitePendingTotal = useMemo(
-    () => siteRequests.filter((s) => s.status === 'pending').length,
-    [siteRequests],
-  );
-  const filteredSiteRequests = useMemo(
-    () => siteRequests.filter((s) => s.status === siteTab),
-    [siteRequests, siteTab],
-  );
   const unreadAlertsCount = ownerAlerts.filter((a) => !a.is_read).length;
 
   if (!isOwner) {
@@ -631,43 +610,6 @@ export function OwnerHubView({
     }
   };
 
-  const handleUpdateSiteRequestStatus = async (
-    req: SiteRequestRecord,
-    nextStatus: SiteRequestStatus,
-  ) => {
-    if (busyId) return;
-    setBusyId(req.id);
-    const prev = siteRequests;
-    setSiteRequests((curr) =>
-      curr.map((item) =>
-        item.id === req.id ? {...item, status: nextStatus} : item,
-      ),
-    );
-    try {
-      await siteFeedbackService.updateSiteRequestStatus(req.id, nextStatus);
-      onDataChanged?.();
-      showSuccess('Status updated', `Marked ${nextStatus}.`);
-    } catch (err) {
-      setSiteRequests(prev);
-      showError('Update failed', err);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDeleteSiteRequest = async (id: string) => {
-    const prev = siteRequests;
-    setSiteRequests((curr) => curr.filter((s) => s.id !== id));
-    try {
-      await siteFeedbackService.deleteSiteRequests([id]);
-      onDataChanged?.();
-      showSuccess('Site request removed');
-    } catch (err) {
-      setSiteRequests(prev);
-      showError('Delete failed', err);
-    }
-  };
-
   const handleDirectCrewLogoChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -931,7 +873,7 @@ export function OwnerHubView({
             </h1>
           </div>
           <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Broadcast live site banners, resolve trade disputes, and manage crew, genre, &amp; site queues
+            Broadcast live site banners, resolve trade disputes, and manage crew &amp; genre queues
           </p>
         </div>
       </div>
@@ -1054,11 +996,11 @@ export function OwnerHubView({
         </form>
       </div>
 
-      {/* Top 5 Owner Hub Sub-Tabs */}
+      {/* Top 4 Owner Hub Sub-Tabs */}
       <div
         role="tablist"
         aria-label="Owner management sections"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
       >
         <button
           type="button"
@@ -1116,29 +1058,6 @@ export function OwnerHubView({
           {disputedRooms.length > 0 ? (
             <span className="rounded-md bg-red-500 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
               {disputedRooms.length}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mainTab === 'site_requests'}
-          onClick={() => setMainTab('site_requests')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
-            mainTab === 'site_requests'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-emerald-400/55 dark:bg-[#090a0f] dark:text-emerald-300'
-              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <MessageSquarePlus
-            className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-300"
-            aria-hidden="true"
-          />
-          <span className="truncate">Site Requests</span>
-          {sitePendingTotal > 0 ? (
-            <span className="rounded-md bg-emerald-500 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
-              {sitePendingTotal}
             </span>
           ) : null}
         </button>
@@ -2803,184 +2722,12 @@ export function OwnerHubView({
         </div>
       ) : null}
 
-      {/* Sub-tab 4: Site Requests */}
-      {mainTab === 'site_requests' ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-            {(['pending', 'reviewed', 'resolved'] as const).map((statusKey) => {
-              const count = siteRequests.filter((s) => s.status === statusKey).length;
-              const active = siteTab === statusKey;
-              return (
-                <button
-                  key={statusKey}
-                  type="button"
-                  onClick={() => setSiteTab(statusKey)}
-                  className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold capitalize transition-colors ${
-                    active
-                      ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  <span>{statusKey}</span>
-                  <span className="font-mono text-[11px] tabular-nums">({count})</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {loading ? (
-            <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
-          ) : filteredSiteRequests.length === 0 ? (
-            <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-              <MessageSquarePlus
-                className="mx-auto h-8 w-8 text-emerald-500"
-                aria-hidden="true"
-              />
-              <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
-                No {siteTab} site requests
-              </p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                User suggestions and bug reports show up here.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredSiteRequests.map((req) => {
-                const requester = req.requesterProfile;
-                const busy = busyId === req.id;
-                return (
-                  <article
-                    key={req.id}
-                    className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                              req.category === 'bug'
-                                ? 'border-[#FF4D5A]/55 bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                                : req.category === 'idea'
-                                  ? 'border-[#00F0FF]/50 bg-[#00F0FF]/12 text-cyan-800 dark:text-[#00F0FF]'
-                                  : 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-[#FFB800]'
-                            }`}
-                          >
-                            {req.category === 'bug'
-                              ? '🐛 Bug'
-                              : req.category === 'idea'
-                                ? '💡 Idea'
-                                : req.category}
-                          </span>
-                          {requester ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                requester.username &&
-                                onNavigateToProfile(requester.username)
-                              }
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800 hover:underline dark:text-zinc-200"
-                            >
-                              <UserAvatar
-                                username={requester.username}
-                                avatarUrl={requester.avatar_url}
-                                size="xs"
-                              />
-                              <span>
-                                {getDisplayName(
-                                  requester,
-                                  `@${requester.username ?? 'member'}`,
-                                )}
-                              </span>
-                            </button>
-                          ) : null}
-                          <ProviderBadge provider={requester?.provider} compact />
-                          <span className="text-xs text-zinc-400">
-                            · {formatRelativeTime(req.created_at)}
-                          </span>
-                        </div>
-
-                        <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
-                          {req.description}
-                        </p>
-
-                        {req.media_url && isSafeHttpUrl(req.media_url) ? (
-                          req.media_type === 'video' ? (
-                            <video
-                              src={req.media_url}
-                              controls
-                              playsInline
-                              preload="metadata"
-                              className="mt-3 max-h-64 w-full max-w-md rounded-xl border border-zinc-200 bg-black dark:border-zinc-800"
-                            />
-                          ) : (
-                            <a
-                              href={req.media_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-3 inline-block overflow-hidden rounded-xl border border-zinc-200 transition-opacity hover:opacity-90 dark:border-zinc-800"
-                            >
-                              <img
-                                src={req.media_url}
-                                alt="Feedback attachment"
-                                className="max-h-64 w-auto max-w-full object-contain"
-                              />
-                            </a>
-                          )
-                        ) : null}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {req.status !== 'reviewed' ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void handleUpdateSiteRequestStatus(req, 'reviewed')
-                            }
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-3 text-xs font-bold text-cyan-700 hover:bg-[#00F0FF]/20 disabled:opacity-50 dark:text-[#00F0FF]"
-                          >
-                            <span>Mark Reviewed</span>
-                          </button>
-                        ) : null}
-
-                        {req.status !== 'resolved' ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void handleUpdateSiteRequestStatus(req, 'resolved')
-                            }
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            <span>Resolve</span>
-                          </button>
-                        ) : null}
-
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteSiteRequest(req.id)}
-                          aria-label="Delete site request"
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : null}
-
       {/* Sub-tab 4: Request Alerts */}
       {mainTab === 'alerts' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Crew applications, crew edits, genre reviews, and site requests
+              Crew applications, crew edits, genre reviews, and trade dispute alerts
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {unreadAlertsCount > 0 ? (
@@ -3074,11 +2821,9 @@ export function OwnerHubView({
                         setMainTab(
                           isDisputeAlert
                             ? 'disputes'
-                            : isSiteAlert
-                              ? 'site_requests'
-                              : isGenreAlert
-                                ? 'genres'
-                                : 'crews',
+                            : isGenreAlert
+                              ? 'genres'
+                              : 'crews',
                         );
                       }}
                       className="flex min-w-0 flex-1 items-start gap-3 text-left"
