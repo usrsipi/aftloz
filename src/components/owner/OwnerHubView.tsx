@@ -42,7 +42,10 @@ import {
   isSafeHttpUrl,
   siteAnnouncementSchema,
 } from '../../lib/validation';
-import {announcementService} from '../../services/announcementService';
+import {
+  announcementService,
+  sanitizeAnnouncementMessage,
+} from '../../services/announcementService';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
 import {tradeService} from '../../services/tradeService';
@@ -93,13 +96,10 @@ function formatCrewTypeLabel(crewType?: CrewType | null): string {
 }
 
 function getCrewTypeBadgeClass(crewType?: CrewType | null): string {
-  if (crewType === 'bass') {
-    return 'border-[#00F0FF]/40 bg-[#00F0FF]/10 text-cyan-700 dark:text-[#00F0FF]';
-  }
   if (crewType === 'siren') {
-    return 'border-[#FFB800]/45 bg-[#FFB800]/12 text-amber-700 dark:text-[#FFB800]';
+    return 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-300';
   }
-  return 'border-purple-500/40 bg-purple-500/12 text-purple-700 dark:text-purple-300';
+  return 'border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-300';
 }
 
 export function OwnerHubView({
@@ -931,9 +931,24 @@ export function OwnerHubView({
         </div>
 
         {activeAnnouncement ? (
-          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-            <span className="truncate font-semibold">
-              Live ({activeAnnouncement.tone}): &ldquo;{activeAnnouncement.message}&rdquo;
+          <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 text-xs text-zinc-800 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200">
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                activeAnnouncement.tone === 'rose'
+                  ? 'bg-rose-500'
+                  : activeAnnouncement.tone === 'cyan'
+                    ? 'bg-sky-400'
+                    : activeAnnouncement.tone === 'emerald'
+                      ? 'bg-emerald-500'
+                      : 'bg-[#F59E0B]'
+              }`}
+            />
+            <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Live
+            </span>
+            <span className="truncate font-medium">
+              {sanitizeAnnouncementMessage(activeAnnouncement.message)}
             </span>
           </div>
         ) : null}
@@ -986,10 +1001,10 @@ export function OwnerHubView({
             </span>
             {(
               [
-                {id: 'gold', label: 'Gold Notice', cls: 'border-amber-500/50 bg-amber-500/15 text-amber-600 dark:text-amber-300'},
-                {id: 'cyan', label: 'Info Cyan', cls: 'border-[#00F0FF]/50 bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'},
-                {id: 'rose', label: 'Urgent Red', cls: 'border-red-500/50 bg-red-500/15 text-red-600 dark:text-red-300'},
-                {id: 'emerald', label: 'Green Update', cls: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'},
+                {id: 'gold', label: 'Gold Notice', cls: 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300'},
+                {id: 'cyan', label: 'Info Blue', cls: 'border-sky-500/45 bg-sky-500/12 text-sky-700 dark:text-sky-300'},
+                {id: 'rose', label: 'Urgent Red', cls: 'border-rose-500/45 bg-rose-500/12 text-rose-600 dark:text-rose-300'},
+                {id: 'emerald', label: 'Green Update', cls: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'},
               ] as const
             ).map((t) => (
               <button
@@ -1055,87 +1070,82 @@ export function OwnerHubView({
       <div
         role="tablist"
         aria-label="Owner management sections"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200/80 bg-zinc-100 p-1.5 sm:grid-cols-4 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+        className="flex items-center gap-5 overflow-x-auto border-b border-zinc-200/80 dark:border-white/[0.07]"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mainTab === 'crews'}
-          onClick={() => setMainTab('crews')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
-            mainTab === 'crews'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/55 dark:bg-[#090a0f] dark:text-[#FFB800]'
-              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-          <span className="truncate">Crew</span>
-          {crewPendingTotal > 0 ? (
-            <span className="rounded-md bg-[#FF4D5A] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
-              {crewPendingTotal}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mainTab === 'genres'}
-          onClick={() => setMainTab('genres')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
-            mainTab === 'genres'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#00F0FF]/55 dark:bg-[#090a0f] dark:text-[#00F0FF]'
-              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Tag className="h-4 w-4 shrink-0 text-[#00F0FF]" aria-hidden="true" />
-          <span className="truncate">Genres</span>
-          {genrePendingTotal > 0 ? (
-            <span className="rounded-md bg-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
-              {genrePendingTotal}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mainTab === 'disputes'}
-          onClick={() => setMainTab('disputes')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
-            mainTab === 'disputes'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-red-500/55 dark:bg-[#090a0f] dark:text-red-300'
-              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
-          <span className="truncate">Disputes</span>
-          {disputedRooms.length > 0 ? (
-            <span className="rounded-md bg-red-500 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
-              {disputedRooms.length}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mainTab === 'alerts'}
-          onClick={() => setMainTab('alerts')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
-            mainTab === 'alerts'
-              ? 'bg-white text-zinc-900 shadow-sm dark:border dark:border-[#FFB800]/55 dark:bg-[#090a0f] dark:text-[#FFB800]'
-              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-          }`}
-        >
-          <Bell className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
-          <span className="truncate">Alerts</span>
-          {unreadAlertsCount > 0 ? (
-            <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
-              {unreadAlertsCount}
-            </span>
-          ) : null}
-        </button>
+        {(
+          [
+            {
+              id: 'crews' as const,
+              label: 'Crew',
+              count: crewPendingTotal,
+              icon: ShieldCheck,
+              urgent: false,
+            },
+            {
+              id: 'genres' as const,
+              label: 'Genres',
+              count: genrePendingTotal,
+              icon: Tag,
+              urgent: false,
+            },
+            {
+              id: 'disputes' as const,
+              label: 'Disputes',
+              count: disputedRooms.length,
+              icon: AlertTriangle,
+              urgent: disputedRooms.length > 0,
+            },
+            {
+              id: 'alerts' as const,
+              label: 'Alerts',
+              count: unreadAlertsCount,
+              icon: Bell,
+              urgent: false,
+            },
+          ] as const
+        ).map((tab) => {
+          const selected = mainTab === tab.id;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setMainTab(tab.id)}
+              className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-sm font-semibold transition-colors ${
+                selected
+                  ? 'text-zinc-900 dark:text-white'
+                  : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+              }`}
+            >
+              <Icon
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  selected ? 'text-[var(--aftloz-accent)]' : 'opacity-75'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{tab.label}</span>
+              {tab.count > 0 ? (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                    tab.urgent
+                      ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400'
+                      : 'bg-[#F59E0B]/15 text-amber-700 dark:text-[#F59E0B]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              ) : null}
+              {selected ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                />
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {/* Sub-tab 1: Crew Requests */}

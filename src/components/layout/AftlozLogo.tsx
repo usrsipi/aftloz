@@ -22,16 +22,60 @@ export function AftlozLogo({
         aria-hidden="true"
         className={`${iconSize} shrink-0`}
       >
-        {/* Stylized sharp 'A' */}
-        <path
-          d="M34.5 7L12.5 54H22.2L26.9 43.2H40.8L44.2 54H53.8L38.8 7H34.5ZM30.1 35.8L35.1 23.6L38.7 35.8H30.1Z"
-          fill="currentColor"
-        />
-        {/* Dynamic energy swoosh */}
-        <path
-          d="M6 39.5C18.5 31.8 35.5 29.2 58.5 32.8C44.8 34.4 28.5 37.8 11.2 46.4C8.9 47.5 6.8 44.3 6 39.5Z"
-          fill="var(--aftloz-accent)"
-        />
+        {/* Abstract Audio Handshake: two opposing diagonal bands interlocking via 4 crisp equalizer bars */}
+        <g transform="rotate(32 32 32)">
+          {/* Upper-left incoming trade band */}
+          <rect
+            x="2"
+            y="21.5"
+            width="13"
+            height="7"
+            rx="2.5"
+            fill="currentColor"
+          />
+          {/* Lower-right incoming trade band */}
+          <rect
+            x="49"
+            y="35.5"
+            width="13"
+            height="7"
+            rx="2.5"
+            fill="currentColor"
+          />
+          {/* Interlocking equalizer clasp bars */}
+          <rect
+            x="17.6"
+            y="20"
+            width="4.8"
+            height="19"
+            rx="2.4"
+            fill="currentColor"
+          />
+          <rect
+            x="25.6"
+            y="13"
+            width="4.8"
+            height="34"
+            rx="2.4"
+            fill="currentColor"
+          />
+          <rect
+            x="33.6"
+            y="17"
+            width="4.8"
+            height="34"
+            rx="2.4"
+            fill="#F59E0B"
+          />
+          <rect
+            x="41.6"
+            y="25"
+            width="4.8"
+            height="19"
+            rx="2.4"
+            fill="currentColor"
+          />
+        </g>
       </svg>
       {showWordmark ? (
         <span

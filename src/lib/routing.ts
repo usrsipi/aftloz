@@ -3,6 +3,8 @@ import {isReservedUsername} from './validation';
 
 export type FeedMediaFilter = 'all' | MediaType;
 
+export type LegalSection = 'terms' | 'privacy' | 'dmca';
+
 export type AppRoute =
   | {kind: 'home'}
   | {kind: 'tradez'; mediaTab?: FeedMediaFilter}
@@ -15,7 +17,7 @@ export type AppRoute =
   | {kind: 'profile'}
   | {kind: 'settings'}
   | {kind: 'credits'}
-  | {kind: 'terms'; section?: 'terms' | 'dmca'}
+  | {kind: 'terms'; section?: LegalSection}
   | {kind: 'public-profile'; username: string};
 
 const STATIC_ASSET_EXT_REGEX =
@@ -78,6 +80,9 @@ export function parsePathname(pathname: string): AppRoute {
   if (lower === 'terms' || lower === 'tos' || lower === 'legal') {
     return {kind: 'terms', section: 'terms'};
   }
+  if (lower === 'privacy' || lower === 'privacy-policy') {
+    return {kind: 'terms', section: 'privacy'};
+  }
   if (lower === 'dmca' || lower === 'copyright') {
     return {kind: 'terms', section: 'dmca'};
   }
@@ -125,7 +130,9 @@ export function buildPathForRoute(route: AppRoute): string {
     case 'credits':
       return '/credits';
     case 'terms':
-      return route.section === 'dmca' ? '/dmca' : '/terms';
+      if (route.section === 'privacy') return '/privacy';
+      if (route.section === 'dmca') return '/dmca';
+      return '/terms';
     case 'public-profile':
       return `/${encodeURIComponent(route.username)}`;
   }

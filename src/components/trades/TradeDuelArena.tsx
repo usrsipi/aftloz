@@ -92,7 +92,6 @@ interface TradeDuelArenaProps {
   onTradeCompleted?: () => void;
 }
 
-const MAX_TRADE_OFFERS = 10;
 
 const QUICK_CHAT_CHIPS = [
   '🔥 Fire',
@@ -709,8 +708,7 @@ export function TradeDuelArena({
       !provider ||
       !isRequester ||
       submittingOffer ||
-      !isSampling ||
-      room.attempts_used >= MAX_TRADE_OFFERS
+      !isSampling
     ) {
       return;
     }
@@ -802,8 +800,8 @@ export function TradeDuelArena({
 
       resetOfferUploadState();
       showSuccess(
-        'Demo offer submitted!',
-        `Offer ${room.attempts_used + 1} / ${MAX_TRADE_OFFERS} sent.`,
+        'Demo offer submitted',
+        'Your demo offer has been sent to the trade room.',
       );
       await refreshRoom();
     } catch (err) {
@@ -2167,15 +2165,12 @@ export function TradeDuelArena({
                   </div>
                 </div>
 
-                {/* Partner Offer Card (Offer X / 10) */}
+                {/* Partner Offer Card */}
                 <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
                         Partner Offer
-                      </span>
-                      <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-200">
-                        Offers: {room.attempts_used} / {MAX_TRADE_OFFERS}
                       </span>
                     </div>
 
@@ -2359,13 +2354,9 @@ export function TradeDuelArena({
                     )}
                   </div>
 
-                  {/* Requester Compact Offer Uploader (0:30+ single upload + 15-20s snippet) */}
+                  {/* Requester Compact Offer Uploader */}
                   {isRequester && isSampling ? (
-                    room.attempts_used >= MAX_TRADE_OFFERS ? (
-                      <div className="mt-3 rounded-xl border border-red-500/35 bg-red-500/10 p-2.5 text-center text-xs font-bold text-red-400">
-                        {MAX_TRADE_OFFERS} / {MAX_TRADE_OFFERS} offers used
-                      </div>
-                    ) : cropAudioFile ? (
+                    cropAudioFile ? (
                       <div className="mt-3 border-t border-zinc-200/80 pt-3 dark:border-white/[0.07]">
                         <AudioTrimStudio
                           file={cropAudioFile}
@@ -2426,8 +2417,8 @@ export function TradeDuelArena({
                         className="mt-3 space-y-2 border-t border-zinc-200/80 pt-3 dark:border-white/[0.07]"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-extrabold text-zinc-800 dark:text-zinc-200">
-                            Offer {room.attempts_used + 1} / {MAX_TRADE_OFFERS}
+                          <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                            Send Demo Offer
                           </span>
                           <div className="inline-flex rounded-lg border border-zinc-200/80 bg-zinc-100 p-0.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                             <button

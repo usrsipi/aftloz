@@ -23,7 +23,7 @@ function getAudioContextConstructor(): typeof AudioContext | null {
 
 export function computeWaveformPeaks(
   buffer: AudioBuffer,
-  bars = 96,
+  bars = 120,
 ): number[] {
   const ch0 = buffer.getChannelData(0);
   const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
@@ -39,7 +39,7 @@ export function computeWaveformPeaks(
   for (let i = 0; i < bars; i++) {
     const start = i * samplesPerBar;
     const end = Math.min(totalSamples, start + samplesPerBar);
-    const step = Math.max(1, Math.floor((end - start) / 64));
+    const step = Math.max(1, Math.floor((end - start) / 28));
     let barPeak = 0;
     for (let j = start; j < end; j += step) {
       const s0 = Math.abs(ch0[j]);
@@ -53,7 +53,7 @@ export function computeWaveformPeaks(
 
   return rawPeaks.map((p) => {
     const normalized = p / maxPeak;
-    return Math.max(0.1, Math.min(1, normalized));
+    return Math.max(0.08, Math.min(1, normalized));
   });
 }
 
@@ -73,7 +73,7 @@ export async function decodeAudioForTrim(
     if (!Number.isFinite(duration) || duration <= 0) {
       throw new Error('This audio file appears to be empty.');
     }
-    const peaks = computeWaveformPeaks(audioBuffer, 96);
+    const peaks = computeWaveformPeaks(audioBuffer, 120);
     return {buffer: audioBuffer, peaks, duration};
   } catch (err) {
     const detail = err instanceof Error ? err.message : '';

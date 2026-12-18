@@ -17,6 +17,7 @@ import {
 import {motion} from 'motion/react';
 import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
+import {applyVideoTrimTransform} from '../../lib/cloudinaryUrl';
 import {COVER_THEMES, getCoverThemeOption} from '../../lib/coverThemes';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 import {
@@ -120,6 +121,10 @@ export function DropMediaModal({
   const [cropSourceDuration, setCropSourceDuration] = useState<number | null>(null);
   const [videoTrimFile, setVideoTrimFile] = useState<File | null>(null);
   const [videoTrimDuration, setVideoTrimDuration] = useState<number | null>(null);
+  const [pendingVideoTrim, setPendingVideoTrim] = useState<{
+    startSec: number;
+    endSec: number;
+  } | null>(null);
   const [bgUploadState, setBgUploadState] = useState<BackgroundUploadState>('idle');
   const [uploadedAsset, setUploadedAsset] = useState<CloudinaryUploadResult | null>(null);
 
@@ -177,6 +182,7 @@ export function DropMediaModal({
     setCropSourceDuration(null);
     setVideoTrimFile(null);
     setVideoTrimDuration(null);
+    setPendingVideoTrim(null);
     setUploadedAsset(null);
     setBgUploadState('idle');
     setUploadProgress(0);
@@ -303,6 +309,7 @@ export function DropMediaModal({
       }
 
       if (
+        !pendingVideoTrim &&
         typeof cloudinaryResult.duration === 'number' &&
         Number.isFinite(cloudinaryResult.duration) &&
         cloudinaryResult.duration > MAX_SNIPPET_SECONDS + 1
@@ -362,7 +369,6 @@ export function DropMediaModal({
       }
 
       clearSelectedFile();
-      const nextEpoch = uploadEpochRef.current;
 
       const autoTitle = buildAutoTitleFromFilename(file.name);
       if (autoTitle) {
@@ -390,16 +396,13 @@ export function DropMediaModal({
         return;
       }
 
-      // Short demo (<=20s): upload directly to feed without forcing 30s+ vault upload
+      // Short demo (<=20s): keep locally until user clicks Publish Demo
       setSelectedFile(file);
       setDetectedDuration(dur);
+      setPendingVideoTrim(null);
       if (mediaType === 'video') {
         setVideoPreviewUrl(URL.createObjectURL(file));
       }
-      setBgUploadState('uploading');
-      const promise = startUploadPipeline(file, nextEpoch);
-      bgUploadPromiseRef.current = promise;
-      void promise.catch(() => undefined);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Could not read selected file.';
@@ -549,9 +552,18 @@ export function DropMediaModal({
         98,
       );
 
-      const finalDuration =
-        typeof cloudinaryResult.duration === 'number' &&
-        Number.isFinite(cloudinaryResult.duration)
+      const finalUrl = pendingVideoTrim
+        ? applyVideoTrimTransform(
+            cloudinaryResult.secure_url,
+            pendingVideoTrim.startSec,
+            pendingVideoTrim.endSec,
+          )
+        : cloudinaryResult.secure_url;
+
+      const finalDuration = pendingVideoTrim
+        ? Math.max(1, Math.round(pendingVideoTrim.endSec - pendingVideoTrim.startSec))
+        : typeof cloudinaryResult.duration === 'number' &&
+            Number.isFinite(cloudinaryResult.duration)
           ? Math.round(cloudinaryResult.duration * 10) / 10
           : detectedDuration;
 
@@ -561,7 +573,7 @@ export function DropMediaModal({
         title: parsedForm.data.title,
         description: parsedForm.data.description,
         genre: parsedForm.data.genre,
-        audioUrl: cloudinaryResult.secure_url,
+        audioUrl: finalUrl,
         cloudinaryPublicId: cloudinaryResult.public_id,
         durationSeconds: finalDuration,
         fileSizeBytes: cloudinaryResult.bytes ?? selectedFile.size,
@@ -725,12 +737,13 @@ export function DropMediaModal({
               }
             }}
             onConfirmTrim={(trimmedFile, trimmedDuration, origName) => {
-              const nextEpoch = uploadEpochRef.current;
               setCropSourceFile(null);
               setCropSourceDuration(null);
               setSelectedFile(trimmedFile);
               setDetectedDuration(trimmedDuration);
+              setPendingVideoTrim(null);
               setUploadedAsset(null);
+              setBgUploadState('idle');
               setFormError(null);
               setFailedStep(null);
 
@@ -745,17 +758,13 @@ export function DropMediaModal({
                   return prev;
                 });
               }
-
-              setBgUploadState('uploading');
-              const promise = startUploadPipeline(trimmedFile, nextEpoch);
-              bgUploadPromiseRef.current = promise;
-              void promise.catch(() => undefined);
             }}
           />
         ) : videoTrimFile ? (
           <VideoTrimStudio
             file={videoTrimFile}
             fallbackDuration={videoTrimDuration}
+            deferUpload
             onCancel={() => {
               if (!selectedFile) {
                 clearSelectedFile();
@@ -764,21 +773,16 @@ export function DropMediaModal({
                 setVideoTrimDuration(null);
               }
             }}
-            onConfirmTrim={({trimmedUrl, publicId, bytes, durationSeconds, originalFilename}) => {
+            onConfirmTrimRange={({startSec, endSec, durationSeconds, originalFilename}) => {
               const sourceVid = videoTrimFile;
               setVideoTrimFile(null);
               setVideoTrimDuration(null);
 
               setSelectedFile(sourceVid);
               setDetectedDuration(durationSeconds);
-              setUploadedAsset({
-                secure_url: trimmedUrl,
-                public_id: publicId,
-                bytes,
-                duration: durationSeconds,
-              });
-              setBgUploadState('ready');
-              setUploadProgress(96);
+              setPendingVideoTrim({startSec, endSec});
+              setUploadedAsset(null);
+              setBgUploadState('idle');
               setFormError(null);
               setFailedStep(null);
 

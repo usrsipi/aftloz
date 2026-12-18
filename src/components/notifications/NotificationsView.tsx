@@ -343,17 +343,16 @@ function getBadgeStyle(
     case 'gold':
       return 'aftloz-owner-badge-rainbow text-amber-900 dark:text-amber-300';
     case 'green':
-      return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+      return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
     case 'red':
-      return 'border-[#FF4D5A]/50 bg-[#FF4D5A]/15 text-[#FF4D5A]';
+      return 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-400';
     case 'amber':
-      return 'border-[#FFB800]/45 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]';
+      return 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300';
     case 'violet':
-      return 'border-violet-500/45 bg-violet-500/15 text-violet-700 dark:text-violet-300';
     case 'cyan':
-      return 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]';
+      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-zinc-200';
     default:
-      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
+      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300';
   }
 }
 

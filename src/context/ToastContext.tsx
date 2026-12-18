@@ -52,23 +52,23 @@ function ToastCard({
       role={isError ? 'alert' : 'status'}
       className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border p-3.5 shadow-xl backdrop-blur-md transition-all ${
         isError
-          ? 'border-[#FF4D5A]/60 bg-rose-50/95 text-rose-950 dark:border-[#FF4D5A]/55 dark:bg-[#230e13]/95 dark:text-rose-100'
+          ? 'border-rose-500/40 bg-rose-50/95 text-rose-950 dark:border-rose-500/35 dark:bg-[#191114]/95 dark:text-rose-100'
           : isSuccess
-            ? 'border-teal-500/45 bg-white/95 text-zinc-900 dark:bg-[#101919]/95 dark:text-zinc-100'
+            ? 'border-zinc-200 bg-white/95 text-zinc-900 dark:border-white/[0.09] dark:bg-[#111114]/95 dark:text-zinc-100'
             : isLoading
-              ? 'border-[#00F0FF]/55 bg-white/95 text-zinc-900 dark:bg-[#0d141d]/95 dark:text-zinc-100'
-              : 'border-amber-500/40 bg-white/95 text-zinc-900 dark:bg-[#181611]/95 dark:text-zinc-100'
+              ? 'border-amber-500/35 bg-white/95 text-zinc-900 dark:border-amber-500/30 dark:bg-[#111114]/95 dark:text-zinc-100'
+              : 'border-zinc-200 bg-white/95 text-zinc-900 dark:border-white/[0.09] dark:bg-[#111114]/95 dark:text-zinc-100'
       }`}
     >
       <span className="mt-0.5 shrink-0" aria-hidden="true">
         {isError ? (
-          <AlertCircle className="h-5 w-5 text-[#FF4D5A]" />
+          <AlertCircle className="h-5 w-5 text-rose-500" />
         ) : isSuccess ? (
-          <CheckCircle2 className="h-5 w-5 text-teal-500" />
+          <CheckCircle2 className="h-5 w-5 text-emerald-500" />
         ) : isLoading ? (
-          <Loader2 className="h-5 w-5 animate-spin text-[#00F0FF]" />
+          <Loader2 className="h-5 w-5 animate-spin text-[var(--aftloz-accent)]" />
         ) : (
-          <Info className="h-5 w-5 text-amber-500" />
+          <Info className="h-5 w-5 text-[var(--aftloz-accent)]" />
         )}
       </span>
 
@@ -76,20 +76,20 @@ function ToastCard({
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm font-semibold leading-snug">{item.title}</p>
           {typeof item.progress === 'number' ? (
-            <span className="font-mono text-xs font-bold tabular-nums text-cyan-700 dark:text-[#00F0FF]">
+            <span className="font-mono text-xs font-bold tabular-nums text-[var(--aftloz-accent)]">
               {item.progress}%
             </span>
           ) : null}
         </div>
         {item.message ? (
-          <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+          <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
             {item.message}
           </p>
         ) : null}
         {typeof item.progress === 'number' ? (
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
             <div
-              className="h-full bg-[#00F0FF] transition-[width] duration-150"
+              className="aftloz-accent-bg h-full transition-[width] duration-150"
               style={{width: `${Math.min(100, Math.max(0, item.progress))}%`}}
             />
           </div>

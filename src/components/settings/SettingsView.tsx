@@ -42,7 +42,7 @@ interface SettingsViewProps {
   onOpenSignIn: (reason?: string) => void;
   onNavigateToProfile?: (username: string) => void;
   onOpenSupportModal?: () => void;
-  onOpenTerms?: (section?: 'terms' | 'dmca') => void;
+  onOpenTerms?: (section?: 'terms' | 'privacy' | 'dmca') => void;
 }
 
 const OFFICIAL_SOCIALS = [
@@ -636,10 +636,17 @@ export function SettingsView({
               </button>
               <button
                 type="button"
+                onClick={() => onOpenTerms('privacy')}
+                className="inline-flex items-center gap-1 text-zinc-600 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
+              >
+                <span>Privacy</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onOpenTerms('dmca')}
                 className="inline-flex items-center gap-1 text-zinc-600 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
               >
-                <span>DMCA Policy</span>
+                <span>DMCA</span>
               </button>
             </div>
           ) : null}

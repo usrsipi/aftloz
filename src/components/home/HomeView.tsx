@@ -19,7 +19,6 @@ import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
-import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import type {AppRoute} from '../../lib/routing';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {communityService} from '../../services/communityService';
@@ -308,27 +307,6 @@ export function HomeView({
       .slice(0, 5);
   }, [members]);
 
-  const myOwnTracksCount = useMemo(
-    () =>
-      userId
-        ? tracks.filter(
-            (t) => t.user_id === userId && (!t.provider || !provider || t.provider === provider),
-          ).length
-        : 0,
-    [tracks, userId, provider],
-  );
-
-  const myRank = useMemo(() => {
-    if (!profile) return null;
-    return getRankInfo(
-      calculateMemberPoints({
-        dropsCount: myOwnTracksCount,
-        tradeWinsCount: profile.successful_trades_count ?? 0,
-        streakDays: profile.streak_days ?? 0,
-      }),
-    );
-  }, [profile, myOwnTracksCount]);
-
   // Only show secondary widgets when loading or populated — hide empty placeholders cleanly
   const showRecentVideos =
     (loadingTracks && recentVideos.length === 0) || recentVideos.length > 0;
@@ -355,35 +333,15 @@ export function HomeView({
             Trending Demos
           </h1>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {isSignedIn && profile && myRank ? (
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                <span className="font-mono font-bold tabular-nums text-[var(--aftloz-accent)]">
-                  {Math.max(1, profile.streak_days ?? 1)}d
-                </span>
-                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-                  ·
-                </span>
-                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  {myRank.title}
-                </span>
-                <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-                  ·
-                </span>
-                <span className="font-mono tabular-nums">{myRank.points}pt</span>
-              </div>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-white px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.14] dark:hover:text-white"
-            >
-              <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Live Feed</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-white px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.14] dark:hover:text-white"
+          >
+            <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Live Feed</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
 
         {loadingTracks && trendingDemos.length === 0 ? (

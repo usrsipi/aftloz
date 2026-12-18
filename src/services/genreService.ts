@@ -42,9 +42,10 @@ export const genreService = {
       return [...DEFAULT_GENRES];
     }
 
+    const hiddenGenres = new Set(['troll', 'r19']);
     const dbNames = ((data as GenreRecord[] | null) ?? [])
       .map((g) => g.name.trim())
-      .filter((name) => Boolean(name) && name.toLowerCase() !== 'troll');
+      .filter((name) => Boolean(name) && !hiddenGenres.has(name.toLowerCase()));
 
     if (dbNames.length === 0) {
       return [...DEFAULT_GENRES];

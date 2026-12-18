@@ -35,11 +35,13 @@ function buildTrackWaveBars(trackId: string): number[] {
     seed ^= trackId.charCodeAt(i);
     seed = Math.imul(seed, 16777619);
   }
-  return Array.from({length: 48}, (_, idx) => {
-    const a = Math.sin((idx + (seed & 31)) * 0.65) * 0.34;
-    const b = Math.cos(idx * 1.35 + ((seed >> 5) & 15)) * 0.24;
-    const envelope = 0.38 + 0.28 * Math.sin((idx / 47) * Math.PI);
-    return Math.max(20, Math.min(96, Math.round((a + b + envelope) * 78)));
+  const barCount = 72;
+  return Array.from({length: barCount}, (_, idx) => {
+    const a = Math.sin((idx + (seed & 31)) * 0.52) * 0.36;
+    const b = Math.cos(idx * 1.45 + ((seed >> 5) & 15)) * 0.26;
+    const c = Math.sin(idx * 2.7 + ((seed >> 9) & 7)) * 0.14;
+    const envelope = 0.36 + 0.3 * Math.sin((idx / (barCount - 1)) * Math.PI);
+    return Math.max(14, Math.min(96, Math.round((a + b + c + envelope) * 82)));
   });
 }
 
@@ -176,13 +178,13 @@ export function WaveformPlayer({
     const ws = WaveSurfer.create({
       container,
       url: safeUrl,
-      waveColor: isDarkSurface ? '#32323A' : '#D4D4D8',
+      waveColor: isDarkSurface ? '#2E2E36' : '#D4D4D8',
       progressColor: activeThemeMeta.accentHex,
       cursorColor: 'transparent',
       cursorWidth: 0,
-      barWidth: isCompact ? 2 : 2.5,
-      barGap: isCompact ? 1.5 : 2,
-      barRadius: 2,
+      barWidth: 2,
+      barGap: 2,
+      barRadius: 1,
       height: waveHeight,
       interact: false,
       dragToSeek: false,
@@ -235,7 +237,7 @@ export function WaveformPlayer({
 
   useEffect(() => {
     wavesurferRef.current?.setOptions({
-      waveColor: isDarkSurface ? '#32323A' : '#D4D4D8',
+      waveColor: isDarkSurface ? '#2E2E36' : '#D4D4D8',
       progressColor: activeThemeMeta.accentHex,
       cursorColor: 'transparent',
     });
@@ -389,20 +391,20 @@ export function WaveformPlayer({
         isCompact ? 'min-h-[28px]' : 'min-h-[46px]'
       } ${effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'}`}
     >
-      {/* Subtle dark restrained skeleton bars while WaveSurfer decodes */}
+      {/* Crisp thin vertical waveform bars while WaveSurfer loads */}
       {!waveformReady ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 flex items-center gap-[2px] px-0.5"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-between gap-[2px]"
         >
           {staticWaveBars.map((heightPct, idx) => (
             <span
               key={idx}
-              className="flex-1 rounded-full bg-zinc-200 dark:bg-zinc-800/80"
+              className="w-[2px] flex-1 rounded-[1px] bg-zinc-200 dark:bg-zinc-800"
               style={{
                 height: `${Math.max(
-                  isCompact ? 6 : 10,
-                  Math.round(heightPct * (isCompact ? 0.24 : 0.42)),
+                  isCompact ? 4 : 6,
+                  Math.round(heightPct * (isCompact ? 0.26 : 0.44)),
                 )}px`,
               }}
             />
@@ -438,7 +440,7 @@ export function WaveformPlayer({
       onPointerCancel={() => {
         isScrubbingRef.current = false;
       }}
-      className={`relative flex cursor-pointer touch-none select-none items-center gap-[2px] px-0.5 ${
+      className={`relative flex cursor-pointer touch-none select-none items-center justify-between gap-[2px] ${
         isCompact ? 'h-7' : 'h-11'
       }`}
     >
@@ -448,13 +450,13 @@ export function WaveformPlayer({
         return (
           <span
             key={idx}
-            className={`flex-1 rounded-full transition-colors duration-150 ${
+            className={`w-[2px] flex-1 rounded-[1px] transition-colors duration-150 ${
               isPlayed ? '' : 'bg-zinc-200 dark:bg-zinc-800'
             }`}
             style={{
               height: `${Math.max(
-                isCompact ? 6 : 12,
-                Math.round(heightPct * (isCompact ? 0.24 : 0.42)),
+                isCompact ? 4 : 6,
+                Math.round(heightPct * (isCompact ? 0.26 : 0.44)),
               )}px`,
               backgroundColor: isPlayed ? activeThemeMeta.accentHex : undefined,
             }}
@@ -491,11 +493,7 @@ export function WaveformPlayer({
     return (
       <div
         ref={wrapperRef}
-        className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 transition-colors duration-150 ${
-          isPlaying
-            ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
-            : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]'
-        }`}
+        className="flex items-center gap-2.5 py-1 transition-colors duration-150"
       >
         <motion.button
           type="button"
@@ -513,7 +511,7 @@ export function WaveformPlayer({
           className={`aftloz-touch flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 ${
             isPlaying
               ? 'hover:brightness-105'
-              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700'
+              : 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white/[0.08] dark:text-zinc-100 dark:hover:bg-white/[0.14]'
           }`}
         >
           {isPlaying ? (
@@ -537,14 +535,7 @@ export function WaveformPlayer({
   }
 
   return (
-    <div
-      ref={wrapperRef}
-      className={`rounded-xl border px-3 py-2.5 transition-colors duration-150 ${
-        isPlaying
-          ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
-          : 'border-zinc-200/75 bg-zinc-50/70 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]/80'
-      }`}
-    >
+    <div ref={wrapperRef} className="py-1.5">
       <div className="flex items-center gap-3">
         <motion.button
           type="button"

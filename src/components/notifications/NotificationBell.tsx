@@ -347,17 +347,16 @@ function getBadgeStyle(
     case 'gold':
       return 'aftloz-owner-badge-rainbow text-amber-900 dark:text-amber-300';
     case 'green':
-      return 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+      return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
     case 'red':
-      return 'border-[#FF4D5A]/50 bg-[#FF4D5A]/15 text-[#FF4D5A]';
+      return 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-400';
     case 'amber':
-      return 'border-[#FFB800]/45 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]';
+      return 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300';
     case 'violet':
-      return 'border-violet-500/45 bg-violet-500/15 text-violet-700 dark:text-violet-300';
     case 'cyan':
-      return 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]';
+      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-zinc-200';
     default:
-      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
+      return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300';
   }
 }
 
@@ -812,7 +811,7 @@ export function NotificationBell({
                   type="button"
                   disabled={markingAll}
                   onClick={(e) => void handleMarkAllClick(e)}
-                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/10 disabled:opacity-50 whitespace-nowrap dark:text-[#00F0FF]"
+                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 whitespace-nowrap dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                 >
                   <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Mark all read</span>
@@ -824,7 +823,7 @@ export function NotificationBell({
                 disabled={deletingAll || notifications.length === 0}
                 onClick={(e) => void handleDeleteAllClick(e)}
                 aria-label="Delete all notifications"
-                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:text-zinc-400 dark:hover:text-[#FF4D5A]"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:text-zinc-400 dark:hover:text-rose-400"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Delete All</span>
@@ -836,7 +835,7 @@ export function NotificationBell({
           <div
             role="tablist"
             aria-label="Notification categories"
-            className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 px-3 py-2 dark:border-[#1f2432]"
+            className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 px-3 py-2 dark:border-white/[0.07]"
           >
             {FILTER_TABS.map((tab) => {
               const selected = activeTab === tab.id;
@@ -848,10 +847,10 @@ export function NotificationBell({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     selected
-                      ? 'bg-[#00F0FF]/15 text-cyan-700 dark:text-[#00F0FF]'
-                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-200'
+                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950'
+                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200'
                   }`}
                 >
                   <span>{tab.label}</span>

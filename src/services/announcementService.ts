@@ -13,6 +13,13 @@ export interface OwnerTypingState {
   ownerName?: string;
 }
 
+export function sanitizeAnnouncementMessage(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/^\s*live\s*\([^)]*\)\s*::?\s*/i, '')
+    .trim();
+}
+
 function isMissingAnnouncementInfra(err: {code?: string; message?: string} | null): boolean {
   if (!err) return false;
   const msg = (err.message ?? '').toLowerCase();
@@ -42,7 +49,12 @@ export const announcementService = {
       return null;
     }
 
-    return (data as SiteAnnouncement | null) ?? null;
+    const record = (data as SiteAnnouncement | null) ?? null;
+    if (!record) return null;
+    return {
+      ...record,
+      message: sanitizeAnnouncementMessage(record.message),
+    };
   },
 
   async publishAnnouncement(params: {
@@ -50,8 +62,9 @@ export const announcementService = {
     tone: AnnouncementTone;
     provider: AuthProviderType;
   }): Promise<SiteAnnouncement> {
+    const cleanedMessage = sanitizeAnnouncementMessage(params.message);
     const validated = siteAnnouncementSchema.parse({
-      message: params.message,
+      message: cleanedMessage,
       tone: params.tone,
     });
     const supabase = getSupabaseClient();
@@ -70,7 +83,11 @@ export const announcementService = {
       throw new Error(error.message || 'Could not broadcast announcement.');
     }
 
-    return data as SiteAnnouncement;
+    const created = data as SiteAnnouncement;
+    return {
+      ...created,
+      message: sanitizeAnnouncementMessage(created.message),
+    };
   },
 
   async clearAnnouncements(): Promise<void> {

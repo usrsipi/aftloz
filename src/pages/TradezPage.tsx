@@ -2167,6 +2167,7 @@ export function TradezPage({
                 <Suspense fallback={<LazyTabFallback />}>
                   <TermsView
                     initialSection={route.section}
+                    onSectionChange={(section) => onNavigate({kind: 'terms', section})}
                     onBack={() => onNavigate({kind: 'home'})}
                   />
                 </Suspense>

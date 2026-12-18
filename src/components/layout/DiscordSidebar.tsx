@@ -50,7 +50,7 @@ interface DiscordSidebarProps {
   onOpenSignIn: (reason?: string) => void;
   onOpenSiteFeedback: () => void;
   onOpenSupportModal: () => void;
-  onOpenTerms?: (section?: 'terms' | 'dmca') => void;
+  onOpenTerms?: (section?: 'terms' | 'privacy' | 'dmca') => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -260,26 +260,26 @@ export function DiscordSidebar({
         {/* Dedicated Owner Hub Section (visible ONLY when is_owner === true) */}
         {isOwnerUser ? (
           <>
-            <div className="my-3.5 border-t border-[#FFB800]/25" />
+            <div className="my-3.5 border-t border-zinc-200/70 dark:border-white/[0.07]" />
             <div className="space-y-1">
-              <p className="px-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-[#FFB800]">
-                Owner Control
+              <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+                Owner
               </p>
               <button
                 type="button"
                 onClick={() => handleChannelClick('owner')}
-                className={`flex min-h-[40px] w-full items-center justify-between rounded-xl border px-3 text-xs font-extrabold transition-all ${
+                className={`flex min-h-[38px] w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition-colors ${
                   activeChannel === 'owner'
-                    ? 'border-[#FFB800]/75 bg-gradient-to-r from-[#FFB800]/22 to-amber-500/10 text-amber-900 shadow-[0_0_20px_-8px_rgba(245,158,11,0.55)] dark:text-[#FFB800]'
-                    : 'border-[#FFB800]/30 bg-[#FFB800]/8 text-amber-800 hover:border-[#FFB800]/60 hover:bg-[#FFB800]/16 dark:text-amber-300 dark:hover:text-[#FFB800]'
+                    ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:border-amber-400/30 dark:text-amber-300'
+                    : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-100'
                 }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Crown className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+                  <Crown className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
                   <span className="truncate">Owner Hub</span>
                 </span>
                 {ownerPendingCount > 0 ? (
-                  <span className="rounded-full bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#05080d]">
+                  <span className="rounded-full bg-[#F59E0B] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-zinc-950">
                     {ownerPendingCount > 99 ? '99+' : ownerPendingCount}
                   </span>
                 ) : null}
@@ -290,7 +290,7 @@ export function DiscordSidebar({
       </nav>
 
       {/* Muted Footer Links */}
-      <div className="space-y-0.5 border-t border-zinc-200/70 px-3 py-2 dark:border-white/[0.06]">
+      <div className="space-y-0.5 border-t border-zinc-200/70 px-3 py-2 dark:border-white/[0.07]">
         <button
           type="button"
           onClick={() => {
@@ -320,12 +320,12 @@ export function DiscordSidebar({
             type="button"
             onClick={() => {
               onCloseMobileDrawer();
-              onOpenTerms('dmca');
+              onOpenTerms('terms');
             }}
             className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
           >
             <FileText className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
-            <span className="truncate">Terms &amp; DMCA</span>
+            <span className="truncate">Terms · Privacy · DMCA</span>
           </button>
         ) : null}
       </div>

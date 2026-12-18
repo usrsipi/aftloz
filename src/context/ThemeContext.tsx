@@ -37,7 +37,7 @@ export const AFTLOZ_THEMES: ThemeMeta[] = [
     bgHex: '#09090B',
     surfaceHex: '#111114',
     railHex: '#070709',
-    accentHex: '#E5A93C',
+    accentHex: '#F59E0B',
     accentContrastHex: '#09090B',
     secondaryHex: '#A1A1AA',
   },

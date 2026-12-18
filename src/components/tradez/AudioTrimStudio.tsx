@@ -42,7 +42,7 @@ type DragTarget = 'start' | 'end' | 'window' | 'scrub' | null;
 export function AudioTrimStudio({
   file,
   fallbackDuration,
-  headingLabel = `Select ${MIN_TRIM_SECONDS}s – ${MAX_TRIM_SECONDS}s Feed Snippet`,
+  headingLabel = `Trim ${MIN_TRIM_SECONDS}s – ${MAX_TRIM_SECONDS}s Snippet`,
   onConfirmTrim,
   onCancel,
 }: AudioTrimStudioProps) {
@@ -70,8 +70,9 @@ export function AudioTrimStudio({
   const [loading, setLoading] = useState(true);
   const [decodeError, setDecodeError] = useState<string | null>(null);
 
+  // Single-source integer-second trim state so Start + Cut Length === End always holds cleanly
   const [startSec, setStartSec] = useState(0);
-  const [endSec, setEndSec] = useState(MAX_TRIM_SECONDS);
+  const [clipLengthSec, setClipLengthSec] = useState(MAX_TRIM_SECONDS);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [playheadSec, setPlayheadSec] = useState<number | null>(null);
   const [encoding, setEncoding] = useState(false);
@@ -110,8 +111,9 @@ export function AudioTrimStudio({
       .then((res) => {
         if (!active) return;
         setDecoded(res);
+        const totalWholeSec = Math.max(1, Math.floor(res.duration));
         setStartSec(0);
-        setEndSec(Math.min(MAX_TRIM_SECONDS, res.duration));
+        setClipLengthSec(Math.min(MAX_TRIM_SECONDS, totalWholeSec));
       })
       .catch((err) => {
         if (!active) return;
@@ -131,9 +133,33 @@ export function AudioTrimStudio({
     };
   }, [file, stopPreview]);
 
-  const duration = decoded?.duration ?? fallbackDuration ?? 60;
-  const minClip = Math.min(MIN_TRIM_SECONDS, duration);
-  const clipLength = Math.max(0, endSec - startSec);
+  const rawDuration = decoded?.duration ?? fallbackDuration ?? 60;
+  const durationInt = Math.max(1, Math.floor(rawDuration));
+  const minClip = Math.min(MIN_TRIM_SECONDS, durationInt);
+  const maxClip = Math.min(MAX_TRIM_SECONDS, durationInt);
+
+  const safeClipLength = Math.max(minClip, Math.min(maxClip, clipLengthSec));
+  const safeStartSec = Math.max(
+    0,
+    Math.min(Math.max(0, durationInt - safeClipLength), startSec),
+  );
+  const safeEndSec = Math.min(durationInt, safeStartSec + safeClipLength);
+  const exactDisplayLength = Math.max(0, safeEndSec - safeStartSec);
+
+  const setBounds = useCallback(
+    (nextStart: number, nextEnd: number) => {
+      const clampedStart = Math.max(0, Math.min(Math.max(0, durationInt - minClip), Math.round(nextStart)));
+      const clampedEnd = Math.max(
+        Math.min(durationInt, clampedStart + minClip),
+        Math.min(durationInt, Math.min(clampedStart + maxClip, Math.round(nextEnd))),
+      );
+      const nextLen = Math.max(minClip, Math.min(maxClip, clampedEnd - clampedStart));
+      const finalStart = Math.max(0, Math.min(durationInt - nextLen, clampedStart));
+      setStartSec(finalStart);
+      setClipLengthSec(nextLen);
+    },
+    [durationInt, maxClip, minClip],
+  );
 
   const startPreviewAt = useCallback(
     async (fromSec: number, stopAtSec?: number) => {
@@ -156,16 +182,16 @@ export function AudioTrimStudio({
       source.connect(ctx.destination);
       previewSourceRef.current = source;
 
-      const safeStart = Math.max(0, Math.min(decoded.duration - 0.1, fromSec));
+      const clampedStart = Math.max(0, Math.min(decoded.duration - 0.1, fromSec));
       const targetEnd =
-        typeof stopAtSec === 'number' && stopAtSec > safeStart
+        typeof stopAtSec === 'number' && stopAtSec > clampedStart
           ? Math.min(decoded.duration, stopAtSec)
           : decoded.duration;
-      const cutLen = Math.max(0.25, targetEnd - safeStart);
+      const cutLen = Math.max(0.25, targetEnd - clampedStart);
       const startedAt = ctx.currentTime;
 
       setIsPreviewPlaying(true);
-      setPlayheadSec(safeStart);
+      setPlayheadSec(clampedStart);
 
       source.onended = () => {
         if (previewSourceRef.current === source) {
@@ -173,7 +199,7 @@ export function AudioTrimStudio({
         }
       };
 
-      source.start(0, safeStart, cutLen);
+      source.start(0, clampedStart, cutLen);
 
       let lastPaint = 0;
       const minIntervalMs = isLiteMode ? 90 : 0;
@@ -186,7 +212,7 @@ export function AudioTrimStudio({
         }
         if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
           lastPaint = now;
-          setPlayheadSec(safeStart + elapsed);
+          setPlayheadSec(clampedStart + elapsed);
         }
         rafRef.current = window.requestAnimationFrame(tick);
       };
@@ -201,33 +227,40 @@ export function AudioTrimStudio({
       stopPreview();
       return;
     }
-    await startPreviewAt(startSec, endSec);
+    await startPreviewAt(safeStartSec, safeEndSec);
   };
 
   const applyStartDelta = (delta: number) => {
     stopPreview();
-    setStartSec((prev) => {
-      const maxStart = Math.max(0, endSec - minClip);
-      const minStart = Math.max(0, endSec - MAX_TRIM_SECONDS);
-      return Math.max(minStart, Math.min(maxStart, Number((prev + delta).toFixed(1))));
-    });
+    const targetStart = safeStartSec + delta;
+    // Shift start while keeping end fixed if within [minClip, maxClip], otherwise slide window cleanly
+    const resultingLen = safeEndSec - targetStart;
+    if (targetStart >= 0 && resultingLen >= minClip && resultingLen <= maxClip) {
+      setBounds(targetStart, safeEndSec);
+    } else {
+      const slidStart = Math.max(0, Math.min(durationInt - safeClipLength, targetStart));
+      setStartSec(slidStart);
+    }
   };
 
   const applyEndDelta = (delta: number) => {
     stopPreview();
-    setEndSec((prev) => {
-      const minEnd = Math.min(duration, startSec + minClip);
-      const maxEnd = Math.min(duration, startSec + MAX_TRIM_SECONDS);
-      return Math.max(minEnd, Math.min(maxEnd, Number((prev + delta).toFixed(1))));
-    });
+    const targetEnd = safeEndSec + delta;
+    const resultingLen = targetEnd - safeStartSec;
+    if (targetEnd <= durationInt && resultingLen >= minClip && resultingLen <= maxClip) {
+      setBounds(safeStartSec, targetEnd);
+    } else {
+      const slidEnd = Math.max(safeClipLength, Math.min(durationInt, targetEnd));
+      setStartSec(Math.max(0, slidEnd - safeClipLength));
+    }
   };
 
   const getTimeFromClientX = (clientX: number): number => {
-    if (!trackRef.current || duration <= 0) return 0;
+    if (!trackRef.current || rawDuration <= 0) return 0;
     const rect = trackRef.current.getBoundingClientRect();
     if (rect.width <= 0) return 0;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    return Number((ratio * duration).toFixed(1));
+    return ratio * rawDuration;
   };
 
   const beginDrag = (
@@ -242,8 +275,8 @@ export function AudioTrimStudio({
     dragStateRef.current = {
       target,
       originClientX: e.clientX,
-      originStart: startSec,
-      originEnd: endSec,
+      originStart: safeStartSec,
+      originEnd: safeEndSec,
       hasMoved: false,
     };
     try {
@@ -253,15 +286,15 @@ export function AudioTrimStudio({
     }
     if (target === 'scrub') {
       const targetTime = getTimeFromClientX(e.clientX);
-      void startPreviewAt(targetTime, Math.min(duration, targetTime + MAX_TRIM_SECONDS));
+      void startPreviewAt(targetTime, Math.min(rawDuration, targetTime + MAX_TRIM_SECONDS));
     }
   };
 
   const moveDrag = (e: ReactPointerEvent<HTMLElement>) => {
     const state = dragStateRef.current;
-    if (!state.target || !trackRef.current || duration <= 0) return;
+    if (!state.target || !trackRef.current || durationInt <= 0) return;
 
-    if (Math.abs(e.clientX - state.originClientX) >= 4) {
+    if (Math.abs(e.clientX - state.originClientX) >= 3) {
       state.hasMoved = true;
     }
 
@@ -276,26 +309,29 @@ export function AudioTrimStudio({
     const width = trackRef.current.getBoundingClientRect().width;
     if (width <= 0) return;
 
-    const deltaSec = ((e.clientX - state.originClientX) / width) * duration;
+    const deltaSec = ((e.clientX - state.originClientX) / width) * durationInt;
 
     if (state.target === 'start') {
-      const minStart = Math.max(0, state.originEnd - MAX_TRIM_SECONDS);
+      const minStart = Math.max(0, state.originEnd - maxClip);
       const maxStart = Math.max(0, state.originEnd - minClip);
-      const next = Math.max(minStart, Math.min(maxStart, state.originStart + deltaSec));
-      setStartSec(Number(next.toFixed(1)));
-    } else if (state.target === 'end') {
-      const minEnd = Math.min(duration, state.originStart + minClip);
-      const maxEnd = Math.min(duration, state.originStart + MAX_TRIM_SECONDS);
-      const next = Math.max(minEnd, Math.min(maxEnd, state.originEnd + deltaSec));
-      setEndSec(Number(next.toFixed(1)));
-    } else if (state.target === 'window') {
-      const len = state.originEnd - state.originStart;
-      const clampedStart = Math.max(
-        0,
-        Math.min(duration - len, state.originStart + deltaSec),
+      const nextStart = Math.round(
+        Math.max(minStart, Math.min(maxStart, state.originStart + deltaSec)),
       );
-      setStartSec(Number(clampedStart.toFixed(1)));
-      setEndSec(Number((clampedStart + len).toFixed(1)));
+      setBounds(nextStart, state.originEnd);
+    } else if (state.target === 'end') {
+      const minEnd = Math.min(durationInt, state.originStart + minClip);
+      const maxEnd = Math.min(durationInt, state.originStart + maxClip);
+      const nextEnd = Math.round(
+        Math.max(minEnd, Math.min(maxEnd, state.originEnd + deltaSec)),
+      );
+      setBounds(state.originStart, nextEnd);
+    } else if (state.target === 'window') {
+      const len = Math.max(minClip, Math.min(maxClip, state.originEnd - state.originStart));
+      const clampedStart = Math.round(
+        Math.max(0, Math.min(durationInt - len, state.originStart + deltaSec)),
+      );
+      setStartSec(clampedStart);
+      setClipLengthSec(len);
     }
   };
 
@@ -313,10 +349,10 @@ export function AudioTrimStudio({
 
     if (prevTarget === 'window' && !moved) {
       const clickedSec = getTimeFromClientX(e.clientX);
-      void startPreviewAt(clickedSec, endSec);
+      void startPreviewAt(clickedSec, safeEndSec);
     } else if (prevTarget === 'scrub' && moved) {
       const releaseSec = getTimeFromClientX(e.clientX);
-      void startPreviewAt(releaseSec, Math.min(duration, releaseSec + MAX_TRIM_SECONDS));
+      void startPreviewAt(releaseSec, Math.min(rawDuration, releaseSec + MAX_TRIM_SECONDS));
     }
   };
 
@@ -329,12 +365,12 @@ export function AudioTrimStudio({
     try {
       const res = await sliceAndEncodeAudio(
         decoded.buffer,
-        startSec,
-        endSec,
+        safeStartSec,
+        safeEndSec,
         file.name,
         (pct) => setEncodeProgress(pct),
       );
-      onConfirmTrim(res.file, res.durationSeconds, file.name);
+      onConfirmTrim(res.file, exactDisplayLength || res.durationSeconds, file.name);
     } catch (err) {
       setEncodeError(
         err instanceof Error ? err.message : 'Could not slice audio segment.',
@@ -345,29 +381,29 @@ export function AudioTrimStudio({
     }
   };
 
-  const leftPct = duration > 0 ? Math.min(100, Math.max(0, (startSec / duration) * 100)) : 0;
-  const rightPct = duration > 0 ? Math.min(100, Math.max(0, (endSec / duration) * 100)) : 100;
+  const leftPct = durationInt > 0 ? Math.min(100, Math.max(0, (safeStartSec / durationInt) * 100)) : 0;
+  const rightPct = durationInt > 0 ? Math.min(100, Math.max(0, (safeEndSec / durationInt) * 100)) : 100;
   const widthPct = Math.max(1, rightPct - leftPct);
   const playheadPct =
-    playheadSec !== null && duration > 0
-      ? Math.min(100, Math.max(0, (playheadSec / duration) * 100))
+    playheadSec !== null && rawDuration > 0
+      ? Math.min(100, Math.max(0, (playheadSec / rawDuration) * 100))
       : null;
 
   return (
     <div className="mt-4 space-y-4">
-      <div className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] p-3.5">
-        <div className="flex items-start gap-2.5">
-          <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-200/70 pb-3 dark:border-white/[0.07]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="aftloz-accent-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border">
             <Scissors className="h-4 w-4" aria-hidden="true" />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-zinc-900 dark:text-white">
               {headingLabel}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-zinc-300">
+            <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
               {file.name} · {formatFileSize(file.size)} ·{' '}
-              <span className="font-mono font-bold tabular-nums">
-                {formatAudioTime(duration)}
+              <span className="font-mono font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+                {formatAudioTime(durationInt)}
               </span>
             </p>
           </div>
@@ -375,73 +411,73 @@ export function AudioTrimStudio({
       </div>
 
       {loading ? (
-        <div className="flex h-44 flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+        <div className="flex h-36 flex-col items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
           <Loader2
-            className="h-6 w-6 animate-spin"
+            className="h-5 w-5 animate-spin"
             style={{color: activeThemeMeta.accentHex}}
           />
-          <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-            Building waveform editor...
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Loading waveform...
           </p>
         </div>
       ) : decodeError ? (
-        <div className="space-y-3 rounded-2xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 p-4 text-rose-800 dark:text-rose-200">
+        <div className="space-y-3 rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-rose-800 dark:text-rose-200">
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF4D5A]" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
             <p className="text-xs font-medium leading-relaxed">{decodeError}</p>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex min-h-[40px] items-center rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-[#11141c] dark:text-zinc-100"
+            className="inline-flex min-h-[38px] items-center rounded-lg border border-zinc-300 bg-white px-3.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100"
           >
             Pick Another File
           </button>
         </div>
       ) : decoded ? (
         <>
-          {/* Interactive Waveform Cropper */}
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)]">
+          {/* High-contrast Waveform Trimmer */}
+          <div className="space-y-3">
             <div
               ref={trackRef}
               onPointerDown={(e) => beginDrag('scrub', e)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
-              className="relative flex h-28 w-full cursor-pointer touch-none select-none items-center overflow-hidden rounded-xl border border-zinc-200 bg-white px-1 dark:border-zinc-800 dark:bg-[#080a0f]"
+              className="relative flex h-28 w-full cursor-pointer touch-none select-none items-center overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50 px-1.5 dark:border-white/[0.07] dark:bg-[#09090B]"
             >
-              {/* Waveform Bars */}
-              <div className="pointer-events-none flex h-full w-full items-center gap-[2px]">
+              {/* Crisp high-contrast vertical waveform bars */}
+              <div className="pointer-events-none flex h-full w-full items-center gap-[1.5px]">
                 {decoded.peaks.map((peak, idx) => {
                   const barPct = ((idx + 0.5) / decoded.peaks.length) * 100;
                   const inside = barPct >= leftPct && barPct <= rightPct;
                   return (
                     <div
                       key={idx}
-                      className="flex-1 rounded-full transition-colors"
+                      className="flex-1 rounded-[1px]"
                       style={{
-                        height: `${Math.round(peak * 82)}%`,
+                        height: `${Math.max(10, Math.round(peak * 86))}%`,
                         backgroundColor: inside
                           ? activeThemeMeta.accentHex
                           : activeThemeMeta.isDark
-                            ? '#334155'
-                            : '#CBD5E1',
-                        opacity: inside ? 1 : 0.45,
+                            ? '#27272A'
+                            : '#D4D4D8',
+                        opacity: inside ? 1 : 0.7,
                       }}
                     />
                   );
                 })}
               </div>
 
-              {/* Dimmed outside overlays */}
+              {/* Subtle dimmers outside selected snippet */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 bg-black/35 dark:bg-black/55"
+                className="pointer-events-none absolute inset-y-0 left-0 bg-black/25 dark:bg-black/50"
                 style={{width: `${leftPct}%`}}
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 bg-black/35 dark:bg-black/55"
+                className="pointer-events-none absolute inset-y-0 right-0 bg-black/25 dark:bg-black/50"
                 style={{width: `${Math.max(0, 100 - rightPct)}%`}}
               />
 
@@ -456,20 +492,21 @@ export function AudioTrimStudio({
                   left: `${leftPct}%`,
                   width: `${widthPct}%`,
                   borderColor: activeThemeMeta.accentHex,
+                  backgroundColor: 'rgba(245, 158, 11, 0.06)',
                 }}
-                className="absolute inset-y-0 cursor-grab border-y-2 active:cursor-grabbing"
+                className="absolute inset-y-0 cursor-grab border-y active:cursor-grabbing"
               />
 
-              {/* Playhead Line */}
+              {/* Crisp Playhead */}
               {playheadPct !== null ? (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-[#FFB800] shadow-[0_0_8px_#FFB800]"
+                  className="pointer-events-none absolute inset-y-0 z-20 w-[1.5px] bg-white"
                   style={{left: `${playheadPct}%`}}
                 />
               ) : null}
 
-              {/* Start Handle */}
+              {/* Slim Start Handle (2px visual bar inside wide touch hitbox so peaks stay unobstructed) */}
               <button
                 type="button"
                 aria-label="Drag trim start"
@@ -477,17 +514,21 @@ export function AudioTrimStudio({
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
-                style={{
-                  left: `calc(${leftPct}% - 10px)`,
-                  backgroundColor: activeThemeMeta.accentHex,
-                  color: activeThemeMeta.accentContrastHex,
-                }}
-                className="absolute inset-y-0 z-30 flex w-5 cursor-ew-resize touch-none items-center justify-center rounded-l-lg shadow-md"
+                style={{left: `calc(${leftPct}% - 14px)`}}
+                className="group absolute inset-y-0 z-30 flex w-7 cursor-ew-resize touch-none items-center justify-center bg-transparent focus:outline-none"
               >
-                <span className="h-7 w-1 rounded-full bg-current opacity-85" />
+                <span
+                  style={{backgroundColor: activeThemeMeta.accentHex}}
+                  className="relative flex h-full w-[2.5px] items-center justify-center"
+                >
+                  <span
+                    style={{backgroundColor: activeThemeMeta.accentHex}}
+                    className="h-5 w-1.5 rounded-full shadow-sm transition-transform group-hover:scale-110"
+                  />
+                </span>
               </button>
 
-              {/* End Handle */}
+              {/* Slim End Handle (2px visual bar inside wide touch hitbox so peaks stay unobstructed) */}
               <button
                 type="button"
                 aria-label="Drag trim end"
@@ -495,32 +536,36 @@ export function AudioTrimStudio({
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
-                style={{
-                  left: `calc(${rightPct}% - 10px)`,
-                  backgroundColor: activeThemeMeta.accentHex,
-                  color: activeThemeMeta.accentContrastHex,
-                }}
-                className="absolute inset-y-0 z-30 flex w-5 cursor-ew-resize touch-none items-center justify-center rounded-r-lg shadow-md"
+                style={{left: `calc(${rightPct}% - 14px)`}}
+                className="group absolute inset-y-0 z-30 flex w-7 cursor-ew-resize touch-none items-center justify-center bg-transparent focus:outline-none"
               >
-                <span className="h-7 w-1 rounded-full bg-current opacity-85" />
+                <span
+                  style={{backgroundColor: activeThemeMeta.accentHex}}
+                  className="relative flex h-full w-[2.5px] items-center justify-center"
+                >
+                  <span
+                    style={{backgroundColor: activeThemeMeta.accentHex}}
+                    className="h-5 w-1.5 rounded-full shadow-sm transition-transform group-hover:scale-110"
+                  />
+                </span>
               </button>
             </div>
 
-            {/* Time Readout + Fine Controls */}
-            <div className="mt-3 grid grid-cols-3 items-center gap-2 text-center">
-              <div className="rounded-xl border border-zinc-200 bg-white px-2 py-1.5 dark:border-zinc-800 dark:bg-[#11141c]">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            {/* Clean Synchronized Timestamp Readouts */}
+            <div className="grid grid-cols-3 items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2 py-2.5 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                   Start
                 </p>
-                <p className="font-mono text-xs font-extrabold tabular-nums text-zinc-900 dark:text-white">
-                  {formatAudioTime(startSec)}
+                <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">
+                  {formatAudioTime(safeStartSec)}
                 </p>
-                <div className="mt-1 flex items-center justify-center gap-1">
+                <div className="mt-1.5 flex items-center justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => applyStartDelta(-1)}
                     aria-label="Move start back 1 second"
-                    className="flex h-7 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="flex h-6 w-7 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
@@ -528,41 +573,41 @@ export function AudioTrimStudio({
                     type="button"
                     onClick={() => applyStartDelta(1)}
                     aria-label="Move start forward 1 second"
-                    className="flex h-7 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="flex h-6 w-7 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-zinc-200 bg-white px-2 py-1.5 dark:border-zinc-800 dark:bg-[#11141c]">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <div className="border-x border-zinc-200/70 px-2 dark:border-white/[0.06]">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                   Cut Length
                 </p>
                 <p
-                  className="font-mono text-sm font-extrabold tabular-nums"
+                  className="mt-0.5 font-mono text-sm font-bold tabular-nums"
                   style={{color: activeThemeMeta.accentHex}}
                 >
-                  {formatAudioTime(clipLength)}
+                  {formatAudioTime(exactDisplayLength)}
                 </p>
                 <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
                   {MIN_TRIM_SECONDS}s – {MAX_TRIM_SECONDS}s
                 </p>
               </div>
 
-              <div className="rounded-xl border border-zinc-200 bg-white px-2 py-1.5 dark:border-zinc-800 dark:bg-[#11141c]">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                   End
                 </p>
-                <p className="font-mono text-xs font-extrabold tabular-nums text-zinc-900 dark:text-white">
-                  {formatAudioTime(endSec)}
+                <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">
+                  {formatAudioTime(safeEndSec)}
                 </p>
-                <div className="mt-1 flex items-center justify-center gap-1">
+                <div className="mt-1.5 flex items-center justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => applyEndDelta(-1)}
                     aria-label="Move end back 1 second"
-                    className="flex h-7 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="flex h-6 w-7 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
@@ -570,7 +615,7 @@ export function AudioTrimStudio({
                     type="button"
                     onClick={() => applyEndDelta(1)}
                     aria-label="Move end forward 1 second"
-                    className="flex h-7 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="flex h-6 w-7 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
@@ -578,15 +623,15 @@ export function AudioTrimStudio({
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-center">
+            <div className="flex items-center justify-center">
               <button
                 type="button"
                 onClick={() => void handleTogglePreview()}
-                className="aftloz-touch inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-900 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#11141c] dark:text-zinc-100 dark:hover:bg-zinc-800"
+                className="aftloz-touch inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-900 transition-colors hover:bg-zinc-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-white/[0.05]"
               >
                 {isPreviewPlaying ? (
                   <>
-                    <Square className="h-3.5 w-3.5 fill-current text-[#FF4D5A]" />
+                    <Square className="h-3.5 w-3.5 fill-current text-rose-500" />
                     <span>Stop Preview</span>
                   </>
                 ) : (
@@ -595,7 +640,7 @@ export function AudioTrimStudio({
                       className="h-3.5 w-3.5 fill-current"
                       style={{color: activeThemeMeta.accentHex}}
                     />
-                    <span>Play Cut Preview</span>
+                    <span>Play Preview</span>
                   </>
                 )}
               </button>
@@ -603,7 +648,7 @@ export function AudioTrimStudio({
           </div>
 
           {encodeError ? (
-            <p className="rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200">
+            <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
               {encodeError}
             </p>
           ) : null}
@@ -613,7 +658,7 @@ export function AudioTrimStudio({
               type="button"
               onClick={onCancel}
               disabled={encoding}
-              className="min-h-[44px] rounded-xl px-4 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="min-h-[40px] rounded-xl px-4 text-xs font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
             >
               Pick Different File
             </button>
@@ -625,17 +670,17 @@ export function AudioTrimStudio({
                 backgroundColor: activeThemeMeta.accentHex,
                 color: activeThemeMeta.accentContrastHex,
               }}
-              className="aftloz-touch inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-50"
+              className="aftloz-touch inline-flex min-h-[40px] items-center gap-2 rounded-xl px-5 text-xs font-bold transition-all hover:brightness-105 disabled:opacity-50"
             >
               {encoding ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Preparing stereo audio... {encodeProgress}%</span>
+                  <span>Trimming... {encodeProgress}%</span>
                 </>
               ) : (
                 <>
                   <Scissors className="h-4 w-4" />
-                  <span>Cut &amp; Upload</span>
+                  <span>Confirm Cut</span>
                 </>
               )}
             </button>

@@ -245,43 +245,43 @@ export function getRarityStyle(rarity: AchievementRarity): {
     case 'legendary':
       return {
         label: 'Legendary',
-        accentHex: '#FFB800',
+        accentHex: '#F59E0B',
         badgeClass:
-          'border-[#FFB800]/55 bg-[#FFB800]/15 text-amber-700 dark:text-[#FFB800]',
+          'border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300',
         cardBorderClass:
-          'border-[#FFB800]/65 shadow-[0_0_24px_-8px_rgba(255,184,0,0.48)]',
-        barClass: 'bg-gradient-to-r from-[#FFB800] to-[#FF4D5A]',
+          'border-amber-500/35 dark:border-amber-400/30',
+        barClass: 'bg-amber-500',
       };
     case 'epic':
       return {
         label: 'Epic',
-        accentHex: '#C084FC',
+        accentHex: '#F59E0B',
         badgeClass:
-          'border-purple-500/45 bg-purple-500/15 text-purple-700 dark:text-purple-300',
+          'border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100',
         cardBorderClass:
-          'border-purple-500/55 shadow-[0_0_22px_-8px_rgba(192,132,252,0.45)]',
-        barClass: 'bg-gradient-to-r from-purple-400 to-fuchsia-500',
+          'border-zinc-300 dark:border-white/[0.14]',
+        barClass: 'bg-zinc-900 dark:bg-zinc-100',
       };
     case 'rare':
       return {
         label: 'Rare',
-        accentHex: '#00F0FF',
+        accentHex: '#A1A1AA',
         badgeClass:
-          'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-cyan-800 dark:text-[var(--aftloz-accent)]',
+          'border-zinc-200 bg-zinc-100/80 text-zinc-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300',
         cardBorderClass:
-          'border-[var(--aftloz-accent-border)] shadow-[0_0_20px_-8px_var(--aftloz-glow)]',
-        barClass: 'bg-[var(--aftloz-accent)]',
+          'border-zinc-200 dark:border-white/[0.09]',
+        barClass: 'bg-zinc-600 dark:bg-zinc-300',
       };
     case 'common':
     default:
       return {
         label: 'Common',
-        accentHex: '#10B981',
+        accentHex: '#71717A',
         badgeClass:
-          'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+          'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-400',
         cardBorderClass:
-          'border-emerald-500/45 shadow-[0_0_16px_-8px_rgba(16,185,129,0.35)]',
-        barClass: 'bg-emerald-500',
+          'border-zinc-200 dark:border-white/[0.07]',
+        barClass: 'bg-zinc-500 dark:bg-zinc-400',
       };
   }
 }

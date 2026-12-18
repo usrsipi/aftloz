@@ -73,13 +73,10 @@ function formatCrewTypeLabel(crewType?: CrewType | null): string {
 }
 
 function getCrewTypeBadgeClass(crewType?: CrewType | null): string {
-  if (crewType === 'bass') {
-    return 'border-[#00F0FF]/40 bg-[#00F0FF]/10 text-cyan-700 dark:text-[#00F0FF]';
-  }
   if (crewType === 'siren') {
-    return 'border-[#FFB800]/45 bg-[#FFB800]/12 text-amber-700 dark:text-[#FFB800]';
+    return 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-300';
   }
-  return 'border-purple-500/40 bg-purple-500/12 text-purple-700 dark:text-purple-300';
+  return 'border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-300';
 }
 
 export function CrewsView({

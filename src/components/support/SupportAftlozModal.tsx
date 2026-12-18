@@ -11,7 +11,7 @@ import {
 interface SupportAftlozModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenTerms?: (section?: 'terms' | 'dmca') => void;
+  onOpenTerms?: (section?: 'terms' | 'privacy' | 'dmca') => void;
 }
 
 const COMMUNITY_LINKS = [
