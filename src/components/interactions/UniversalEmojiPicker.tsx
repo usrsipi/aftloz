@@ -77,7 +77,7 @@ export function UniversalEmojiPicker({
           <Suspense
             fallback={
               <div className="flex h-[350px] w-[305px] items-center justify-center text-xs text-zinc-500">
-                <Loader2 className="h-5 w-5 animate-spin text-[#00F0FF]" />
+                <Loader2 className="h-5 w-5 animate-spin text-[var(--aftloz-accent)]" />
               </div>
             }
           >
@@ -96,7 +96,7 @@ export function UniversalEmojiPicker({
         aria-expanded={isOpen}
         className={`aftloz-touch flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors ${
           isOpen
-            ? 'border-[#00F0FF]/60 bg-[#00F0FF]/15 text-cyan-600 dark:text-[#00F0FF]'
+            ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
             : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
         }`}
       >

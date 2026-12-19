@@ -214,7 +214,7 @@ export function DirectEditCrewModal({
                 disabled={saving}
                 value={crewName}
                 onChange={(e) => setCrewName(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
               />
             </div>
 
@@ -234,7 +234,7 @@ export function DirectEditCrewModal({
                 value={crewLocation}
                 onChange={(e) => setCrewLocation(e.target.value)}
                 placeholder="City or area"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
               />
             </div>
           </div>
@@ -260,7 +260,7 @@ export function DirectEditCrewModal({
                     onClick={() => setCrewType(opt.value)}
                     className={`min-h-[42px] rounded-xl border px-2.5 text-xs font-bold transition-colors ${
                       selected
-                        ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                        ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                         : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
                     }`}
                   >
@@ -285,7 +285,7 @@ export function DirectEditCrewModal({
               disabled={saving}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
             />
           </div>
 
@@ -316,7 +316,7 @@ export function DirectEditCrewModal({
             />
             <label
               htmlFor="direct-crew-logo-input"
-              className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 transition-colors hover:border-[#00F0FF]/60 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]"
+              className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3 transition-colors hover:border-[var(--aftloz-accent-border)] dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]"
             >
               {displayedLogo ? (
                 <img
@@ -339,7 +339,7 @@ export function DirectEditCrewModal({
                     : '.jpg, .png, .webp, .gif · Max 8 MB'}
                 </p>
               </div>
-              <span className="text-xs font-semibold text-cyan-600 dark:text-[#00F0FF]">
+              <span className="text-xs font-semibold text-[var(--aftloz-accent)]">
                 Choose
               </span>
             </label>

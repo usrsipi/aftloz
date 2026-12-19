@@ -50,7 +50,7 @@ export function SuspendedScreen({
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-10 dark:bg-[var(--aftloz-bg)]">
-      <div className="w-full max-w-md rounded-2xl border border-[#FF4D5A]/45 bg-white p-6 text-center shadow-2xl dark:bg-[var(--aftloz-surface)] dark:shadow-[0_0_50px_-15px_rgba(255,77,90,0.3)]">
+      <div className="w-full max-w-md rounded-2xl border border-[#FF4D5A]/45 bg-white p-6 text-center shadow-2xl dark:bg-[var(--aftloz-surface)]">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#FF4D5A]/40 bg-[#FF4D5A]/12 text-[#FF4D5A]">
           <ShieldAlert className="h-7 w-7" aria-hidden="true" />
         </div>

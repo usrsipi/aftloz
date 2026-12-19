@@ -303,7 +303,7 @@ export const TRADE_ACHIEVEMENTS: readonly TradeAchievementDefinition[] = [
     emoji: '🤝',
     title: 'First Deal',
     description: 'Complete 1 verified 1v1 trade',
-    accentHex: '#00F0FF',
+    accentHex: '#F59E0B',
   },
   {
     id: 'crate_digger',

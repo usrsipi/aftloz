@@ -138,7 +138,7 @@ export function DiscordSidebar({
           <motion.span
             layoutId={layoutScope}
             transition={{type: 'spring', stiffness: 440, damping: 34, mass: 0.8}}
-            className="aftloz-accent-soft pointer-events-none absolute inset-0 rounded-xl border shadow-[0_0_20px_-8px_var(--aftloz-glow)]"
+            className="aftloz-accent-soft pointer-events-none absolute inset-0 rounded-xl border"
           />
         ) : null}
 

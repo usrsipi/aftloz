@@ -1,5 +1,6 @@
 import type {Session, User} from '@supabase/supabase-js';
 import {
+  Bookmark,
   Check,
   ChevronDown,
   Crown,
@@ -35,6 +36,7 @@ import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
+import {QuickJumpModal} from '../components/layout/QuickJumpModal';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
 import {ProfileView} from '../components/profile/ProfileView';
 import {PublicProfileView} from '../components/profile/PublicProfileView';
@@ -43,6 +45,7 @@ import {AudioTradezList} from '../components/tradez/AudioTradezList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {usePerformance} from '../context/PerformanceContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
+import {useSavedTracks} from '../context/SavedTracksContext';
 import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AchievementStats} from '../lib/achievements';
@@ -74,6 +77,7 @@ import {
   UNDETERMINED_GENRE,
   type AuthProviderType,
   type CommentWithProfile,
+  type CrewSummary,
   type FeedViewMode,
   type KlipyMediaType,
   type MediaType,
@@ -227,6 +231,11 @@ export function TradezPage({
   >(null);
   const [siteFeedbackOpen, setSiteFeedbackOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickSearchCrews, setQuickSearchCrews] = useState<CrewSummary[]>([]);
+  const [savedOnlyFilter, setSavedOnlyFilter] = useState(false);
+  const {savedIds, savedCount, isSaved} = useSavedTracks();
+  const deepLinkHandledRef = useRef(false);
 
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -695,6 +704,7 @@ export function TradezPage({
 
   const handleSelectMediaFilter = useCallback(
     (tab: FeedMediaFilter) => {
+      setSavedOnlyFilter(false);
       setActiveMediaTab(tab);
       klipyAnalytics.trackPageView(`feed:${tab}`);
       onNavigate({kind: 'tradez', mediaTab: tab});
@@ -1245,6 +1255,39 @@ export function TradezPage({
     [user?.id, activeProvider, onNavigate],
   );
 
+  // Cmd/Ctrl+K quick search palette
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+
+  // Lazily fetch approved crews list once when QuickJump opens
+  useEffect(() => {
+    if (!quickSearchOpen || quickSearchCrews.length > 0) return;
+    void crewService
+      .fetchApprovedCrewsList()
+      .then((list) => setQuickSearchCrews(list))
+      .catch(() => undefined);
+  }, [quickSearchOpen, quickSearchCrews.length]);
+
+  // Honor shareable ?track=<id> deep-links on initial load
+  useEffect(() => {
+    if (deepLinkHandledRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const trackId = params.get('track')?.trim();
+    if (!trackId) return;
+    deepLinkHandledRef.current = true;
+    const cleanUrl = `${window.location.pathname}`;
+    window.history.replaceState(null, '', cleanUrl);
+    jumpToTrack(trackId);
+  }, [jumpToTrack]);
+
   const handleSelectNotification = (n: NotificationRecord) => {
     if (isOwnerRequestNotification(n) && profile?.is_owner === true) {
       onNavigate({kind: 'owner'});
@@ -1327,6 +1370,7 @@ export function TradezPage({
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((t) => {
+      if (savedOnlyFilter && !isSaved(t.id)) return false;
       if (activeMediaTab !== 'all' && t.media_type !== activeMediaTab) return false;
       const trackGenre = t.genre?.trim() || UNDETERMINED_GENRE;
       if (selectedGenre !== 'all' && trackGenre !== selectedGenre) return false;
@@ -1339,7 +1383,7 @@ export function TradezPage({
         trackGenre.toLowerCase().includes(q)
       );
     });
-  }, [tracks, activeMediaTab, selectedGenre, searchQuery]);
+  }, [tracks, activeMediaTab, selectedGenre, searchQuery, savedOnlyFilter, isSaved, savedIds]);
 
   const visibleFeedTracks = useMemo(
     () => (isLiteMode ? filteredTracks.slice(0, liteVisibleLimit) : filteredTracks),
@@ -1723,6 +1767,7 @@ export function TradezPage({
           onOpenDrop={handleOpenDrop}
           onOpenProfile={handleOpenOwnProfile}
           onOpenDMs={handleOpenDMInbox}
+          onOpenQuickSearch={() => setQuickSearchOpen(true)}
           onOpenSignIn={openSignInModal}
           onSignOut={onSignOut}
           onMarkNotificationRead={handleMarkNotificationRead}
@@ -2274,16 +2319,39 @@ export function TradezPage({
 
                       <button
                         type="button"
-                        onClick={() => setAutoPlayNext(!autoPlayNext)}
-                        aria-pressed={autoPlayNext}
-                        title="Radio Mode: auto-play next track"
-                        className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all ${
-                          autoPlayNext
-                            ? 'aftloz-accent-soft shadow-[0_0_16px_-6px_var(--aftloz-glow)]'
+                        onClick={() => setSavedOnlyFilter((prev) => !prev)}
+                        aria-pressed={savedOnlyFilter}
+                        title="Show bookmarked demos"
+                        className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors ${
+                          savedOnlyFilter
+                            ? 'aftloz-accent-soft'
                             : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white'
                         }`}
                       >
-                        <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Bookmark
+                          className={`h-3.5 w-3.5 shrink-0 ${savedOnlyFilter ? 'fill-current' : ''}`}
+                          aria-hidden="true"
+                        />
+                        <span className="hidden sm:inline">Saved</span>
+                        {savedCount > 0 ? (
+                          <span className="font-mono text-[11px] tabular-nums opacity-80">
+                            {savedCount}
+                          </span>
+                        ) : null}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setAutoPlayNext(!autoPlayNext)}
+                        aria-pressed={autoPlayNext}
+                        title="Radio Mode: auto-play next track"
+                        className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors ${
+                          autoPlayNext
+                            ? 'aftloz-accent-soft'
+                            : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white'
+                        }`}
+                      >
+                        <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span className="hidden sm:inline">Radio</span>
                       </button>
 
@@ -2348,9 +2416,9 @@ export function TradezPage({
                       type="button"
                       onClick={() => setGenresOpen((prev) => !prev)}
                       aria-expanded={genresOpen}
-                      className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-all ${
+                      className={`inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-xs font-bold transition-colors ${
                         selectedGenre !== 'all' || genresOpen
-                          ? 'aftloz-accent-soft shadow-[0_0_16px_-6px_var(--aftloz-glow)]'
+                          ? 'aftloz-accent-soft'
                           : 'aftloz-card border-zinc-200/80 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.08] dark:text-zinc-200'
                       }`}
                     >
@@ -2493,6 +2561,16 @@ export function TradezPage({
                     highlightedTrackId={highlightedTrackId}
                     expandCommentsTrackId={expandCommentsTrackId}
                     allowCommentLikes
+                    emptyTitle={
+                      savedOnlyFilter && !searchQuery.trim()
+                        ? 'No saved demos yet'
+                        : undefined
+                    }
+                    emptySubtitle={
+                      savedOnlyFilter && !searchQuery.trim()
+                        ? 'Tap the bookmark icon on any demo to save it here for quick replay.'
+                        : undefined
+                    }
                     hasMore={
                       isLiteMode
                         ? filteredTracks.length > liteVisibleLimit ||
@@ -2714,6 +2792,28 @@ export function TradezPage({
             />
           </Suspense>
         ) : null}
+
+        <QuickJumpModal
+          open={quickSearchOpen}
+          onClose={() => setQuickSearchOpen(false)}
+          tracks={tracks}
+          members={members}
+          crews={quickSearchCrews}
+          isSignedIn={Boolean(user)}
+          isOwner={profile?.is_owner === true}
+          onNavigate={onNavigate}
+          onJumpToTrack={(id) => {
+            setSavedOnlyFilter(false);
+            jumpToTrack(id);
+          }}
+          onOpenSavedFeed={() => {
+            setActiveMediaTab('all');
+            setSelectedGenre('all');
+            setSavedOnlyFilter(true);
+            onNavigate({kind: 'tradez', mediaTab: 'all'});
+          }}
+          onOpenSignIn={openSignInModal}
+        />
 
         <ProfilePreviewPopover />
 

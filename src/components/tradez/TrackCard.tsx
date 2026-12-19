@@ -1,8 +1,11 @@
 import {
   ArrowLeftRight,
+  Bookmark,
+  Check,
   Crown,
   Disc3,
   Film,
+  Link2,
   MessageSquare,
   MoreHorizontal,
   Pause,
@@ -17,6 +20,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {usePerformance} from '../../context/PerformanceContext';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
+import {shareOrCopyTrackLink, useSavedTracks} from '../../context/SavedTracksContext';
 import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
@@ -98,15 +102,27 @@ export function TrackCard({
   const {activeTrackId, isPlaying} = useAudioPlayer();
   const {isLiteMode} = usePerformance();
   const popover = useProfilePopover();
-  const {showError} = useToast();
+  const {showError, showSuccess} = useToast();
+  const {isSaved, toggleSaved} = useSavedTracks();
   const isPlayingLive = activeTrackId === track.id && isPlaying;
+  const saved = isSaved(track.id);
 
   const [commentsExpanded, setCommentsExpanded] = useState(autoExpandComments);
   const [compactVideoOpen, setCompactVideoOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (autoExpandComments) {
@@ -217,6 +233,25 @@ export function TrackCard({
       return;
     }
     onOfferTrade?.(track);
+  };
+
+  const handleToggleSave = () => {
+    const added = toggleSaved(track.id);
+    showSuccess(added ? 'Saved to bookmarks' : 'Removed from saved');
+  };
+
+  const handleShareLink = async () => {
+    const result = await shareOrCopyTrackLink(track.id, track.title);
+    if (result === 'copied') {
+      setCopiedLink(true);
+      showSuccess('Link copied', 'Share this demo anywhere.');
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1800);
+    } else if (result === 'shared') {
+      showSuccess('Shared demo link');
+    } else {
+      showError('Could not copy link');
+    }
   };
 
   if (viewMode === 'compact') {
@@ -330,6 +365,38 @@ export function TrackCard({
                   {track.comments.length}
                 </span>
               ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleSave}
+              aria-pressed={saved}
+              aria-label={saved ? 'Remove from saved' : 'Save demo'}
+              title={saved ? 'Saved' : 'Save demo'}
+              className={`flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border transition-colors ${
+                saved
+                  ? 'aftloz-accent-soft'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:text-white'
+              }`}
+            >
+              <Bookmark
+                className={`h-3.5 w-3.5 ${saved ? 'fill-current' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleShareLink()}
+              aria-label="Copy link to demo"
+              title={copiedLink ? 'Copied!' : 'Copy link'}
+              className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:text-white"
+            >
+              {copiedLink ? (
+                <Check className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </button>
 
             {!isOwnPost && onOfferTrade ? (
@@ -780,6 +847,38 @@ export function TrackCard({
                   ? `Comments (${track.comments.length})`
                   : 'Comments'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleSave}
+              aria-pressed={saved}
+              aria-label={saved ? 'Remove from saved' : 'Save demo'}
+              title={saved ? 'Saved' : 'Save demo'}
+              className={`aftloz-touch flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                saved
+                  ? 'aftloz-accent-soft'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white'
+              }`}
+            >
+              <Bookmark
+                className={`h-3.5 w-3.5 ${saved ? 'fill-current' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleShareLink()}
+              aria-label="Copy link to demo"
+              title={copiedLink ? 'Copied!' : 'Copy link'}
+              className="aftloz-touch flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+            >
+              {copiedLink ? (
+                <Check className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>

@@ -894,7 +894,7 @@ export function NotificationBell({
                         entry.hasOwnerActor
                           ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
                           : entry.hasUnread
-                            ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                            ? 'bg-[var(--aftloz-accent-soft)]'
                             : 'opacity-85'
                       }`}
                     >
@@ -943,8 +943,8 @@ export function NotificationBell({
                               aria-label="Unread"
                               className={`h-2 w-2 rounded-full ${
                                 entry.hasOwnerActor
-                                  ? 'bg-[#FFB800] shadow-[0_0_8px_rgba(255,184,0,0.9)]'
-                                  : 'bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]'
+                                  ? 'bg-[#FFB800]'
+                                  : 'bg-[var(--aftloz-accent)]'
                               }`}
                             />
                           ) : null}
@@ -1008,7 +1008,7 @@ export function NotificationBell({
                               <button
                                 type="button"
                                 onClick={() => void onMarkManyRead(entry.unreadIds)}
-                                className="text-[11px] font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
                               >
                                 Mark group read
                               </button>
@@ -1018,7 +1018,7 @@ export function NotificationBell({
                             <button
                               type="button"
                               onClick={() => handleGroupJumpToDrop(entry)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#00F0FF] px-2.5 py-1 text-[11px] font-extrabold text-[#05080d] hover:brightness-110"
+                              className="inline-flex items-center gap-1 rounded-lg bg-[var(--aftloz-accent)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--aftloz-accent-contrast)] hover:brightness-110"
                             >
                               <span>View drop</span>
                               <ArrowRight className="h-3 w-3" />
@@ -1045,7 +1045,7 @@ export function NotificationBell({
                         entry.hasOwnerActor
                           ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
                           : entry.hasUnread
-                            ? 'bg-[#00F0FF]/[0.07] dark:bg-[#141c2b]'
+                            ? 'bg-[var(--aftloz-accent-soft)]'
                             : 'opacity-85'
                       }`}
                     >
@@ -1093,8 +1093,8 @@ export function NotificationBell({
                               aria-label="Unread"
                               className={`h-2 w-2 rounded-full ${
                                 entry.hasOwnerActor
-                                  ? 'bg-[#FFB800] shadow-[0_0_8px_rgba(255,184,0,0.9)]'
-                                  : 'bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]'
+                                  ? 'bg-[#FFB800]'
+                                  : 'bg-[var(--aftloz-accent)]'
                               }`}
                             />
                           ) : null}
@@ -1169,7 +1169,7 @@ export function NotificationBell({
                               <button
                                 type="button"
                                 onClick={() => void onMarkManyRead(entry.unreadIds)}
-                                className="text-[11px] font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                className="text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
                               >
                                 Mark group read
                               </button>
@@ -1179,7 +1179,7 @@ export function NotificationBell({
                             <button
                               type="button"
                               onClick={() => handleGroupJumpToDrop(entry)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#00F0FF] px-2.5 py-1 text-[11px] font-extrabold text-[#05080d] hover:brightness-110"
+                              className="inline-flex items-center gap-1 rounded-lg bg-[var(--aftloz-accent)] px-2.5 py-1 text-[11px] font-extrabold text-[var(--aftloz-accent-contrast)] hover:brightness-110"
                             >
                               <span>{actionLabel}</span>
                               <ArrowRight className="h-3 w-3" />
@@ -1228,7 +1228,7 @@ export function NotificationBell({
                         : isTradePreview
                           ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/5 to-transparent ring-1 ring-inset ring-amber-500/40 hover:from-amber-500/16'
                           : !n.is_read
-                            ? 'bg-[#00F0FF]/[0.07] hover:bg-[#00F0FF]/[0.11] dark:bg-[#141c2b] dark:hover:bg-[#192235]'
+                            ? 'bg-[var(--aftloz-accent-soft)] hover:brightness-105'
                             : 'opacity-80 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
                     }`}
                   >
@@ -1351,8 +1351,8 @@ export function NotificationBell({
                         aria-label="Unread"
                         className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
                           isFounderVip
-                            ? 'bg-[#FFB800] shadow-[0_0_8px_rgba(255,184,0,0.9)]'
-                            : 'bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.9)]'
+                            ? 'bg-[#FFB800]'
+                            : 'bg-[var(--aftloz-accent)]'
                         }`}
                       />
                     ) : null}
@@ -1369,7 +1369,7 @@ export function NotificationBell({
                 setOpen(false);
                 onViewAll();
               }}
-              className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-cyan-700 transition-colors hover:bg-cyan-500/10 dark:text-[#00F0FF]"
+              className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-[var(--aftloz-accent)] transition-colors hover:bg-[var(--aftloz-accent-soft)]"
             >
               <span>View all notifications</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -127,7 +127,7 @@ export function CommentItem({
               ) : null}
               {isVipFounder ? (
                 <Crown
-                  className="h-3 w-3 text-amber-400 drop-shadow-[0_0_5px_rgba(245,158,11,0.8)]"
+                  className="h-3 w-3 text-amber-400"
                   aria-label="Owner"
                 />
               ) : null}

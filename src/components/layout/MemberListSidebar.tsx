@@ -106,7 +106,7 @@ export function MemberListSidebar({
           <span
             aria-label={isOnline ? 'Online' : 'Offline'}
             className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-zinc-50 dark:border-[var(--aftloz-surface)] ${
-              isOnline ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]' : 'bg-zinc-500'
+              isOnline ? 'bg-emerald-400' : 'bg-zinc-500'
             }`}
           />
         </div>
@@ -124,7 +124,7 @@ export function MemberListSidebar({
             </span>
             {isVip ? (
               <Crown
-                className="h-3 w-3 shrink-0 text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.75)]"
+                className="h-3 w-3 shrink-0 text-amber-400"
                 aria-label="Owner"
               />
             ) : null}
@@ -244,7 +244,7 @@ export function MemberListSidebar({
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
             <div>
               <p className="flex items-center gap-1.5 px-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 <span>Online — {onlineMembers.length}</span>
               </p>
               {onlineMembers.length === 0 ? (

@@ -1459,7 +1459,7 @@ export function NotificationsView({
                     <span
                       aria-label="Unread"
                       className={`h-2 w-2 rounded-full ${
-                        isFounderVip || isTradeOfferPreview ? 'bg-[#FFB800]' : 'bg-[#00F0FF]'
+                        isFounderVip || isTradeOfferPreview ? 'bg-[#FFB800]' : 'bg-[var(--aftloz-accent)]'
                       }`}
                     />
                   ) : null}

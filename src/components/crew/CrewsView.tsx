@@ -694,7 +694,7 @@ export function CrewsView({
 
                       <div className="flex shrink-0 items-center gap-2">
                         {crewPoints > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 shadow-[0_0_12px_-4px_rgba(245,158,11,0.55)] dark:text-amber-300">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 dark:text-amber-300">
                             <Trophy className="h-3 w-3 text-amber-400" aria-hidden="true" />
                             {crewPoints}
                           </span>
@@ -797,7 +797,7 @@ export function CrewsView({
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
                       <div className="flex flex-wrap items-center gap-2">
                         {crewPoints > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 shadow-[0_0_14px_-4px_rgba(245,158,11,0.55)] dark:text-amber-300">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 dark:text-amber-300">
                             <Trophy className="h-3 w-3 text-amber-400" aria-hidden="true" />
                             <span>{crewPoints} pts</span>
                           </span>
@@ -882,7 +882,7 @@ export function CrewsView({
                           type="button"
                           disabled={isTimedOut}
                           onClick={() => handleOpenEditRequestModal(crew)}
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[#00F0FF]/50 hover:text-cyan-700 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[#00F0FF]"
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[var(--aftloz-accent)]"
                         >
                           <Pencil className="h-3 w-3" aria-hidden="true" />
                           <span>Request Edit</span>

@@ -38,7 +38,7 @@ export function SiteLimitsBanner({compact = false}: SiteLimitsBannerProps) {
     return (
       <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-[#090a0f]">
         <div className="flex items-center gap-2 font-bold text-zinc-800 dark:text-zinc-200">
-          <Info className="h-3.5 w-3.5 text-cyan-600 dark:text-[#00F0FF]" aria-hidden="true" />
+          <Info className="h-3.5 w-3.5 text-[var(--aftloz-accent)]" aria-hidden="true" />
           <span>Site Limits</span>
         </div>
         <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
@@ -81,7 +81,7 @@ export function SiteLimitsBanner({compact = false}: SiteLimitsBannerProps) {
             >
               <div className="flex items-center gap-2">
                 <Icon
-                  className="h-4 w-4 shrink-0 text-cyan-600 dark:text-[#00F0FF]"
+                  className="h-4 w-4 shrink-0 text-[var(--aftloz-accent)]"
                   aria-hidden="true"
                 />
                 <h3 className="font-display text-xs font-bold text-zinc-900 dark:text-zinc-100">

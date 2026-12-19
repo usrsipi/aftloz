@@ -295,7 +295,7 @@ export function ProfilePreviewPopover() {
         }
         className={`max-h-[calc(100vh-24px)] w-full max-w-[320px] overflow-y-auto overflow-x-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[var(--aftloz-surface)] ${
           isVipOwner
-            ? 'border-amber-500/75 shadow-[0_0_32px_-8px_rgba(245,158,11,0.5)]'
+            ? 'border-amber-500/75'
             : 'border-zinc-200/80 dark:border-white/[0.08]'
         }`}
       >
@@ -350,7 +350,7 @@ export function ProfilePreviewPopover() {
             </div>
 
             {isVipOwner ? (
-              <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-800 shadow-[0_0_14px_-4px_rgba(255,184,0,0.55)] dark:text-amber-300">
+              <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-800 dark:text-amber-300">
                 <Crown className="h-3 w-3 fill-[#FFB800]/40 text-[#FFB800]" aria-hidden="true" />
                 <span>Owner</span>
               </span>
@@ -369,12 +369,12 @@ export function ProfilePreviewPopover() {
               <ProviderBadge provider={targetProvider} compact />
               {isVipOwner ? (
                 <Crown
-                  className="h-4 w-4 shrink-0 text-[#FFB800] drop-shadow-[0_0_6px_rgba(255,184,0,0.8)]"
+                  className="h-4 w-4 shrink-0 text-[#FFB800]"
                   aria-label="Owner"
                 />
               ) : null}
               {resolvedProfile.crew ? (
-                <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-[var(--aftloz-accent)]">
+                <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold text-[var(--aftloz-accent)]">
                   <Users className="h-2.5 w-2.5" aria-hidden="true" />
                   <span>{resolvedProfile.crew.crew_name}</span>
                 </span>
@@ -457,7 +457,7 @@ export function ProfilePreviewPopover() {
                     type="button"
                     disabled={friendBusy}
                     onClick={() => void handleAddFriend()}
-                    className="aftloz-accent-soft flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold text-cyan-800 hover:brightness-110 disabled:opacity-50 dark:text-[var(--aftloz-accent)]"
+                    className="aftloz-accent-soft flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold text-[var(--aftloz-accent)] hover:brightness-110 disabled:opacity-50"
                   >
                     {friendBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

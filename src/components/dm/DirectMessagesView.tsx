@@ -310,7 +310,7 @@ function DirectMessagesInner({
   if (!userId || !provider) {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#00F0FF]/15 text-[#00F0FF]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
           <MessageCircle className="h-6 w-6" aria-hidden="true" />
         </div>
         <h1 className="mt-4 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
@@ -324,7 +324,7 @@ function DirectMessagesInner({
           onClick={() =>
             onOpenSignIn('Sign in with Discord or Google to send direct messages.')
           }
-          className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110"
+          className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--aftloz-accent)] px-5 text-xs font-extrabold text-[var(--aftloz-accent-contrast)] hover:brightness-110"
         >
           <LogIn className="h-4 w-4" aria-hidden="true" />
           <span>Sign In</span>
@@ -474,7 +474,7 @@ function DirectMessagesInner({
         onClick={() => handleSelectThread(partner)}
         className={`aftloz-touch flex min-h-[56px] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
           isSelected
-            ? 'border-[#00F0FF]/45 bg-[#00F0FF]/10'
+            ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
             : 'border-transparent hover:border-zinc-200 hover:bg-zinc-50 dark:hover:border-zinc-800 dark:hover:bg-[var(--aftloz-bg)]'
         }`}
       >
@@ -522,7 +522,7 @@ function DirectMessagesInner({
         {thread.unreadCount > 0 ? (
           <span
             aria-label={`${thread.unreadCount} unread`}
-            className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#00F0FF] shadow-[0_0_8px_rgba(0,240,255,0.8)]"
+            className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--aftloz-accent)]"
           />
         ) : null}
       </button>
@@ -549,7 +549,7 @@ function DirectMessagesInner({
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-[#1f2432]">
           <div className="flex items-center gap-2">
-            <MessageCircle className="h-4 w-4 text-[#00F0FF]" aria-hidden="true" />
+            <MessageCircle className="h-4 w-4 text-[var(--aftloz-accent)]" aria-hidden="true" />
             <h1 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
               Inbox
             </h1>
@@ -595,7 +595,7 @@ function DirectMessagesInner({
               {quickStartFriends.length > 0 ? (
                 <div className="space-y-1">
                   <p className="flex items-center gap-1.5 px-2 pt-1 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    <UserPlus className="h-3 w-3 text-[#00F0FF]" />
+                    <UserPlus className="h-3 w-3 text-[var(--aftloz-accent)]" />
                     <span>Message a Friend</span>
                   </p>
                   {quickStartFriends.map(renderThreadButton)}
@@ -643,7 +643,7 @@ function DirectMessagesInner({
                         onNavigateToProfile(activePartner.username);
                       }
                     }}
-                    className="flex min-w-0 items-center gap-1.5 truncate text-left font-display text-sm font-extrabold text-zinc-900 hover:text-cyan-600 dark:text-white dark:hover:text-[#00F0FF]"
+                    className="flex min-w-0 items-center gap-1.5 truncate text-left font-display text-sm font-extrabold text-zinc-900 hover:text-zinc-600 dark:text-zinc-300 dark:text-white dark:hover:text-[var(--aftloz-accent)]"
                   >
                     <span className="truncate">
                       @{activePartner.username ?? 'member'}
@@ -712,7 +712,7 @@ function DirectMessagesInner({
             <div className="flex-1 overflow-y-auto p-4">
               {loadingMessages ? (
                 <div className="flex h-full items-center justify-center">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#00F0FF]" />
+                  <Loader2 className="h-5 w-5 animate-spin text-[var(--aftloz-accent)]" />
                 </div>
               ) : messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
@@ -768,7 +768,7 @@ function DirectMessagesInner({
                         <div
                           className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words ${
                             mine
-                              ? `bg-[#00F0FF] font-medium text-[#05080d] ${
+                              ? `bg-[var(--aftloz-accent)] font-medium text-[var(--aftloz-accent-contrast)] ${
                                   sameSenderAsNext ? 'rounded-br-md' : ''
                                 }`
                               : `border border-zinc-200 bg-zinc-100 text-zinc-900 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 ${
@@ -807,7 +807,7 @@ function DirectMessagesInner({
                           <span>{formatRelativeTime(msg.created_at)}</span>
                           {isLastSent ? (
                             msg.is_read ? (
-                              <span className="inline-flex items-center gap-0.5 font-bold text-cyan-600 dark:text-[#00F0FF]">
+                              <span className="inline-flex items-center gap-0.5 font-bold text-[var(--aftloz-accent)]">
                                 <CheckCheck className="h-3 w-3" />
                                 <span>Seen</span>
                               </span>
@@ -826,7 +826,7 @@ function DirectMessagesInner({
               )}
 
               {partnerTypingLabel ? (
-                <div className="mt-3 flex items-center gap-2 pl-8 text-xs font-semibold text-cyan-600 dark:text-[#00F0FF]">
+                <div className="mt-3 flex items-center gap-2 pl-8 text-xs font-semibold text-[var(--aftloz-accent)]">
                   <span className="inline-flex gap-0.5">
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:0ms]" />
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:150ms]" />
@@ -887,13 +887,13 @@ function DirectMessagesInner({
                   value={draft}
                   onChange={(e) => handleDraftChange(e.target.value)}
                   placeholder={`Message @${activePartner.username ?? 'member'}...`}
-                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
                 <button
                   type="submit"
                   disabled={sending || (draft.trim().length === 0 && !attachedMedia)}
                   aria-label="Send message"
-                  className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#00F0FF] px-3.5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+                  className="aftloz-touch flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[var(--aftloz-accent)] px-3.5 text-xs font-extrabold text-[var(--aftloz-accent-contrast)] hover:brightness-110 disabled:opacity-50"
                 >
                   {sending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

@@ -24,6 +24,8 @@ interface AudioTradezListProps {
   highlightedTrackId?: string | null;
   expandCommentsTrackId?: string | null;
   allowCommentLikes?: boolean;
+  emptyTitle?: string;
+  emptySubtitle?: string;
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
@@ -68,6 +70,8 @@ export function AudioTradezList({
   highlightedTrackId,
   expandCommentsTrackId,
   allowCommentLikes = false,
+  emptyTitle,
+  emptySubtitle,
   hasMore = false,
   loadingMore = false,
   onLoadMore,
@@ -126,14 +130,15 @@ export function AudioTradezList({
           <Radio className="h-6 w-6" />
         </div>
         <h2 className="mt-4 font-display text-lg font-bold text-zinc-900 dark:text-white">
-          {searchQuery.trim() ? 'No matches' : `No ${labelPlural.toLowerCase()} yet`}
+          {emptyTitle ?? (searchQuery.trim() ? 'No matches' : `No ${labelPlural.toLowerCase()} yet`)}
         </h2>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          {searchQuery.trim()
-            ? 'Clear your filters or search to see everything.'
-            : `Be the first to drop a ${labelSingular}.`}
+          {emptySubtitle ??
+            (searchQuery.trim()
+              ? 'Clear your filters or search to see everything.'
+              : `Be the first to drop a ${labelSingular}.`)}
         </p>
-        {!searchQuery.trim() ? (
+        {!searchQuery.trim() && !emptyTitle ? (
           <button
             type="button"
             disabled={isTimedOut}

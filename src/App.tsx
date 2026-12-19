@@ -7,6 +7,7 @@ import {BassLoaderScreen} from './components/layout/BassLoaderScreen';
 import {MissingEnvScreen} from './components/layout/MissingEnvScreen';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
 import {PerformanceProvider} from './context/PerformanceContext';
+import {SavedTracksProvider} from './context/SavedTracksContext';
 import {ThemeProvider} from './context/ThemeContext';
 import {ToastProvider, useToast} from './context/ToastContext';
 import {buildPathForRoute, parsePathname, type AppRoute} from './lib/routing';
@@ -322,9 +323,11 @@ export default function App() {
     <PerformanceProvider>
       <ThemeProvider>
         <ToastProvider>
-          <AudioPlayerProvider>
-            <AFTLOZShell />
-          </AudioPlayerProvider>
+          <SavedTracksProvider>
+            <AudioPlayerProvider>
+              <AFTLOZShell />
+            </AudioPlayerProvider>
+          </SavedTracksProvider>
         </ToastProvider>
       </ThemeProvider>
     </PerformanceProvider>

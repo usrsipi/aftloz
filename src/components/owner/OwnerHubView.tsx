@@ -1387,7 +1387,7 @@ export function OwnerHubView({
               <div className="space-y-4">
                 {pendingCrewEdits.length > 0 ? (
                   <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-[#00F0FF]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[var(--aftloz-accent)]">
                       Crew Edit Requests ({pendingCrewEdits.length})
                     </p>
                     {pendingCrewEdits.map((editReq) => {
@@ -1400,7 +1400,7 @@ export function OwnerHubView({
                       return (
                         <article
                           key={editReq.id}
-                          className="rounded-2xl border border-[#00F0FF]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                          className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-white p-5 dark:bg-[var(--aftloz-surface)]"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-4">
                             <div className="flex items-start gap-3.5">
@@ -1408,13 +1408,13 @@ export function OwnerHubView({
                                 <img
                                   src={proposedLogoSrc}
                                   alt={`Proposed logo for ${editReq.crew_name}`}
-                                  className="h-16 w-16 shrink-0 rounded-xl border border-[#00F0FF]/50 object-cover"
+                                  className="h-16 w-16 shrink-0 rounded-xl border border-[var(--aftloz-accent-border)] object-cover"
                                 />
                               ) : null}
 
                               <div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-[#00F0FF]/55 bg-[#00F0FF]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[var(--aftloz-accent)]">
                                     <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
                                     <span>Edit Request</span>
                                   </span>
@@ -1438,7 +1438,7 @@ export function OwnerHubView({
                                         applicant.username &&
                                         onNavigateToProfile(applicant.username)
                                       }
-                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--aftloz-accent)] hover:underline"
                                     >
                                       <UserAvatar
                                         username={applicant.username}
@@ -1563,7 +1563,7 @@ export function OwnerHubView({
                                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                                   {loc ? (
                                     <>
-                                      <MapPin className="h-3.5 w-3.5 text-[#00F0FF]" />
+                                      <MapPin className="h-3.5 w-3.5 text-[var(--aftloz-accent)]" />
                                       <span>{loc}</span>
                                       <span>·</span>
                                     </>
@@ -1578,7 +1578,7 @@ export function OwnerHubView({
                                         applicant.username &&
                                         onNavigateToProfile(applicant.username)
                                       }
-                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--aftloz-accent)] hover:underline"
                                     >
                                       <UserAvatar
                                         username={applicant.username}
@@ -1658,7 +1658,7 @@ export function OwnerHubView({
                           className="inline-flex min-h-[38px] items-center gap-2 rounded-xl px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
                         >
                           {selectedInActiveCrewTab.length === activeManageCrews.length ? (
-                            <CheckSquare className="h-4 w-4 text-[#00F0FF]" />
+                            <CheckSquare className="h-4 w-4 text-[var(--aftloz-accent)]" />
                           ) : (
                             <Square className="h-4 w-4 text-zinc-400" />
                           )}
@@ -1779,10 +1779,10 @@ export function OwnerHubView({
                                     onClick={() => toggleSelectCrewId(req.id)}
                                     aria-label={`Select ${req.crew_name}`}
                                     aria-pressed={isChecked}
-                                    className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:text-[#00F0FF] dark:text-zinc-300"
+                                    className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:text-[var(--aftloz-accent)] dark:text-zinc-300"
                                   >
                                     {isChecked ? (
-                                      <CheckSquare className="h-5 w-5 text-[#00F0FF]" />
+                                      <CheckSquare className="h-5 w-5 text-[var(--aftloz-accent)]" />
                                     ) : (
                                       <Square className="h-5 w-5 text-zinc-400" />
                                     )}
@@ -1879,7 +1879,7 @@ export function OwnerHubView({
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/10 px-2 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-[#00F0FF]">
+                              <span className="rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--aftloz-accent)]">
                                 Edit Request
                               </span>
                               <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
@@ -1941,12 +1941,12 @@ export function OwnerHubView({
                 value={newDirectGenre}
                 onChange={(e) => setNewDirectGenre(e.target.value)}
                 placeholder="New genre name..."
-                className="min-h-[40px] min-w-[200px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
+                className="min-h-[40px] min-w-[200px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
               />
               <button
                 type="submit"
                 disabled={addingGenre || !newDirectGenre.trim()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00F0FF] px-4 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--aftloz-accent)] px-4 text-xs font-extrabold text-[var(--aftloz-accent-contrast)] hover:brightness-110 disabled:opacity-50"
               >
                 {addingGenre ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1996,7 +1996,7 @@ export function OwnerHubView({
               onClick={() => setGenreTab('pending')}
               className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
                 genreTab === 'pending'
-                  ? 'border border-[#00F0FF]/55 bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                  ? 'border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
@@ -2023,8 +2023,8 @@ export function OwnerHubView({
             <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
           ) : genreTab === 'pending' ? (
             genrePendingTotal === 0 ? (
-              <div className="rounded-2xl border border-[#00F0FF]/30 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
-                <Tag className="mx-auto h-8 w-8 text-[#00F0FF]" aria-hidden="true" />
+              <div className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+                <Tag className="mx-auto h-8 w-8 text-[var(--aftloz-accent)]" aria-hidden="true" />
                 <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
                   No pending genre requests
                 </p>
@@ -2036,7 +2036,7 @@ export function OwnerHubView({
               <div className="space-y-5">
                 {pendingGenreRequests.length > 0 ? (
                   <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-[#00F0FF]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[var(--aftloz-accent)]">
                       New Genre Requests ({pendingGenreRequests.length})
                     </p>
                     {pendingGenreRequests.map((req) => {
@@ -2045,12 +2045,12 @@ export function OwnerHubView({
                       return (
                         <article
                           key={req.id}
-                          className="rounded-2xl border border-[#00F0FF]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                          className="rounded-2xl border border-[var(--aftloz-accent-border)] bg-white p-5 dark:bg-[var(--aftloz-surface)]"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-4">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-md border border-[#00F0FF]/55 bg-[#00F0FF]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-cyan-800 dark:text-[#00F0FF]">
+                                <span className="rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[var(--aftloz-accent)]">
                                   New Genre
                                 </span>
                                 <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
@@ -2064,7 +2064,7 @@ export function OwnerHubView({
                                     <button
                                       type="button"
                                       onClick={() => onJumpToTrack(req.track_id!)}
-                                      className="font-bold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                      className="font-bold text-[var(--aftloz-accent)] hover:underline"
                                     >
                                       &quot;{req.trackTitle}&quot;
                                     </button>
@@ -2159,7 +2159,7 @@ export function OwnerHubView({
                                   {sug.suggested_genre}
                                 </h3>
                                 {sug.is_new_genre ? (
-                                  <span className="rounded-md border border-[#00F0FF]/45 bg-[#00F0FF]/12 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-[#00F0FF]">
+                                  <span className="rounded-md border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--aftloz-accent)]">
                                     New Genre
                                   </span>
                                 ) : null}
@@ -2175,7 +2175,7 @@ export function OwnerHubView({
                                       sug.trackMediaType ?? undefined,
                                     )
                                   }
-                                  className="font-bold text-cyan-700 hover:underline dark:text-[#00F0FF]"
+                                  className="font-bold text-[var(--aftloz-accent)] hover:underline"
                                 >
                                   &quot;{sug.trackTitle ?? 'View post'}&quot;
                                 </button>{' '}
@@ -2799,7 +2799,7 @@ export function OwnerHubView({
                 <button
                   type="button"
                   onClick={() => void onMarkAllAlertsRead()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-cyan-700 hover:border-[#00F0FF]/50 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-[#00F0FF]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-[var(--aftloz-accent)] hover:border-[var(--aftloz-accent-border)] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
                 >
                   <CheckCheck className="h-3.5 w-3.5" />
                   <span>Mark all read</span>
@@ -2908,7 +2908,7 @@ export function OwnerHubView({
                                 : isSiteAlert
                                   ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                                   : isGenreAlert
-                                    ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-cyan-700 dark:text-[#00F0FF]'
+                                    ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                                     : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
                             }`}
                           >

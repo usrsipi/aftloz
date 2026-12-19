@@ -129,7 +129,7 @@ export function SuggestGenreModal({
                   onClick={() => setSelected(genre)}
                   className={`min-h-[42px] rounded-xl border px-3 text-xs font-bold transition-colors ${
                     active
-                      ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                      ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                       : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                   }`}
                 >
@@ -167,7 +167,7 @@ export function SuggestGenreModal({
                 value={customGenre}
                 onChange={(e) => setCustomGenre(e.target.value)}
                 placeholder="e.g. Island Bass"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
               />
             </div>
           ) : null}

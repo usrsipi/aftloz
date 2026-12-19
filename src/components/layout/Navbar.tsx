@@ -8,6 +8,7 @@ import {
   Music2,
   PanelLeft,
   Plus,
+  Search,
   Users,
 } from 'lucide-react';
 import {motion} from 'motion/react';
@@ -37,6 +38,7 @@ interface NavbarProps {
   onOpenDrop: () => void;
   onOpenProfile: () => void;
   onOpenDMs: () => void;
+  onOpenQuickSearch?: () => void;
   onOpenSignIn: (reason?: string) => void;
   onSignOut: () => Promise<void>;
   onMarkNotificationRead: (id: string) => Promise<void>;
@@ -66,6 +68,7 @@ export function Navbar({
   onOpenDrop,
   onOpenProfile,
   onOpenDMs,
+  onOpenQuickSearch,
   onOpenSignIn,
   onMarkNotificationRead,
   onMarkManyNotificationsRead,
@@ -143,6 +146,22 @@ export function Navbar({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {onOpenQuickSearch ? (
+            <button
+              type="button"
+              onClick={onOpenQuickSearch}
+              aria-label="Quick search (Command K)"
+              title="Quick search (⌘K)"
+              className="flex min-h-[36px] min-w-[36px] items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-2.5 text-xs font-medium text-zinc-500 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:border-white/[0.14] dark:hover:text-zinc-100"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden whitespace-nowrap lg:inline">Search</span>
+              <span className="hidden rounded border border-zinc-200/80 px-1 py-px font-mono text-[10px] text-zinc-400 lg:inline dark:border-white/[0.08]">
+                ⌘K
+              </span>
+            </button>
+          ) : null}
+
           <a
             href="https://discord.gg/3djsa4egSN"
             target="_blank"
@@ -182,15 +201,15 @@ export function Navbar({
               onOpenDMs();
             }}
             aria-label={`Direct Messages${unreadDmsCount > 0 ? ` (${unreadDmsCount} unread)` : ''}`}
-            className={`relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border transition-all ${
+            className={`relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border transition-colors ${
               route.kind === 'messages'
-                ? 'aftloz-accent-soft shadow-[0_0_14px_-4px_var(--aftloz-glow)]'
+                ? 'aftloz-accent-soft'
                 : 'border-zinc-200/80 bg-white/70 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.12]'
             }`}
           >
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             {unreadDmsCount > 0 ? (
-              <span className="aftloz-accent-bg absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums shadow">
+              <span className="aftloz-accent-bg absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
                 {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
               </span>
             ) : null}
@@ -203,9 +222,9 @@ export function Navbar({
             onClick={onToggleMembers}
             aria-label={membersOpen ? 'Hide members & lobby' : 'Show members & lobby'}
             title="Members & Lobby"
-            className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-all ${
+            className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
               membersOpen
-                ? 'aftloz-accent-soft shadow-[0_0_14px_-4px_var(--aftloz-glow)]'
+                ? 'aftloz-accent-soft'
                 : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
             }`}
           >
@@ -218,21 +237,19 @@ export function Navbar({
           {isSignedIn ? (
             <motion.button
               type="button"
-              whileHover={{y: -1}}
               whileTap={{scale: 0.96}}
               onClick={onOpenDrop}
-              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-[0_6px_18px_-6px_var(--aftloz-glow)] transition-all hover:brightness-110"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-opacity hover:opacity-90"
             >
-              <Plus className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
               <span>Drop Demo</span>
             </motion.button>
           ) : (
             <motion.button
               type="button"
-              whileHover={{y: -1}}
               whileTap={{scale: 0.96}}
               onClick={() => onOpenSignIn()}
-              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold shadow-[0_6px_18px_-6px_var(--aftloz-glow)] transition-all hover:brightness-110"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-opacity hover:opacity-90"
             >
               <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign In</span>
@@ -281,7 +298,7 @@ export function Navbar({
                   <motion.span
                     layoutId="mobile-nav-indicator"
                     transition={{type: 'spring', stiffness: 450, damping: 32}}
-                    className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)] shadow-[0_0_8px_var(--aftloz-glow)]"
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)]"
                   />
                 ) : null}
                 <span className="relative">
@@ -311,7 +328,7 @@ export function Navbar({
               <motion.span
                 layoutId="mobile-nav-indicator"
                 transition={{type: 'spring', stiffness: 450, damping: 32}}
-                className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)] shadow-[0_0_8px_var(--aftloz-glow)]"
+                className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--aftloz-accent)]"
               />
             ) : null}
             <UserAvatar

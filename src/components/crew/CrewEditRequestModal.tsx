@@ -261,7 +261,7 @@ export function CrewEditRequestModal({
                     onClick={() => handleFieldChange(opt.value)}
                     className={`min-h-[40px] rounded-xl border px-3 text-xs font-bold transition-colors ${
                       selected
-                        ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                        ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                         : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:border-zinc-700'
                     }`}
                   >
@@ -290,8 +290,8 @@ export function CrewEditRequestModal({
                 htmlFor="crew-edit-logo-input"
                 className={`mt-1.5 flex min-h-[112px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-3 text-center transition-colors ${
                   logoFile
-                    ? 'border-[#00F0FF]/65 bg-[#00F0FF]/5'
-                    : 'border-zinc-300 bg-zinc-50 hover:border-[#00F0FF]/60 dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
+                    ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
+                    : 'border-zinc-300 bg-zinc-50 hover:border-[var(--aftloz-accent-border)] dark:border-zinc-700 dark:bg-[var(--aftloz-bg)]'
                 } ${submitting ? 'pointer-events-none opacity-60' : ''}`}
               >
                 {logoFile && logoPreviewUrl ? (
@@ -309,7 +309,7 @@ export function CrewEditRequestModal({
                         {formatFileSize(logoFile.size)}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-cyan-600 dark:text-[#00F0FF]">
+                    <span className="text-xs font-semibold text-[var(--aftloz-accent)]">
                       Change
                     </span>
                   </div>
@@ -342,7 +342,7 @@ export function CrewEditRequestModal({
                       onClick={() => setProposedCrewType(opt.value)}
                       className={`min-h-[42px] rounded-xl border px-2 text-xs font-bold transition-colors ${
                         selected
-                          ? 'border-[#00F0FF] bg-[#00F0FF]/15 text-cyan-800 dark:text-[#00F0FF]'
+                          ? 'border-[var(--aftloz-accent)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                           : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
                       }`}
                     >
@@ -375,7 +375,7 @@ export function CrewEditRequestModal({
                       ? 'Updated crew bio'
                       : 'Describe the change you want made'
                   }
-                  className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               ) : (
                 <input
@@ -389,7 +389,7 @@ export function CrewEditRequestModal({
                   placeholder={
                     editField === 'crew_name' ? 'Updated crew name' : 'Updated location'
                   }
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               )}
             </div>
@@ -411,7 +411,7 @@ export function CrewEditRequestModal({
               value={reasonNote}
               onChange={(e) => setReasonNote(e.target.value)}
               placeholder="Explain why this detail should be updated..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
             />
             <p className="mt-1 text-right font-mono text-[11px] tabular-nums text-zinc-400">
               {reasonNote.length}/500
@@ -439,7 +439,7 @@ export function CrewEditRequestModal({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[var(--aftloz-accent)] px-5 text-xs font-extrabold text-[var(--aftloz-accent-contrast)] hover:brightness-110 disabled:opacity-50"
             >
               {submitting ? (
                 <>

@@ -228,7 +228,7 @@ export function BannerCropperModal({
 
             <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/20" />
             <div className="pointer-events-none absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
-              <MoveVertical className="h-3.5 w-3.5 text-[#00F0FF]" />
+              <MoveVertical className="h-3.5 w-3.5 text-[var(--aftloz-accent)]" />
               <span>Drag to reposition</span>
             </div>
           </div>
@@ -248,7 +248,7 @@ export function BannerCropperModal({
               value={positionY}
               disabled={saving}
               onChange={(e) => setPositionY(Number(e.target.value))}
-              className="h-2 w-full accent-[#00F0FF] cursor-pointer"
+              className="h-2 w-full accent-[var(--aftloz-accent)] cursor-pointer"
             />
             <span className="w-10 text-right font-mono text-xs font-bold tabular-nums text-zinc-700 dark:text-zinc-300">
               {positionY}%
@@ -268,7 +268,7 @@ export function BannerCropperModal({
               type="button"
               onClick={() => void handleConfirm()}
               disabled={saving}
-              className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[#00F0FF] px-5 text-xs font-extrabold text-[#05080d] shadow-md shadow-[#00F0FF]/20 hover:brightness-110 disabled:opacity-50"
+              className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--aftloz-accent)] px-5 text-xs font-extrabold text-[var(--aftloz-accent-contrast)] shadow-md shadow-sm hover:brightness-110 disabled:opacity-50"
             >
               <Check className="h-4 w-4" />
               <span>{saving ? 'Saving Banner...' : 'Apply & Save Banner'}</span>

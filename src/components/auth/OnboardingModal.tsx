@@ -226,7 +226,7 @@ export function OnboardingModal({
         initial={prefersReducedMotion ? false : {opacity: 0, y: 14, scale: 0.98}}
         animate={{opacity: 1, y: 0, scale: 1}}
         transition={{type: 'spring', stiffness: 360, damping: 28}}
-        className="aftloz-card w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200/80 shadow-2xl dark:border-white/[0.09] dark:shadow-[0_0_55px_-16px_var(--aftloz-glow)]"
+        className="aftloz-card w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200/80 shadow-2xl dark:border-white/[0.09]"
       >
         {/* Live Profile Preview Banner */}
         <div className="relative z-0 h-28 w-full overflow-hidden bg-zinc-900 sm:h-32">

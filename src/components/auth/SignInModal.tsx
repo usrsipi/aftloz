@@ -80,14 +80,14 @@ export function SignInModal({
         initial={prefersReducedMotion ? false : {opacity: 0, y: 18, scale: 0.97}}
         animate={{opacity: 1, y: 0, scale: 1}}
         transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
-        className="w-full rounded-t-3xl border border-zinc-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl sm:max-w-md sm:rounded-2xl dark:border-[#262d3f] dark:bg-[#11141c]/95 dark:shadow-[0_24px_64px_-16px_rgba(0,240,255,0.22)]"
+        className="w-full rounded-t-3xl border border-zinc-200/80 bg-white/95 p-6 shadow-2xl backdrop-blur-xl sm:max-w-md sm:rounded-2xl dark:border-[#262d3f] dark:bg-[#11141c]/95 dark:shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700" />
 
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/10 text-cyan-600 dark:text-[#00F0FF]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
               <Radio className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>

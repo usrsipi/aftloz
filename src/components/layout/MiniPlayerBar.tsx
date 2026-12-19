@@ -1,5 +1,7 @@
 import {
+  Check,
   Disc3,
+  Link2,
   Pause,
   Play,
   Radio,
@@ -7,12 +9,15 @@ import {
   SkipBack,
   SkipForward,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
-import {useEffect, useRef, type PointerEvent as ReactPointerEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {usePerformance} from '../../context/PerformanceContext';
+import {shareOrCopyTrackLink} from '../../context/SavedTracksContext';
+import {useToast} from '../../context/ToastContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isSafeHttpUrl} from '../../lib/validation';
 import {EqualizerBars} from './MotionPrimitives';
@@ -47,10 +52,75 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   } = useAudioPlayer();
 
   const {isLiteMode} = usePerformance();
+  const {showSuccess, showError} = useToast();
   const scrubbingRef = useRef(false);
   const fillRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
   const clockRef = useRef<HTMLSpanElement | null>(null);
+  const lastNonZeroVolumeRef = useRef(defaultVolume > 0 ? defaultVolume : 0.75);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (defaultVolume > 0) {
+      lastNonZeroVolumeRef.current = defaultVolume;
+    }
+  }, [defaultVolume]);
+
+  const handleToggleMute = useCallback(() => {
+    if (defaultVolume > 0) {
+      lastNonZeroVolumeRef.current = defaultVolume;
+      setDefaultVolume(0);
+    } else {
+      setDefaultVolume(lastNonZeroVolumeRef.current > 0 ? lastNonZeroVolumeRef.current : 0.75);
+    }
+  }, [defaultVolume, setDefaultVolume]);
+
+  useEffect(() => {
+    if (!activeTrackId) return;
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (target.isContentEditable) return true;
+      return Boolean(target.closest('[role="textbox"], [contenteditable="true"]'));
+    };
+
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
+
+      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        handleToggleMute();
+      } else if (e.shiftKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        playNext();
+      } else if (e.shiftKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        playPrevious();
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [activeTrackId, togglePlayPause, handleToggleMute, playNext, playPrevious]);
+
+  const handleCopyActiveLink = async () => {
+    if (!activeTrackId) return;
+    const result = await shareOrCopyTrackLink(activeTrackId, activeTrackMeta?.title);
+    if (result === 'copied') {
+      setCopiedLink(true);
+      showSuccess('Link copied');
+      window.setTimeout(() => setCopiedLink(false), 1600);
+    } else if (result === 'shared') {
+      showSuccess('Shared demo link');
+    } else {
+      showError('Could not copy link');
+    }
+  };
 
   const themeOpt = getCoverThemeOption(activeTrackMeta?.coverTheme);
   const safeCover = isSafeHttpUrl(activeTrackMeta?.coverUrl)
@@ -284,9 +354,23 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                 </button>
 
                 <div className="group/mini-vol relative flex items-center">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-400 transition-colors group-hover/mini-vol:border-[var(--aftloz-accent-border)] group-hover/mini-vol:text-[var(--aftloz-accent)] dark:border-white/[0.08]">
-                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    aria-label={defaultVolume === 0 ? 'Unmute audio (M)' : 'Mute audio (M)'}
+                    title={defaultVolume === 0 ? 'Unmute (M)' : 'Mute (M)'}
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
+                      defaultVolume === 0
+                        ? 'border-rose-500/40 bg-rose-500/10 text-rose-500'
+                        : 'border-zinc-200/80 text-zinc-400 group-hover/mini-vol:border-[var(--aftloz-accent-border)] group-hover/mini-vol:text-[var(--aftloz-accent)] dark:border-white/[0.08]'
+                    }`}
+                  >
+                    {defaultVolume === 0 ? (
+                      <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
                   <div className="pointer-events-none absolute bottom-full right-0 translate-y-1 pb-2 opacity-0 transition-all duration-150 group-hover/mini-vol:pointer-events-auto group-hover/mini-vol:translate-y-0 group-hover/mini-vol:opacity-100 group-focus-within/mini-vol:pointer-events-auto group-focus-within/mini-vol:translate-y-0 group-focus-within/mini-vol:opacity-100">
                     <div className="aftloz-glass flex items-center rounded-xl border border-zinc-200/90 px-2.5 py-2 dark:border-white/[0.1]">
                       <input
@@ -302,6 +386,20 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                     </div>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyActiveLink()}
+                  aria-label="Copy link to playing demo"
+                  title={copiedLink ? 'Copied!' : 'Copy link'}
+                  className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                >
+                  {copiedLink ? (
+                    <Check className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
 
                 <button
                   type="button"

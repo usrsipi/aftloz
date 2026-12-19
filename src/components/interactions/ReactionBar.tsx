@@ -64,8 +64,8 @@ export function ReactionBar({
         const label = isLike ? 'Like' : 'Dislike';
 
         const activeStyle = isLike
-          ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-700 shadow-[0_0_16px_-6px_rgba(16,185,129,0.45)] dark:text-emerald-300'
-          : 'border-rose-500/50 bg-rose-500/12 text-rose-700 shadow-[0_0_16px_-6px_rgba(244,63,94,0.4)] dark:text-rose-300';
+          ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+          : 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300';
 
         const inactiveStyle =
           'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:border-white/[0.18] dark:hover:bg-white/[0.05] dark:hover:text-white';

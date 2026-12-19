@@ -260,7 +260,7 @@ export function SocialLinksEditor({
             onClearFormError();
           }}
           placeholder="Your sound, island, or crew..."
-          className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#00F0FF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+          className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
         />
       </div>
 
@@ -282,7 +282,7 @@ export function SocialLinksEditor({
             onBlur={() => validateField('youtubeUrl', youtubeUrl)}
             placeholder="youtube.com/@name or @name"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
-              fieldErrors.youtubeUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+              fieldErrors.youtubeUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
           {fieldErrors.youtubeUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.youtubeUrl}</p> : null}
@@ -305,7 +305,7 @@ export function SocialLinksEditor({
             onBlur={() => validateField('tiktokUrl', tiktokUrl)}
             placeholder="tiktok.com/@name or @name"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
-              fieldErrors.tiktokUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+              fieldErrors.tiktokUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
           {fieldErrors.tiktokUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.tiktokUrl}</p> : null}
@@ -328,7 +328,7 @@ export function SocialLinksEditor({
             onBlur={() => validateField('instagramUrl', instagramUrl)}
             placeholder="instagram.com/name or @name"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
-              fieldErrors.instagramUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+              fieldErrors.instagramUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
           {fieldErrors.instagramUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.instagramUrl}</p> : null}
@@ -351,7 +351,7 @@ export function SocialLinksEditor({
             onBlur={() => validateField('discordHandle', discordHandle)}
             placeholder="username or discord.gg/..."
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
-              fieldErrors.discordHandle ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+              fieldErrors.discordHandle ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
           {fieldErrors.discordHandle ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.discordHandle}</p> : null}
@@ -374,7 +374,7 @@ export function SocialLinksEditor({
             onBlur={() => validateField('robloxUrl', robloxUrl)}
             placeholder="roblox.com/users/123456/profile or username"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
-              fieldErrors.robloxUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[#00F0FF] dark:border-zinc-800'
+              fieldErrors.robloxUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
           {fieldErrors.robloxUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.robloxUrl}</p> : null}
@@ -382,13 +382,13 @@ export function SocialLinksEditor({
       </div>
 
       {uploadProgress !== null ? (
-        <div className="rounded-xl border border-[#00F0FF]/35 bg-[#00F0FF]/5 p-3">
+        <div className="rounded-xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] p-3">
           <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
             <span>Uploading banner...</span>
             <span className="font-mono tabular-nums">{uploadProgress}%</span>
           </div>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-            <div className="h-full bg-[#00F0FF] transition-[width] duration-150" style={{width: `${uploadProgress}%`}} />
+            <div className="h-full bg-[var(--aftloz-accent)] transition-[width] duration-150" style={{width: `${uploadProgress}%`}} />
           </div>
         </div>
       ) : null}
