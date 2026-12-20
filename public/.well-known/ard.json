@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "name": "Aftloz",
+  "description": "All For The Love Of Zounds — community audio and video demo tradez hub for the Polynesian and Pasifika music scene.",
+  "url": "https://aftloz.usrsipi.workers.dev/",
+  "resources": [
+    {
+      "name": "Home",
+      "url": "https://aftloz.usrsipi.workers.dev/",
+      "type": "webpage",
+      "description": "Trending demo clips, recent videos, tradez, crews, new members, and live Lobby Chat."
+    },
+    {
+      "name": "llms.txt",
+      "url": "https://aftloz.usrsipi.workers.dev/llms.txt",
+      "type": "documentation",
+      "description": "Concise platform summary for AI agents and automated browsers."
+    },
+    {
+      "name": "robots.txt",
+      "url": "https://aftloz.usrsipi.workers.dev/robots.txt",
+      "type": "policy",
+      "description": "Crawler access rules."
+    }
+  ]
+}

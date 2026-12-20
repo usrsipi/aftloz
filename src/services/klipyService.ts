@@ -80,7 +80,7 @@ function pickVariantUrl(bucket: RawKlipySizeBucket): string | null {
   if (typeof bucket === 'string') {
     return isSafeHttpUrl(bucket) ? bucket : null;
   }
-  const formatPriority = ['gif', 'webp', 'png', 'jpg', 'jpeg'];
+  const formatPriority = ['webp', 'gif', 'png', 'jpg', 'jpeg'];
   for (const fmt of formatPriority) {
     const entry = bucket[fmt];
     if (typeof entry === 'string' && isSafeHttpUrl(entry)) return entry;
@@ -140,9 +140,9 @@ function mapKlipyItems(rawList: unknown, mediaType: KlipyMediaType): KlipyMediaI
       pickVariantUrl(item.file?.xs) ??
       pickVariantUrl(item.file?.md);
     const shareUrl =
-      pickVariantUrl(item.file?.md) ??
-      pickVariantUrl(item.file?.hd) ??
       pickVariantUrl(item.file?.sm) ??
+      pickVariantUrl(item.file?.md) ??
+      pickVariantUrl(item.file?.xs) ??
       previewUrl;
 
     if (!previewUrl || !shareUrl) continue;

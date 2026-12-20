@@ -336,6 +336,9 @@ export function LobbyChatPanel({
               <img
                 src={attachedMedia.url}
                 alt={attachedMedia.title}
+                width={32}
+                height={32}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="h-8 w-8 shrink-0 rounded-lg object-cover"
               />

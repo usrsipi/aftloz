@@ -28,7 +28,6 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import {SignInModal} from '../components/auth/SignInModal';
 import {HomeView} from '../components/home/HomeView';
 import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
@@ -36,7 +35,6 @@ import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
-import {AudioTradezList} from '../components/tradez/AudioTradezList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {usePerformance} from '../context/PerformanceContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
@@ -168,6 +166,16 @@ const SettingsView = lazy(() =>
 const QuickJumpModal = lazy(() =>
   import('../components/layout/QuickJumpModal').then((m) => ({
     default: m.QuickJumpModal,
+  })),
+);
+const AudioTradezList = lazy(() =>
+  import('../components/tradez/AudioTradezList').then((m) => ({
+    default: m.AudioTradezList,
+  })),
+);
+const SignInModal = lazy(() =>
+  import('../components/auth/SignInModal').then((m) => ({
+    default: m.SignInModal,
   })),
 );
 
@@ -773,16 +781,13 @@ export function TradezPage({
       setFeedError(null);
 
       try {
-        const [page, remoteCounts] = await Promise.all([
-          tradezService.fetchTracksFeedPage({
-            currentUserId: user?.id ?? null,
-            currentProvider: activeProvider,
-            mediaType: tab,
-            limit: feedPageSize,
-            offset: 0,
-          }),
-          tradezService.fetchMediaCounts().catch(() => null),
-        ]);
+        const page = await tradezService.fetchTracksFeedPage({
+          currentUserId: user?.id ?? null,
+          currentProvider: activeProvider,
+          mediaType: tab,
+          limit: feedPageSize,
+          offset: 0,
+        });
 
         loadedTabsRef.current.add(tab);
         setTracks((prev) => {
@@ -798,8 +803,22 @@ export function TradezPage({
           return merged;
         });
         setHasMoreByTab((prev) => ({...prev, [tab]: page.hasMore}));
-        if (remoteCounts) {
-          setMediaCounts(remoteCounts);
+
+        if (tab === 'all' && !page.hasMore) {
+          let audioCount = 0;
+          let videoCount = 0;
+          for (const t of page.tracks) {
+            if (t.media_type === 'video') videoCount += 1;
+            else audioCount += 1;
+          }
+          setMediaCounts({audio: audioCount, video: videoCount});
+        } else {
+          void tradezService
+            .fetchMediaCounts()
+            .then((remoteCounts) => {
+              if (remoteCounts) setMediaCounts(remoteCounts);
+            })
+            .catch(() => undefined);
         }
       } catch (err) {
         const msg =
@@ -2577,51 +2596,53 @@ export function TradezPage({
                     </AnimatePresence>
                   </div>
 
-                  <AudioTradezList
-                    tracks={visibleFeedTracks}
-                    loading={loadingFeed}
-                    error={feedError}
-                    searchQuery={searchQuery}
-                    currentUserId={user?.id ?? null}
-                    currentProvider={activeProvider}
-                    isOwner={profile?.is_owner === true}
-                    isTimedOut={timeoutInfo.timedOut}
-                    mediaFilter={activeMediaTab}
-                    viewMode={viewMode}
-                    highlightedTrackId={highlightedTrackId}
-                    expandCommentsTrackId={expandCommentsTrackId}
-                    allowCommentLikes
-                    emptyTitle={
-                      savedOnlyFilter && !searchQuery.trim()
-                        ? 'No saved demos yet'
-                        : undefined
-                    }
-                    emptySubtitle={
-                      savedOnlyFilter && !searchQuery.trim()
-                        ? 'Tap the bookmark icon on any demo to save it here for quick replay.'
-                        : undefined
-                    }
-                    hasMore={
-                      isLiteMode
-                        ? filteredTracks.length > liteVisibleLimit ||
-                          hasMoreByTab[activeMediaTab]
-                        : hasMoreByTab[activeMediaTab]
-                    }
-                    loadingMore={loadingMore}
-                    onLoadMore={() => void handleLoadMore()}
-                    onRetry={() => void loadFeed(activeMediaTab, false)}
-                    onOpenDrop={handleOpenDrop}
-                    onToggleReaction={handleToggleReaction}
-                    onAddComment={handleAddComment}
-                    onDeleteComment={handleDeleteComment}
-                    onToggleCommentLike={handleToggleCommentLike}
-                    onEditTrack={handleOpenEditTrack}
-                    onDeleteTrack={handleDeleteTrack}
-                    onSuggestGenre={handleOpenSuggestGenre}
-                    onOfferTrade={handleOfferTrade}
-                    onNavigateToProfile={navigateToProfile}
-                    onRequireSignIn={openSignInModal}
-                  />
+                  <Suspense fallback={<LazyTabFallback />}>
+                    <AudioTradezList
+                      tracks={visibleFeedTracks}
+                      loading={loadingFeed}
+                      error={feedError}
+                      searchQuery={searchQuery}
+                      currentUserId={user?.id ?? null}
+                      currentProvider={activeProvider}
+                      isOwner={profile?.is_owner === true}
+                      isTimedOut={timeoutInfo.timedOut}
+                      mediaFilter={activeMediaTab}
+                      viewMode={viewMode}
+                      highlightedTrackId={highlightedTrackId}
+                      expandCommentsTrackId={expandCommentsTrackId}
+                      allowCommentLikes
+                      emptyTitle={
+                        savedOnlyFilter && !searchQuery.trim()
+                          ? 'No saved demos yet'
+                          : undefined
+                      }
+                      emptySubtitle={
+                        savedOnlyFilter && !searchQuery.trim()
+                          ? 'Tap the bookmark icon on any demo to save it here for quick replay.'
+                          : undefined
+                      }
+                      hasMore={
+                        isLiteMode
+                          ? filteredTracks.length > liteVisibleLimit ||
+                            hasMoreByTab[activeMediaTab]
+                          : hasMoreByTab[activeMediaTab]
+                      }
+                      loadingMore={loadingMore}
+                      onLoadMore={() => void handleLoadMore()}
+                      onRetry={() => void loadFeed(activeMediaTab, false)}
+                      onOpenDrop={handleOpenDrop}
+                      onToggleReaction={handleToggleReaction}
+                      onAddComment={handleAddComment}
+                      onDeleteComment={handleDeleteComment}
+                      onToggleCommentLike={handleToggleCommentLike}
+                      onEditTrack={handleOpenEditTrack}
+                      onDeleteTrack={handleDeleteTrack}
+                      onSuggestGenre={handleOpenSuggestGenre}
+                      onOfferTrade={handleOfferTrade}
+                      onNavigateToProfile={navigateToProfile}
+                      onRequireSignIn={openSignInModal}
+                    />
+                  </Suspense>
                 </section>
               )}
                 </motion.div>
@@ -2851,13 +2872,17 @@ export function TradezPage({
 
         <ProfilePreviewPopover />
 
-        <SignInModal
-          isOpen={!user && signInModalOpen}
-          reason={signInReason}
-          authError={authError}
-          onDismissAuthError={onDismissAuthError}
-          onClose={() => setSignInModalOpen(false)}
-        />
+        {!user && signInModalOpen ? (
+          <Suspense fallback={null}>
+            <SignInModal
+              isOpen
+              reason={signInReason}
+              authError={authError}
+              onDismissAuthError={onDismissAuthError}
+              onClose={() => setSignInModalOpen(false)}
+            />
+          </Suspense>
+        ) : null}
     </ProfilePopoverProvider>
   );
 }

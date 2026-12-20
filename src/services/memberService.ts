@@ -169,7 +169,6 @@ export const memberService = {
       }
       if (typeof window !== 'undefined') {
         window.addEventListener('pagehide', handlePageHide);
-        window.addEventListener('beforeunload', handlePageHide);
         window.addEventListener('pageshow', handlePageShow);
       }
 
@@ -195,7 +194,6 @@ export const memberService = {
         }
         if (typeof window !== 'undefined') {
           window.removeEventListener('pagehide', handlePageHide);
-          window.removeEventListener('beforeunload', handlePageHide);
           window.removeEventListener('pageshow', handlePageShow);
         }
         try {

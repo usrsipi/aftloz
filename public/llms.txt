@@ -1,0 +1,17 @@
+# Aftloz
+
+> All For The Love Of Zounds — community audio and video demo tradez hub for the Polynesian and Pasifika music scene.
+
+Aftloz connects Pasifika producers, engineers, and DJs to share short audio/video demo clips, coordinate direct demo trades, organize crews, and chat in a live community lobby.
+
+## Public Pages & Features
+
+- [Home](https://aftloz.usrsipi.workers.dev/): Trending demo clips, recent videos, active tradez, crew rankings, new members, and live Lobby Chat.
+- [Live Feed](https://aftloz.usrsipi.workers.dev/): Filterable audio and video demo drops with waveform previews and community reactions.
+- [Community Crew](https://aftloz.usrsipi.workers.dev/): Browse approved Pasifika music crews and leaderboards.
+- [Trades](https://aftloz.usrsipi.workers.dev/): Coordinate member-to-member demo trade requests.
+- [Siren Battles](https://aftloz.usrsipi.workers.dev/): Upcoming 3-Band Audio Isolator and live 1v1 battle arena.
+
+## Community & Support
+
+- Discord: https://discord.gg/3djsa4egSN

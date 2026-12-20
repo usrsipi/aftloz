@@ -7,9 +7,9 @@ export function BassLoaderScreen() {
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--aftloz-bg,#09090B)] px-4 text-zinc-900 dark:text-white">
       <motion.div
-        initial={prefersReducedMotion ? false : {opacity: 0, scale: 0.96, y: 6}}
-        animate={{opacity: 1, scale: 1, y: 0}}
-        transition={{duration: 0.38, ease: [0.16, 1, 0.3, 1]}}
+        initial={prefersReducedMotion ? false : {scale: 0.98}}
+        animate={{scale: 1}}
+        transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
         className="relative z-10 flex flex-col items-center"
       >
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-zinc-200/80 bg-[var(--aftloz-surface,#111114)] text-zinc-900 shadow-sm dark:border-white/[0.08] dark:text-white">

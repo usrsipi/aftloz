@@ -11,7 +11,6 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
-import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {usePerformance} from '../../context/PerformanceContext';
@@ -56,14 +55,11 @@ interface HomeViewProps {
 
 function HomeTrendingCard({
   track,
-  index,
   onJumpToTrack,
 }: {
   track: TrackWithDetails;
-  index: number;
   onJumpToTrack: (trackId: string) => void;
 }) {
-  const prefersReducedMotion = useReducedMotion();
   const {isLiteMode} = usePerformance();
   const {
     activeTrackId,
@@ -127,10 +123,7 @@ function HomeTrendingCard({
   };
 
   return (
-    <motion.div
-      initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
-      animate={{opacity: 1, y: 0}}
-      transition={{duration: 0.2, delay: Math.min(index * 0.03, 0.18), ease: [0.22, 1, 0.36, 1]}}
+    <div
       className={`group flex flex-col overflow-hidden rounded-2xl border p-3 transition-colors duration-200 ${
         isActive
           ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
@@ -156,7 +149,10 @@ function HomeTrendingCard({
             <img
               src={safeCover}
               alt=""
+              width={320}
+              height={240}
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
           ) : (
@@ -238,11 +234,13 @@ function HomeTrendingCard({
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="truncate">{authorName}</span>
           {showGenre ? (
-            <span className="shrink-0 text-[11px] opacity-75">{genreLabel}</span>
+            <span className="shrink-0 text-[11px] text-zinc-600 dark:text-[#a1a1aa]">
+              {genreLabel}
+            </span>
           ) : null}
         </div>
       </button>
-    </motion.div>
+    </div>
   );
 }
 
@@ -361,9 +359,9 @@ export function HomeView({
                 className="aftloz-shimmer rounded-2xl border border-zinc-200/75 bg-white p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]"
               >
                 <div className="aspect-[4/3] w-full rounded-xl bg-zinc-200/70 dark:bg-white/[0.05]" />
-                <div className="mt-3 space-y-1.5">
-                  <div className="h-3.5 w-3/4 rounded bg-zinc-200/80 dark:bg-white/[0.07]" />
-                  <div className="h-2.5 w-1/2 rounded bg-zinc-200/60 dark:bg-white/[0.04]" />
+                <div className="mt-3 space-y-1">
+                  <div className="h-5 w-3/4 rounded bg-zinc-200/80 dark:bg-white/[0.07]" />
+                  <div className="h-4 w-1/2 rounded bg-zinc-200/60 dark:bg-white/[0.04]" />
                 </div>
               </div>
             ))}
@@ -376,11 +374,10 @@ export function HomeView({
           </div>
         ) : (
           <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            {trendingDemos.map((track, idx) => (
+            {trendingDemos.map((track) => (
               <HomeTrendingCard
                 key={track.id}
                 track={track}
-                index={idx}
                 onJumpToTrack={onJumpToTrack}
               />
             ))}
@@ -415,12 +412,11 @@ export function HomeView({
                 </div>
 
                 {loadingTracks && recentVideos.length === 0 ? (
-                  <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading video clips">
-                    {Array.from({length: 3}).map((_, idx) => (
-                      <div
-                        key={idx}
-                        className="aftloz-shimmer h-9 rounded-lg bg-zinc-100 dark:bg-white/[0.03]"
-                      />
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]" aria-busy="true" aria-label="Loading video clips">
+                    {Array.from({length: 4}).map((_, idx) => (
+                      <div key={idx} className="flex items-center gap-2.5 py-2.5">
+                        <div className="aftloz-shimmer h-4 w-full rounded bg-zinc-100 dark:bg-white/[0.03]" />
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -468,12 +464,12 @@ export function HomeView({
                 </div>
 
                 {loadingWidgets && publicTrades.length === 0 ? (
-                  <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading live trades">
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]" aria-busy="true" aria-label="Loading live trades">
                     {Array.from({length: 3}).map((_, idx) => (
-                      <div
-                        key={idx}
-                        className="aftloz-shimmer h-10 rounded-lg bg-zinc-100 dark:bg-white/[0.03]"
-                      />
+                      <div key={idx} className="space-y-1.5 py-2.5">
+                        <div className="aftloz-shimmer h-3.5 w-3/4 rounded bg-zinc-100 dark:bg-white/[0.03]" />
+                        <div className="aftloz-shimmer h-3 w-1/2 rounded bg-zinc-100 dark:bg-white/[0.03]" />
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -548,6 +544,10 @@ export function HomeView({
                           <img
                             src={crew.logoUrl!}
                             alt=""
+                            width={24}
+                            height={24}
+                            loading="lazy"
+                            decoding="async"
                             className="h-6 w-6 shrink-0 rounded-md object-cover"
                           />
                         ) : (
@@ -581,12 +581,12 @@ export function HomeView({
                 </div>
 
                 {loadingMembers && recentlyJoinedMembers.length === 0 ? (
-                  <div className="mt-3 space-y-2.5" aria-busy="true" aria-label="Loading new members">
+                  <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]" aria-busy="true" aria-label="Loading new members">
                     {Array.from({length: 4}).map((_, idx) => (
-                      <div
-                        key={idx}
-                        className="aftloz-shimmer h-9 rounded-lg bg-zinc-100 dark:bg-white/[0.03]"
-                      />
+                      <div key={idx} className="flex items-center gap-2.5 py-2.5">
+                        <div className="aftloz-shimmer h-7 w-7 shrink-0 rounded-full bg-zinc-100 dark:bg-white/[0.03]" />
+                        <div className="aftloz-shimmer h-4 flex-1 rounded bg-zinc-100 dark:bg-white/[0.03]" />
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -617,7 +617,7 @@ export function HomeView({
                           >
                             {getDisplayName(member)}
                           </span>
-                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-500 dark:text-[#a1a1aa]">
                             {formatRelativeTime(member.created_at)}
                           </span>
                         </button>

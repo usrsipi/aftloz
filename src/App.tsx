@@ -1,5 +1,4 @@
 import type {Session} from '@supabase/supabase-js';
-import {motion, useReducedMotion} from 'motion/react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {OnboardingModal} from './components/auth/OnboardingModal';
 import {SuspendedScreen} from './components/auth/SuspendedScreen';
@@ -19,7 +18,6 @@ import type {Profile} from './types/database';
 
 function AFTLOZShell() {
   const {showError} = useToast();
-  const prefersReducedMotion = useReducedMotion();
 
   const [route, setRoute] = useState<AppRoute>(() =>
     parsePathname(window.location.pathname),
@@ -267,7 +265,12 @@ function AFTLOZShell() {
     return <MissingEnvScreen />;
   }
 
-  if (!hasBootedOnceRef.current && (initializing || (session?.user && loadingProfile))) {
+  const isOAuthCallbackInUrl =
+    typeof window !== 'undefined' &&
+    (/[?&](code|error)=/.test(window.location.search) ||
+      /#.*(access_token|error)=/.test(window.location.hash));
+
+  if (!hasBootedOnceRef.current && isOAuthCallbackInUrl && initializing) {
     return <BassLoaderScreen />;
   }
 
@@ -297,24 +300,18 @@ function AFTLOZShell() {
   }
 
   return (
-    <motion.div
-      initial={prefersReducedMotion ? false : {opacity: 0}}
-      animate={{opacity: 1}}
-      transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
-    >
-      <TradezPage
-        user={session?.user ?? null}
-        session={session}
-        profile={profile}
-        route={route}
-        authError={authError}
-        onDismissAuthError={() => setAuthError(null)}
-        onNavigate={navigate}
-        onProfileUpdated={(updated) => setProfile(updated)}
-        onAccountDeleted={handleAccountDeleted}
-        onSignOut={handleSignOut}
-      />
-    </motion.div>
+    <TradezPage
+      user={session?.user ?? null}
+      session={session}
+      profile={profile}
+      route={route}
+      authError={authError}
+      onDismissAuthError={() => setAuthError(null)}
+      onNavigate={navigate}
+      onProfileUpdated={(updated) => setProfile(updated)}
+      onAccountDeleted={handleAccountDeleted}
+      onSignOut={handleSignOut}
+    />
   );
 }
 

@@ -20,6 +20,9 @@ export function RichMediaAttachment({
 
   const isSticker = mediaType === 'sticker';
 
+  const imgWidth = compact ? (isSticker ? 96 : 220) : isSticker ? 128 : 280;
+  const imgHeight = compact ? (isSticker ? 96 : 128) : isSticker ? 128 : 192;
+
   return (
     <div
       className={`mt-1.5 inline-block overflow-hidden rounded-xl border ${
@@ -31,7 +34,11 @@ export function RichMediaAttachment({
       <img
         src={mediaUrl}
         alt={alt ?? (isSticker ? 'Sticker attachment' : 'GIF attachment')}
+        width={imgWidth}
+        height={imgHeight}
         loading="lazy"
+        decoding="async"
+        fetchPriority="low"
         referrerPolicy="no-referrer"
         className={`block rounded-lg ${
           compact

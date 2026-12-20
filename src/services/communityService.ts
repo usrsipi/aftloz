@@ -52,6 +52,12 @@ export function getDailyChatResetCountdown(now = new Date()): {
 }
 
 let lastPurgedDayKey: string | null = null;
+const CREW_LEADERBOARD_CACHE_TTL_MS = 30_000;
+let crewLeaderboardCache: {
+  entries: CrewLeaderboardEntry[];
+  expiresAt: number;
+} | null = null;
+let crewLeaderboardInFlight: Promise<CrewLeaderboardEntry[]> | null = null;
 
 export const communityService = {
   async purgeStaleShoutboxMessages(force = false): Promise<void> {
@@ -69,7 +75,6 @@ export const communityService = {
   async fetchShoutboxMessages(limit = 50): Promise<ShoutboxMessage[]> {
     const supabase = getSupabaseClient();
     const windowStartIso = getDailyChatWindowStart().toISOString();
-    void this.purgeStaleShoutboxMessages(false);
 
     const {data, error} = await supabase
       .from('shoutbox_messages')
@@ -130,6 +135,7 @@ export const communityService = {
       mediaType: params.mediaType ?? null,
     });
     const supabase = getSupabaseClient();
+    void this.purgeStaleShoutboxMessages(false);
     const payload: {
       user_id: string;
       provider: AuthProviderType;
@@ -243,99 +249,119 @@ export const communityService = {
   },
 
   async fetchCrewLeaderboard(limit = 5): Promise<CrewLeaderboardEntry[]> {
-    const supabase = getSupabaseClient();
-    const [crewsRes, profilesRes, tracksRes, reactionsRes] = await Promise.all([
-      supabase
-        .from('crew_requests')
-        .select('id, crew_name, crew_type, logo_url')
-        .eq('status', 'approved'),
-      supabase
-        .from('profiles')
-        .select('id, provider, crew_id, successful_trades_count, streak_days'),
-      supabase
-        .from('tracks')
-        .select('id, user_id, provider, is_hidden')
-        .eq('is_hidden', false),
-      supabase.from('reactions').select('track_id, emoji').in('emoji', ['like', '🔥']),
-    ]);
-
-    const crews =
-      (crewsRes.data as Array<{
-        id: string;
-        crew_name: string;
-        crew_type?: CrewType;
-        logo_url?: string | null;
-      }> | null) ?? [];
-
-    if (crews.length === 0) return [];
-
-    const profiles =
-      (profilesRes.data as Array<{
-        id: string;
-        provider?: string | null;
-        crew_id?: string | null;
-        successful_trades_count?: number | null;
-        streak_days?: number | null;
-      }> | null) ?? [];
-
-    const profileCrewMap = new Map<string, string>();
-    const memberCountMap = new Map<string, number>();
-    const tradeWinsMap = new Map<string, number>();
-
-    for (const p of profiles) {
-      if (!p.crew_id) continue;
-      profileCrewMap.set(profileKey(p.id, p.provider ?? 'google'), p.crew_id);
-      memberCountMap.set(p.crew_id, (memberCountMap.get(p.crew_id) ?? 0) + 1);
-      tradeWinsMap.set(
-        p.crew_id,
-        (tradeWinsMap.get(p.crew_id) ?? 0) + (p.successful_trades_count ?? 0),
-      );
+    const now = Date.now();
+    if (crewLeaderboardCache && crewLeaderboardCache.expiresAt > now) {
+      return crewLeaderboardCache.entries.slice(0, limit);
+    }
+    if (crewLeaderboardInFlight) {
+      const entries = await crewLeaderboardInFlight;
+      return entries.slice(0, limit);
     }
 
-    const trackCrewMap = new Map<string, string>();
-    const dropsMap = new Map<string, number>();
-    for (const t of (tracksRes.data as Array<{
-      id: string;
-      user_id: string;
-      provider?: string | null;
-    }> | null) ?? []) {
-      const crewId = profileCrewMap.get(profileKey(t.user_id, t.provider ?? 'google'));
-      if (!crewId) continue;
-      trackCrewMap.set(t.id, crewId);
-      dropsMap.set(crewId, (dropsMap.get(crewId) ?? 0) + 1);
-    }
-
-    const fireMap = new Map<string, number>();
-    for (const r of (reactionsRes.data as Array<{track_id: string}> | null) ?? []) {
-      const crewId = trackCrewMap.get(r.track_id);
-      if (!crewId) continue;
-      fireMap.set(crewId, (fireMap.get(crewId) ?? 0) + 1);
-    }
-
-    return crews
-      .map((crew) => {
-        const dropsCount = dropsMap.get(crew.id) ?? 0;
-        const tradeWinsCount = tradeWinsMap.get(crew.id) ?? 0;
-        const fireCount = fireMap.get(crew.id) ?? 0;
-        const points = calculateMemberPoints({
-          dropsCount,
-          tradeWinsCount,
-          fireCount,
-        });
-
-        return {
-          crewId: crew.id,
-          crewName: crew.crew_name,
-          crewType: crew.crew_type ?? 'both',
-          logoUrl: crew.logo_url ?? null,
-          memberCount: memberCountMap.get(crew.id) ?? 0,
-          points,
-          dropsCount,
-          tradeWinsCount,
-          fireCount,
+    crewLeaderboardInFlight = (async () => {
+      const crewMap = await crewService.fetchApprovedCrewsSummaryMap();
+      if (crewMap.size === 0) {
+        crewLeaderboardCache = {
+          entries: [],
+          expiresAt: Date.now() + CREW_LEADERBOARD_CACHE_TTL_MS,
         };
-      })
-      .sort((a, b) => b.points - a.points || b.memberCount - a.memberCount)
-      .slice(0, limit);
+        return [];
+      }
+
+      const supabase = getSupabaseClient();
+      const [profilesRes, tracksRes, reactionsRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('id, provider, crew_id, successful_trades_count, streak_days'),
+        supabase
+          .from('tracks')
+          .select('id, user_id, provider, is_hidden')
+          .eq('is_hidden', false),
+        supabase.from('reactions').select('track_id, emoji').in('emoji', ['like', '🔥']),
+      ]);
+
+      const crews = Array.from(crewMap.values());
+
+      const profiles =
+        (profilesRes.data as Array<{
+          id: string;
+          provider?: string | null;
+          crew_id?: string | null;
+          successful_trades_count?: number | null;
+          streak_days?: number | null;
+        }> | null) ?? [];
+
+      const profileCrewMap = new Map<string, string>();
+      const memberCountMap = new Map<string, number>();
+      const tradeWinsMap = new Map<string, number>();
+
+      for (const p of profiles) {
+        if (!p.crew_id) continue;
+        profileCrewMap.set(profileKey(p.id, p.provider ?? 'google'), p.crew_id);
+        memberCountMap.set(p.crew_id, (memberCountMap.get(p.crew_id) ?? 0) + 1);
+        tradeWinsMap.set(
+          p.crew_id,
+          (tradeWinsMap.get(p.crew_id) ?? 0) + (p.successful_trades_count ?? 0),
+        );
+      }
+
+      const trackCrewMap = new Map<string, string>();
+      const dropsMap = new Map<string, number>();
+      for (const t of (tracksRes.data as Array<{
+        id: string;
+        user_id: string;
+        provider?: string | null;
+      }> | null) ?? []) {
+        const crewId = profileCrewMap.get(profileKey(t.user_id, t.provider ?? 'google'));
+        if (!crewId) continue;
+        trackCrewMap.set(t.id, crewId);
+        dropsMap.set(crewId, (dropsMap.get(crewId) ?? 0) + 1);
+      }
+
+      const fireMap = new Map<string, number>();
+      for (const r of (reactionsRes.data as Array<{track_id: string}> | null) ?? []) {
+        const crewId = trackCrewMap.get(r.track_id);
+        if (!crewId) continue;
+        fireMap.set(crewId, (fireMap.get(crewId) ?? 0) + 1);
+      }
+
+      const entries = crews
+        .map((crew) => {
+          const dropsCount = dropsMap.get(crew.id) ?? 0;
+          const tradeWinsCount = tradeWinsMap.get(crew.id) ?? 0;
+          const fireCount = fireMap.get(crew.id) ?? 0;
+          const points = calculateMemberPoints({
+            dropsCount,
+            tradeWinsCount,
+            fireCount,
+          });
+
+          return {
+            crewId: crew.id,
+            crewName: crew.crew_name,
+            crewType: (crew.crew_type ?? 'both') as CrewType,
+            logoUrl: crew.logo_url ?? null,
+            memberCount: memberCountMap.get(crew.id) ?? 0,
+            points,
+            dropsCount,
+            tradeWinsCount,
+            fireCount,
+          };
+        })
+        .sort((a, b) => b.points - a.points || b.memberCount - a.memberCount);
+
+      crewLeaderboardCache = {
+        entries,
+        expiresAt: Date.now() + CREW_LEADERBOARD_CACHE_TTL_MS,
+      };
+      return entries;
+    })();
+
+    try {
+      const entries = await crewLeaderboardInFlight;
+      return entries.slice(0, limit);
+    } finally {
+      crewLeaderboardInFlight = null;
+    }
   },
 };

@@ -9,7 +9,7 @@ interface WorkerEnv {
 
 const KLIPY_BASE_URL = 'https://api.klipy.com/api/v1';
 
-const CSP_REPORT_ONLY = [
+const CSP_POLICY = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
@@ -20,16 +20,17 @@ const CSP_REPORT_ONLY = [
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://res.cloudinary.com https://*.klipy.com https://static.klipy.com https://media.klipy.com",
   "media-src 'self' blob: https://res.cloudinary.com https://*.klipy.com",
   "connect-src 'self' https://jmupkpczcistaravnwag.supabase.co wss://jmupkpczcistaravnwag.supabase.co https://api.cloudinary.com https://api.web3forms.com https://fonts.googleapis.com https://fonts.gstatic.com",
-  "frame-src 'self' https://*.klipy.com about: srcdoc:",
+  "frame-src 'self' https://*.klipy.com about:",
 ].join('; ');
 
 function applySecurityHeaders(headers: Headers, pathname: string, contentType: string): void {
-  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   headers.set('X-Frame-Options', 'DENY');
-  headers.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+  headers.set('Content-Security-Policy', CSP_POLICY);
 
   if (pathname.startsWith('/assets/')) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
@@ -201,6 +202,32 @@ export default {
       });
       applySecurityHeaders(headers, url.pathname, 'text/plain');
       return new Response('User-agent: *\nAllow: /\n', {status: 200, headers});
+    }
+
+    if (url.pathname === '/llms.txt') {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', 'text/plain; charset=utf-8');
+      headers.set('Cache-Control', 'public, max-age=3600');
+      applySecurityHeaders(headers, url.pathname, 'text/plain');
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
+    if (url.pathname === '/.well-known/ard.json') {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', 'application/json; charset=utf-8');
+      headers.set('Cache-Control', 'public, max-age=3600');
+      applySecurityHeaders(headers, url.pathname, 'application/json');
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
     }
 
     if (url.pathname.startsWith('/api/klipy/')) {

@@ -57,31 +57,66 @@ export function formatCrewEditFieldLabel(field: CrewEditField): string {
   }
 }
 
+const APPROVED_CREWS_CACHE_TTL_MS = 30_000;
+let approvedCrewsCache: {map: Map<string, CrewSummary>; expiresAt: number} | null = null;
+let approvedCrewsInFlight: Promise<Map<string, CrewSummary>> | null = null;
+
+function invalidateApprovedCrewsCache(): void {
+  approvedCrewsCache = null;
+  approvedCrewsInFlight = null;
+}
+
 export const crewService = {
+  invalidateApprovedCrewsCache,
+
   async fetchApprovedCrewsSummaryMap(): Promise<Map<string, CrewSummary>> {
-    const supabase = getSupabaseClient();
-    const {data, error} = await supabase
-      .from('crew_requests')
-      .select('id, crew_name, logo_url, crew_type')
-      .eq('status', 'approved');
-
-    const map = new Map<string, CrewSummary>();
-    if (error || !data) return map;
-
-    for (const row of data as Array<{
-      id: string;
-      crew_name: string;
-      logo_url?: string | null;
-      crew_type?: CrewType;
-    }>) {
-      map.set(row.id, {
-        id: row.id,
-        crew_name: row.crew_name,
-        logo_url: row.logo_url ?? null,
-        crew_type: row.crew_type ?? 'both',
-      });
+    const now = Date.now();
+    if (approvedCrewsCache && approvedCrewsCache.expiresAt > now) {
+      return new Map(approvedCrewsCache.map);
     }
-    return map;
+    if (approvedCrewsInFlight) {
+      const result = await approvedCrewsInFlight;
+      return new Map(result);
+    }
+
+    approvedCrewsInFlight = (async () => {
+      const supabase = getSupabaseClient();
+      const {data, error} = await supabase
+        .from('crew_requests')
+        .select('id, crew_name, logo_url, crew_type')
+        .eq('status', 'approved');
+
+      const map = new Map<string, CrewSummary>();
+      if (error || !data) {
+        return map;
+      }
+
+      for (const row of data as Array<{
+        id: string;
+        crew_name: string;
+        logo_url?: string | null;
+        crew_type?: CrewType;
+      }>) {
+        map.set(row.id, {
+          id: row.id,
+          crew_name: row.crew_name,
+          logo_url: row.logo_url ?? null,
+          crew_type: row.crew_type ?? 'both',
+        });
+      }
+      approvedCrewsCache = {
+        map,
+        expiresAt: Date.now() + APPROVED_CREWS_CACHE_TTL_MS,
+      };
+      return map;
+    })();
+
+    try {
+      const result = await approvedCrewsInFlight;
+      return new Map(result);
+    } finally {
+      approvedCrewsInFlight = null;
+    }
   },
 
   async fetchApprovedCrewsList(): Promise<CrewSummary[]> {
@@ -409,6 +444,8 @@ export const crewService = {
       throw new Error(error.message || 'Could not update crew application.');
     }
 
+    invalidateApprovedCrewsCache();
+
     await notificationService.createNotification({
       recipientId: params.requesterId,
       recipientProvider: params.requesterProvider,
@@ -464,6 +501,8 @@ export const crewService = {
     if (error) {
       throw new Error(error.message || 'Could not update crew details.');
     }
+
+    invalidateApprovedCrewsCache();
 
     return {
       ...(data as CrewRequestRecord),
@@ -530,6 +569,8 @@ export const crewService = {
       throw new Error(error.message || 'Could not create crew.');
     }
 
+    invalidateApprovedCrewsCache();
+
     const created = data as CrewRequestRecord;
     return {
       ...created,
@@ -552,6 +593,8 @@ export const crewService = {
           'Could not delete crew records. Ensure supabase/schema.sql is applied.',
       );
     }
+
+    invalidateApprovedCrewsCache();
   },
 
   async fetchCrewEditRequests(): Promise<CrewEditRequestRecord[]> {
@@ -718,6 +761,8 @@ export const crewService = {
             crewUpdateErr.message || 'Could not apply approved edit to crew.',
           );
         }
+
+        invalidateApprovedCrewsCache();
       }
     }
 
