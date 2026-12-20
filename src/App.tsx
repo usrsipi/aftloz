@@ -26,6 +26,7 @@ function AFTLOZShell() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [initializing, setInitializing] = useState(true);
+  const [sessionReady, setSessionReady] = useState(!isSupabaseConfigured);
   const [loadingProfile, setLoadingProfile] = useState(false);
 
   const hasBootedOnceRef = useRef(false);
@@ -101,7 +102,6 @@ function AFTLOZShell() {
           setLoadingProfile(true);
         }
         try {
-          await authService.syncOwnerRole(user);
           let fetched = await authService.getProfile(user);
           if (identity.provider === 'discord' && activeSession.provider_token) {
             const syncRes = await authService.syncProfileFromDiscord(
@@ -215,6 +215,7 @@ function AFTLOZShell() {
         if (!mounted) return;
 
         setSession(activeSession);
+        setSessionReady(true);
         if (activeSession?.user) {
           setAuthError(null);
           await loadUserProfile(activeSession, {silent: false});
@@ -229,6 +230,7 @@ function AFTLOZShell() {
       } finally {
         if (mounted) {
           hasBootedOnceRef.current = true;
+          setSessionReady(true);
           setInitializing(false);
         }
       }
@@ -303,6 +305,7 @@ function AFTLOZShell() {
     <TradezPage
       user={session?.user ?? null}
       session={session}
+      sessionReady={sessionReady}
       profile={profile}
       route={route}
       authError={authError}

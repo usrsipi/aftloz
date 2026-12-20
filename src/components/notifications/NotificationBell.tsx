@@ -24,7 +24,8 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -613,7 +614,25 @@ export function NotificationBell({
     () => new Set(),
   );
   const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
+  const [panelStyle, setPanelStyle] = useState<{top: number; right: number}>({
+    top: 64,
+    right: 12,
+  });
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePanelPosition = useCallback(() => {
+    const btn = buttonRef.current;
+    if (!btn || typeof window === 'undefined') return;
+    const rect = btn.getBoundingClientRect();
+    const padding = 12;
+    const top = Math.min(window.innerHeight - 160, Math.max(padding, rect.bottom + 8));
+    const preferredRight = window.innerWidth - rect.right;
+    const maxRight = Math.max(padding, window.innerWidth - Math.min(416, window.innerWidth - padding * 2) - padding);
+    const right = Math.min(maxRight, Math.max(padding, preferredRight));
+    setPanelStyle({top, right});
+  }, []);
 
   useEffect(() => {
     if (!open) setActivePreviewId(null);
@@ -659,10 +678,13 @@ export function NotificationBell({
 
   useEffect(() => {
     if (!open) return;
+    updatePanelPosition();
     const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
       if (
         containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
+        !containerRef.current.contains(target) &&
+        (!panelRef.current || !panelRef.current.contains(target))
       ) {
         setOpen(false);
       }
@@ -670,13 +692,17 @@ export function NotificationBell({
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    window.addEventListener('resize', updatePanelPosition);
+    window.addEventListener('scroll', updatePanelPosition, true);
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
+      window.removeEventListener('resize', updatePanelPosition);
+      window.removeEventListener('scroll', updatePanelPosition, true);
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [open]);
+  }, [open, updatePanelPosition]);
 
   const handleBellClick = () => {
     if (!isSignedIn) {
@@ -772,11 +798,12 @@ export function NotificationBell({
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={handleBellClick}
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={open}
-        className="relative flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
+        className="relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadCount > 0 ? (
@@ -786,12 +813,15 @@ export function NotificationBell({
         ) : null}
       </button>
 
-      {open ? (
-        <div
-          role="region"
-          aria-label="Notifications"
-          className="fixed right-3 top-16 z-50 w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:absolute sm:right-0 sm:top-full sm:mt-2 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
-        >
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={panelRef}
+              role="region"
+              aria-label="Notifications"
+              style={{top: panelStyle.top, right: panelStyle.right}}
+              className="fixed z-[80] w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+            >
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-[#1f2432]">
             <div className="flex items-center gap-2">
@@ -1375,8 +1405,10 @@ export function NotificationBell({
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

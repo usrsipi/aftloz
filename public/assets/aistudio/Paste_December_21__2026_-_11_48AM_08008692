@@ -1,0 +1,954 @@
+
+
+
+American English
+
+81
+Performance
+100
+Accessibility
+77
+Best Practices
+100
+SEO
+3/4
+Agentic Browsing
+There were issues affecting this run of Lighthouse:
+
+There may be stored data affecting loading performance in this location: IndexedDB. Audit this page in an incognito window to prevent those resources from affecting your scores.
+81
+FCP
++7
+LCP
++18
+TBT
++23
+CLS
++25
+SI
++8
+Performance
+Values are estimated and may vary. The performance score is calculated directly from these metrics.See calculator.
+0–49
+50–89
+90–100
+Final Screenshot
+
+Metrics
+Expand view
+First Contentful Paint
+1.2 s
+Largest Contentful Paint
+1.8 s
+Total Blocking Time
+210 ms
+Cumulative Layout Shift
+0.005
+Speed Index
+1.7 s
+View Treemap
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Show audits relevant to:
+
+All
+
+FCP
+
+LCP
+
+TBT
+
+CLS
+Insights
+Render-blocking requests Est savings of 170 ms
+Requests are blocking the page’s initial render, which may delay LCP. Deferring or inlining can move these network requests out of the critical path.FCPLCPUnscored
+URL
+Transfer Size
+Duration
+workers.dev 1st party
+22.2 KiB	190 ms
+/assets/index-Dl6Iymjf.css(aftloz.usrsipi.workers.dev)
+22.2 KiB
+190 ms
+Forced reflow
+A forced reflow occurs when JavaScript queries geometric properties (such as offsetWidth) after styles have been invalidated by a change to the DOM state. This can result in poor performance. Learn more about forced reflows and possible mitigations.Unscored
+Top function call
+Total reflow time
+/assets/vendor-mo….js:1:10852(aftloz.usrsipi.workers.dev)
+28 ms
+Source
+Total reflow time
+/assets/vendor-mo….js:1:100823(aftloz.usrsipi.workers.dev)
+30 ms
+Network dependency tree
+Avoid chaining critical requests by reducing the length of chains, reducing the download size of resources, or deferring the download of unnecessary resources to improve page loadLCPUnscored
+Maximum critical path latency: 758 ms
+Initial Navigation
+https://aftloz.usrsipi.workers.dev - 735 ms, 2.50 KiB
+/assets/index-By4dTF2L.js(aftloz.usrsipi.workers.dev) - 758 ms, 103.14 KiB
+/assets/index-Dl6Iymjf.css(aftloz.usrsipi.workers.dev) - 729 ms, 22.21 KiB
+Preconnected origins
+preconnect hints help the browser establish a connection earlier in the page load, saving time when the first request for that origin is made. The following are the origins that the page preconnected to.
+Origin
+Source
+https://fonts.googleapis.com/
+head > link
+<link rel="preconnect" href="https://fonts.googleapis.com">
+https://fonts.gstatic.com/
+head > link
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+https://jmupkpczcistaravnwag.supabase.co/
+head > link
+<link rel="preconnect" href="https://jmupkpczcistaravnwag.supabase.co" crossorigin="">
+https://static.klipy.com/
+head > link
+<link rel="preconnect" href="https://static.klipy.com" crossorigin="">
+Unused preconnect. Only use `preconnect` for origins that the page is likely to request.
+Preconnect candidates
+Add preconnect hints to your most important origins, but try to use no more than 4
+No additional origins are good candidates for preconnecting
+Use efficient cache lifetimes Est savings of 1 KiB
+A long cache lifetime can speed up repeat visits to your page. Learn more about caching.FCPLCPUnscored
+Request
+Cache TTL
+Transfer Size
+Other Google APIs/SDKs utility 
+3 KiB
+/a/ACg8ocJx6…=s96-c(lh3.googleusercontent.com)
+1d
+2 KiB
+/a/ACg8ocIeS…=s96-c(lh3.googleusercontent.com)
+1d
+1 KiB
+/a/ACg8ocLXm…=s96-c(lh3.googleusercontent.com)
+1d
+1 KiB
+Layout shift culprits
+Layout shifts occur when elements move absent any user interaction. Investigate the causes of layout shifts, such as elements being added, removed, or their fonts changing as the page loads.CLSUnscored
+Element
+Layout shift score
+Total
+0.005
+Search ⌘K 1 Drop Demo
+<div class="flex shrink-0 items-center gap-1 sm:gap-2">
+0.004
+Search ⌘K 1 Drop Demo
+<div class="flex shrink-0 items-center gap-1 sm:gap-2">
+0.001
+Search ⌘K 1 Drop Demo
+<div class="flex shrink-0 items-center gap-1 sm:gap-2">
+0.000
+Search ⌘K 1 Drop Demo
+<div class="flex shrink-0 items-center gap-1 sm:gap-2">
+0.000
+…v12/LDIoaomQN….woff2(fonts.gstatic.com)
+Web font
+Optimize DOM size
+A large DOM can increase the duration of style calculations and layout reflows, impacting page responsiveness. A large DOM will also increase memory usage. Learn how to avoid an excessive DOM size.Unscored
+Statistic
+Element
+Value
+Total elements
+433
+DOM depth
+span.absolute > span.flex > svg.lucide > path
+<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0…">
+16
+Most children
+div.flex > div.flex > div.flex > svg.lucide
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-film h-4 w-4 text-zinc-400" aria-hidden="true">
+8
+LCP breakdown
+Each subpart has specific improvement strategies. Ideally, most of the LCP time should be spent on loading the resources, not within delays.LCPUnscored
+Subpart
+Duration
+Time to first byte
+90 ms
+Element render delay
+1,670 ms
+Trending Demos
+<h1 class="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:tex…">
+3rd parties
+3rd party code can significantly impact load performance. Reduce and defer loading of 3rd party code to prioritize your page’s content.Unscored
+3rd party
+Transfer size
+Main thread time
+ddkjiahejlhfcafbddmgiahcphecmpfh
+0 KiB	245 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/scriptlet-begin.js
+0 KiB
+69 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/isolated/ublock-filters.js
+0 KiB
+62 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/ublock-filters.js
+0 KiB
+37 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/isolated/scriptlet-begin.js
+0 KiB
+37 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/popup/ublock-badware.js
+0 KiB
+8 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/js/scripting/prevent-popup.js
+0 KiB
+8 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/js/scripting/isolated-api.js
+0 KiB
+5 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/popup/easylist.js
+0 KiB
+5 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/specific/easylist.js
+0 KiB
+3 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/js/scripting/css-specific.js
+0 KiB
+2 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/easyprivacy.js
+0 KiB
+2 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/ublock-badware.js
+0 KiB
+1 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/isolated/easyprivacy.js
+0 KiB
+1 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/popup/ublock-filters.js
+0 KiB
+1 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/isolated/ublock-badware.js
+0 KiB
+1 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/js/scripting/css-api.js
+0 KiB
+1 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/js/scripting/prevent-popup-target.js
+0 KiB
+0 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/specific/ublock-badware.js
+0 KiB
+0 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/specific/easyprivacy.js
+0 KiB
+0 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/specific/ublock-filters.js
+0 KiB
+0 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/scriptlet-end.js
+0 KiB
+0 ms
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/isolated/scriptlet-end.js
+0 KiB
+0 ms
+dhdgffkkebhmkfjojejmpbldmpobfkfo
+0 KiB	70 ms
+chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/content.js
+0 KiB
+64 ms
+chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/page.js
+0 KiB
+6 ms
+Google Fonts cdn 
+93 KiB	1 ms
+/css2?family=…(fonts.googleapis.com)
+1 KiB
+1 ms
+…v25/k3kPo8UDI….woff2(fonts.gstatic.com)
+34 KiB
+0 ms
+…v24/tDbv2o-fl….woff2(fonts.gstatic.com)
+31 KiB
+0 ms
+…v12/LDIoaomQN….woff2(fonts.gstatic.com)
+27 KiB
+0 ms
+supabase.co
+33 KiB	0 ms
+…v1/tracks?select=…(jmupkpczcistaravnwag.supabase.co)
+6 KiB
+0 ms
+…v1/profiles?select=…(jmupkpczcistaravnwag.supabase.co)
+3 KiB
+0 ms
+…v1/genres?select=id%2Cname%2Ccreated_at&order=name.asc(jmupkpczcistaravnwag.supabase.co)
+3 KiB
+0 ms
+…v1/comment_likes?select=…(jmupkpczcistaravnwag.supabase.co)
+2 KiB
+0 ms
+…rpc/get_profile_achievement_stats(jmupkpczcistaravnwag.supabase.co)
+2 KiB
+0 ms
+…rpc/sync_owner_role(jmupkpczcistaravnwag.supabase.co)
+2 KiB
+0 ms
+…v1/profiles?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/profiles?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/genre_requests?select=*&order=created_at.desc(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/trade_offers?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/trade_rooms?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/direct_messages?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/notifications?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/trade_rooms?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/shoutbox_messages?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/crew_requests?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/site_announcements?select=…(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/crew_edit_requests?select=*&order=created_at.desc(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/genre_suggestions?select=*&order=created_at.desc(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/trade_rooms?select=*&order=created_at.desc&limit=6(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…v1/crew_requests?select=*&order=created_at.desc(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+…rpc/record_daily_streak(jmupkpczcistaravnwag.supabase.co)
+1 KiB
+0 ms
+Other Google APIs/SDKs utility 
+3 KiB	0 ms
+/a/ACg8ocJx6…=s96-c(lh3.googleusercontent.com)
+2 KiB
+0 ms
+/a/ACg8ocIeS…=s96-c(lh3.googleusercontent.com)
+1 KiB
+0 ms
+/a/ACg8ocLXm…=s96-c(lh3.googleusercontent.com)
+1 KiB
+0 ms
+These insights are also available in the Chrome DevTools Performance Panel - record a trace to view more detailed information.
+Diagnostics
+Reduce unused JavaScript Est savings of 220 KiB
+Reduce unused JavaScript and defer loading scripts until they are required to decrease bytes consumed by network activity. Learn how to reduce unused JavaScript.FCPLCPUnscored
+URL
+Transfer Size
+Est Savings
+workers.dev 1st party
+297.5 KiB	162.8 KiB
+/assets/index-By4dTF2L.js(aftloz.usrsipi.workers.dev)
+101.9 KiB
+51.8 KiB
+/assets/vendor-su….js(aftloz.usrsipi.workers.dev)
+56.8 KiB
+38.9 KiB
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+65.7 KiB
+30.9 KiB
+/assets/vendor-mo….js(aftloz.usrsipi.workers.dev)
+44.5 KiB
+20.8 KiB
+/assets/validation-BuYJhFOJ.js(aftloz.usrsipi.workers.dev)
+28.6 KiB
+20.5 KiB
+Unattributable
+61.4 KiB	57.7 KiB
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/scriptlet-begin.js
+61.4 KiB
+57.7 KiB
+Minimize main-thread work 2.2 s
+Consider reducing the time spent parsing, compiling and executing JS. You may find delivering smaller JS payloads helps with this. Learn how to minimize main-thread workTBTUnscored
+Category
+Time Spent
+Script Evaluation
+996 ms
+Other
+556 ms
+Style & Layout
+286 ms
+Script Parsing & Compilation
+215 ms
+Rendering
+63 ms
+Parse HTML & CSS
+39 ms
+Garbage Collection
+31 ms
+Page prevented back/forward cache restoration 1 failure reason
+Many navigations are performed by going back to a previous page, or forwards again. The back/forward cache (bfcache) can speed up these return navigations. Learn more about the bfcacheUnscored
+Failure reason
+Failure type
+The cache was intentionally cleared
+Not actionable
+https://aftloz.usrsipi.workers.dev
+Minify JavaScript Est savings of 29 KiB
+Minifying JavaScript files can reduce payload sizes and script parse time. Learn how to minify JavaScript.FCPLCPUnscored
+URL
+Transfer Size
+Est Savings
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/main/scriptlet-begin.js
+61.4 KiB
+22.1 KiB
+chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/rulesets/scripting/scriptlet/isolated/scriptlet-begin.js
+18.3 KiB
+6.8 KiB
+Avoid long main-thread tasks 13 long tasks found
+Lists the longest tasks on the main thread, useful for identifying worst contributors to input delay. Learn how to avoid long main-thread tasksTBTUnscored
+URL
+Start Time
+Duration
+workers.dev 1st party
+1,413 ms
+https://aftloz.usrsipi.workers.dev
+290 ms
+439 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+980 ms
+133 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+1,218 ms
+131 ms
+https://aftloz.usrsipi.workers.dev
+861 ms
+109 ms
+/assets/vendor-mo….js(aftloz.usrsipi.workers.dev)
+1,354 ms
+104 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+1,756 ms
+98 ms
+/assets/vendor-mo….js(aftloz.usrsipi.workers.dev)
+1,113 ms
+96 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+1,498 ms
+81 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+1,580 ms
+58 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+2,260 ms
+57 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+2,532 ms
+55 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+1,930 ms
+52 ms
+Unattributable
+97 ms
+Unattributable
+171 ms
+97 ms
+Avoid non-composited animations 1 animated element found
+Animations which are not composited can be janky and increase CLS. Learn how to avoid non-composited animationsCLSUnscored
+Element
+Name
+User Sipi @User_Sipi
+<button type="button" class="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left transiti…">
+Unsupported CSS Property: color
+color
+Unsupported CSS Property: color
+color
+More information about the performance of your application. These numbers don't directly affect the Performance score.
+Passed audits (15)
+Hide
+Document request latency
+Your first network request is the most important. Reduce its latency by avoiding redirects, ensuring a fast server response, and enabling text compression.FCPLCPUnscored
+Avoids redirects
+Server responds quickly (observed 43 ms)
+Applies text compression
+Duplicated JavaScript
+Remove large, duplicate JavaScript modules from bundles to reduce unnecessary bytes consumed by network activityFCPLCPUnscored
+Font display
+Consider setting font-display to swap or optional to ensure text is consistently visible. swap can be further optimized to mitigate layout shifts with font metric overrides.Unscored
+Improve image delivery
+Reducing the download time of images can improve the perceived load time of the page and LCP. Learn more about optimizing image size.FCPLCPUnscored
+INP breakdown
+Start investigating how to improve INP by looking at the longest subpartUnscored
+LCP request discovery
+Optimize LCP by making the LCP image discoverable from the HTML immediately, and avoiding lazy-loadingUnscored
+Legacy JavaScript
+Polyfills and transforms enable older browsers to use new JavaScript features. However, many aren’t necessary for modern browsers. Consider modifying your JavaScript build process to not transpile Baseline features, unless you know you must support older browsers. Learn why most sites can deploy ES6+ code without transpiling.FCPLCPUnscored
+Modern HTTP
+HTTP/2 and HTTP/3 offer many benefits over HTTP/1.1, such as multiplexing. Learn more about using modern HTTP.FCPLCPUnscored
+Optimize viewport for mobile
+Tap interactions may be delayed by up to 300 ms if the viewport isn’t optimized for mobileUnscored
+head > meta
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+Minify CSS
+Minifying CSS files can reduce network payload sizes. Learn how to minify CSS.FCPLCPUnscored
+Reduce unused CSS
+Reduce unused rules from stylesheets and defer CSS not used for above-the-fold content to decrease bytes consumed by network activity. Learn how to reduce unused CSS.FCPLCPUnscored
+Avoids enormous network payloads Total size was 473 KiB
+Large network payloads cost users real money and are highly correlated with long load times. Learn how to reduce payload sizes.Unscored
+URL
+Transfer Size
+workers.dev 1st party
+330.3 KiB
+/assets/index-By4dTF2L.js(aftloz.usrsipi.workers.dev)
+103.1 KiB
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+66.9 KiB
+/assets/vendor-su….js(aftloz.usrsipi.workers.dev)
+58.0 KiB
+/assets/vendor-mo….js(aftloz.usrsipi.workers.dev)
+45.7 KiB
+/assets/validation-BuYJhFOJ.js(aftloz.usrsipi.workers.dev)
+29.8 KiB
+/assets/index-Dl6Iymjf.css(aftloz.usrsipi.workers.dev)
+22.2 KiB
+/assets/crewServi….js(aftloz.usrsipi.workers.dev)
+4.6 KiB
+Google Fonts cdn 
+91.4 KiB
+…v25/k3kPo8UDI….woff2(fonts.gstatic.com)
+34.2 KiB
+…v24/tDbv2o-fl….woff2(fonts.gstatic.com)
+30.6 KiB
+…v12/LDIoaomQN….woff2(fonts.gstatic.com)
+26.7 KiB
+User Timing marks and measures
+Consider instrumenting your app with the User Timing API to measure your app's real-world performance during key user experiences. Learn more about User Timing marks.Unscored
+JavaScript execution time 1.2 s
+Consider reducing the time spent parsing, compiling, and executing JS. You may find delivering smaller JS payloads helps with this. Learn how to reduce Javascript execution time.TBTUnscored
+URL
+Total CPU Time
+Script Evaluation
+Script Parse
+workers.dev 1st party
+1,789 ms	970 ms	214 ms
+https://aftloz.usrsipi.workers.dev
+848 ms
+281 ms
+212 ms
+/assets/vendor-react-BfKdHFgD.js(aftloz.usrsipi.workers.dev)
+695 ms
+594 ms
+0 ms
+/assets/vendor-mo….js(aftloz.usrsipi.workers.dev)
+128 ms
+15 ms
+0 ms
+/assets/vendor-su….js(aftloz.usrsipi.workers.dev)
+117 ms
+81 ms
+1 ms
+Unattributable
+324 ms	20 ms	0 ms
+Unattributable
+324 ms
+20 ms
+0 ms
+Image elements have explicit width and height
+Set an explicit width and height on image elements to reduce layout shifts and improve CLS. Learn how to set image dimensionsCLSUnscored
+100
+Accessibility
+These checks highlight opportunities to improve the accessibility of your web app. Automatic detection can only detect a subset of issues and does not guarantee the accessibility of your web app, so manual testing is also encouraged.
+Additional items to manually check (10)
+Hide
+Interactive controls are keyboard focusable
+Custom interactive controls are keyboard focusable and display a focus indicator. Learn how to make custom controls focusable.Unscored
+Interactive elements indicate their purpose and state
+Interactive elements, such as links and buttons, should indicate their state and be distinguishable from non-interactive elements. Learn how to decorate interactive elements with affordance hints.Unscored
+The page has a logical tab order
+Tabbing through the page follows the visual layout. Users cannot focus elements that are offscreen. Learn more about logical tab ordering.Unscored
+Visual order on the page follows DOM order
+DOM order matches the visual order, improving navigation for assistive technology. Learn more about DOM and visual ordering.Unscored
+User focus is not accidentally trapped in a region
+A user can tab into and out of any control or region without accidentally trapping their focus. Learn how to avoid focus traps.Unscored
+The user's focus is directed to new content added to the page
+If new content, such as a dialog, is added to the page, the user's focus is directed to it. Learn how to direct focus to new content.Unscored
+HTML5 landmark elements are used to improve navigation
+Landmark elements (<main>, <nav>, etc.) are used to improve the keyboard navigation of the page for assistive technology. Learn more about landmark elements.Unscored
+Offscreen content is hidden from assistive technology
+Offscreen content is hidden with display: none or aria-hidden=true. Learn how to properly hide offscreen content.Unscored
+Custom controls have associated labels
+Custom interactive controls have associated labels, provided by aria-label or aria-labelledby. Learn more about custom controls and labels.Unscored
+Custom controls have ARIA roles
+Custom interactive controls have appropriate ARIA roles. Learn how to add roles to custom controls.Unscored
+These items address areas which an automated testing tool cannot cover. Learn more in our guide on conducting an accessibility review.
+Passed audits (20)
+Hide
+[aria-*] attributes match their roles
+Each ARIA role supports a specific subset of aria-* attributes. Mismatching these invalidates the aria-* attributes. Learn how to match ARIA attributes to their roles.
+[aria-hidden="true"] is not present on the document <body>
+Assistive technologies, like screen readers, work inconsistently when aria-hidden="true" is set on the document <body>. Learn how aria-hidden affects the document body.
+[aria-*] attributes have valid values
+Assistive technologies, like screen readers, can't interpret ARIA attributes with invalid values. Learn more about valid values for ARIA attributes.
+[aria-*] attributes are valid and not misspelled
+Assistive technologies, like screen readers, can't interpret ARIA attributes with invalid names. Learn more about valid ARIA attributes.
+Buttons have an accessible name
+When a button doesn't have an accessible name, screen readers announce it as "button", making it unusable for users who rely on screen readers. Learn how to make buttons more accessible.
+Image elements have [alt] attributes
+Informative elements should aim for short, descriptive alternate text. Decorative elements can be ignored with an empty alt attribute. Learn more about the alt attribute.
+Form elements have associated labels
+Labels ensure that form controls are announced properly by assistive technologies, like screen readers. Learn more about form element labels.
+[user-scalable="no"] is not used in the <meta name="viewport"> element and the [maximum-scale] attribute is not less than 5.
+Disabling zooming is problematic for users with low vision who rely on screen magnification to properly see the contents of a web page. Learn more about the viewport meta tag.
+ARIA attributes are used as specified for the element's role
+Some ARIA attributes are only allowed on an element under certain conditions. Learn more about conditional ARIA attributes.
+[aria-hidden="true"] elements do not contain focusable descendents
+Focusable descendents within an [aria-hidden="true"] element prevent those interactive elements from being available to users of assistive technologies like screen readers. Learn how aria-hidden affects focusable elements.
+Elements use only permitted ARIA attributes
+Using ARIA attributes in roles where they are prohibited can mean that important information is not communicated to users of assistive technologies. Learn more about prohibited ARIA roles.
+Background and foreground colors have a sufficient contrast ratio
+Low-contrast text is difficult or impossible for many users to read. Learn how to provide sufficient color contrast.
+Document has a <title> element
+The title gives screen reader users an overview of the page, and search engine users rely on it heavily to determine if a page is relevant to their search. Learn more about document titles.
+<html> element has a [lang] attribute
+If a page doesn't specify a lang attribute, a screen reader assumes that the page is in the default language that the user chose when setting up the screen reader. If the page isn't actually in the default language, then the screen reader might not announce the page's text correctly. Learn more about the lang attribute.
+<html> element has a valid value for its [lang] attribute
+Specifying a valid BCP 47 language helps screen readers announce text properly. Learn how to use the lang attribute.
+Links have a discernible name
+Link text (and alternate text for images, when used as links) that is discernible, unique, and focusable improves the navigation experience for screen reader users. Learn how to make links accessible.
+No element has a [tabindex] value greater than 0
+A value greater than 0 implies an explicit navigation ordering. Although technically valid, this often creates frustrating experiences for users who rely on assistive technologies. Learn more about the tabindex attribute.
+Touch targets have sufficient size and spacing.
+Touch targets with sufficient size and spacing help users who may have difficulty targeting small controls to activate the targets. Learn more about touch targets.
+Heading elements appear in a sequentially-descending order
+Properly ordered headings that do not skip levels convey the semantic structure of the page, making it easier to navigate and understand when using assistive technologies. Learn more about heading order.
+Document has a main landmark.
+One main landmark helps screen reader users navigate a web page. Learn more about landmarks.
+Not applicable (43)
+Hide
+[accesskey] values are unique
+button, link, and menuitem elements have accessible names
+Deprecated ARIA roles were not used
+Elements with role="dialog" or role="alertdialog" have accessible names.
+ARIA input fields have accessible names
+ARIA meter elements have accessible names
+ARIA progressbar elements have accessible names
+[role]s have all required [aria-*] attributes
+Elements with an ARIA [role] that require children to contain a specific [role] have all required children.
+[role]s are contained by their required parent element
+[role] values are valid
+Elements with the role=text attribute do not have focusable descendents.
+ARIA toggle fields have accessible names
+ARIA tooltip elements have accessible names
+ARIA treeitem elements have accessible names
+The page contains a heading, skip link, or landmark region
+<dl>'s contain only properly-ordered <dt> and <dd> groups, <script>, <template> or <div> elements.
+Definition list items are wrapped in <dl> elements
+ARIA IDs are unique
+No form fields have multiple labels
+<frame> or <iframe> elements have a title
+<html> element has an [xml:lang] attribute with the same base language as the [lang] attribute.
+Input buttons have discernible text.
+<input type="image"> elements have [alt] text
+Links are distinguishable without relying on color.
+Lists contain only <li> elements and script supporting elements (<script> and <template>).
+List items (<li>) are contained within <ul>, <ol> or <menu> parent elements
+The document does not use <meta http-equiv="refresh">
+<object> elements have alternate text
+Select elements have associated label elements.
+Skip links are focusable.
+Cells in a <table> element that use the [headers] attribute refer to table cells within the same table.
+<th> elements and elements with [role="columnheader"/"rowheader"] have data cells they describe.
+[lang] attributes have a valid value
+<video> elements contain a <track> element with [kind="captions"]
+autocomplete attributes are used correctly
+Elements with role="none" or role="presentation" do not have conflicts
+SVG elements with an img role have an accessible text alternative
+Tables have different content in the summary attribute and <caption>.
+All heading elements contain content.
+Uses ARIA roles only on compatible elements
+Image elements do not have [alt] attributes that are redundant text.
+Identical links have the same purpose.
+77
+Best Practices
+Trust and Safety
+Ensure CSP is effective against XSS attacks
+A strong Content Security Policy (CSP) significantly reduces the risk of cross-site scripting (XSS) attacks. Learn how to use a CSP to prevent XSSUnscored
+Description
+Directive
+Severity
+`'unsafe-inline'` allows the execution of unsafe in-page scripts and event handlers. Consider using CSP nonces or hashes to allow scripts individually.
+script-src
+High
+Mitigate DOM-based XSS with Trusted Types
+The require-trusted-types-for directive in the Content-Security-Policy (CSP) header instructs user agents to control the data passed to DOM XSS sink functions. Learn more about mitigating DOM-based XSS with Trusted Types.Unscored
+Description
+Severity
+No `Content-Security-Policy` header with Trusted Types directive found
+High
+Browser Compatibility
+Baseline Features
+Lists web features used on the page and their Baseline status as of 2026-11-26. Learn more about Baseline.Unscored
+Web-features
+Baseline Status
+Source
+Unattributable
+beforeunload	
+Limited Availability
+…isolated/scriptlet-begin.js:545:11
+(ddkjiahejlhfcafbddmgiahcphecmpfh)
+referencetarget	
+Limited Availability
+/content.js:86:393
+(dhdgffkkebhmkfjojejmpbldmpobfkfo)
+referrer-policy	
+Widely Available (2021-09-20)
+workers.dev 1st party
+accent-color	
+Limited Availability
+https://aftloz.usrsipi.workers.dev:-1:-2
+background-clip-text	
+Limited Availability
+https://aftloz.usrsipi.workers.dev:-1:-2
+zstd	
+Newly Available (2026-02-11)
+https://aftloz.usrsipi.workers.dev:-1:-2
+scrollend	
+Newly Available (2025-12-12)
+/assets/vendor-react-BfKdHFgD.js:8:138905(aftloz.usrsipi.workers.dev)
+http3	
+Newly Available (2024-09-16)
+https://aftloz.usrsipi.workers.dev:-1:-2
+relative-color	
+Newly Available (2024-09-16)
+https://aftloz.usrsipi.workers.dev:-1:-2
+backdrop-filter	
+Newly Available (2024-09-16)
+https://aftloz.usrsipi.workers.dev:-1:-2
+registered-custom-properties	
+Newly Available (2024-07-09)
+https://aftloz.usrsipi.workers.dev:-1:-2
+contain-intrinsic-size	
+Widely Available (2023-09-18)
+https://aftloz.usrsipi.workers.dev:-1:-2
+color-mix	
+Widely Available (2023-05-09)
+https://aftloz.usrsipi.workers.dev:-1:-2
+oklab	
+Widely Available (2023-05-09)
+https://aftloz.usrsipi.workers.dev:-1:-2
+inert	
+Widely Available (2023-04-11)
+/assets/vendor-react-BfKdHFgD.js:9:2998(aftloz.usrsipi.workers.dev)
+media-query-range-syntax	
+Widely Available (2023-03-27)
+https://aftloz.usrsipi.workers.dev:-1:-2
+outline	
+Widely Available (2023-03-27)
+/assets/index-By4dTF2L.js:2:16595(aftloz.usrsipi.workers.dev)
+viewport-unit-variants	
+Widely Available (2022-12-05)
+https://aftloz.usrsipi.workers.dev:-1:-2
+overflow-clip	
+Widely Available (2022-09-12)
+https://aftloz.usrsipi.workers.dev:-1:-2
+individual-transforms	
+Widely Available (2022-08-05)
+https://aftloz.usrsipi.workers.dev:-1:-2
+cascade-layers	
+Widely Available (2022-03-14)
+https://aftloz.usrsipi.workers.dev:-1:-2
+focus-visible	
+Widely Available (2022-03-14)
+https://aftloz.usrsipi.workers.dev:-1:-2
+broadcast-channel	
+Widely Available (2022-03-14)
+/assets/vendor-su….js:10:16338(aftloz.usrsipi.workers.dev)
+appearance	
+Widely Available (2022-03-14)
+https://aftloz.usrsipi.workers.dev:-1:-2
+logical-properties	
+Widely Available (2021-09-20)
+https://aftloz.usrsipi.workers.dev:-1:-2
+aspect-ratio	
+Widely Available (2021-09-20)
+https://aftloz.usrsipi.workers.dev:-1:-2
+file-selector-button	
+Widely Available (2021-04-26)
+https://aftloz.usrsipi.workers.dev:-1:-2
+where	
+Widely Available (2021-01-21)
+https://aftloz.usrsipi.workers.dev:-1:-2
+is	
+Widely Available (2021-01-21)
+https://aftloz.usrsipi.workers.dev:-1:-2
+not	
+Widely Available (2021-01-21)
+https://aftloz.usrsipi.workers.dev:-1:-2
+clip-path	
+Widely Available (2021-01-21)
+https://aftloz.usrsipi.workers.dev:-1:-2
+text-underline-offset	
+Widely Available (2020-11-19)
+https://aftloz.usrsipi.workers.dev:-1:-2
+nullish-coalescing	
+Widely Available (2020-09-16)
+https://aftloz.usrsipi.workers.dev:1:0
+logical-assignments	
+Widely Available (2020-09-16)
+https://aftloz.usrsipi.workers.dev:1:0
+web-animations	
+Widely Available (2020-09-16)
+/assets/vendor-mo….js:1:32500(aftloz.usrsipi.workers.dev)
+will-change	
+Widely Available (2020-01-15)
+https://aftloz.usrsipi.workers.dev:-1:-2
+aborting	
+Widely Available (2019-03-25)
+/assets/vendor-react-BfKdHFgD.js:8:36268(aftloz.usrsipi.workers.dev)
+js-modules	
+Widely Available (2018-05-09)
+https://aftloz.usrsipi.workers.dev:-1:-2
+grid	
+Widely Available (2017-10-17)
+https://aftloz.usrsipi.workers.dev:-1:-2
+flexbox	
+Widely Available (2015-09-30)
+https://aftloz.usrsipi.workers.dev:-1:-2
+request-animation-frame	
+Widely Available (2015-07-29)
+/assets/vendor-mo….js:1:11187(aftloz.usrsipi.workers.dev)
+text-indent	
+Widely Available (2015-07-29)
+https://aftloz.usrsipi.workers.dev:-1:-2
+General
+Uses third-party cookies 1 cookie found
+Third-party cookies may be blocked in some contexts. Learn more about preparing for third-party cookie restrictions.
+Name
+URL
+Other Google APIs/SDKs utility 
+COMPASS
+/a/ACg8ocJx6…=s96-c(lh3.googleusercontent.com)
+Issues were logged in the Issues panel in Chrome Devtools
+Issues logged to the Issues panel in Chrome Devtools indicate unresolved problems. They can come from network request failures, insufficient security controls, and other browser concerns. Open up the Issues panel in Chrome DevTools for more details on each issue.
+Issue type
+Cookie
+/a/ACg8ocJx6…=s96-c(lh3.googleusercontent.com)
+/a/ACg8ocIeS…=s96-c(lh3.googleusercontent.com)
+/a/ACg8ocLXm…=s96-c(lh3.googleusercontent.com)
+Content security policy
+Passed audits (11)
+Hide
+Uses HTTPS
+All sites should be protected with HTTPS, even ones that don't handle sensitive data. This includes avoiding mixed content, where some resources are loaded over HTTP despite the initial request being served over HTTPS. HTTPS prevents intruders from tampering with or passively listening in on the communications between your app and your users, and is a prerequisite for HTTP/2 and many new web platform APIs. Learn more about HTTPS.
+Avoids deprecated APIs
+Deprecated APIs will eventually be removed from the browser. Learn more about deprecated APIs.
+Allows users to paste into input fields
+Preventing input pasting is a bad practice for the UX, and weakens security by blocking password managers.Learn more about user-friendly input fields.
+Avoids requesting the geolocation permission on page load
+Users are mistrustful of or confused by sites that request their location without context. Consider tying the request to a user action instead. Learn more about the geolocation permission. Also consider using the <geolocation> element.
+Avoids requesting the notification permission on page load
+Users are mistrustful of or confused by sites that request to send notifications without context. Consider tying the request to user gestures instead. Learn more about responsibly getting permission for notifications.
+Displays images with correct aspect ratio
+Image display dimensions should match natural aspect ratio. Learn more about image aspect ratio.
+Serves images with appropriate resolution
+Image natural dimensions should be proportional to the display size and the pixel ratio to maximize image clarity. Learn how to provide responsive images.
+Page has the HTML doctype
+Specifying a doctype prevents the browser from switching to quirks-mode. Learn more about the doctype declaration.
+Properly defines charset
+A character encoding declaration is required. It can be done with a <meta> tag in the first 1024 bytes of the HTML or in the Content-Type HTTP response header. Learn more about declaring the character encoding.
+No browser errors logged to the console
+Errors logged to the console indicate unresolved problems. They can come from network request failures and other browser concerns. Learn more about this errors in console diagnostic audit
+Page has valid source maps
+Source maps translate minified code to the original source code. This helps developers debug in production. In addition, Lighthouse is able to provide further insights. Consider deploying source maps to take advantage of these benefits. Learn more about source maps.Unscored
+Not applicable (5)
+Hide
+Redirects HTTP traffic to HTTPS
+Make sure that you redirect all HTTP traffic to HTTPS in order to enable secure web features for all your users. Learn more.Unscored
+Use a strong HSTS policy
+Deployment of the HSTS header significantly reduces the risk of downgrading HTTP connections and eavesdropping attacks. A rollout in stages, starting with a low max-age is recommended. Learn more about using a strong HSTS policy.Unscored
+Ensure proper origin isolation with COOP
+The Cross-Origin-Opener-Policy (COOP) can be used to isolate the top-level window from other documents such as pop-ups. Learn more about deploying the COOP header.Unscored
+Mitigate clickjacking with XFO or CSP
+The X-Frame-Options (XFO) header or the frame-ancestors directive in the Content-Security-Policy (CSP) header control where a page can be embedded. These can mitigate clickjacking attacks by blocking some or all sites from embedding the page. Learn more about mitigating clickjacking.Unscored
+Detected JavaScript libraries
+All front-end JavaScript libraries detected on the page. Learn more about this JavaScript library detection diagnostic audit.Unscored
+100
+SEO
+These checks ensure that your page is following basic search engine optimization advice. There are many additional factors Lighthouse does not score here that may affect your search ranking, including performance on Core Web Vitals. Learn more about Google Search Essentials.
+Additional items to manually check (1)
+Hide
+Structured data is valid
+Run the Structured Data Testing Tool to validate structured data. Learn more about Structured Data.Unscored
+Run these additional validators on your site to check additional SEO best practices.
+Passed audits (9)
+Hide
+Page isn’t blocked from indexing
+Search engines are unable to include your pages in search results if they don't have permission to crawl them. Learn more about crawler directives.
+Document has a <title> element
+The title gives screen reader users an overview of the page, and search engine users rely on it heavily to determine if a page is relevant to their search. Learn more about document titles.
+Document has a meta description
+Meta descriptions may be included in search results to concisely summarize page content. Learn more about the meta description.
+Page has successful HTTP status code
+Pages with unsuccessful HTTP status codes may not be indexed properly. Learn more about HTTP status codes.
+Links have descriptive text
+Descriptive link text helps search engines understand your content. Learn how to make links more accessible.
+Links are crawlable
+Search engines may use href attributes on links to crawl websites. Ensure that the href attribute of anchor elements links to an appropriate destination, so more pages of the site can be discovered. Learn how to make links crawlable
+robots.txt is valid
+If your robots.txt file is malformed, crawlers may not be able to understand how you want your website to be crawled or indexed. Learn more about robots.txt.
+Image elements have [alt] attributes
+Informative elements should aim for short, descriptive alternate text. Decorative elements can be ignored with an empty alt attribute. Learn more about the alt attribute.
+Document has a valid hreflang
+hreflang links tell search engines what version of a page they should list in search results for a given language or region. Learn more about hreflang.
+Not applicable (1)
+Hide
+Document has a valid rel=canonical
+Canonical links suggest which URL to show in search results. Learn more about canonical links.Unscored
+3/4
+Agentic Browsing
+These checks ensure high-quality, browsable websites for AI agents and validate the correctness of WebMCP integrations. This category is still under development and subject to change.
+Agent Discoverability
+ARD manifest is invalid
+A valid Agentic Resource Discovery (ARD) manifest, served at /.well-known/ard.json or linked with rel="ard", lets AI agents and registries discover and verify your resources. Learn more about the ARD audit.
+Element
+Issue
+Severity
+Root
+ArdManifest validation failed: 'entries' is a required property at path 'root'
+Error
+Root
+Missing required 'entries' array.
+Error
+These audits validate that websites expose discoverable resources, documentation, and catalogs for AI agents.
+Passed audits (3)
+Hide
+Accessibility tree is well-formed All audits passed
+A well-formed accessibility tree helps AI agents to navigate and interact with the page.
+Cumulative Layout Shift 0.005
+Cumulative Layout Shift measures the movement of visible elements within the viewport. Learn more about the Cumulative Layout Shift metric.
+llms.txt follows recommendations
+If your llms.txt file does not follow recommendations, large language models may not be able to understand how you want your website to be crawled or used for training. The llms.txt file should be a Markdown file containing at least one H1 header. Learn more about the llms.txt audit.
+Not applicable (3)
+Hide
+WebMCP form coverage
+Consider adding WebMCP annotations to the forms listed below. This helps AI agents identify and interact with these forms more reliably.Unscored
+WebMCP tools registered
+Lists the WebMCP tools registered at the time of analysis.Unscored
+WebMCP schemas are valid
+Valid WebMCP schemas are required for AI agents to understand and interact with tools correctly. Please fix any errors or warnings reported by the browser.Unscored
+Captured at Dec 21, 2026, 11:42 AM GMT+13
+Emulated Desktop with Lighthouse 13.7.0
+Single page session
+Initial page load
+Custom throttling
+Using Chromium 161.0.0.0 with devtools
+Generated by Lighthouse 13.7.0 | File an issue

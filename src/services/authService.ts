@@ -258,35 +258,61 @@ async function attachCrewToProfile(profile: Profile | null): Promise<Profile | n
 }
 
 const PERMANENT_OWNER_EMAIL = 'usrsipi@gmail.com';
+const ownerRoleCache = new Map<string, {value: boolean; ts: number}>();
+const ownerRoleInFlight = new Map<string, Promise<boolean>>();
+const OWNER_ROLE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 function isPermanentOwnerEmail(email: string | null | undefined): boolean {
   return (email ?? '').trim().toLowerCase() === PERMANENT_OWNER_EMAIL;
 }
 
 export const authService = {
-  async syncOwnerRole(user: User | null | undefined): Promise<boolean> {
+  async syncOwnerRole(user: User | null | undefined, options?: {force?: boolean}): Promise<boolean> {
     if (!user) return false;
-    try {
-      const supabase = getSupabaseClient();
-      const {data, error} = await supabase.rpc('sync_owner_role');
-      if (error) {
-        if (
-          error.code === '42883' ||
-          error.code === 'PGRST202' ||
-          (error.message ?? '').includes('sync_owner_role')
-        ) {
+    const now = Date.now();
+    if (!options?.force) {
+      const cached = ownerRoleCache.get(user.id);
+      if (cached && now - cached.ts < OWNER_ROLE_CACHE_TTL_MS) {
+        return cached.value;
+      }
+      const existing = ownerRoleInFlight.get(user.id);
+      if (existing) {
+        return existing;
+      }
+    }
+
+    const promise = (async () => {
+      try {
+        const supabase = getSupabaseClient();
+        const {data, error} = await supabase.rpc('sync_owner_role');
+        if (error) {
+          if (
+            error.code === '42883' ||
+            error.code === 'PGRST202' ||
+            (error.message ?? '').includes('sync_owner_role')
+          ) {
+            const val = isPermanentOwnerEmail(user.email);
+            ownerRoleCache.set(user.id, {value: val, ts: Date.now()});
+            return val;
+          }
+          apiLogger.warn('Auth', 'sync_owner_role RPC warning', {
+            code: error.code,
+            message: error.message,
+          });
           return isPermanentOwnerEmail(user.email);
         }
-        apiLogger.warn('Auth', 'sync_owner_role RPC warning', {
-          code: error.code,
-          message: error.message,
-        });
+        const val = Boolean(data) || isPermanentOwnerEmail(user.email);
+        ownerRoleCache.set(user.id, {value: val, ts: Date.now()});
+        return val;
+      } catch {
         return isPermanentOwnerEmail(user.email);
+      } finally {
+        ownerRoleInFlight.delete(user.id);
       }
-      return Boolean(data) || isPermanentOwnerEmail(user.email);
-    } catch {
-      return isPermanentOwnerEmail(user.email);
-    }
+    })();
+
+    ownerRoleInFlight.set(user.id, promise);
+    return promise;
   },
 
   getAuthIdentity(user: User): AuthIdentityInfo {
@@ -675,6 +701,8 @@ export const authService = {
   async signOut(): Promise<void> {
     const endTimer = apiLogger.startTimer('Auth', 'signOut');
     const supabase = getSupabaseClient();
+    ownerRoleCache.clear();
+    ownerRoleInFlight.clear();
     setStoredProvider(null);
     const {error} = await supabase.auth.signOut();
 

@@ -338,7 +338,7 @@ export function DiscordSidebar({
               type="button"
               onClick={() => handleChannelClick('profile')}
               title={`Open @${profile.username ?? 'profile'}`}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left transition-colors hover:bg-zinc-200/70 dark:hover:bg-white/[0.06]"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left transition-opacity hover:bg-zinc-200/70 hover:opacity-95 dark:hover:bg-white/[0.06]"
             >
               <UserAvatar
                 username={profile.username}

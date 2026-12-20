@@ -184,6 +184,7 @@ const FEED_PAGE_SIZE = 15;
 interface TradezPageProps {
   user: User | null;
   session?: Session | null;
+  sessionReady?: boolean;
   profile: Profile | null;
   route: AppRoute;
   authError?: string | null;
@@ -205,6 +206,7 @@ function LazyTabFallback() {
 export function TradezPage({
   user,
   session,
+  sessionReady = true,
   profile,
   route,
   authError,
@@ -569,10 +571,52 @@ export function TradezPage({
     }
   }, []);
 
+  const hasLoadedMembersRef = useRef(false);
+  const lastOwnProfileSigRef = useRef<string | null>(null);
+
   useEffect(() => {
+    if (!hasLoadedMembersRef.current) {
+      hasLoadedMembersRef.current = true;
+      void loadMembers();
+      return;
+    }
+
+    if (!profile?.id) {
+      lastOwnProfileSigRef.current = null;
+      return;
+    }
+
+    const nextSig = `${profile.id}:${profile.provider}:${profile.username ?? ''}:${profile.display_name ?? ''}:${profile.avatar_url ?? ''}:${profile.is_owner === true}`;
+    if (lastOwnProfileSigRef.current === nextSig) return;
+
+    const wasInitialHydration = lastOwnProfileSigRef.current === null;
+    lastOwnProfileSigRef.current = nextSig;
+
+    if (wasInitialHydration) {
+      setMembers((prev) => {
+        if (prev.length === 0) return prev;
+        const idx = prev.findIndex(
+          (m) => m.id === profile.id && m.provider === profile.provider,
+        );
+        if (idx === -1) return prev;
+        const updated = [...prev];
+        updated[idx] = {
+          ...updated[idx],
+          username: profile.username,
+          display_name: profile.display_name,
+          avatar_url: profile.avatar_url,
+          is_owner: profile.is_owner,
+        };
+        return updated;
+      });
+      return;
+    }
+
     void loadMembers();
   }, [
     loadMembers,
+    profile?.id,
+    profile?.provider,
     profile?.username,
     profile?.display_name,
     profile?.avatar_url,
@@ -623,9 +667,21 @@ export function TradezPage({
 
   useEffect(() => {
     void loadApprovedGenres();
-    void refreshOwnerPendingCounts();
     const unsubGenres = genreService.subscribeToGenresRealtime(() => {
       void loadApprovedGenres();
+    });
+    return () => {
+      unsubGenres();
+    };
+  }, [loadApprovedGenres]);
+
+  useEffect(() => {
+    if (profile?.is_owner !== true) {
+      setOwnerRequestsPendingCount(0);
+      return;
+    }
+    void refreshOwnerPendingCounts();
+    const unsubGenres = genreService.subscribeToGenresRealtime(() => {
       void refreshOwnerPendingCounts();
     });
     const unsubCrews = crewService.subscribeToCrewRequests(() => {
@@ -635,7 +691,7 @@ export function TradezPage({
       unsubGenres();
       unsubCrews();
     };
-  }, [loadApprovedGenres, refreshOwnerPendingCounts]);
+  }, [profile?.is_owner, refreshOwnerPendingCounts]);
 
   useEffect(() => {
     const syncAnnouncement = () => {
@@ -834,10 +890,11 @@ export function TradezPage({
   );
 
   useEffect(() => {
+    if (!sessionReady) return;
     if (!loadedTabsRef.current.has(activeMediaTab)) {
       void loadFeed(activeMediaTab, false);
     }
-  }, [activeMediaTab, loadFeed, user?.id, activeProvider]);
+  }, [sessionReady, activeMediaTab, loadFeed, user?.id, activeProvider]);
 
   const handleLoadMore = useCallback(async () => {
     if (loadingMore) return;

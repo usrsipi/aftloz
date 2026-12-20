@@ -33,6 +33,10 @@ function writeSeenIds(key: string, ids: string[]): void {
   }
 }
 
+const ACHIEVEMENT_CACHE_TTL_MS = 15_000;
+const achievementStatsCache = new Map<string, {stats: AchievementStats; ts: number}>();
+const achievementStatsInFlight = new Map<string, Promise<AchievementStats>>();
+
 export const achievementService = {
   async fetchProfileAchievementStats(
     userId: string,
@@ -44,38 +48,59 @@ export const achievementService = {
       return base;
     }
 
-    try {
-      const {data, error} = await supabase.rpc('get_profile_achievement_stats', {
-        p_user_id: userId,
-        p_provider: provider,
-      });
+    const cacheKey = `${userId}:${provider}`;
+    const mergeWithBase = (remote: AchievementStats): AchievementStats => ({
+      successful_trades_count: Math.max(
+        remote.successful_trades_count,
+        base.successful_trades_count,
+      ),
+      demos_count: Math.max(remote.demos_count, base.demos_count),
+      reactions_received_count: Math.max(
+        remote.reactions_received_count,
+        base.reactions_received_count,
+      ),
+      reactions_given_count: Math.max(
+        remote.reactions_given_count,
+        base.reactions_given_count,
+      ),
+      has_crew: remote.has_crew || base.has_crew,
+      has_social_links: remote.has_social_links || base.has_social_links,
+      has_founder_cosign: remote.has_founder_cosign || base.has_founder_cosign,
+    });
 
-      if (error || !data || typeof data !== 'object') {
-        return base;
-      }
-
-      const remote = normalizeAchievementStats(data as Partial<AchievementStats>);
-      return {
-        successful_trades_count: Math.max(
-          remote.successful_trades_count,
-          base.successful_trades_count,
-        ),
-        demos_count: Math.max(remote.demos_count, base.demos_count),
-        reactions_received_count: Math.max(
-          remote.reactions_received_count,
-          base.reactions_received_count,
-        ),
-        reactions_given_count: Math.max(
-          remote.reactions_given_count,
-          base.reactions_given_count,
-        ),
-        has_crew: remote.has_crew || base.has_crew,
-        has_social_links: remote.has_social_links || base.has_social_links,
-        has_founder_cosign: remote.has_founder_cosign || base.has_founder_cosign,
-      };
-    } catch {
-      return base;
+    const cached = achievementStatsCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < ACHIEVEMENT_CACHE_TTL_MS) {
+      return mergeWithBase(cached.stats);
     }
+
+    const existing = achievementStatsInFlight.get(cacheKey);
+    if (existing) {
+      return existing.then(mergeWithBase);
+    }
+
+    const promise = (async (): Promise<AchievementStats> => {
+      try {
+        const {data, error} = await supabase.rpc('get_profile_achievement_stats', {
+          p_user_id: userId,
+          p_provider: provider,
+        });
+
+        if (error || !data || typeof data !== 'object') {
+          return base;
+        }
+
+        const remote = normalizeAchievementStats(data as Partial<AchievementStats>);
+        achievementStatsCache.set(cacheKey, {stats: remote, ts: Date.now()});
+        return mergeWithBase(remote);
+      } catch {
+        return base;
+      } finally {
+        achievementStatsInFlight.delete(cacheKey);
+      }
+    })();
+
+    achievementStatsInFlight.set(cacheKey, promise);
+    return promise;
   },
 
   syncUnlockToasts(

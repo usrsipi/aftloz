@@ -1,5 +1,6 @@
 import {AlertCircle, Clapperboard, Loader2, RotateCcw, Search, Sparkles, X} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {
   klipyAnalytics,
   KlipyRateLimitError,
@@ -34,8 +35,16 @@ export function KlipyPicker({
   onSelectMedia,
 }: KlipyPickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const gridBodyRef = useRef<HTMLDivElement | null>(null);
   const activeAbortRef = useRef<AbortController | null>(null);
+  const [popoverStyle, setPopoverStyle] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    width: number;
+  }>({left: 12, bottom: 72, width: 320});
 
   const [mediaTab, setMediaTab] = useState<KlipyMediaType>('gif');
   const [query, setQuery] = useState('');
@@ -77,11 +86,46 @@ export function KlipyPicker({
     return undefined;
   }, [isOpen]);
 
+  const updatePopoverPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 12;
+    const desiredWidth = window.innerWidth >= 640 ? 340 : 300;
+    const width = Math.min(desiredWidth, Math.max(240, window.innerWidth - margin * 2));
+    const preferredLeft = align === 'right' ? rect.right - width : rect.left;
+    const left = Math.min(window.innerWidth - width - margin, Math.max(margin, preferredLeft));
+
+    const estimatedHeight = 408;
+    const spaceAbove = rect.top - margin;
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+
+    if (spaceAbove >= estimatedHeight || spaceAbove >= spaceBelow) {
+      setPopoverStyle({
+        left,
+        width,
+        bottom: Math.max(margin, window.innerHeight - rect.top + 8),
+      });
+    } else {
+      setPopoverStyle({
+        left,
+        width,
+        top: Math.max(margin, rect.bottom + 8),
+      });
+    }
+  }, [align]);
+
   useEffect(() => {
     if (!isOpen) return;
+    updatePopoverPosition();
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         onCloseRef.current();
       }
     };
@@ -89,13 +133,17 @@ export function KlipyPicker({
       if (e.key === 'Escape') onCloseRef.current();
     };
 
+    window.addEventListener('resize', updatePopoverPosition);
+    window.addEventListener('scroll', updatePopoverPosition, true);
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.removeEventListener('resize', updatePopoverPosition);
+      window.removeEventListener('scroll', updatePopoverPosition, true);
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, updatePopoverPosition]);
 
   // Clear items/state when picker closes so fresh ads load on next open (no long-cache across re-opens)
   useEffect(() => {
@@ -260,12 +308,18 @@ export function KlipyPicker({
 
   return (
     <div ref={containerRef} className="relative shrink-0">
-      {isOpen ? (
-        <div
-          className={`aftloz-glass absolute bottom-12 z-40 w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/95 shadow-2xl sm:w-[340px] dark:border-white/[0.1] dark:bg-[#100F14]/95 ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
-        >
+      {isOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              style={{
+                left: popoverStyle.left,
+                top: popoverStyle.top,
+                bottom: popoverStyle.bottom,
+                width: popoverStyle.width,
+              }}
+              className="aftloz-glass fixed z-[80] overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/95 shadow-2xl dark:border-white/[0.1] dark:bg-[#100F14]/95"
+            >
           {/* Tabs: GIFs | Stickers */}
           <div className="flex items-center justify-between gap-2 border-b border-zinc-200/75 px-3 py-2 dark:border-white/[0.07]">
             <div className="inline-flex rounded-xl border border-zinc-200/80 bg-zinc-100 p-0.5 dark:border-white/[0.08] dark:bg-[#0B0A0E]">
@@ -467,10 +521,13 @@ export function KlipyPicker({
             <span>{mediaTab === 'sticker' ? 'Stickers' : 'GIFs'}</span>
             <span className="font-mono tracking-wide">Powered by KLIPY</span>
           </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
 
       <button
+        ref={triggerRef}
         type="button"
         onClick={onToggle}
         aria-label="Send GIF or Sticker"

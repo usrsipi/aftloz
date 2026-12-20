@@ -114,7 +114,7 @@ export function Navbar({
   return (
     <>
       {/* Sleek Frosted Top Bar */}
-      <header className="aftloz-glass sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 overflow-x-hidden border-b border-zinc-200/80 bg-white/85 px-2.5 sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/80">
+      <header className="aftloz-glass sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 bg-white/85 px-2.5 sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/80">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
@@ -150,11 +150,11 @@ export function Navbar({
             <button
               type="button"
               onClick={onOpenQuickSearch}
-              aria-label="Search"
               title="Search (⌘K)"
               className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-2 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 sm:px-2.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#a1a1aa] dark:hover:border-white/[0.14] dark:hover:text-zinc-100"
             >
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only lg:hidden">Search</span>
               <span className="hidden whitespace-nowrap lg:inline">Search</span>
               <span
                 aria-hidden="true"
@@ -223,7 +223,7 @@ export function Navbar({
             type="button"
             whileTap={{scale: 0.95}}
             onClick={onToggleMembers}
-            aria-label={membersOpen ? 'Hide members and lobby' : 'Show members and lobby'}
+            aria-label={`${membersOpen ? 'Hide' : 'Show'} members and lobby${onlineCount > 0 ? ` (${onlineCount} online)` : ''}`}
             title="Members & Lobby"
             className={`flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold transition-colors sm:px-2.5 ${
               membersOpen
@@ -232,11 +232,12 @@ export function Navbar({
             }`}
           >
             <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {onlineCount > 0 ? (
-              <span className="hidden font-mono text-[11px] tabular-nums sm:inline">
-                {onlineCount}
-              </span>
-            ) : null}
+            <span
+              aria-hidden="true"
+              className="hidden min-w-[1.25ch] text-center font-mono text-[11px] tabular-nums sm:inline"
+            >
+              {onlineCount > 0 ? onlineCount : ''}
+            </span>
           </motion.button>
 
           {isSignedIn ? (
@@ -244,7 +245,7 @@ export function Navbar({
               type="button"
               whileTap={{scale: 0.96}}
               onClick={onOpenDrop}
-              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-opacity hover:opacity-90 sm:gap-1.5 sm:px-3.5"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-opacity hover:opacity-90 sm:min-w-[106px] sm:gap-1.5 sm:px-3.5"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
               <span className="hidden sm:inline">Drop Demo</span>
@@ -255,27 +256,34 @@ export function Navbar({
               type="button"
               whileTap={{scale: 0.96}}
               onClick={() => onOpenSignIn()}
-              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-opacity hover:opacity-90 sm:px-3.5"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-opacity hover:opacity-90 sm:min-w-[106px] sm:px-3.5"
             >
               <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Sign In</span>
             </motion.button>
           )}
 
-          {isSignedIn && profile ? (
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              aria-label="Open profile"
-              className="ml-0.5 flex items-center rounded-full ring-2 ring-transparent transition-all hover:ring-[var(--aftloz-accent)]/60"
-            >
-              <UserAvatar
-                username={profile.username}
-                avatarUrl={profile.avatar_url}
-                size="sm"
-                isOwner={isOwnerUser}
+          {isSignedIn ? (
+            profile ? (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                aria-label="Open profile"
+                className="ml-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ring-2 ring-transparent transition-all hover:ring-[var(--aftloz-accent)]/60"
+              >
+                <UserAvatar
+                  username={profile.username}
+                  avatarUrl={profile.avatar_url}
+                  size="sm"
+                  isOwner={isOwnerUser}
+                />
+              </button>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="ml-0.5 h-8 w-8 shrink-0 rounded-full bg-zinc-200/70 dark:bg-white/[0.08]"
               />
-            </button>
+            )
           ) : null}
         </div>
       </header>
