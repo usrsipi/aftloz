@@ -1,0 +1,221 @@
+interface AssetsFetcher {
+  fetch(request: Request): Promise<Response>;
+}
+
+interface WorkerEnv {
+  ASSETS: AssetsFetcher;
+  KLIPY_API_KEY?: string;
+}
+
+const KLIPY_BASE_URL = 'https://api.klipy.com/api/v1';
+
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://res.cloudinary.com https://*.klipy.com https://static.klipy.com https://media.klipy.com",
+  "media-src 'self' blob: https://res.cloudinary.com https://*.klipy.com",
+  "connect-src 'self' https://jmupkpczcistaravnwag.supabase.co wss://jmupkpczcistaravnwag.supabase.co https://api.cloudinary.com https://api.web3forms.com https://fonts.googleapis.com https://fonts.gstatic.com",
+  "frame-src 'self' https://*.klipy.com about: srcdoc:",
+].join('; ');
+
+function applySecurityHeaders(headers: Headers, pathname: string, contentType: string): void {
+  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+
+  if (pathname.startsWith('/assets/')) {
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (contentType.includes('text/html') || pathname === '/' || pathname === '/index.html') {
+    headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  }
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  applySecurityHeaders(headers, '/api/', 'application/json');
+  return new Response(JSON.stringify(body), {status, headers});
+}
+
+function isAllowedSameOrigin(request: Request): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  try {
+    const reqUrl = new URL(request.url);
+    const originUrl = new URL(origin);
+    return originUrl.origin === reqUrl.origin;
+  } catch {
+    return false;
+  }
+}
+
+function clampInt(raw: string | null, fallback: number, min: number, max: number): number {
+  const parsed = Number.parseInt(raw ?? '', 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function sanitizeKlipyResource(raw: string | null): 'gifs' | 'stickers' {
+  return raw === 'sticker' || raw === 'stickers' ? 'stickers' : 'gifs';
+}
+
+function sanitizeCustomerId(raw: string | null): string {
+  const clean = (raw ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return clean.slice(0, 64) || 'aftloz-web';
+}
+
+function sanitizeLocale(raw: string | null): string {
+  const clean = (raw ?? 'en').trim().replace(/[^a-zA-Z-]/g, '');
+  return clean.slice(0, 12) || 'en';
+}
+
+async function handleKlipyProxy(request: Request, env: WorkerEnv, url: URL): Promise<Response> {
+  if (!isAllowedSameOrigin(request)) {
+    return jsonResponse({error: 'Forbidden origin'}, 403);
+  }
+
+  const apiKey = env.KLIPY_API_KEY?.trim();
+  const action = url.pathname.replace(/^\/api\/klipy\/?/, '').replace(/\/+$/, '');
+
+  if (action === 'status' && request.method === 'GET') {
+    return jsonResponse({configured: Boolean(apiKey)});
+  }
+
+  if (!apiKey) {
+    return jsonResponse({configured: false, data: [], has_next: false}, 503);
+  }
+
+  if (action === 'trending' && request.method === 'GET') {
+    const resource = sanitizeKlipyResource(url.searchParams.get('type'));
+    const params = new URLSearchParams({
+      page: String(clampInt(url.searchParams.get('page'), 1, 1, 50)),
+      per_page: String(clampInt(url.searchParams.get('per_page'), 24, 1, 36)),
+      customer_id: sanitizeCustomerId(url.searchParams.get('customer_id')),
+      locale: sanitizeLocale(url.searchParams.get('locale')),
+      content_filter: 'medium',
+      'ad-min-width': '50',
+      'ad-max-width': String(clampInt(url.searchParams.get('ad_max_width'), 320, 50, 400)),
+      'ad-min-height': '50',
+      'ad-max-height': '250',
+    });
+
+    const upstream = await fetch(
+      `${KLIPY_BASE_URL}/${encodeURIComponent(apiKey)}/${resource}/trending?${params.toString()}`,
+    );
+    const data = await upstream.text();
+    const headers = new Headers({
+      'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json; charset=utf-8',
+      'Cache-Control': 'private, max-age=60',
+    });
+    applySecurityHeaders(headers, url.pathname, 'application/json');
+    return new Response(data, {status: upstream.status, headers});
+  }
+
+  if (action === 'search' && request.method === 'GET') {
+    const q = (url.searchParams.get('q') ?? '').trim().slice(0, 80);
+    if (!q) {
+      return jsonResponse({data: [], has_next: false});
+    }
+    const resource = sanitizeKlipyResource(url.searchParams.get('type'));
+    const params = new URLSearchParams({
+      q,
+      page: String(clampInt(url.searchParams.get('page'), 1, 1, 50)),
+      per_page: String(clampInt(url.searchParams.get('per_page'), 24, 1, 36)),
+      customer_id: sanitizeCustomerId(url.searchParams.get('customer_id')),
+      locale: sanitizeLocale(url.searchParams.get('locale')),
+      content_filter: 'medium',
+      rating: 'pg-13',
+      'ad-min-width': '50',
+      'ad-max-width': String(clampInt(url.searchParams.get('ad_max_width'), 320, 50, 400)),
+      'ad-min-height': '50',
+      'ad-max-height': '250',
+    });
+
+    const upstream = await fetch(
+      `${KLIPY_BASE_URL}/${encodeURIComponent(apiKey)}/${resource}/search?${params.toString()}`,
+    );
+    const data = await upstream.text();
+    const headers = new Headers({
+      'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json; charset=utf-8',
+      'Cache-Control': 'private, max-age=60',
+    });
+    applySecurityHeaders(headers, url.pathname, 'application/json');
+    return new Response(data, {status: upstream.status, headers});
+  }
+
+  if (action === 'share' && request.method === 'POST') {
+    let payload: {type?: string; slug?: string; customer_id?: string; q?: string} = {};
+    try {
+      payload = (await request.json()) as typeof payload;
+    } catch {
+      return jsonResponse({error: 'Invalid JSON body'}, 400);
+    }
+
+    const slug = (payload.slug ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+    if (!slug) {
+      return jsonResponse({error: 'Missing media slug'}, 400);
+    }
+    const resource = sanitizeKlipyResource(payload.type ?? null);
+    const upstreamBody: Record<string, string> = {
+      customer_id: sanitizeCustomerId(payload.customer_id ?? null),
+    };
+    const cleanQuery = (payload.q ?? '').trim().slice(0, 80);
+    if (cleanQuery) upstreamBody.q = cleanQuery;
+
+    try {
+      await fetch(
+        `${KLIPY_BASE_URL}/${encodeURIComponent(apiKey)}/${resource}/share/${encodeURIComponent(slug)}`,
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(upstreamBody),
+        },
+      );
+    } catch {
+      // Non-blocking upstream failure
+    }
+    return jsonResponse({ok: true});
+  }
+
+  return jsonResponse({error: 'Not found'}, 404);
+}
+
+export default {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/robots.txt') {
+      const headers = new Headers({
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      });
+      applySecurityHeaders(headers, url.pathname, 'text/plain');
+      return new Response('User-agent: *\nAllow: /\n', {status: 200, headers});
+    }
+
+    if (url.pathname.startsWith('/api/klipy/')) {
+      return handleKlipyProxy(request, env, url);
+    }
+
+    const assetResponse = await env.ASSETS.fetch(request);
+    const headers = new Headers(assetResponse.headers);
+    const contentType = headers.get('Content-Type') ?? '';
+    applySecurityHeaders(headers, url.pathname, contentType);
+
+    return new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    });
+  },
+};

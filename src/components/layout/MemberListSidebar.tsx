@@ -248,7 +248,7 @@ export function MemberListSidebar({
                 <span>Online — {onlineMembers.length}</span>
               </p>
               {onlineMembers.length === 0 ? (
-                <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+                <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-[#a1a1aa]">
                   No active members online
                 </p>
               ) : (
@@ -263,7 +263,7 @@ export function MemberListSidebar({
                 Offline — {offlineMembers.length}
               </p>
               {offlineMembers.length === 0 ? (
-                <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+                <p className="mt-2 px-2 text-[11px] text-zinc-400 dark:text-[#a1a1aa]">
                   All members online
                 </p>
               ) : (
@@ -299,11 +299,11 @@ export function MemberListSidebar({
       {/* Desktop Flex Column: sits beside <main> so feed smoothly shrinks & reflows */}
       <aside
         aria-label="Community members and lobby chat"
-        aria-hidden={!desktopOpen}
-        className={`hidden h-full shrink-0 flex-col overflow-hidden border-zinc-200/75 bg-zinc-50/90 transition-[width,opacity] duration-250 ease-out md:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/90 ${
+        inert={!desktopOpen ? true : undefined}
+        className={`hidden shrink-0 flex-col overflow-hidden border-zinc-200/75 bg-zinc-50/90 transition-[width,opacity] duration-250 ease-out md:sticky md:top-14 md:flex md:h-[calc(100dvh-3.5rem)] dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/90 ${
           desktopOpen
             ? 'w-[272px] border-l opacity-100'
-            : 'pointer-events-none w-0 border-l-0 opacity-0'
+            : 'invisible pointer-events-none w-0 border-l-0 opacity-0'
         }`}
       >
         <div className="flex h-full w-[272px] flex-col">

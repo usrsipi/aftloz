@@ -330,7 +330,7 @@ export function KlipyPicker({
                   KLIPY GIFs &amp; Stickers
                 </p>
                 <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  Configure <code className="font-mono">VITE_KLIPY_API_KEY</code> in your environment to browse trending GIFs and stickers.
+                  Set <code className="font-mono">KLIPY_API_KEY</code> on the server to browse trending GIFs and stickers.
                 </p>
               </div>
             ) : trimmedQuery.length === 1 ? (
@@ -369,12 +369,12 @@ export function KlipyPicker({
               </div>
             ) : items.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <Clapperboard className="h-5 w-5 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
+                <Clapperboard className="h-5 w-5 text-zinc-400 dark:text-[#a1a1aa]" aria-hidden="true" />
                 <p className="mt-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                   No {mediaTab === 'sticker' ? 'stickers' : 'GIFs'} found
                   {trimmedQuery ? ` for "${trimmedQuery}"` : ''}.
                 </p>
-                <p className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+                <p className="mt-0.5 text-[11px] text-zinc-400 dark:text-[#a1a1aa]">
                   Try another search term or switch tabs.
                 </p>
               </div>

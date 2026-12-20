@@ -147,7 +147,7 @@ export function DiscordSidebar({
             className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105 ${
               active
                 ? 'aftloz-accent-text'
-                : 'text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-200'
+                : 'text-zinc-400 group-hover:text-zinc-700 dark:text-[#a1a1aa] dark:group-hover:text-zinc-200'
             }`}
             aria-hidden="true"
           />
@@ -216,7 +216,7 @@ export function DiscordSidebar({
 
         {/* Music & Trading */}
         <div className="mt-4">
-          <p className="px-3 pb-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+          <p className="px-3 pb-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 dark:text-[#a1a1aa]">
             Studio
           </p>
           <div className="space-y-1">
@@ -262,7 +262,7 @@ export function DiscordSidebar({
           <>
             <div className="my-3.5 border-t border-zinc-200/70 dark:border-white/[0.07]" />
             <div className="space-y-1">
-              <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400 dark:text-zinc-500">
+              <p className="px-3 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400 dark:text-[#a1a1aa]">
                 Owner
               </p>
               <button
@@ -297,7 +297,7 @@ export function DiscordSidebar({
             onCloseMobileDrawer();
             onOpenSupportModal();
           }}
-          className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
+          className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-[#a1a1aa] dark:hover:text-zinc-200"
         >
           <Heart className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
           <span className="truncate">Support Aftloz</span>
@@ -309,7 +309,7 @@ export function DiscordSidebar({
             onCloseMobileDrawer();
             onOpenSiteFeedback();
           }}
-          className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
+          className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-[#a1a1aa] dark:hover:text-zinc-200"
         >
           <MessageSquarePlus className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
           <span className="truncate">Suggest / Report</span>
@@ -322,7 +322,7 @@ export function DiscordSidebar({
               onCloseMobileDrawer();
               onOpenTerms('terms');
             }}
-            className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-zinc-200"
+            className="flex min-h-[30px] w-full items-center gap-2 rounded-lg px-3 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-900 dark:text-[#a1a1aa] dark:hover:text-zinc-200"
           >
             <FileText className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
             <span className="truncate">Terms · Privacy · DMCA</span>
@@ -424,11 +424,11 @@ export function DiscordSidebar({
     <>
       <aside
         aria-label="AFTLOZ navigation"
-        aria-hidden={!desktopPanelOpen}
-        className={`hidden h-full shrink-0 flex-col overflow-hidden border-zinc-200/75 bg-zinc-50/90 transition-[width,opacity] duration-250 ease-out md:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/90 ${
+        inert={!desktopPanelOpen ? true : undefined}
+        className={`hidden shrink-0 flex-col overflow-hidden border-zinc-200/75 bg-zinc-50/90 transition-[width,opacity] duration-250 ease-out md:sticky md:top-14 md:flex md:h-[calc(100dvh-3.5rem)] dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/90 ${
           desktopPanelOpen
             ? 'w-[228px] border-r opacity-100'
-            : 'pointer-events-none w-0 border-r-0 opacity-0'
+            : 'invisible pointer-events-none w-0 border-r-0 opacity-0'
         }`}
       >
         <div className="h-full w-[228px]">{renderChannelPanelContent(false)}</div>

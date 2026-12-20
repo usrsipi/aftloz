@@ -276,7 +276,7 @@ export function getRarityStyle(rarity: AchievementRarity): {
     default:
       return {
         label: 'Common',
-        accentHex: '#71717A',
+        accentHex: '#a1a1aa',
         badgeClass:
           'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-400',
         cardBorderClass:

@@ -87,7 +87,7 @@ export const AFTLOZ_THEMES: ThemeMeta[] = [
     railHex: '#EEEFF2',
     accentHex: '#D97706',
     accentContrastHex: '#FFFFFF',
-    secondaryHex: '#71717A',
+    secondaryHex: '#a1a1aa',
   },
 ];
 

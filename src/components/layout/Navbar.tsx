@@ -114,13 +114,13 @@ export function Navbar({
   return (
     <>
       {/* Sleek Frosted Top Bar */}
-      <header className="aftloz-glass sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/85 px-3 sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/80">
-        <div className="flex items-center gap-2.5">
+      <header className="aftloz-glass sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 overflow-x-hidden border-b border-zinc-200/80 bg-white/85 px-2.5 sm:px-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)]/80">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={onOpenMobileDrawer}
             aria-label="Open navigation menu"
-            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-zinc-100 md:hidden dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+            className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-zinc-100 md:hidden dark:text-zinc-200 dark:hover:bg-white/[0.06]"
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -130,7 +130,7 @@ export function Navbar({
             onClick={onToggleDesktopPanel}
             aria-label={desktopPanelOpen ? 'Collapse sidebar' : 'Expand sidebar'}
             title={desktopPanelOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            className="hidden min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            className="hidden min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:flex dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
           >
             <PanelLeft className="h-4 w-4" />
           </button>
@@ -139,24 +139,27 @@ export function Navbar({
             type="button"
             whileTap={{scale: 0.97}}
             onClick={() => onNavigate({kind: 'home'})}
-            className="flex items-center text-zinc-900 transition-opacity hover:opacity-90 dark:text-white"
+            className="flex shrink-0 items-center text-zinc-900 transition-opacity hover:opacity-90 dark:text-white"
           >
             <AftlozLogo size="sm" showWordmark />
           </motion.button>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {onOpenQuickSearch ? (
             <button
               type="button"
               onClick={onOpenQuickSearch}
-              aria-label="Quick search (Command K)"
-              title="Quick search (⌘K)"
-              className="flex min-h-[36px] min-w-[36px] items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-2.5 text-xs font-medium text-zinc-500 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:border-white/[0.14] dark:hover:text-zinc-100"
+              aria-label="Search"
+              title="Search (⌘K)"
+              className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-2 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 sm:px-2.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#a1a1aa] dark:hover:border-white/[0.14] dark:hover:text-zinc-100"
             >
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden whitespace-nowrap lg:inline">Search</span>
-              <span className="hidden rounded border border-zinc-200/80 px-1 py-px font-mono text-[10px] text-zinc-400 lg:inline dark:border-white/[0.08]">
+              <span
+                aria-hidden="true"
+                className="hidden rounded border border-zinc-200/80 px-1 py-px font-mono text-[10px] text-zinc-500 lg:inline dark:border-white/[0.08] dark:text-[#a1a1aa]"
+              >
                 ⌘K
               </span>
             </button>
@@ -168,7 +171,7 @@ export function Navbar({
             rel="noopener noreferrer"
             aria-label="Join AFTLOZ Discord"
             title="Join AFTLOZ Discord"
-            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-zinc-200/80 bg-white/70 text-[#5865F2] transition-colors hover:border-[#5865F2]/50 hover:bg-[#5865F2]/10 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#8E9BFF] dark:hover:border-[#5865F2]/50 dark:hover:bg-[#5865F2]/15"
+            className="hidden min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/70 text-[#5865F2] transition-colors hover:border-[#5865F2]/50 hover:bg-[#5865F2]/10 sm:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#8E9BFF] dark:hover:border-[#5865F2]/50 dark:hover:bg-[#5865F2]/15"
           >
             <DiscordLogoIcon className="h-4 w-4" />
           </a>
@@ -220,17 +223,19 @@ export function Navbar({
             type="button"
             whileTap={{scale: 0.95}}
             onClick={onToggleMembers}
-            aria-label={membersOpen ? 'Hide members & lobby' : 'Show members & lobby'}
+            aria-label={membersOpen ? 'Hide members and lobby' : 'Show members and lobby'}
             title="Members & Lobby"
-            className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+            className={`flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold transition-colors sm:px-2.5 ${
               membersOpen
                 ? 'aftloz-accent-soft'
                 : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
             }`}
           >
-            <Users className="h-4 w-4" aria-hidden="true" />
+            <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
             {onlineCount > 0 ? (
-              <span className="font-mono text-[11px] tabular-nums">{onlineCount}</span>
+              <span className="hidden font-mono text-[11px] tabular-nums sm:inline">
+                {onlineCount}
+              </span>
             ) : null}
           </motion.button>
 
@@ -239,19 +244,20 @@ export function Navbar({
               type="button"
               whileTap={{scale: 0.96}}
               onClick={onOpenDrop}
-              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-opacity hover:opacity-90"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-opacity hover:opacity-90 sm:gap-1.5 sm:px-3.5"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-              <span>Drop Demo</span>
+              <span className="hidden sm:inline">Drop Demo</span>
+              <span className="sm:hidden">Drop</span>
             </motion.button>
           ) : (
             <motion.button
               type="button"
               whileTap={{scale: 0.96}}
               onClick={() => onOpenSignIn()}
-              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-opacity hover:opacity-90"
+              className="aftloz-accent-bg flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-opacity hover:opacity-90 sm:px-3.5"
             >
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Sign In</span>
             </motion.button>
           )}
@@ -277,7 +283,7 @@ export function Navbar({
       {/* Mobile Bottom Navigation Bar (< md) */}
       <nav
         aria-label="Mobile navigation"
-        className="aftloz-glass fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200/80 bg-white/90 md:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-rail)]/90"
+        className="aftloz-glass fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200/80 bg-white/90 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-white/[0.08] dark:bg-[var(--aftloz-rail)]/90"
       >
         <div className="grid h-16 grid-cols-5 items-center px-1">
           {mobileTabs.map((tab) => {

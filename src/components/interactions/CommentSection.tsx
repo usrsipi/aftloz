@@ -350,7 +350,7 @@ export function CommentSection({
                     ? `Reply to @${replyTarget.username}...`
                     : 'Drop a comment or trade ask...'
                 }
-                className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
               />
             </div>
 

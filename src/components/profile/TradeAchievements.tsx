@@ -266,7 +266,7 @@ export function TradeAchievements({
 
                           <div className="mt-3.5">
                             <div className="flex items-center justify-between text-[10px] font-semibold">
-                              <span className="uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                              <span className="uppercase tracking-wider text-zinc-400 dark:text-[#a1a1aa]">
                                 {def.category}
                               </span>
                               <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">

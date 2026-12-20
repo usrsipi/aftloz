@@ -287,7 +287,7 @@ export function SettingsView({
                     </span>
                   ) : (
                     <ModeIcon
-                      className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500"
+                      className="h-3.5 w-3.5 text-zinc-400 dark:text-[#a1a1aa]"
                       aria-hidden="true"
                     />
                   )}
@@ -442,7 +442,7 @@ export function SettingsView({
                     setAccountError(null);
                   }}
                   placeholder="Optional public name"
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
                 />
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                   Shown alongside @{profile.username ?? 'handle'} across the feed.

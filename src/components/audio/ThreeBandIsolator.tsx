@@ -755,7 +755,7 @@ export function ThreeBandIsolator({
                 <div key={cfg.id} className="space-y-1">
                   <div className="flex items-center justify-between font-mono text-[9px] font-bold uppercase tracking-wider">
                     <span className="text-zinc-400">{cfg.label}</span>
-                    <span style={{color: band.on ? cfg.accent : '#71717a'}}>
+                    <span style={{color: band.on ? cfg.accent : '#a1a1aa'}}>
                       {band.on ? (isPlaying ? `${pct}%` : 'ON') : 'OFF'}
                     </span>
                   </div>
@@ -955,14 +955,14 @@ export function ThreeBandIsolator({
                       }`}
                     />
                     <div
-                      className={`absolute left-1/2 top-1/2 h-8 w-[13px] rounded-[7px] bg-[linear-gradient(90deg,#71717a_0%,#e4e4e7_28%,#ffffff_46%,#a1a1aa_70%,#52525b_92%,#d4d4d8_100%)] shadow-[inset_0_1px_2px_rgba(255,255,255,0.85),0_4px_10px_rgba(0,0,0,0.4)] transition-transform duration-200 ${
+                      className={`absolute left-1/2 top-1/2 h-8 w-[13px] rounded-[7px] bg-[linear-gradient(90deg,#a1a1aa_0%,#e4e4e7_28%,#ffffff_46%,#a1a1aa_70%,#52525b_92%,#d4d4d8_100%)] shadow-[inset_0_1px_2px_rgba(255,255,255,0.85),0_4px_10px_rgba(0,0,0,0.4)] transition-transform duration-200 ${
                         band.on
                           ? '[transform:translate(-50%,calc(-100%+5px))]'
                           : '[transform:translate(-50%,-5px)]'
                       }`}
                     />
                     <div
-                      className={`absolute left-1/2 top-1/2 h-5 w-5 rounded-full bg-[radial-gradient(circle_at_36%_30%,#ffffff_0%,#f4f4f5_28%,#a1a1aa_62%,#52525b_90%,#71717a_100%)] shadow-[inset_0_-2px_4px_rgba(0,0,0,0.35),0_4px_10px_rgba(0,0,0,0.45)] transition-transform duration-200 ${
+                      className={`absolute left-1/2 top-1/2 h-5 w-5 rounded-full bg-[radial-gradient(circle_at_36%_30%,#ffffff_0%,#f4f4f5_28%,#a1a1aa_62%,#52525b_90%,#a1a1aa_100%)] shadow-[inset_0_-2px_4px_rgba(0,0,0,0.35),0_4px_10px_rgba(0,0,0,0.45)] transition-transform duration-200 ${
                         band.on
                           ? '[transform:translate(-50%,calc(-50%-25px))]'
                           : '[transform:translate(-50%,calc(-50%+26px))]'
@@ -977,7 +977,7 @@ export function ThreeBandIsolator({
                 <div className="flex items-center justify-between font-mono text-[10px] font-semibold tabular-nums">
                   <span className="text-zinc-500">Level</span>
                   <span
-                    style={{color: band.on ? cfg.accent : '#71717a'}}
+                    style={{color: band.on ? cfg.accent : '#a1a1aa'}}
                     className="transition-colors duration-200"
                   >
                     {band.on ? `${Math.round(band.gain * 100)}%` : 'Muted'}

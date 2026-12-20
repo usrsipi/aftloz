@@ -186,7 +186,7 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('displayName', displayName)}
             placeholder="DJ Pasifika"
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
           />
           {fieldErrors.displayName ? (
             <p className="mt-1 text-xs text-rose-500">{fieldErrors.displayName}</p>
@@ -260,7 +260,7 @@ export function SocialLinksEditor({
             onClearFormError();
           }}
           placeholder="Your sound, island, or crew..."
-          className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+          className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
         />
       </div>
 
@@ -281,7 +281,7 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('youtubeUrl', youtubeUrl)}
             placeholder="youtube.com/@name or @name"
-            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
               fieldErrors.youtubeUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
@@ -304,7 +304,7 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('tiktokUrl', tiktokUrl)}
             placeholder="tiktok.com/@name or @name"
-            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
               fieldErrors.tiktokUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
@@ -327,7 +327,7 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('instagramUrl', instagramUrl)}
             placeholder="instagram.com/name or @name"
-            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
               fieldErrors.instagramUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
@@ -350,7 +350,7 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('discordHandle', discordHandle)}
             placeholder="username or discord.gg/..."
-            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
               fieldErrors.discordHandle ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
@@ -373,7 +373,7 @@ export function SocialLinksEditor({
             }}
             onBlur={() => validateField('robloxUrl', robloxUrl)}
             placeholder="roblox.com/users/123456/profile or username"
-            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500 ${
+            className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
               fieldErrors.robloxUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />

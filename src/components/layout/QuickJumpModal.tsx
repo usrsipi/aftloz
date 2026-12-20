@@ -272,7 +272,7 @@ export function QuickJumpModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search demos, members, crews, or jump to a view..."
-                className="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                className="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
               />
               <button
                 type="button"
@@ -290,7 +290,7 @@ export function QuickJumpModal({
                   <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
                     No matches for &ldquo;{query.trim()}&rdquo;
                   </p>
-                  <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+                  <p className="mt-1 text-xs text-zinc-400 dark:text-[#a1a1aa]">
                     Try a track title, genre, @handle, or crew name.
                   </p>
                 </div>
@@ -298,7 +298,7 @@ export function QuickJumpModal({
                 <div className="space-y-3">
                   {matchingTracks.length > 0 ? (
                     <div>
-                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-[#a1a1aa]">
                         Demos
                       </p>
                       <div className="space-y-0.5">
@@ -368,7 +368,7 @@ export function QuickJumpModal({
 
                   {matchingMembers.length > 0 ? (
                     <div>
-                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-[#a1a1aa]">
                         Members
                       </p>
                       <div className="space-y-0.5">
@@ -406,7 +406,7 @@ export function QuickJumpModal({
 
                   {matchingCrews.length > 0 ? (
                     <div>
-                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-[#a1a1aa]">
                         Crews
                       </p>
                       <div className="space-y-0.5">
@@ -441,7 +441,7 @@ export function QuickJumpModal({
 
                   {matchingDestinations.length > 0 ? (
                     <div>
-                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                      <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-400 dark:text-[#a1a1aa]">
                         Navigate
                       </p>
                       <div className="space-y-0.5">
@@ -478,7 +478,7 @@ export function QuickJumpModal({
               )}
             </div>
 
-            <div className="hidden items-center justify-between border-t border-zinc-200/70 px-4 py-2 text-[11px] text-zinc-400 sm:flex dark:border-white/[0.07] dark:text-zinc-500">
+            <div className="hidden items-center justify-between border-t border-zinc-200/70 px-4 py-2 text-[11px] text-zinc-400 sm:flex dark:border-white/[0.07] dark:text-[#a1a1aa]">
               <span>Quick jump across Aftloz</span>
               <span className="font-mono">Esc to close</span>
             </div>

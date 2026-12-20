@@ -1,7 +1,7 @@
 import {isSafeHttpUrl} from '../lib/validation';
 import type {KlipyMediaItem, KlipyMediaType} from '../types/database';
 
-const KLIPY_BASE_URL = 'https://api.klipy.com/api/v1';
+const KLIPY_PROXY_BASE = '/api/klipy';
 
 export class KlipyRateLimitError extends Error {
   constructor(message = 'GIFs cooling down — try again shortly') {
@@ -15,13 +15,9 @@ export interface KlipyPageResult {
   hasNext: boolean;
 }
 
-function getKlipyAppKey(): string {
-  const raw = import.meta.env.VITE_KLIPY_API_KEY;
-  return typeof raw === 'string' ? raw.trim() : '';
-}
-
+// KLIPY requests are proxied through same-origin /api/klipy/* so no API key is shipped to the browser.
 export function isKlipyConfigured(): boolean {
-  return getKlipyAppKey().length > 0;
+  return true;
 }
 
 function getAnonCustomerId(userId?: string | null): string {
@@ -199,29 +195,25 @@ export const klipyService = {
       signal?: AbortSignal;
     },
   ): Promise<KlipyPageResult> {
-    const appKey = getKlipyAppKey();
-    if (!appKey) return {items: [], hasNext: false};
-
     const perPage = options?.perPage ?? 24;
     const page = Math.max(1, options?.page ?? 1);
     const adMaxWidth = clampAdMaxWidth(options?.adMaxWidth);
-    const resource = mediaType === 'sticker' ? 'stickers' : 'gifs';
     const params = new URLSearchParams({
+      type: mediaType,
       page: String(page),
       per_page: String(perPage),
       customer_id: getAnonCustomerId(customerId),
       locale: getBrowserLocale(),
-      content_filter: 'medium',
-      'ad-min-width': '50',
-      'ad-max-width': String(adMaxWidth),
-      'ad-min-height': '50',
-      'ad-max-height': '250',
+      ad_max_width: String(adMaxWidth),
     });
 
-    const res = await fetch(
-      `${KLIPY_BASE_URL}/${encodeURIComponent(appKey)}/${resource}/trending?${params.toString()}`,
-      {signal: options?.signal},
-    );
+    const res = await fetch(`${KLIPY_PROXY_BASE}/trending?${params.toString()}`, {
+      signal: options?.signal,
+      credentials: 'same-origin',
+    });
+    if (res.status === 503) {
+      return {items: [], hasNext: false};
+    }
     if (res.status === 429) {
       throw new KlipyRateLimitError();
     }
@@ -252,31 +244,26 @@ export const klipyService = {
       return this.fetchKlipyTrending(mediaType, customerId, options);
     }
 
-    const appKey = getKlipyAppKey();
-    if (!appKey) return {items: [], hasNext: false};
-
     const perPage = options?.perPage ?? 24;
     const page = Math.max(1, options?.page ?? 1);
     const adMaxWidth = clampAdMaxWidth(options?.adMaxWidth);
-    const resource = mediaType === 'sticker' ? 'stickers' : 'gifs';
     const params = new URLSearchParams({
+      type: mediaType,
       q: clean,
       page: String(page),
       per_page: String(perPage),
       customer_id: getAnonCustomerId(customerId),
       locale: getBrowserLocale(),
-      content_filter: 'medium',
-      rating: 'pg-13',
-      'ad-min-width': '50',
-      'ad-max-width': String(adMaxWidth),
-      'ad-min-height': '50',
-      'ad-max-height': '250',
+      ad_max_width: String(adMaxWidth),
     });
 
-    const res = await fetch(
-      `${KLIPY_BASE_URL}/${encodeURIComponent(appKey)}/${resource}/search?${params.toString()}`,
-      {signal: options?.signal},
-    );
+    const res = await fetch(`${KLIPY_PROXY_BASE}/search?${params.toString()}`, {
+      signal: options?.signal,
+      credentials: 'same-origin',
+    });
+    if (res.status === 503) {
+      return {items: [], hasNext: false};
+    }
     if (res.status === 429) {
       throw new KlipyRateLimitError();
     }
@@ -297,120 +284,44 @@ export const klipyService = {
     customerId?: string | null,
     searchQuery?: string,
   ): Promise<void> {
-    const appKey = getKlipyAppKey();
-    if (!appKey || !slug) return;
-    const resource = mediaType === 'sticker' ? 'stickers' : 'gifs';
-
+    if (!slug) return;
     try {
-      await fetch(
-        `${KLIPY_BASE_URL}/${encodeURIComponent(appKey)}/${resource}/share/${encodeURIComponent(slug)}`,
-        {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            customer_id: getAnonCustomerId(customerId),
-            ...(searchQuery?.trim() ? {q: searchQuery.trim()} : {}),
-          }),
-          keepalive: true,
-        },
-      );
+      await fetch(`${KLIPY_PROXY_BASE}/share`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          type: mediaType,
+          slug,
+          customer_id: getAnonCustomerId(customerId),
+          ...(searchQuery?.trim() ? {q: searchQuery.trim()} : {}),
+        }),
+        keepalive: true,
+      });
     } catch {
       // Non-blocking telemetry
     }
   },
 };
 
-interface KlipyAnalyticsState {
-  initialized: boolean;
-  customerId: string | null;
-  sessionId: string;
-  lastView: string | null;
-  lastViewAt: number;
-}
-
-const analyticsState: KlipyAnalyticsState = {
-  initialized: false,
-  customerId: null,
-  sessionId:
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-  lastView: null,
-  lastViewAt: 0,
-};
-
-function sendKlipyEvent(
-  eventName: string,
-  payload: Record<string, string | number | boolean | null | undefined>,
-): void {
-  const appKey = getKlipyAppKey();
-  if (!appKey || typeof window === 'undefined') return;
-
-  const body = JSON.stringify({
-    event: eventName,
-    customer_id: getAnonCustomerId(analyticsState.customerId),
-    session_id: analyticsState.sessionId,
-    locale: getBrowserLocale(),
-    path: window.location.pathname,
-    timestamp: new Date().toISOString(),
-    ...payload,
-  });
-
-  const endpoint = `${KLIPY_BASE_URL}/${encodeURIComponent(appKey)}/analytics/events`;
-
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const blob = new Blob([body], {type: 'application/json'});
-      if (navigator.sendBeacon(endpoint, blob)) {
-        return;
-      }
-    }
-    void fetch(endpoint, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body,
-      keepalive: true,
-    }).catch(() => undefined);
-  } catch {
-    // Non-blocking analytics
-  }
-}
-
+// Direct browser analytics POSTs to api.klipy.com were removed to prevent CORS failures
+// and avoid exposing credentials in client bundles. Callers remain safe no-ops.
 export const klipyAnalytics = {
-  initKlipy(customerId?: string | null): void {
-    const nextCid = customerId ?? null;
-    const changed = analyticsState.customerId !== nextCid;
-    analyticsState.customerId = nextCid;
-    if (!analyticsState.initialized || changed) {
-      analyticsState.initialized = true;
-      sendKlipyEvent('session_init', {authenticated: Boolean(nextCid)});
-    }
+  initKlipy(_customerId?: string | null): void {
+    // Intentionally disabled in browser
   },
 
   trackPageView(
-    viewName: string,
-    extra?: Record<string, string | number | boolean | null | undefined>,
+    _viewName: string,
+    _extra?: Record<string, string | number | boolean | null | undefined>,
   ): void {
-    const now = Date.now();
-    if (analyticsState.lastView === viewName && now - analyticsState.lastViewAt < 1200) {
-      return;
-    }
-    analyticsState.lastView = viewName;
-    analyticsState.lastViewAt = now;
-    sendKlipyEvent('page_view', {
-      view: viewName,
-      title: typeof document !== 'undefined' ? document.title : 'Aftloz',
-      ...extra,
-    });
+    // Intentionally disabled in browser
   },
 
   trackEngagement(
-    action: string,
-    metadata?: Record<string, string | number | boolean | null | undefined>,
+    _action: string,
+    _metadata?: Record<string, string | number | boolean | null | undefined>,
   ): void {
-    sendKlipyEvent('engagement', {
-      action,
-      ...metadata,
-    });
+    // Intentionally disabled in browser
   },
 };

@@ -332,7 +332,7 @@ export function SiteFeedbackModal({
                 className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
               >
                 Your Email (for a reply){' '}
-                <span className="font-normal text-zinc-400 dark:text-zinc-500">
+                <span className="font-normal text-zinc-400 dark:text-[#a1a1aa]">
                   — optional
                 </span>
               </label>

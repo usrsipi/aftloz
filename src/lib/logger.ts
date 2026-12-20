@@ -38,6 +38,7 @@ function formatPrefix(scope: string, level: LogLevel): string {
 
 export const apiLogger = {
   info(scope: string, message: string, meta?: LogMeta): void {
+    if (!import.meta.env.DEV) return;
     const clean = sanitizeMeta(meta);
     if (clean) {
       console.info(formatPrefix(scope, 'info'), message, clean);

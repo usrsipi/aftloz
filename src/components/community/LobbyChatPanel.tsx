@@ -191,7 +191,7 @@ export function LobbyChatPanel({
         <div className="flex items-center gap-2.5">
           <span
             title="Lobby chat clears automatically every 24 hours at 00:00 UTC"
-            className="font-mono text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500"
+            className="font-mono text-[11px] tabular-nums text-zinc-500 dark:text-[#a1a1aa]"
           >
             {isSidebar ? resetLabel : `Resets ${resetLabel}`}
           </span>
@@ -291,7 +291,7 @@ export function LobbyChatPanel({
                         <span>Owner</span>
                       </span>
                     ) : null}
-                    <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                    <span className="font-mono text-[10px] tabular-nums text-zinc-500 dark:text-[#a1a1aa]">
                       {formatRelativeTime(msg.created_at)}
                     </span>
                   </div>
@@ -326,7 +326,7 @@ export function LobbyChatPanel({
         onSubmit={handleSend}
         className={
           isSidebar
-            ? 'shrink-0 space-y-2 border-t border-zinc-200/80 p-3 dark:border-white/[0.07]'
+            ? 'shrink-0 space-y-2 border-t border-zinc-200/80 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-white/[0.07]'
             : 'mt-3 space-y-2 border-t border-zinc-200/70 pt-3 dark:border-white/[0.07]'
         }
       >
@@ -366,7 +366,15 @@ export function LobbyChatPanel({
               void sendLobbyPayload(input, media);
             }}
           />
+          <label
+            htmlFor={isSidebar ? 'lobby-message-sidebar' : 'lobby-message'}
+            className="sr-only"
+          >
+            Lobby message
+          </label>
           <input
+            id={isSidebar ? 'lobby-message-sidebar' : 'lobby-message'}
+            name="message"
             type="text"
             maxLength={240}
             value={input}
@@ -379,7 +387,7 @@ export function LobbyChatPanel({
                   ? 'Message lobby...'
                   : 'Sign in to chat'
             }
-            className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+            className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-500 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
           />
           <button
             type="submit"

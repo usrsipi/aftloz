@@ -168,7 +168,7 @@ export function SignInModal({
           </motion.button>
         </div>
 
-        <p className="mt-4 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+        <p className="mt-4 text-center text-[11px] text-zinc-400 dark:text-[#a1a1aa]">
           Discord &amp; Google keep separate profiles.
         </p>
       </motion.div>

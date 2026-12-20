@@ -396,7 +396,7 @@ export function ProfilePreviewPopover() {
                 {resolvedProfile.bio}
               </p>
             ) : (
-              <p className="mt-2 text-xs italic text-zinc-400 dark:text-zinc-500">
+              <p className="mt-2 text-xs italic text-zinc-400 dark:text-[#a1a1aa]">
                 AFTLOZ member
               </p>
             )}

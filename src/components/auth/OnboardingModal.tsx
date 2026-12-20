@@ -332,7 +332,7 @@ export function OnboardingModal({
                         if (errorMsg) setErrorMsg(null);
                       }}
                       placeholder="pasifika_bass"
-                      className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
                     />
                   </div>
                   <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -357,7 +357,7 @@ export function OnboardingModal({
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder="DJ Pasifika"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
                   />
                 </div>
 
@@ -375,7 +375,7 @@ export function OnboardingModal({
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Your setup, island, or sound..."
-                    className="mt-1.5 w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                    className="mt-1.5 w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
                   />
                 </div>
 

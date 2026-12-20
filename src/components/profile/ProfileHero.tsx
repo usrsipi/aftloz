@@ -495,7 +495,7 @@ export function ProfileHero({
             {profile.bio}
           </p>
         ) : isOwnProfile ? (
-          <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">No bio yet.</p>
+          <p className="mt-4 text-xs text-zinc-400 dark:text-[#a1a1aa]">No bio yet.</p>
         ) : null}
 
         {/* Social Links — understated 1px monochrome chips */}

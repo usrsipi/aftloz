@@ -932,7 +932,7 @@ export function NotificationBell({
                           <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                             {subline}
                           </p>
-                          <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                          <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-[#a1a1aa]">
                             {formatRelativeTime(entry.latestCreatedAt)}
                           </p>
                         </div>
@@ -1082,7 +1082,7 @@ export function NotificationBell({
                           <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                             {subline}
                           </p>
-                          <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                          <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-[#a1a1aa]">
                             {formatRelativeTime(entry.latestCreatedAt)}
                           </p>
                         </div>
@@ -1305,7 +1305,7 @@ export function NotificationBell({
                           onActivate={setActivePreviewId}
                         />
                       ) : null}
-                      <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                      <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-[#a1a1aa]">
                         {formatRelativeTime(n.created_at)}
                       </p>
 

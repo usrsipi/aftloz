@@ -138,82 +138,87 @@ function HomeTrendingCard({
       }`}
     >
       {/* Restrained Dark-Studio Vinyl / Album Cover */}
-      <button
-        type="button"
-        onClick={() => void handleTogglePlay()}
-        aria-label={isPlayingHere ? `Pause ${track.title}` : `Play ${track.title}`}
-        className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-black/10 bg-[#09090b] dark:border-white/[0.06]"
-        style={
-          safeCover
-            ? undefined
-            : {
-                background: themeOpt.gradient,
-              }
-        }
-      >
-        {safeCover ? (
-          <img
-            src={safeCover}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="relative flex h-full w-full items-center justify-center">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute h-20 w-20 rounded-full border border-white/[0.07] bg-black/30"
-            />
-            <Disc3
-              className={`relative h-8 w-8 opacity-75 ${
-                isPlayingHere && !isLiteMode ? 'animate-spin' : ''
-              }`}
-              style={{color: themeOpt.accentText, animationDuration: '5s'}}
-              aria-hidden="true"
-            />
-          </div>
-        )}
-
-        <span
-          className={`absolute inset-0 flex items-center justify-center transition-opacity ${
-            isPlayingHere
-              ? 'bg-black/45 opacity-100'
-              : isActive
-                ? 'bg-black/35 opacity-95'
-                : 'bg-black/35 opacity-0 group-hover:opacity-100'
-          }`}
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-black/10 bg-[#09090b] dark:border-white/[0.06]">
+        <button
+          type="button"
+          onClick={() => void handleTogglePlay()}
+          aria-label={isPlayingHere ? `Pause ${track.title}` : `Play ${track.title}`}
+          className="relative h-full w-full"
+          style={
+            safeCover
+              ? undefined
+              : {
+                  background: themeOpt.gradient,
+                }
+          }
         >
+          {safeCover ? (
+            <img
+              src={safeCover}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="relative flex h-full w-full items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute h-20 w-20 rounded-full border border-white/[0.07] bg-black/30"
+              />
+              <Disc3
+                className={`relative h-8 w-8 opacity-75 ${
+                  isPlayingHere && !isLiteMode ? 'animate-spin' : ''
+                }`}
+                style={{color: themeOpt.accentText, animationDuration: '5s'}}
+                aria-hidden="true"
+              />
+            </div>
+          )}
+
           <span
-            className={`flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-transform group-hover:scale-105 ${
-              isActive
-                ? 'aftloz-accent-bg'
-                : 'border border-white/20 bg-black/80 text-white'
+            className={`absolute inset-0 flex items-center justify-center transition-opacity ${
+              isPlayingHere
+                ? 'bg-black/45 opacity-100'
+                : isActive
+                  ? 'bg-black/35 opacity-95'
+                  : 'bg-black/35 opacity-0 group-hover:opacity-100'
             }`}
           >
-            {isPlayingHere ? (
-              <Pause className="h-4.5 w-4.5 fill-current" aria-hidden="true" />
-            ) : (
-              <Play className="ml-0.5 h-4.5 w-4.5 fill-current" aria-hidden="true" />
-            )}
+            <span
+              className={`flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-transform group-hover:scale-105 ${
+                isActive
+                  ? 'aftloz-accent-bg'
+                  : 'border border-white/20 bg-black/80 text-white'
+              }`}
+            >
+              {isPlayingHere ? (
+                <Pause className="h-4.5 w-4.5 fill-current" aria-hidden="true" />
+              ) : (
+                <Play className="ml-0.5 h-4.5 w-4.5 fill-current" aria-hidden="true" />
+              )}
+            </span>
           </span>
-        </span>
+        </button>
 
         {likes > 0 ? (
-          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-zinc-200">
+          <span
+            aria-label={`${likes} ${likes === 1 ? 'like' : 'likes'}`}
+            className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-zinc-100"
+          >
             <ThumbsUp className="h-2.5 w-2.5" aria-hidden="true" />
             <span>{likes}</span>
           </span>
         ) : null}
 
         {isPlayingHere ? (
-          <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-md bg-black/80 px-2 py-1">
+          <span className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-md bg-black/80 px-2 py-1">
             <EqualizerBars playing />
             <span className="aftloz-accent-text font-mono text-[9px] font-bold uppercase tracking-wider">
               Playing
             </span>
           </span>
         ) : null}
-      </button>
+      </div>
 
       {/* Track Title + Producer */}
       <button
@@ -570,7 +575,7 @@ export function HomeView({
                       New Members
                     </h2>
                   </div>
-                  <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                  <span className="text-[11px] text-zinc-500 dark:text-[#a1a1aa]">
                     Recent
                   </span>
                 </div>

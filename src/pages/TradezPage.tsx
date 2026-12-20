@@ -29,18 +29,13 @@ import {
   type FormEvent,
 } from 'react';
 import {SignInModal} from '../components/auth/SignInModal';
-import {DirectMessagesView} from '../components/dm/DirectMessagesView';
 import {HomeView} from '../components/home/HomeView';
 import {DiscordSidebar, type SidebarChannel} from '../components/layout/DiscordSidebar';
 import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
-import {QuickJumpModal} from '../components/layout/QuickJumpModal';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
-import {ProfileView} from '../components/profile/ProfileView';
-import {PublicProfileView} from '../components/profile/PublicProfileView';
-import {SettingsView} from '../components/settings/SettingsView';
 import {AudioTradezList} from '../components/tradez/AudioTradezList';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {usePerformance} from '../context/PerformanceContext';
@@ -148,6 +143,31 @@ const SiteFeedbackModal = lazy(() =>
 const SupportAftlozModal = lazy(() =>
   import('../components/support/SupportAftlozModal').then((m) => ({
     default: m.SupportAftlozModal,
+  })),
+);
+const DirectMessagesView = lazy(() =>
+  import('../components/dm/DirectMessagesView').then((m) => ({
+    default: m.DirectMessagesView,
+  })),
+);
+const ProfileView = lazy(() =>
+  import('../components/profile/ProfileView').then((m) => ({
+    default: m.ProfileView,
+  })),
+);
+const PublicProfileView = lazy(() =>
+  import('../components/profile/PublicProfileView').then((m) => ({
+    default: m.PublicProfileView,
+  })),
+);
+const SettingsView = lazy(() =>
+  import('../components/settings/SettingsView').then((m) => ({
+    default: m.SettingsView,
+  })),
+);
+const QuickJumpModal = lazy(() =>
+  import('../components/layout/QuickJumpModal').then((m) => ({
+    default: m.QuickJumpModal,
   })),
 );
 
@@ -1733,7 +1753,7 @@ export function TradezPage({
       onModerateUser={(target) => setModerationTarget(target)}
       onRequireSignIn={openSignInModal}
     >
-      <div className="relative h-dvh overflow-hidden flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
+      <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
         {/* Ambient Studio Atmosphere (desktop only for Android scroll fps, disabled in Lite Mode) */}
         <div
           aria-hidden="true"
@@ -1779,7 +1799,7 @@ export function TradezPage({
           onSelectNotification={handleSelectNotification}
         />
 
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex flex-1">
           <DiscordSidebar
             user={user}
             profile={profile}
@@ -1807,8 +1827,10 @@ export function TradezPage({
           />
 
           <main
-            className={`relative z-10 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 ${
-              activeTrackId ? 'pb-40 md:pb-28' : 'pb-22 md:pb-6'
+            className={`relative z-10 min-w-0 flex-1 scroll-pb-28 px-4 py-4 sm:px-6 sm:py-5 ${
+              activeTrackId
+                ? 'pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-28'
+                : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8'
             }`}
           >
             {isLiteMode && !bannerDismissed ? (
@@ -2068,23 +2090,25 @@ export function TradezPage({
                   onNavigateToProfile={navigateToProfile}
                 />
               ) : route.kind === 'public-profile' ? (
-                <PublicProfileView
-                  username={route.username}
-                  currentUser={user}
-                  currentSession={session}
-                  currentProfile={profile}
-                  currentProvider={activeProvider}
-                  onProfileUpdated={onProfileUpdated}
-                  onSignOut={user ? onSignOut : undefined}
-                  onOpenDMWithProfile={handleOpenDMWithProfile}
-                  onEditTrack={handleOpenEditTrack}
-                  onSuggestGenre={handleOpenSuggestGenre}
-                  onOfferTrade={handleOfferTrade}
-                  onModerateUser={(target) => setModerationTarget(target)}
-                  onNavigateToProfile={navigateToProfile}
-                  onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
-                  onRequireSignIn={openSignInModal}
-                />
+                <Suspense fallback={<LazyTabFallback />}>
+                  <PublicProfileView
+                    username={route.username}
+                    currentUser={user}
+                    currentSession={session}
+                    currentProfile={profile}
+                    currentProvider={activeProvider}
+                    onProfileUpdated={onProfileUpdated}
+                    onSignOut={user ? onSignOut : undefined}
+                    onOpenDMWithProfile={handleOpenDMWithProfile}
+                    onEditTrack={handleOpenEditTrack}
+                    onSuggestGenre={handleOpenSuggestGenre}
+                    onOfferTrade={handleOfferTrade}
+                    onModerateUser={(target) => setModerationTarget(target)}
+                    onNavigateToProfile={navigateToProfile}
+                    onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
+                    onRequireSignIn={openSignInModal}
+                  />
+                </Suspense>
               ) : route.kind === 'trades' ? (
                 <Suspense fallback={<LazyTabFallback />}>
                   <TradesView
@@ -2190,17 +2214,19 @@ export function TradezPage({
                   </Suspense>
                 ) : null
               ) : route.kind === 'messages' ? (
-                <DirectMessagesView
-                  userId={user?.id ?? null}
-                  provider={activeProvider}
-                  myUsername={profile?.username ?? null}
-                  initialPartner={dmPartner}
-                  onlineKeys={onlineKeys}
-                  onClearInitialPartner={() => setDmPartner(null)}
-                  onUnreadCountChange={setUnreadDmsCount}
-                  onNavigateToProfile={navigateToProfile}
-                  onOpenSignIn={openSignInModal}
-                />
+                <Suspense fallback={<LazyTabFallback />}>
+                  <DirectMessagesView
+                    userId={user?.id ?? null}
+                    provider={activeProvider}
+                    myUsername={profile?.username ?? null}
+                    initialPartner={dmPartner}
+                    onlineKeys={onlineKeys}
+                    onClearInitialPartner={() => setDmPartner(null)}
+                    onUnreadCountChange={setUnreadDmsCount}
+                    onNavigateToProfile={navigateToProfile}
+                    onOpenSignIn={openSignInModal}
+                  />
+                </Suspense>
               ) : route.kind === 'credits' ? (
                 <Suspense fallback={<LazyTabFallback />}>
                   <CreditsView
@@ -2217,42 +2243,46 @@ export function TradezPage({
                   />
                 </Suspense>
               ) : route.kind === 'settings' ? (
-                <SettingsView
-                  user={user}
-                  session={session}
-                  profile={profile}
-                  provider={activeProvider}
-                  onProfileUpdated={onProfileUpdated}
-                  onAccountDeleted={onAccountDeleted}
-                  onOpenSignIn={openSignInModal}
-                  onNavigateToProfile={navigateToProfile}
-                  onOpenSupportModal={() => setSupportModalOpen(true)}
-                  onOpenTerms={(section) => onNavigate({kind: 'terms', section})}
-                />
+                <Suspense fallback={<LazyTabFallback />}>
+                  <SettingsView
+                    user={user}
+                    session={session}
+                    profile={profile}
+                    provider={activeProvider}
+                    onProfileUpdated={onProfileUpdated}
+                    onAccountDeleted={onAccountDeleted}
+                    onOpenSignIn={openSignInModal}
+                    onNavigateToProfile={navigateToProfile}
+                    onOpenSupportModal={() => setSupportModalOpen(true)}
+                    onOpenTerms={(section) => onNavigate({kind: 'terms', section})}
+                  />
+                </Suspense>
               ) : route.kind === 'profile' && user && profile ? (
-                <ProfileView
-                  profile={profile}
-                  tracks={ownTracks}
-                  loadingTracks={loadingFeed}
-                  currentUser={user}
-                  currentSession={session}
-                  currentProvider={activeProvider}
-                  isOwnProfile
-                  isOwner={profile.is_owner === true}
-                  onProfileUpdated={onProfileUpdated}
-                  onSignOut={onSignOut}
-                  onOpenDMWithProfile={handleOpenDMWithProfile}
-                  onToggleReaction={handleToggleReaction}
-                  onAddComment={handleAddComment}
-                  onDeleteComment={handleDeleteComment}
-                  onEditTrack={handleOpenEditTrack}
-                  onDeleteTrack={handleDeleteTrack}
-                  onSuggestGenre={handleOpenSuggestGenre}
-                  onOfferTrade={handleOfferTrade}
-                  onModerateUser={(target) => setModerationTarget(target)}
-                  onNavigateToProfile={navigateToProfile}
-                  onRequireSignIn={openSignInModal}
-                />
+                <Suspense fallback={<LazyTabFallback />}>
+                  <ProfileView
+                    profile={profile}
+                    tracks={ownTracks}
+                    loadingTracks={loadingFeed}
+                    currentUser={user}
+                    currentSession={session}
+                    currentProvider={activeProvider}
+                    isOwnProfile
+                    isOwner={profile.is_owner === true}
+                    onProfileUpdated={onProfileUpdated}
+                    onSignOut={onSignOut}
+                    onOpenDMWithProfile={handleOpenDMWithProfile}
+                    onToggleReaction={handleToggleReaction}
+                    onAddComment={handleAddComment}
+                    onDeleteComment={handleDeleteComment}
+                    onEditTrack={handleOpenEditTrack}
+                    onDeleteTrack={handleDeleteTrack}
+                    onSuggestGenre={handleOpenSuggestGenre}
+                    onOfferTrade={handleOfferTrade}
+                    onModerateUser={(target) => setModerationTarget(target)}
+                    onNavigateToProfile={navigateToProfile}
+                    onRequireSignIn={openSignInModal}
+                  />
+                </Suspense>
               ) : (
                 <section aria-label="Live Feed" className="min-w-0 space-y-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -2313,7 +2343,7 @@ export function TradezPage({
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search title, genre, @handle..."
                           aria-label="Search title, genre, or handle"
-                          className="aftloz-card min-h-[42px] w-full rounded-xl border border-zinc-200/80 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                          className="aftloz-card min-h-[42px] w-full rounded-xl border border-zinc-200/80 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
                         />
                       </div>
 
@@ -2793,27 +2823,31 @@ export function TradezPage({
           </Suspense>
         ) : null}
 
-        <QuickJumpModal
-          open={quickSearchOpen}
-          onClose={() => setQuickSearchOpen(false)}
-          tracks={tracks}
-          members={members}
-          crews={quickSearchCrews}
-          isSignedIn={Boolean(user)}
-          isOwner={profile?.is_owner === true}
-          onNavigate={onNavigate}
-          onJumpToTrack={(id) => {
-            setSavedOnlyFilter(false);
-            jumpToTrack(id);
-          }}
-          onOpenSavedFeed={() => {
-            setActiveMediaTab('all');
-            setSelectedGenre('all');
-            setSavedOnlyFilter(true);
-            onNavigate({kind: 'tradez', mediaTab: 'all'});
-          }}
-          onOpenSignIn={openSignInModal}
-        />
+        {quickSearchOpen ? (
+          <Suspense fallback={null}>
+            <QuickJumpModal
+              open={quickSearchOpen}
+              onClose={() => setQuickSearchOpen(false)}
+              tracks={tracks}
+              members={members}
+              crews={quickSearchCrews}
+              isSignedIn={Boolean(user)}
+              isOwner={profile?.is_owner === true}
+              onNavigate={onNavigate}
+              onJumpToTrack={(id) => {
+                setSavedOnlyFilter(false);
+                jumpToTrack(id);
+              }}
+              onOpenSavedFeed={() => {
+                setActiveMediaTab('all');
+                setSelectedGenre('all');
+                setSavedOnlyFilter(true);
+                onNavigate({kind: 'tradez', mediaTab: 'all'});
+              }}
+              onOpenSignIn={openSignInModal}
+            />
+          </Suspense>
+        ) : null}
 
         <ProfilePreviewPopover />
 

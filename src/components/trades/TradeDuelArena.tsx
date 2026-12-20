@@ -1294,7 +1294,7 @@ export function TradeDuelArena({
                     ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
                     : step.active
                       ? 'aftloz-accent-soft border'
-                      : 'text-zinc-400 dark:text-zinc-500'
+                      : 'text-zinc-400 dark:text-[#a1a1aa]'
                 }`}
               >
                 <span
