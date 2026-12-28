@@ -1,6 +1,9 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import {registerChunkRecoveryHandlers} from './utils/chunkRecovery';
+
+registerChunkRecoveryHandlers();
 
 const GOOGLE_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';

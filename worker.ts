@@ -41,7 +41,7 @@ function applySecurityHeaders(headers: Headers, pathname: string, contentType: s
     headers.set('Content-Type', 'application/manifest+json; charset=utf-8');
     headers.set('Cache-Control', 'public, max-age=3600');
   } else if (contentType.includes('text/html') || pathname === '/' || pathname === '/index.html') {
-    headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
   }
 }
 
@@ -385,6 +385,28 @@ export default {
 
     if (url.pathname.startsWith('/api/klipy/')) {
       return handleKlipyProxy(request, env, url);
+    }
+
+    if (url.pathname.startsWith('/assets/')) {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const upstreamType = assetResponse.headers.get('Content-Type') ?? '';
+      if (!assetResponse.ok || upstreamType.includes('text/html')) {
+        return new Response('Asset not found', {
+          status: 404,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+      const headers = new Headers(assetResponse.headers);
+      applySecurityHeaders(headers, url.pathname, upstreamType);
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
     }
 
     const assetResponse = await env.ASSETS.fetch(request);

@@ -1,5 +1,10 @@
 import {AlertTriangle, Home, RotateCw} from 'lucide-react';
 import {Component, type ErrorInfo, type ReactNode} from 'react';
+import {
+  clearChunkReloadGuard,
+  isStaleChunkError,
+  tryAutoReloadForStaleChunk,
+} from '../../utils/chunkRecovery';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -11,33 +16,43 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string | null;
+  isChunkError: boolean;
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = {
     hasError: false,
     errorMessage: null,
+    isChunkError: false,
   };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    const isChunkError = isStaleChunkError(error);
     return {
       hasError: true,
-      errorMessage: error.message || 'An unexpected rendering error occurred.',
+      isChunkError,
+      errorMessage: isChunkError
+        ? 'A new version of Aftloz was deployed. Reload the page to load the latest files.'
+        : error.message || 'An unexpected rendering error occurred.',
     };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[AFTLOZ ErrorBoundary]', error, info.componentStack);
+    if (isStaleChunkError(error)) {
+      tryAutoReloadForStaleChunk();
+    }
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({hasError: false, errorMessage: null});
+      this.setState({hasError: false, errorMessage: null, isChunkError: false});
     }
   }
 
   private handleReload = () => {
-    this.setState({hasError: false, errorMessage: null});
+    clearChunkReloadGuard();
+    window.location.reload();
   };
 
   render() {
@@ -51,7 +66,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <AlertTriangle className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-display text-lg font-extrabold text-zinc-900 dark:text-white">
-            {this.props.fallbackTitle ?? 'Something went wrong'}
+            {this.state.isChunkError
+              ? 'Update available'
+              : (this.props.fallbackTitle ?? 'Something went wrong')}
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
             {this.state.errorMessage ?? 'This view ran into an unexpected issue.'}
