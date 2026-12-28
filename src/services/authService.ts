@@ -257,7 +257,7 @@ async function attachCrewToProfile(profile: Profile | null): Promise<Profile | n
   }
 }
 
-const PERMANENT_OWNER_EMAIL = 'usrsipi@gmail.com';
+const PERMANENT_OWNER_EMAIL = 'aftlozofficial@gmail.com';
 const ownerRoleCache = new Map<string, {value: boolean; ts: number}>();
 const ownerRoleInFlight = new Map<string, Promise<boolean>>();
 const OWNER_ROLE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -858,6 +858,7 @@ export const authService = {
       username: string;
       displayName?: string | null;
       bio?: string | null;
+      countryCode?: string | null;
       avatarUrl?: string | null;
       bannerUrl?: string | null;
       bannerPositionY?: number | null;
@@ -870,6 +871,7 @@ export const authService = {
       username: parsedUsername,
       displayName: input.displayName ?? '',
       bio: input.bio ?? '',
+      countryCode: input.countryCode ?? null,
       avatarUrl: input.avatarUrl,
       bannerUrl: input.bannerUrl,
       bannerPositionY: input.bannerPositionY,
@@ -910,6 +912,8 @@ export const authService = {
     input: {
       displayName: string | null;
       username?: string;
+      avatarUrl?: string | null;
+      countryCode?: string | null;
     },
   ): Promise<Profile> {
     const parsedDisplayName = displayNameSchema.parse(input.displayName ?? '');
@@ -934,7 +938,12 @@ export const authService = {
       username: nextUsername,
       displayName: parsedDisplayName ?? '',
       bio: currentProfile.bio ?? '',
-      avatarUrl: currentProfile.avatar_url,
+      countryCode:
+        input.countryCode !== undefined
+          ? input.countryCode
+          : currentProfile.country_code ?? null,
+      avatarUrl:
+        input.avatarUrl !== undefined ? input.avatarUrl : currentProfile.avatar_url,
       bannerUrl: currentProfile.banner_url,
       bannerPositionY: currentProfile.banner_position_y,
       discordAccentColor: currentProfile.discord_accent_color,
@@ -953,6 +962,7 @@ export const authService = {
       username: string;
       displayName?: string | null;
       bio?: string | null;
+      countryCode?: string | null;
       avatarUrl?: string | null;
       bannerUrl?: string | null;
       bannerPositionY?: number | null;
@@ -969,6 +979,7 @@ export const authService = {
       username: input.username,
       displayName: input.displayName ?? '',
       bio: input.bio ?? '',
+      countryCode: input.countryCode ?? null,
       youtubeUrl: input.youtubeUrl ?? '',
       tiktokUrl: input.tiktokUrl ?? '',
       discordHandle: input.discordHandle ?? '',
@@ -1069,12 +1080,31 @@ export const authService = {
     if (input.robloxUrl !== undefined) {
       fullPayload.roblox_url = validated.robloxUrl;
     }
+    if (input.countryCode !== undefined) {
+      fullPayload.country_code = validated.countryCode;
+    }
 
     let {data, error} = await supabase
       .from('profiles')
       .upsert(fullPayload, {onConflict: 'id,provider'})
       .select('*')
       .single();
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const msg = error.message ?? '';
+      if (msg.includes('country_code') && 'country_code' in fullPayload) {
+        apiLogger.warn('Profiles', 'profiles.country_code column missing in DB; retrying without it');
+        const withoutCountry = {...fullPayload};
+        delete withoutCountry.country_code;
+        const retryNoCountry = await supabase
+          .from('profiles')
+          .upsert(withoutCountry, {onConflict: 'id,provider'})
+          .select('*')
+          .single();
+        data = retryNoCountry.data;
+        error = retryNoCountry.error;
+      }
+    }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
       apiLogger.warn(

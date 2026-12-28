@@ -58,17 +58,17 @@ export function CreditsView({
     };
   }, [currentProfile]);
 
-  const ownerHandle = ownerProfile?.username?.trim() || null;
+  const ownerHandle = ownerProfile?.username?.trim() || 'AftlozOfficial';
   const ownerDisplay = ownerProfile
-    ? getDisplayName(ownerProfile, ownerHandle ? `@${ownerHandle}` : 'Platform Owner')
-    : 'Platform Owner';
+    ? getDisplayName(ownerProfile, `@${ownerHandle}`)
+    : 'Aftloz Official';
 
   return (
     <motion.div
       initial={prefersReducedMotion ? false : {opacity: 0, y: 8}}
       animate={{opacity: 1, y: 0}}
       transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
-      className="relative flex min-h-[132px] items-center overflow-hidden rounded-2xl border border-zinc-200/75 bg-[#09090b] p-6 text-white dark:border-white/[0.06]"
+      className="relative flex min-h-[124px] items-center overflow-hidden rounded-2xl border border-zinc-200/75 bg-[#09090b] p-6 text-white dark:border-white/[0.06]"
     >
       <div
         aria-hidden="true"
@@ -82,31 +82,25 @@ export function CreditsView({
           </p>
           <h3 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-white">
             Created by{' '}
-            {ownerHandle ? (
-              <button
-                type="button"
-                onClick={() => onNavigateToProfile(ownerHandle)}
-                className="inline-flex items-center gap-1 text-[var(--aftloz-accent)] underline decoration-[var(--aftloz-accent)]/50 decoration-2 underline-offset-4 transition-colors hover:brightness-110"
-              >
-                <span>{ownerDisplay}</span>
-                <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
-              </button>
-            ) : (
-              <span className="text-[var(--aftloz-accent)]">{ownerDisplay}</span>
-            )}
+            <button
+              type="button"
+              onClick={() => onNavigateToProfile(ownerHandle)}
+              className="inline-flex items-center gap-1 text-[var(--aftloz-accent)] underline decoration-[var(--aftloz-accent)]/50 decoration-2 underline-offset-4 transition-colors hover:brightness-110"
+            >
+              <span>{ownerDisplay}</span>
+              <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
+            </button>
           </h3>
         </div>
 
-        {ownerHandle ? (
-          <button
-            type="button"
-            onClick={() => onNavigateToProfile(ownerHandle)}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 font-mono text-xs font-bold text-white transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] sm:self-auto"
-          >
-            <span>@{ownerHandle}</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={() => onNavigateToProfile(ownerHandle)}
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 font-mono text-xs font-bold text-white transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] sm:self-auto"
+        >
+          <span>@{ownerHandle}</span>
+          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
       </div>
     </motion.div>
   );

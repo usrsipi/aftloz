@@ -1,6 +1,13 @@
 export type MediaType = 'audio' | 'video' | 'youtube' | 'spotify' | 'tiktok';
 export type AuthProviderType = 'discord' | 'google';
-export type FeedViewMode = 'list' | 'grid' | 'compact';
+export type FeedViewMode = 'grid' | 'compact';
+export type FeedSortOption =
+  | 'newest'
+  | 'most_liked'
+  | 'most_plays'
+  | 'most_commented'
+  | 'most_disliked'
+  | 'oldest';
 
 export const DEFAULT_GENRES = [
   'Deck',
@@ -43,6 +50,7 @@ export interface Profile {
   timeout_reason?: string | null;
   streak_days?: number;
   last_active_date?: string | null;
+  country_code?: string | null;
   bio: string | null;
   youtube_url?: string | null;
   tiktok_url?: string | null;
@@ -81,6 +89,7 @@ export type ProfileSummary = Pick<
   | 'instagram_url'
   | 'discord_handle'
   | 'roblox_url'
+  | 'country_code'
 >;
 
 export type MemberProfile = Pick<
@@ -105,6 +114,7 @@ export type MemberProfile = Pick<
   | 'timeout_until'
   | 'timeout_reason'
   | 'streak_days'
+  | 'country_code'
   | 'created_at'
 >;
 
@@ -123,6 +133,7 @@ export interface Track {
   cover_url?: string | null;
   cover_theme?: string | null;
   waveform_peaks?: number[] | null;
+  plays_count?: number;
   is_hidden: boolean;
   created_at: string;
 }
@@ -199,6 +210,7 @@ export interface TrackWithDetails extends Track {
     | 'instagram_url'
     | 'discord_handle'
     | 'roblox_url'
+    | 'country_code'
   > | null;
   reactions: ReactionCount[];
   comments: CommentWithProfile[];

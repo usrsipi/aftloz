@@ -377,6 +377,8 @@ export function ProfileView({
         username: payload.username,
         displayName: payload.displayName ?? '',
         bio: payload.bio,
+        countryCode: payload.countryCode,
+        avatarUrl: payload.avatarUrl,
         youtubeUrl: payload.youtubeUrl ?? '',
         tiktokUrl: payload.tiktokUrl ?? '',
         discordHandle: payload.discordHandle ?? '',
@@ -507,7 +509,7 @@ export function ProfileView({
         initial={prefersReducedMotion ? false : {opacity: 0, y: 10}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
-        className={`overflow-hidden rounded-2xl border bg-white dark:bg-[var(--aftloz-surface)] ${
+        className={`rounded-2xl border bg-white dark:bg-[var(--aftloz-surface)] ${
           profile.is_owner === true
             ? 'border-[var(--aftloz-accent-border)]'
             : 'border-zinc-200/80 dark:border-white/[0.07]'

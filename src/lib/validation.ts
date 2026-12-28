@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {normalizeCountryCode} from './countries';
 import {ALLOWED_REACTION_EMOJIS} from '../types/database';
 
 export const MAX_MEDIA_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
@@ -369,6 +370,14 @@ export const robloxFieldSchema = z
   })
   .transform((val) => (val === '' ? null : normalizeRobloxInput(val)));
 
+export const countryCodeSchema = z
+  .string()
+  .trim()
+  .max(4)
+  .nullable()
+  .optional()
+  .transform((val) => normalizeCountryCode(val));
+
 export const profileUpdateSchema = z.object({
   username: usernameSchema,
   displayName: displayNameSchema,
@@ -378,6 +387,7 @@ export const profileUpdateSchema = z.object({
     .max(280, 'Bio cannot exceed 280 characters.')
     .optional()
     .transform((val) => (val && val.length > 0 ? val : null)),
+  countryCode: countryCodeSchema,
   youtubeUrl: youtubeFieldSchema,
   tiktokUrl: tiktokFieldSchema,
   discordHandle: discordFieldSchema,

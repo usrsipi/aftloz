@@ -6,6 +6,7 @@ import type {AuthProviderType, CommentWithProfile} from '../../types/database';
 import {CrewInlineBadge} from '../crew/CrewInlineBadge';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {CountryFlag} from '../profile/CountryFlag';
 import {RichMediaAttachment} from './RichMediaAttachment';
 
 interface CommentItemProps {
@@ -145,6 +146,7 @@ export function CommentItem({
             </span>
           )}
 
+          <CountryFlag code={comment.profile?.country_code} size="xs" />
           <ProviderBadge provider={comment.profile?.provider ?? comment.provider} compact />
           <CrewInlineBadge crew={comment.profile?.crew} />
 

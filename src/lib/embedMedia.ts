@@ -122,7 +122,7 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
         canonicalUrl: isMusicHost
           ? `https://music.youtube.com/playlist?list=${validListId}`
           : `https://www.youtube.com/playlist?list=${validListId}`,
-        embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${validListId}&rel=0&modestbranding=1`,
+        embedUrl: `https://www.youtube.com/embed/videoseries?list=${validListId}&rel=0&modestbranding=1`,
         thumbnailUrl: null,
         providerLabel: isMusicHost ? 'YouTube Music Playlist' : 'YouTube Playlist',
         isPlaylist: true,
@@ -168,7 +168,7 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
         canonicalUrl: isMusicHost
           ? `https://music.youtube.com/playlist?list=${validListId}`
           : `https://www.youtube.com/playlist?list=${validListId}`,
-        embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${validListId}&rel=0&modestbranding=1`,
+        embedUrl: `https://www.youtube.com/embed/videoseries?list=${validListId}&rel=0&modestbranding=1`,
         thumbnailUrl: null,
         providerLabel: isMusicHost ? 'YouTube Music Playlist' : 'YouTube Playlist',
         isPlaylist: true,

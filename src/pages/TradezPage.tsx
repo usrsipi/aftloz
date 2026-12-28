@@ -1,11 +1,11 @@
 import type {Session, User} from '@supabase/supabase-js';
 import {
+  ArrowUpDown,
   Bookmark,
   Check,
   ChevronDown,
   Crown,
   LayoutGrid,
-  List,
   Loader2,
   Megaphone,
   Plus,
@@ -34,6 +34,11 @@ import {ErrorBoundary} from '../components/layout/ErrorBoundary';
 import {MemberListSidebar} from '../components/layout/MemberListSidebar';
 import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
+import {
+  SpotifyBrandIcon,
+  TikTokLogoIcon,
+  YouTubeBrandIcon,
+} from '../components/layout/ProviderBadge';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
@@ -42,6 +47,7 @@ import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AchievementStats} from '../lib/achievements';
 import {parseExternalEmbedUrl} from '../lib/embedMedia';
+import {subscribeTrackPlayIncrement} from '../lib/playCounter';
 import {playRewardSound} from '../lib/rewardSound';
 import type {AppRoute, FeedMediaFilter} from '../lib/routing';
 import {genreNameSchema, isSafeHttpUrl} from '../lib/validation';
@@ -72,6 +78,7 @@ import {
   type AuthProviderType,
   type CommentWithProfile,
   type CrewSummary,
+  type FeedSortOption,
   type FeedViewMode,
   type KlipyMediaType,
   type MediaType,
@@ -174,6 +181,11 @@ const AudioTradezList = lazy(() =>
     default: m.AudioTradezList,
   })),
 );
+const FullPlayerModal = lazy(() =>
+  import('../components/tradez/FullPlayerModal').then((m) => ({
+    default: m.FullPlayerModal,
+  })),
+);
 const SignInModal = lazy(() =>
   import('../components/auth/SignInModal').then((m) => ({
     default: m.SignInModal,
@@ -254,7 +266,17 @@ export function TradezPage({
   const [genresOpen, setGenresOpen] = useState(false);
   const [newGenreInput, setNewGenreInput] = useState('');
   const [submittingGenreRequest, setSubmittingGenreRequest] = useState(false);
-  const [viewMode, setViewMode] = useState<FeedViewMode>('list');
+  const [viewMode, setViewMode] = useState<FeedViewMode>(() => {
+    if (typeof window === 'undefined') return 'grid';
+    try {
+      const stored = window.localStorage.getItem('aftloz_feed_view');
+      return stored === 'compact' ? 'compact' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const [sortBy, setSortBy] = useState<FeedSortOption>('newest');
+  const [fullPlayerTrackId, setFullPlayerTrackId] = useState<string | null>(null);
   const [approvedGenres, setApprovedGenres] = useState<string[]>([...DEFAULT_GENRES]);
   const [dropModalOpen, setDropModalOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<TrackWithDetails | null>(null);
@@ -806,14 +828,6 @@ export function TradezPage({
       setSavedOnlyFilter(false);
       setEmbedSubFilter('all');
       setActiveMediaTab(tab);
-      if (
-        tab === 'video' ||
-        tab === 'youtube' ||
-        tab === 'spotify' ||
-        tab === 'tiktok'
-      ) {
-        setViewMode((prev) => (prev === 'list' ? 'grid' : prev));
-      }
       klipyAnalytics.trackPageView(`feed:${tab}`);
       onNavigate({kind: 'tradez', mediaTab: tab});
     },
@@ -985,6 +999,31 @@ export function TradezPage({
     feedPageSize,
     showError,
   ]);
+
+  // Persist feed layout preference (grid | compact)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('aftloz_feed_view', viewMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [viewMode]);
+
+  // Live optimistic play count updates from anti-spam session counter
+  useEffect(() => {
+    return subscribeTrackPlayIncrement(({trackId, playsCount}) => {
+      setTracks((prev) =>
+        prev.map((t) => {
+          if (t.id !== trackId) return t;
+          const nextPlays =
+            typeof playsCount === 'number' && Number.isFinite(playsCount)
+              ? playsCount
+              : Number(t.plays_count ?? 0) + 1;
+          return {...t, plays_count: nextPlays};
+        }),
+      );
+    });
+  }, []);
 
   // Live Supabase Realtime updates for tracks, reactions, and comments
   useEffect(() => {
@@ -1516,18 +1555,9 @@ export function TradezPage({
     [tracks, isSaved],
   );
 
-  const isVisualMediaTab =
-    activeMediaTab === 'video' ||
-    activeMediaTab === 'youtube' ||
-    activeMediaTab === 'spotify' ||
-    activeMediaTab === 'tiktok';
-
-  const effectiveViewMode: FeedViewMode =
-    isVisualMediaTab && viewMode === 'list' ? 'grid' : viewMode;
-
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return tracks.filter((t) => {
+    const matched = tracks.filter((t) => {
       if (savedOnlyFilter && !isSaved(t.id)) return false;
       if (activeMediaTab !== 'all' && t.media_type !== activeMediaTab) return false;
       if (embedSubFilter !== 'all') {
@@ -1552,11 +1582,50 @@ export function TradezPage({
         trackGenre.toLowerCase().includes(q)
       );
     });
-  }, [tracks, activeMediaTab, embedSubFilter, selectedGenre, searchQuery, savedOnlyFilter, isSaved, savedIds]);
+
+    const getCount = (track: TrackWithDetails, emoji: 'like' | 'dislike') =>
+      track.reactions.find((r) => r.emoji === emoji)?.count ?? 0;
+    const byNewest = (a: TrackWithDetails, b: TrackWithDetails) =>
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'oldest') {
+        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      }
+      if (sortBy === 'most_liked') {
+        return getCount(b, 'like') - getCount(a, 'like') || byNewest(a, b);
+      }
+      if (sortBy === 'most_disliked') {
+        return getCount(b, 'dislike') - getCount(a, 'dislike') || byNewest(a, b);
+      }
+      if (sortBy === 'most_plays') {
+        return Number(b.plays_count ?? 0) - Number(a.plays_count ?? 0) || byNewest(a, b);
+      }
+      if (sortBy === 'most_commented') {
+        return b.comments.length - a.comments.length || byNewest(a, b);
+      }
+      return byNewest(a, b);
+    });
+  }, [
+    tracks,
+    activeMediaTab,
+    embedSubFilter,
+    selectedGenre,
+    searchQuery,
+    savedOnlyFilter,
+    isSaved,
+    savedIds,
+    sortBy,
+  ]);
 
   const visibleFeedTracks = useMemo(
     () => filteredTracks.slice(0, visibleLimit),
     [filteredTracks, visibleLimit],
+  );
+
+  const fullPlayerTrack = useMemo(
+    () => (fullPlayerTrackId ? tracks.find((t) => t.id === fullPlayerTrackId) ?? null : null),
+    [fullPlayerTrackId, tracks],
   );
 
   const ownTracks = useMemo(
@@ -2437,12 +2506,12 @@ export function TradezPage({
                       >
                         {(
                           [
-                            {id: 'all', label: 'All'},
-                            {id: 'audio', label: 'Audio'},
-                            {id: 'video', label: 'Video'},
-                            {id: 'youtube', label: 'YouTube'},
-                            {id: 'spotify', label: 'Spotify'},
-                            {id: 'tiktok', label: 'TikTok'},
+                            {id: 'all', label: 'All', icon: null},
+                            {id: 'audio', label: 'Audio', icon: null},
+                            {id: 'video', label: 'Video', icon: null},
+                            {id: 'youtube', label: 'YouTube', icon: 'youtube'},
+                            {id: 'spotify', label: 'Spotify', icon: 'spotify'},
+                            {id: 'tiktok', label: 'TikTok', icon: 'tiktok'},
                           ] as const
                         ).map((opt) => {
                           const active = activeMediaTab === opt.id;
@@ -2452,8 +2521,12 @@ export function TradezPage({
                               type="button"
                               role="tab"
                               aria-selected={active}
+                              aria-label={opt.label}
+                              title={opt.label}
                               onClick={() => handleSelectMediaFilter(opt.id)}
-                              className={`relative min-h-[30px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition-colors ${
+                              className={`relative flex min-h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg text-xs font-bold transition-colors ${
+                                opt.icon ? 'min-w-[34px] px-2' : 'px-3'
+                              } ${
                                 active
                                   ? 'text-[var(--aftloz-accent-contrast)]'
                                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
@@ -2466,7 +2539,21 @@ export function TradezPage({
                                   className="aftloz-accent-bg pointer-events-none absolute inset-0 rounded-lg shadow-sm"
                                 />
                               ) : null}
-                              <span className="relative z-10">{opt.label}</span>
+                              <span className="relative z-10 inline-flex items-center justify-center">
+                                {opt.icon === 'youtube' ? (
+                                  <YouTubeBrandIcon
+                                    className={`h-4 w-4 ${active ? 'text-current' : 'text-[#FF0000]'}`}
+                                  />
+                                ) : opt.icon === 'spotify' ? (
+                                  <SpotifyBrandIcon
+                                    className={`h-4 w-4 ${active ? 'text-current' : 'text-[#1DB954]'}`}
+                                  />
+                                ) : opt.icon === 'tiktok' ? (
+                                  <TikTokLogoIcon className="h-3.5 w-3.5" />
+                                ) : (
+                                  opt.label
+                                )}
+                              </span>
                             </button>
                           );
                         })}
@@ -2541,24 +2628,43 @@ export function TradezPage({
                         <span className="hidden sm:inline">Radio</span>
                       </button>
 
+                      <div className="aftloz-card relative inline-flex min-h-[42px] shrink-0 items-center rounded-xl border border-zinc-200/80 dark:border-white/[0.08]">
+                        <ArrowUpDown
+                          className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-zinc-400"
+                          aria-hidden="true"
+                        />
+                        <select
+                          aria-label="Sort feed"
+                          value={sortBy}
+                          onChange={(e) => setSortBy(e.target.value as FeedSortOption)}
+                          className="min-h-[40px] cursor-pointer appearance-none rounded-xl bg-transparent pl-7 pr-7 text-xs font-bold text-zinc-700 focus:outline-none dark:text-zinc-200"
+                        >
+                          <option value="newest">Newest</option>
+                          <option value="most_liked">Most Liked</option>
+                          <option value="most_plays">Most Plays</option>
+                          <option value="most_commented">Most Commented</option>
+                          <option value="most_disliked">Most Disliked</option>
+                          <option value="oldest">Oldest</option>
+                        </select>
+                        <ChevronDown
+                          className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-zinc-400"
+                          aria-hidden="true"
+                        />
+                      </div>
+
                       <div
                         role="group"
                         aria-label="Feed view layout"
                         className="aftloz-card inline-flex min-h-[42px] items-center rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
                       >
-                        {(isVisualMediaTab
-                          ? ([
-                              {id: 'grid', label: 'Grid view', icon: LayoutGrid},
-                              {id: 'compact', label: 'Compact view', icon: Rows3},
-                            ] as const)
-                          : ([
-                              {id: 'list', label: 'List view', icon: List},
-                              {id: 'grid', label: 'Grid view', icon: LayoutGrid},
-                              {id: 'compact', label: 'Compact view', icon: Rows3},
-                            ] as const)
+                        {(
+                          [
+                            {id: 'grid', label: 'Grid view', icon: LayoutGrid},
+                            {id: 'compact', label: 'Compact view', icon: Rows3},
+                          ] as const
                         ).map((mode) => {
                           const Icon = mode.icon;
-                          const active = effectiveViewMode === mode.id;
+                          const active = viewMode === mode.id;
                           return (
                             <button
                               key={mode.id}
@@ -2802,7 +2908,7 @@ export function TradezPage({
                       isOwner={profile?.is_owner === true}
                       isTimedOut={timeoutInfo.timedOut}
                       mediaFilter={activeMediaTab}
-                      viewMode={effectiveViewMode}
+                      viewMode={viewMode}
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
                       allowCommentLikes
@@ -2832,6 +2938,7 @@ export function TradezPage({
                       onDeleteTrack={handleDeleteTrack}
                       onSuggestGenre={handleOpenSuggestGenre}
                       onOfferTrade={handleOfferTrade}
+                      onOpenFullPlayer={(track) => setFullPlayerTrackId(track.id)}
                       onNavigateToProfile={navigateToProfile}
                       onRequireSignIn={openSignInModal}
                     />
@@ -3073,6 +3180,32 @@ export function TradezPage({
             />
           </Suspense>
         ) : null}
+
+        <AnimatePresence>
+          {fullPlayerTrack ? (
+            <Suspense fallback={null}>
+              <FullPlayerModal
+                track={fullPlayerTrack}
+                currentUserId={user?.id ?? null}
+                currentProvider={activeProvider}
+                isOwner={profile?.is_owner === true}
+                isTimedOut={timeoutInfo.timedOut}
+                allowCommentLikes
+                onClose={() => setFullPlayerTrackId(null)}
+                onToggleReaction={handleToggleReaction}
+                onAddComment={handleAddComment}
+                onDeleteComment={handleDeleteComment}
+                onToggleCommentLike={handleToggleCommentLike}
+                onEditTrack={handleOpenEditTrack}
+                onDeleteTrack={handleDeleteTrack}
+                onSuggestGenre={handleOpenSuggestGenre}
+                onOfferTrade={handleOfferTrade}
+                onNavigateToProfile={navigateToProfile}
+                onRequireSignIn={openSignInModal}
+              />
+            </Suspense>
+          ) : null}
+        </AnimatePresence>
 
         <ProfilePreviewPopover />
 

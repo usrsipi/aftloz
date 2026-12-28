@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {recordTrackPlayOncePerSession} from '../lib/playCounter';
 import {klipyAnalytics} from '../services/klipyService';
 import type {MediaType} from '../types/database';
 
@@ -122,6 +123,15 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     }
     return singletonAudioRef.current;
   }, []);
+
+  // Smart anti-spam play counter: count at most once per session after 3+ seconds of real playback.
+  useEffect(() => {
+    if (!activeTrackId || !isPlaying) return;
+    const timer = window.setTimeout(() => {
+      void recordTrackPlayOncePerSession(activeTrackId);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [activeTrackId, isPlaying]);
 
   useEffect(() => {
     try {

@@ -19,6 +19,7 @@ import type {CrewSummary, Profile} from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {BannerCropperModal} from '../profile/BannerCropperModal';
+import {CountryFlag, CountryFlagPicker} from '../profile/CountryFlag';
 
 interface OnboardingModalProps {
   user: User;
@@ -37,12 +38,15 @@ export function OnboardingModal({
   const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
   const identity = authService.getAuthIdentity(user);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [username, setUsername] = useState(identity.suggestedHandle ?? '');
   const [displayName, setDisplayName] = useState(identity.suggestedDisplayName ?? '');
   const [bio, setBio] = useState('');
+  const [countryCode, setCountryCode] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(identity.avatarUrl);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [bannerPosY, setBannerPosY] = useState<number>(50);
   const [accentColor, setAccentColor] = useState<string | null>(null);
@@ -159,6 +163,29 @@ export function OnboardingModal({
     }
   };
 
+  const handleAvatarSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validation = uploadService.validateImageFile(file);
+    if (!validation.valid) {
+      showError('Invalid photo', validation.error);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
+      setAvatarUrl(uploaded.secure_url);
+      showSuccess('Profile photo uploaded');
+    } catch (err) {
+      showError('Photo upload failed', err);
+    } finally {
+      setAvatarUploading(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  };
+
   const handleNextStep = () => {
     setErrorMsg(null);
     const parsedHandle = usernameSchema.safeParse(username);
@@ -198,6 +225,7 @@ export function OnboardingModal({
         username: parsedHandle.data,
         displayName: parsedDisplay.data,
         bio: bio.trim() || null,
+        countryCode,
         avatarUrl,
         bannerUrl,
         bannerPositionY: bannerPosY,
@@ -279,17 +307,41 @@ export function OnboardingModal({
         <div className="relative z-20 p-5 pt-4 sm:p-7 sm:pt-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3.5">
-              <UserAvatar
-                username={username || 'A'}
-                avatarUrl={avatarUrl}
-                size="lg"
-                className="h-14 w-14 shrink-0 ring-2 ring-zinc-200 sm:h-16 sm:w-16 dark:ring-[#1f2432]"
-              />
+              <div className="relative shrink-0">
+                <UserAvatar
+                  username={username || 'A'}
+                  avatarUrl={avatarUrl}
+                  size="lg"
+                  className="h-14 w-14 ring-2 ring-zinc-200 sm:h-16 sm:w-16 dark:ring-[#1f2432]"
+                />
+                <input
+                  ref={avatarInputRef}
+                  id="onboarding-avatar-input"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
+                  disabled={saving || avatarUploading}
+                  onChange={(e) => void handleAvatarSelect(e)}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor="onboarding-avatar-input"
+                  title="Upload profile photo"
+                  aria-label="Upload profile photo"
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white bg-zinc-900 text-white shadow-md transition-transform hover:scale-105 dark:border-[var(--aftloz-surface)] dark:bg-zinc-100 dark:text-zinc-900"
+                >
+                  {avatarUploading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5" />
+                  )}
+                </label>
+              </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate font-display text-lg font-extrabold text-zinc-900 dark:text-white">
                     {previewTitle}
                   </p>
+                  <CountryFlag code={countryCode} size="md" />
                   <ProviderBadge provider={identity.provider} />
                   {selectedCrew ? (
                     <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold">
@@ -298,13 +350,24 @@ export function OnboardingModal({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
-                  {syncingDiscord
-                    ? 'Syncing Discord profile...'
-                    : username.trim()
-                      ? `@${username.trim()}`
-                      : 'Set up your AFTLOZ profile'}
-                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="truncate">
+                    {syncingDiscord
+                      ? 'Syncing Discord profile...'
+                      : username.trim()
+                        ? `@${username.trim()}`
+                        : 'Set up your AFTLOZ profile'}
+                  </span>
+                  {avatarUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setAvatarUrl(null)}
+                      className="text-[11px] font-medium text-zinc-400 hover:text-rose-500"
+                    >
+                      Remove photo
+                    </button>
+                  ) : null}
+                </div>
               </div>
             </div>
           </div>
@@ -379,6 +442,14 @@ export function OnboardingModal({
                   />
                 </div>
 
+                <CountryFlagPicker
+                  id="onboarding-country-picker"
+                  label="Country / Flag (optional)"
+                  value={countryCode}
+                  onChange={setCountryCode}
+                  disabled={saving}
+                />
+
                 {errorMsg ? (
                   <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
                     {errorMsg}
@@ -388,7 +459,7 @@ export function OnboardingModal({
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  disabled={saving || bannerUploading}
+                  disabled={saving || bannerUploading || avatarUploading}
                   className="aftloz-accent-bg flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold shadow-lg transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
                 >
                   <span>Next: Crew &amp; Finish</span>

@@ -8,6 +8,7 @@ import {isProfileSuspended, isProfileTimedOut} from '../../services/authService'
 import {buildMemberKey} from '../../services/memberService';
 import type {AuthProviderType, MemberProfile, Profile} from '../../types/database';
 import {LobbyChatPanel} from '../community/LobbyChatPanel';
+import {CountryFlag} from '../profile/CountryFlag';
 import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
@@ -128,6 +129,7 @@ export function MemberListSidebar({
             >
               {getDisplayName(m)}
             </span>
+            <CountryFlag code={m.country_code} size="xs" />
             {isVip ? (
               <Crown
                 className="h-3 w-3 shrink-0 text-amber-400"

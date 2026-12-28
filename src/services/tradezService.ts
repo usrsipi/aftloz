@@ -67,6 +67,7 @@ const TRACK_SELECT_WITH_PROVIDER = `
     streak_days,
     discord_accent_color,
     crew_id,
+    country_code,
     youtube_url,
     tiktok_url,
     instagram_url,
@@ -93,7 +94,8 @@ const TRACK_SELECT_WITH_PROVIDER = `
       is_vip,
       successful_trades_count,
       discord_accent_color,
-      crew_id
+      crew_id,
+      country_code
     )
   )
 `;
@@ -194,6 +196,7 @@ function isMissingV2ProfileColumn(err: {code?: string; message?: string} | null)
     (msg.includes('display_name') ||
       msg.includes('discord_accent_color') ||
       msg.includes('crew_id') ||
+      msg.includes('country_code') ||
       msg.includes('is_vip') ||
       msg.includes('successful_trades_count') ||
       msg.includes('streak_days') ||
@@ -449,6 +452,10 @@ function mapTrackRow(
     cover_url: row.cover_url ?? null,
     cover_theme: row.cover_theme ?? null,
     waveform_peaks: Array.isArray(row.waveform_peaks) ? row.waveform_peaks : null,
+    plays_count:
+      typeof row.plays_count === 'number' && Number.isFinite(row.plays_count)
+        ? Math.max(0, Math.floor(row.plays_count))
+        : 0,
     is_hidden: row.is_hidden,
     created_at: row.created_at,
     profile: uploaderProfile,
@@ -1869,14 +1876,20 @@ export const tradezService = {
       return () => {};
     }
 
+    let disposed = false;
+    let channel: ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null = null;
+    let supabase: ReturnType<typeof getSupabaseClient> | null = null;
+
     try {
-      const supabase = getSupabaseClient();
-      const channel = supabase
-        .channel('tradez-live')
+      supabase = getSupabaseClient();
+      const channelName = `tradez-live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      channel = supabase
+        .channel(channelName)
         .on(
           'postgres_changes',
           {event: 'INSERT', schema: 'public', table: 'tracks'},
           (payload) => {
+            if (disposed) return;
             const row = payload.new as Partial<Track> | undefined;
             if (row?.id && !row.is_hidden) {
               handlers.onTrackInsert(row.id);
@@ -1887,6 +1900,7 @@ export const tradezService = {
           'postgres_changes',
           {event: 'UPDATE', schema: 'public', table: 'tracks'},
           (payload) => {
+            if (disposed) return;
             const row = payload.new as (Partial<Track> & {id?: string}) | undefined;
             if (row?.id) {
               handlers.onTrackUpdate(row as Partial<Track> & {id: string});
@@ -1897,6 +1911,7 @@ export const tradezService = {
           'postgres_changes',
           {event: 'DELETE', schema: 'public', table: 'tracks'},
           (payload) => {
+            if (disposed) return;
             const row = payload.old as Partial<Track> | undefined;
             if (row?.id) {
               handlers.onTrackDelete(row.id);
@@ -1907,6 +1922,7 @@ export const tradezService = {
           'postgres_changes',
           {event: '*', schema: 'public', table: 'reactions'},
           (payload) => {
+            if (disposed) return;
             const newRow = payload.new as Partial<Reaction> | undefined;
             const oldRow = payload.old as Partial<Reaction> | undefined;
             const trackId = newRow?.track_id ?? oldRow?.track_id ?? null;
@@ -1917,6 +1933,7 @@ export const tradezService = {
           'postgres_changes',
           {event: 'INSERT', schema: 'public', table: 'comments'},
           (payload) => {
+            if (disposed) return;
             const row = payload.new as Partial<CommentWithProfile> | undefined;
             if (row?.id && row?.track_id) {
               handlers.onCommentInsert(row.id, row.track_id);
@@ -1927,22 +1944,34 @@ export const tradezService = {
           'postgres_changes',
           {event: 'DELETE', schema: 'public', table: 'comments'},
           (payload) => {
+            if (disposed) return;
             const row = payload.old as Partial<CommentWithProfile> | undefined;
             if (row?.id) {
               handlers.onCommentDelete(row.id, row.track_id ?? null);
             }
           },
-        )
-        .subscribe();
+        );
+
+      channel.subscribe((status, err) => {
+        if (disposed) return;
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          apiLogger.warn('Tradez', 'Tradez Realtime channel warning', {
+            status,
+            reason: err instanceof Error ? err.message : err ? String(err) : undefined,
+          });
+        }
+      });
 
       return () => {
-        try {
-          void supabase.removeChannel(channel);
-        } catch {
-          // Ignore cleanup errors
+        disposed = true;
+        if (supabase && channel) {
+          const toRemove = channel;
+          channel = null;
+          void supabase.removeChannel(toRemove).catch(() => undefined);
         }
       };
     } catch (err) {
+      disposed = true;
       apiLogger.warn('Tradez', 'Could not start Tradez Realtime subscription', {
         reason: err instanceof Error ? err.message : String(err),
       });

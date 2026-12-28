@@ -5,7 +5,6 @@ import {
   Crown,
   Image as ImageIcon,
   LayoutGrid,
-  List,
   Loader2,
   LogIn,
   MapPin,
@@ -588,7 +587,6 @@ export function CrewsView({
                 {(
                   [
                     {id: 'grid' as const, label: 'Grid', icon: LayoutGrid},
-                    {id: 'list' as const, label: 'List', icon: List},
                     {id: 'compact' as const, label: 'Compact', icon: Rows3},
                   ] as const
                 ).map((mode) => {
@@ -662,11 +660,9 @@ export function CrewsView({
           ) : (
             <div
               className={
-                crewViewMode === 'grid'
-                  ? 'grid gap-4 sm:grid-cols-2'
-                  : crewViewMode === 'compact'
-                    ? 'space-y-2'
-                    : 'flex flex-col gap-3.5'
+                crewViewMode === 'compact'
+                  ? 'space-y-2'
+                  : 'grid gap-4 sm:grid-cols-2'
               }
             >
               {approvedCrews.map((crew) => {

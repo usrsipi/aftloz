@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   timeout_reason text,
   streak_days integer NOT NULL DEFAULT 0,
   last_active_date date,
+  country_code text,
   bio text,
   youtube_url text,
   tiktok_url text,
@@ -141,6 +142,7 @@ CREATE TABLE IF NOT EXISTS public.tracks (
   waveform_peaks jsonb,
   cover_url text,
   cover_theme text,
+  plays_count bigint NOT NULL DEFAULT 0,
   is_hidden boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT tracks_profile_fkey
@@ -513,7 +515,7 @@ AS $$
       SELECT 1
       FROM auth.users u
       WHERE u.id = auth.uid()
-        AND LOWER(COALESCE(u.email, '')) = 'usrsipi@gmail.com'
+        AND LOWER(COALESCE(u.email, '')) = 'aftlozofficial@gmail.com'
     )
     OR EXISTS (
       SELECT 1
@@ -565,7 +567,7 @@ DECLARE
 BEGIN
   SELECT email INTO v_email FROM auth.users WHERE id = NEW.id;
 
-  IF LOWER(COALESCE(v_email, '')) = 'usrsipi@gmail.com' THEN
+  IF LOWER(COALESCE(v_email, '')) = 'aftlozofficial@gmail.com' THEN
     NEW.is_owner := true;
     NEW.is_vip := true;
     NEW.banned_until := NULL;
@@ -935,7 +937,7 @@ BEGIN
   END IF;
 
   SELECT email INTO v_email FROM auth.users WHERE id = auth.uid();
-  v_is_owner := LOWER(COALESCE(v_email, '')) = 'usrsipi@gmail.com';
+  v_is_owner := LOWER(COALESCE(v_email, '')) = 'aftlozofficial@gmail.com';
 
   IF v_is_owner THEN
     UPDATE public.profiles
@@ -2136,3 +2138,34 @@ BEGIN
     END LOOP;
   END IF;
 END $$;
+
+-- ----------------------------------------------------------------------------
+-- 6. IDEMPOTENT V3 OVERHAUL COLUMNS & PLAY COUNTER RPC
+-- ----------------------------------------------------------------------------
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS country_code text;
+
+ALTER TABLE public.tracks
+  ADD COLUMN IF NOT EXISTS plays_count bigint NOT NULL DEFAULT 0;
+
+CREATE OR REPLACE FUNCTION public.increment_track_plays(p_track_id uuid)
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_plays bigint;
+BEGIN
+  UPDATE public.tracks
+  SET plays_count = COALESCE(plays_count, 0) + 1
+  WHERE id = p_track_id
+    AND is_hidden = false
+  RETURNING plays_count INTO v_plays;
+
+  RETURN COALESCE(v_plays, 0);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.increment_track_plays(uuid) TO anon, authenticated;

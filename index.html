@@ -8,12 +8,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64x64.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#09090B" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Aftloz" />
     <meta
       name="description"
       content="All For The Love Of Zounds — Community audio and video demo tradez hub for the Polynesian and Pasifika music scene."
@@ -39,6 +34,5 @@
   <body class="bg-[#F6F7F9] text-zinc-900 dark:bg-[#09090B] dark:text-zinc-100 antialiased selection:bg-[var(--aftloz-accent-soft)] selection:text-zinc-900 dark:selection:text-zinc-50">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){});});}</script>
   </body>
 </html>

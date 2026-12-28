@@ -52,6 +52,7 @@ interface AudioTradezListProps {
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onOpenFullPlayer?: (track: TrackWithDetails) => void;
   onNavigateToProfile: (username: string) => void;
   onRequireSignIn: (reason: string) => void;
 }
@@ -66,7 +67,7 @@ export function AudioTradezList({
   isOwner = false,
   isTimedOut = false,
   mediaFilter = 'all',
-  viewMode = 'list',
+  viewMode = 'grid',
   highlightedTrackId,
   expandCommentsTrackId,
   allowCommentLikes = false,
@@ -85,6 +86,7 @@ export function AudioTradezList({
   onDeleteTrack,
   onSuggestGenre,
   onOfferTrade,
+  onOpenFullPlayer,
   onNavigateToProfile,
   onRequireSignIn,
 }: AudioTradezListProps) {
@@ -112,14 +114,9 @@ export function AudioTradezList({
             : mediaFilter === 'audio'
               ? 'Audio Demo'
               : 'Demo';
-  const isVisualMediaTab =
-    mediaFilter === 'video' ||
-    mediaFilter === 'youtube' ||
-    mediaFilter === 'spotify' ||
-    mediaFilter === 'tiktok';
 
   if (loading) {
-    return <FeedSkeletonList count={3} />;
+    return <FeedSkeletonList count={8} />;
   }
 
   if (error) {
@@ -173,13 +170,9 @@ export function AudioTradezList({
     <div className="space-y-4">
       <div
         className={
-          viewMode === 'grid'
-            ? isVisualMediaTab
-              ? 'grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4'
-              : 'grid grid-cols-1 gap-4 md:grid-cols-2'
-            : viewMode === 'compact'
-              ? 'space-y-2'
-              : 'space-y-4'
+          viewMode === 'compact'
+            ? 'space-y-2'
+            : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
         }
       >
         {tracks.map((track) => (
@@ -202,6 +195,7 @@ export function AudioTradezList({
             onDeleteTrack={onDeleteTrack}
             onSuggestGenre={onSuggestGenre}
             onOfferTrade={onOfferTrade}
+            onOpenFullPlayer={onOpenFullPlayer}
             onNavigateToProfile={onNavigateToProfile}
             onRequireSignIn={onRequireSignIn}
           />

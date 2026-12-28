@@ -27,6 +27,7 @@ import type {PairFriendshipState} from '../../services/friendService';
 import type {Profile} from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {CountryFlag} from './CountryFlag';
 import {TradeAchievements} from './TradeAchievements';
 
 interface ProfileHeroProps {
@@ -207,7 +208,7 @@ export function ProfileHero({
 
   return (
     <>
-      <div className="relative aspect-[3.4/1] w-full max-h-56 overflow-hidden bg-zinc-950">
+      <div className="relative z-0 aspect-[3.4/1] w-full max-h-56 overflow-hidden rounded-t-2xl bg-zinc-950">
         {displayedBannerUrl ? (
           <img
             src={displayedBannerUrl}
@@ -287,14 +288,16 @@ export function ProfileHero({
         {/* Identity Header Row */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex items-end gap-4">
-            <UserAvatar
-              username={profile.username}
-              avatarUrl={profile.avatar_url}
-              size="lg"
-              isOwner={profile.is_owner === true}
-              rankRingClass={rank.ringClass}
-              className="-mt-11 h-16 w-16 ring-4 ring-white sm:-mt-12 sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)]"
-            />
+            <div className="relative z-20 -mt-12 shrink-0 sm:-mt-14">
+              <UserAvatar
+                username={profile.username}
+                avatarUrl={profile.avatar_url}
+                size="lg"
+                isOwner={profile.is_owner === true}
+                rankRingClass={rank.ringClass}
+                className="h-16 w-16 ring-4 ring-white sm:h-20 sm:w-20 dark:ring-[var(--aftloz-surface)]"
+              />
+            </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1
@@ -306,6 +309,7 @@ export function ProfileHero({
                 >
                   {getDisplayName(profile)}
                 </h1>
+                <CountryFlag code={profile.country_code} size="md" />
                 <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
                 {profile.is_owner === true ? (
                   <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-800 dark:text-amber-300">

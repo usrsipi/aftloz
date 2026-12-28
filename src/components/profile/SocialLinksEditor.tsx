@@ -1,5 +1,6 @@
-import {Clock, LogOut, RefreshCw, Save} from 'lucide-react';
-import {useEffect, useState, type FormEvent} from 'react';
+import {Camera, Clock, Loader2, LogOut, RefreshCw, Save, Trash2} from 'lucide-react';
+import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useToast} from '../../context/ToastContext';
 import {
   discordFieldSchema,
   displayNameSchema,
@@ -11,13 +12,18 @@ import {
   youtubeFieldSchema,
 } from '../../lib/validation';
 import {getHandleCooldownInfo} from '../../services/authService';
+import {uploadService} from '../../services/uploadService';
 import type {Profile} from '../../types/database';
 import {DiscordLogoIcon} from '../layout/ProviderBadge';
+import {UserAvatar} from '../layout/UserAvatar';
+import {CountryFlagPicker} from './CountryFlag';
 
 export interface ProfileSavePayload {
   username: string;
   displayName: string | null;
   bio: string | null;
+  countryCode: string | null;
+  avatarUrl?: string | null;
   youtubeUrl: string | null;
   tiktokUrl: string | null;
   discordHandle: string | null;
@@ -57,9 +63,15 @@ export function SocialLinksEditor({
   onSyncDiscord,
   onSignOut,
 }: SocialLinksEditorProps) {
+  const {showError, showSuccess} = useToast();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+
   const [displayName, setDisplayName] = useState(profile.display_name ?? '');
   const [username, setUsername] = useState(profile.username ?? '');
   const [bio, setBio] = useState(profile.bio ?? '');
+  const [countryCode, setCountryCode] = useState<string | null>(profile.country_code ?? null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatar_url ?? null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [youtubeUrl, setYoutubeUrl] = useState(profile.youtube_url ?? '');
   const [tiktokUrl, setTiktokUrl] = useState(profile.tiktok_url ?? '');
   const [discordHandle, setDiscordHandle] = useState(profile.discord_handle ?? '');
@@ -77,6 +89,8 @@ export function SocialLinksEditor({
     setDisplayName(profile.display_name ?? '');
     setUsername(profile.username ?? '');
     setBio(profile.bio ?? '');
+    setCountryCode(profile.country_code ?? null);
+    setAvatarUrl(profile.avatar_url ?? null);
     setYoutubeUrl(profile.youtube_url ?? '');
     setTiktokUrl(profile.tiktok_url ?? '');
     setDiscordHandle(profile.discord_handle ?? '');
@@ -84,6 +98,29 @@ export function SocialLinksEditor({
     setRobloxUrl(profile.roblox_url ?? '');
     setFieldErrors({});
   }, [profile]);
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const check = uploadService.validateImageFile(file);
+    if (!check.valid) {
+      showError('Invalid photo', check.error);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
+      setAvatarUrl(uploaded.secure_url);
+      showSuccess('Profile photo ready', 'Click Save to apply it across Aftloz.');
+    } catch (err) {
+      showError('Photo upload failed', err);
+    } finally {
+      setAvatarUploading(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  };
 
   const validateField = (field: ValidatedField, value: string) => {
     let error: string | undefined;
@@ -120,6 +157,7 @@ export function SocialLinksEditor({
       username: cooldownInfo.isLocked ? (profile.username ?? username) : username,
       displayName,
       bio,
+      countryCode,
       youtubeUrl,
       tiktokUrl,
       discordHandle,
@@ -148,7 +186,10 @@ export function SocialLinksEditor({
       return;
     }
 
-    await onSave(parsed.data);
+    await onSave({
+      ...parsed.data,
+      avatarUrl,
+    });
   };
 
   const handleSignOutClick = async () => {
@@ -166,6 +207,65 @@ export function SocialLinksEditor({
       onSubmit={handleSubmit}
       className="mx-5 mb-5 space-y-4 border-t border-zinc-200 pt-5 sm:mx-6 sm:mb-6 dark:border-zinc-800"
     >
+      {/* Profile Photo & Country Flag */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex items-center gap-3.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+          <UserAvatar
+            username={username || profile.username}
+            avatarUrl={avatarUrl}
+            size="lg"
+            isOwner={profile.is_owner === true}
+            className="h-14 w-14 shrink-0 ring-2 ring-zinc-200 dark:ring-white/10"
+          />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+              Profile Photo
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={avatarInputRef}
+                id="profile-avatar-upload"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
+                disabled={saving || avatarUploading}
+                onChange={(e) => void handleAvatarFileChange(e)}
+                className="sr-only"
+              />
+              <label
+                htmlFor="profile-avatar-upload"
+                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:hover:bg-white/[0.08]"
+              >
+                {avatarUploading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+                <span>{avatarUploading ? 'Uploading...' : 'Upload Photo'}</span>
+              </label>
+              {avatarUrl ? (
+                <button
+                  type="button"
+                  disabled={saving || avatarUploading}
+                  onClick={() => setAvatarUrl(null)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-rose-500 dark:text-zinc-400 dark:hover:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <CountryFlagPicker
+          id="profile-country-picker"
+          label="Country / Flag (optional)"
+          value={countryCode}
+          onChange={setCountryCode}
+          disabled={saving}
+        />
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label
@@ -432,7 +532,7 @@ export function SocialLinksEditor({
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || avatarUploading}
           className="aftloz-accent-bg flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Save className="h-4 w-4" />

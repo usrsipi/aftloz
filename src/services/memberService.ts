@@ -14,7 +14,7 @@ export const memberService = {
     let {data, error} = await supabase
       .from('profiles')
       .select(
-        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, is_owner, is_vip, successful_trades_count, crew_id, banned_until, is_banned_permanently, ban_reason, created_at',
+        'id, provider, username, display_name, avatar_url, banner_url, banner_position_y, discord_accent_color, bio, country_code, is_owner, is_vip, successful_trades_count, crew_id, banned_until, is_banned_permanently, ban_reason, created_at',
       )
       .not('username', 'is', null)
       .order('created_at', {ascending: false});

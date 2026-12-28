@@ -5,21 +5,15 @@ import {
   Crown,
   Disc3,
   Film,
-  Gamepad2,
-  Instagram,
   Link2,
   MessageSquare,
   MoreHorizontal,
-  Music2,
   Pause,
   Pencil,
   Play,
-  Radio,
   Tag,
   ThumbsUp,
   Trash2,
-  Tv2,
-  Youtube,
 } from 'lucide-react';
 import {motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -46,7 +40,13 @@ import {CrewInlineBadge} from '../crew/CrewInlineBadge';
 import {CommentSection} from '../interactions/CommentSection';
 import {ReactionBar} from '../interactions/ReactionBar';
 import {EqualizerBars} from '../layout/MotionPrimitives';
+import {
+  SpotifyBrandIcon,
+  TikTokLogoIcon,
+  YouTubeBrandIcon,
+} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {CountryFlag} from '../profile/CountryFlag';
 import {EmbedPlayerCard} from './EmbedPlayerCard';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
 import {WaveformPlayer} from './WaveformPlayer';
@@ -82,6 +82,7 @@ interface TrackCardProps {
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onOpenFullPlayer?: (track: TrackWithDetails) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -92,7 +93,7 @@ export function TrackCard({
   currentProvider,
   isOwner = false,
   isTimedOut = false,
-  viewMode = 'list',
+  viewMode = 'grid',
   isHighlighted = false,
   autoExpandComments = false,
   allowCommentLikes = false,
@@ -104,6 +105,7 @@ export function TrackCard({
   onDeleteTrack,
   onSuggestGenre,
   onOfferTrade,
+  onOpenFullPlayer,
   onNavigateToProfile,
   onRequireSignIn,
 }: TrackCardProps) {
@@ -176,28 +178,25 @@ export function TrackCard({
 
   const likeReaction = track.reactions.find((r) => r.emoji === 'like');
   const likeCount = likeReaction?.count ?? 0;
+  const playsCount = Math.max(0, Number(track.plays_count ?? 0));
   const safeCoverUrl = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const coverThemeMeta = getCoverThemeOption(track.cover_theme);
   const isSpotifyShare = track.media_type === 'spotify';
 
-  const socialLinks = useMemo(() => {
-    const p = track.profile;
-    if (!p) return [];
-    const items: Array<{key: string; label: string; href: string; kind: 'yt' | 'tt' | 'ig' | 'rb'}> = [];
-    if (isSafeHttpUrl(p.youtube_url)) {
-      items.push({key: 'yt', label: 'YouTube', href: p.youtube_url!, kind: 'yt'});
-    }
-    if (isSafeHttpUrl(p.tiktok_url)) {
-      items.push({key: 'tt', label: 'TikTok', href: p.tiktok_url!, kind: 'tt'});
-    }
-    if (isSafeHttpUrl(p.instagram_url)) {
-      items.push({key: 'ig', label: 'Instagram', href: p.instagram_url!, kind: 'ig'});
-    }
-    if (isSafeHttpUrl(p.roblox_url)) {
-      items.push({key: 'rb', label: 'Roblox', href: p.roblox_url!, kind: 'rb'});
-    }
-    return items;
-  }, [track.profile]);
+  const mediaBrandIcon =
+    track.media_type === 'youtube' ? (
+      <span title="YouTube" className="inline-flex shrink-0 items-center text-[#FF0000]">
+        <YouTubeBrandIcon className="h-3.5 w-3.5" />
+      </span>
+    ) : track.media_type === 'spotify' ? (
+      <span title="Spotify" className="inline-flex shrink-0 items-center text-[#1DB954]">
+        <SpotifyBrandIcon className="h-3.5 w-3.5" />
+      </span>
+    ) : track.media_type === 'tiktok' ? (
+      <span title="TikTok" className="inline-flex shrink-0 items-center text-zinc-900 dark:text-white">
+        <TikTokLogoIcon className="h-3 w-3" />
+      </span>
+    ) : null;
 
   const hasOverflowActions = Boolean(
     canManagePost || (onSuggestGenre && isUndeterminedGenre),
@@ -288,7 +287,10 @@ export function TrackCard({
         initial={{opacity: 0, y: 6}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.18, ease: [0.22, 1, 0.36, 1]}}
-        className={`aftloz-card aftloz-feed-item rounded-xl border px-3.5 py-3 transition-colors ${
+        onClick={onOpenFullPlayer ? () => onOpenFullPlayer(track) : undefined}
+        className={`aftloz-card aftloz-feed-item min-w-0 rounded-xl border px-3.5 py-3 transition-colors ${
+          onOpenFullPlayer ? 'cursor-pointer' : ''
+        } ${
           isHighlighted
             ? 'border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/35'
             : isPlayingHere
@@ -302,8 +304,11 @@ export function TrackCard({
               {handleUsername ? (
                 <button
                   type="button"
-                  onClick={(e) => handleOpenAuthor(e.currentTarget)}
-                  className={`inline-flex items-center gap-1.5 text-xs font-medium hover:underline ${
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenAuthor(e.currentTarget);
+                  }}
+                  className={`inline-flex min-w-0 items-center gap-1.5 text-xs font-medium hover:underline ${
                     isVipFounder
                       ? 'text-[var(--aftloz-accent)]'
                       : 'text-zinc-600 dark:text-zinc-300'
@@ -317,19 +322,22 @@ export function TrackCard({
                     size="xs"
                   />
                   <span className="truncate">{displayName}</span>
+                  <CountryFlag code={track.profile?.country_code} size="xs" />
                   {isVipFounder ? (
                     <Crown className="h-3 w-3 shrink-0 text-[var(--aftloz-accent)]" aria-label="Owner" />
                   ) : null}
                 </button>
               ) : (
-                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
-                  {displayName}
+                <span className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  <span className="truncate">{displayName}</span>
+                  <CountryFlag code={track.profile?.country_code} size="xs" />
                 </span>
               )}
 
               <CrewInlineBadge crew={track.profile?.crew} />
 
               <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
+              {mediaBrandIcon}
               <h2 className="truncate font-display text-sm font-bold text-zinc-900 dark:text-white">
                 {track.title}
               </h2>
@@ -347,7 +355,19 @@ export function TrackCard({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div
+            className="flex shrink-0 items-center gap-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span
+              className="inline-flex min-h-[32px] items-center gap-1 px-1.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400"
+              title={`${playsCount} plays`}
+              aria-label={`${playsCount} plays`}
+            >
+              <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+              <span>{playsCount.toLocaleString()}</span>
+            </span>
+
             <button
               type="button"
               disabled={isTimedOut}
@@ -375,15 +395,21 @@ export function TrackCard({
 
             <button
               type="button"
-              onClick={() => setCommentsExpanded((prev) => !prev)}
-              aria-expanded={commentsExpanded}
+              onClick={() => {
+                if (onOpenFullPlayer) {
+                  onOpenFullPlayer(track);
+                } else {
+                  setCommentsExpanded((prev) => !prev);
+                }
+              }}
+              aria-expanded={onOpenFullPlayer ? undefined : commentsExpanded}
               aria-label={
                 track.comments.length > 0
                   ? `Comments (${track.comments.length})`
                   : 'Comments'
               }
               className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors ${
-                commentsExpanded
+                commentsExpanded && !onOpenFullPlayer
                   ? 'aftloz-accent-soft'
                   : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
               }`}
@@ -486,7 +512,7 @@ export function TrackCard({
         </div>
 
         {/* Slim Interactive Waveform (Audio) or Toggle Strip (Video) */}
-        <div className="mt-2.5">
+        <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
           {isEmbedMediaType(track.media_type) ? (
             <EmbedPlayerCard
               trackId={track.id}
@@ -572,23 +598,27 @@ export function TrackCard({
       initial={{opacity: 0, y: 10}}
       animate={{opacity: 1, y: 0}}
       transition={{duration: 0.2, ease: [0.22, 1, 0.36, 1]}}
-      className={`aftloz-card aftloz-feed-item rounded-2xl border transition-colors duration-150 ${
-        viewMode === 'grid' ? 'flex flex-col justify-between p-4' : 'p-4 sm:p-5'
+      onClick={onOpenFullPlayer ? () => onOpenFullPlayer(track) : undefined}
+      className={`aftloz-card aftloz-feed-item flex min-w-0 flex-col justify-between rounded-2xl border p-4 transition-colors duration-150 ${
+        onOpenFullPlayer ? 'cursor-pointer' : ''
       } ${
         isHighlighted
           ? 'border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/35'
           : isPlayingHere
             ? 'border-[var(--aftloz-accent-border)]'
-            : 'border-zinc-200/75 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.12]'
+            : 'border-zinc-200/75 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.14]'
       }`}
     >
-      <div>
-        <div className="flex items-center justify-between gap-2">
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             {handleUsername ? (
               <button
                 type="button"
-                onClick={(e) => handleOpenAuthor(e.currentTarget)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenAuthor(e.currentTarget);
+                }}
                 aria-label={`Preview ${displayName} profile`}
                 className="shrink-0 rounded-full transition-opacity hover:opacity-85"
               >
@@ -597,7 +627,7 @@ export function TrackCard({
                   avatarUrl={track.profile?.avatar_url}
                   isOwner={isVipFounder}
                   rankRingClass={authorRank.ringClass}
-                  size="sm"
+                  size="xs"
                 />
               </button>
             ) : (
@@ -606,90 +636,61 @@ export function TrackCard({
                 avatarUrl={track.profile?.avatar_url}
                 isOwner={isVipFounder}
                 rankRingClass={authorRank.ringClass}
-                size="sm"
+                size="xs"
               />
             )}
 
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {handleUsername ? (
-                <button
-                  type="button"
-                  onClick={(e) => handleOpenAuthor(e.currentTarget)}
-                  className={`inline-flex min-w-0 items-center gap-1 truncate font-semibold hover:underline ${
-                    isVipFounder
-                      ? 'text-[var(--aftloz-accent)]'
-                      : 'text-zinc-900 hover:text-[var(--aftloz-accent)] dark:text-zinc-100'
-                  }`}
-                >
-                  <span className={`truncate ${isVipFounder ? 'aftloz-owner-rainbow' : ''}`}>
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1 text-xs">
+                {handleUsername ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenAuthor(e.currentTarget);
+                    }}
+                    className={`inline-flex min-w-0 items-center gap-1 truncate font-semibold hover:underline ${
+                      isVipFounder
+                        ? 'text-[var(--aftloz-accent)]'
+                        : 'text-zinc-900 hover:text-[var(--aftloz-accent)] dark:text-zinc-100'
+                    }`}
+                  >
+                    <span className={`truncate ${isVipFounder ? 'aftloz-owner-rainbow' : ''}`}>
+                      {displayName}
+                    </span>
+                    {isVipFounder ? (
+                      <Crown
+                        className="h-3 w-3 shrink-0 text-[var(--aftloz-accent)]"
+                        aria-label="Owner"
+                      />
+                    ) : null}
+                  </button>
+                ) : (
+                  <span className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
                     {displayName}
                   </span>
-                  {isVipFounder ? (
-                    <Crown
-                      className="h-3 w-3 shrink-0 text-[var(--aftloz-accent)]"
-                      aria-label="Owner"
-                    />
-                  ) : null}
-                </button>
-              ) : (
-                <span className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
-                  {displayName}
-                </span>
-              )}
+                )}
+                <CountryFlag code={track.profile?.country_code} size="xs" />
+                <CrewInlineBadge crew={track.profile?.crew} />
+              </div>
 
-              <CrewInlineBadge crew={track.profile?.crew} />
-
-              {socialLinks.length > 0 && viewMode !== 'grid' ? (
-                <span className="hidden items-center gap-1 sm:inline-flex">
-                  {socialLinks.map((s) => (
-                    <a
-                      key={s.key}
-                      href={s.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={s.label}
-                      aria-label={`${displayName} on ${s.label}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex h-5 w-5 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
-                    >
-                      {s.kind === 'yt' ? (
-                        <Youtube className="h-3 w-3" aria-hidden="true" />
-                      ) : s.kind === 'tt' ? (
-                        <Music2 className="h-3 w-3" aria-hidden="true" />
-                      ) : s.kind === 'ig' ? (
-                        <Instagram className="h-3 w-3" aria-hidden="true" />
-                      ) : (
-                        <Gamepad2 className="h-3 w-3" aria-hidden="true" />
-                      )}
-                    </a>
-                  ))}
-                </span>
-              ) : null}
-
-              {authorRank.level > 1 && !isVipFounder ? (
-                <>
-                  <span aria-hidden="true" className="hidden sm:inline text-zinc-300 dark:text-zinc-700">·</span>
-                  <span className="hidden sm:inline shrink-0 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    {authorRank.title}
-                  </span>
-                </>
-              ) : null}
-
-              <span aria-hidden="true" className="shrink-0 text-zinc-300 dark:text-zinc-700">
-                ·
-              </span>
-              <span className="shrink-0 whitespace-nowrap text-[11px]">
-                {formatRelativeTime(track.created_at)}
-              </span>
+              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <span className="whitespace-nowrap">{formatRelativeTime(track.created_at)}</span>
+                {!isUndeterminedGenre ? (
+                  <>
+                    <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+                    <span className="truncate">{genreLabel}</span>
+                  </>
+                ) : null}
+              </div>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {!isUndeterminedGenre ? (
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                {genreLabel}
-              </span>
-            ) : null}
+          <div
+            className="flex shrink-0 items-center gap-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {mediaBrandIcon}
 
             {hasOverflowActions ? (
               <div ref={menuRef} className="relative">
@@ -701,7 +702,7 @@ export function TrackCard({
                   }}
                   aria-expanded={menuOpen}
                   aria-label="Post options"
-                  className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                  className="flex min-h-[30px] min-w-[30px] items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white"
                 >
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -787,11 +788,10 @@ export function TrackCard({
         </div>
 
         {/* Cover Artwork + Title & Notes */}
-        <div className="mt-3.5 flex items-start gap-3.5">
-          {(safeCoverUrl || track.cover_theme) &&
-          !(viewMode === 'grid' && isEmbedMediaType(track.media_type)) ? (
+        <div className="mt-3 flex min-w-0 items-start gap-3">
+          {(safeCoverUrl || track.cover_theme) && !isEmbedMediaType(track.media_type) ? (
             <div
-              className={`flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-colors ${
+              className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-colors ${
                 isPlayingHere
                   ? 'border-[var(--aftloz-accent)]'
                   : 'border-zinc-200/70 dark:border-white/[0.08]'
@@ -807,10 +807,6 @@ export function TrackCard({
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
-              ) : track.media_type === 'spotify' ? (
-                <Radio className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
-              ) : track.media_type === 'youtube' || track.media_type === 'tiktok' ? (
-                <Tv2 className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
               ) : track.media_type === 'video' ? (
                 <Film className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
               ) : (
@@ -823,37 +819,29 @@ export function TrackCard({
           ) : null}
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h2
-                className={`font-display font-bold leading-snug tracking-tight text-zinc-900 dark:text-white ${
-                  viewMode === 'grid' ? 'text-base' : 'text-[17px]'
-                }`}
-              >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h2 className="truncate font-display text-[15px] font-bold leading-snug tracking-tight text-zinc-900 dark:text-white">
                 {track.title}
               </h2>
               {isPlayingLive ? <EqualizerBars playing className="shrink-0" /> : null}
             </div>
 
             {track.description ? (
-              <p
-                className={`mt-1 whitespace-pre-line text-sm leading-relaxed text-zinc-600 dark:text-zinc-300 ${
-                  viewMode === 'grid' ? 'md:line-clamp-2' : ''
-                }`}
-              >
+              <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                 {track.description}
               </p>
             ) : null}
           </div>
         </div>
 
-        <div className="mt-3.5">
+        <div className="mt-3" onClick={(e) => e.stopPropagation()}>
           {isEmbedMediaType(track.media_type) ? (
             <EmbedPlayerCard
               trackId={track.id}
               url={track.audio_url}
               title={track.title}
               coverUrl={safeCoverUrl}
-              gridFacade={viewMode === 'grid' && !isSpotifyShare}
+              gridFacade={!isSpotifyShare}
             />
           ) : track.media_type === 'video' ? (
             <VideoSnippetPlayer
@@ -878,9 +866,10 @@ export function TrackCard({
         </div>
       </div>
 
-      <div>
-        <div className="mt-4 flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
+      {/* Footer Actions — Strictly sidebar-proof */}
+      <div className="min-w-0" onClick={(e) => e.stopPropagation()}>
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-white/[0.05]">
+          <div className="flex min-w-0 items-center gap-2">
             <ReactionBar
               reactions={track.reactions}
               disabled={isTimedOut}
@@ -897,37 +886,56 @@ export function TrackCard({
                 void onToggleReaction(track.id, emoji);
               }}
             />
+
+            <span
+              className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400"
+              title={`${playsCount} plays`}
+              aria-label={`${playsCount} plays`}
+            >
+              <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+              <span>{playsCount.toLocaleString()}</span>
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             {!isOwnPost && !isSpotifyShare && onOfferTrade ? (
               <button
                 type="button"
                 disabled={isTimedOut}
                 onClick={handleTradeClick}
-                className="aftloz-touch aftloz-accent-soft flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-bold transition-colors hover:brightness-105 disabled:opacity-50"
+                title="Offer trade"
+                aria-label="Offer trade"
+                className="aftloz-accent-soft inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-[11px] font-bold transition-colors hover:brightness-105 disabled:opacity-50"
               >
-                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
                 <span>Trade</span>
               </button>
             ) : null}
 
             <button
               type="button"
-              onClick={() => setCommentsExpanded((prev) => !prev)}
-              aria-expanded={commentsExpanded}
-              className={`aftloz-touch flex min-h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
-                commentsExpanded
+              onClick={() => {
+                if (onOpenFullPlayer) {
+                  onOpenFullPlayer(track);
+                } else {
+                  setCommentsExpanded((prev) => !prev);
+                }
+              }}
+              aria-expanded={onOpenFullPlayer ? undefined : commentsExpanded}
+              aria-label={
+                track.comments.length > 0
+                  ? `Comments (${track.comments.length})`
+                  : 'Comments'
+              }
+              title="Comments & details"
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-colors ${
+                commentsExpanded && !onOpenFullPlayer
                   ? 'aftloz-accent-soft'
-                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300 dark:hover:bg-white/[0.05]'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
               }`}
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="tabular-nums">
-                {track.comments.length > 0
-                  ? `Comments (${track.comments.length})`
-                  : 'Comments'}
-              </span>
+              <span className="font-mono tabular-nums">{track.comments.length}</span>
             </button>
 
             <button
@@ -936,7 +944,7 @@ export function TrackCard({
               aria-pressed={saved}
               aria-label={saved ? 'Remove from saved' : 'Save demo'}
               title={saved ? 'Saved' : 'Save demo'}
-              className={`aftloz-touch flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border transition-colors ${
+              className={`inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border transition-colors ${
                 saved
                   ? 'aftloz-accent-soft'
                   : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white'
@@ -953,7 +961,7 @@ export function TrackCard({
               onClick={() => void handleShareLink()}
               aria-label="Copy link to demo"
               title={copiedLink ? 'Copied!' : 'Copy link'}
-              className="aftloz-touch flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
+              className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-white"
             >
               {copiedLink ? (
                 <Check className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
@@ -964,7 +972,7 @@ export function TrackCard({
           </div>
         </div>
 
-        {commentsExpanded ? (
+        {!onOpenFullPlayer && commentsExpanded ? (
           <CommentSection
             trackId={track.id}
             trackOwnerId={track.user_id}

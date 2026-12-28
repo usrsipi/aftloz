@@ -1,7 +1,9 @@
 import {ExternalLink, ListMusic, Play, Radio, Tv2} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {parseExternalEmbedUrl, validateEmbedViaOEmbed} from '../../lib/embedMedia';
+import {recordTrackPlayOncePerSession} from '../../lib/playCounter';
 import {isSafeHttpUrl} from '../../lib/validation';
+import {SpotifyBrandIcon, TikTokLogoIcon, YouTubeBrandIcon} from '../layout/ProviderBadge';
 
 interface EmbedPlayerCardProps {
   trackId: string;
@@ -59,6 +61,7 @@ function writeCachedThumb(canonicalUrl: string, thumbUrl: string): void {
  *   from colliding with card titles in dense 4-column grids.
  */
 export function EmbedPlayerCard({
+  trackId,
   url,
   title,
   coverUrl = null,
@@ -122,6 +125,16 @@ export function EmbedPlayerCard({
   const isSpotify = parsed.provider === 'spotify';
   const isTikTok = parsed.provider === 'tiktok';
   const displayThumb = !thumbFailed ? resolvedThumb : null;
+  const BrandIcon = isSpotify
+    ? SpotifyBrandIcon
+    : isTikTok
+      ? TikTokLogoIcon
+      : YouTubeBrandIcon;
+  const brandColorClass = isSpotify
+    ? 'text-[#1DB954]'
+    : isTikTok
+      ? 'text-zinc-900 dark:text-white'
+      : 'text-[#FF0000]';
 
   if (compact) {
     const Icon = parsed.isPlaylist
@@ -135,6 +148,7 @@ export function EmbedPlayerCard({
         href={parsed.canonicalUrl}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
         className="group flex min-h-[58px] items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 transition-colors hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[#0B0B0F] dark:hover:border-white/[0.16]"
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -180,10 +194,17 @@ export function EmbedPlayerCard({
   if (gridFacade && !facadeActivated) {
     const Icon = parsed.isPlaylist ? ListMusic : isSpotify ? Radio : Tv2;
     return (
-      <div className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.07]">
+      <div
+        className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.07]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
-          onClick={() => setFacadeActivated(true)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setFacadeActivated(true);
+            void recordTrackPlayOncePerSession(trackId);
+          }}
           aria-label={`Play ${title}`}
           className="group relative block aspect-video w-full overflow-hidden bg-[#111114] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aftloz-accent)]"
         >
@@ -197,8 +218,11 @@ export function EmbedPlayerCard({
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-[#111114] text-zinc-500">
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#111114] text-zinc-500">
               <Icon className="h-8 w-8" aria-hidden="true" />
+              <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                {parsed.isPlaylist ? 'Playlist' : providerBadgeText}
+              </span>
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent transition-opacity group-hover:from-black/55" />
@@ -206,14 +230,19 @@ export function EmbedPlayerCard({
             <Play className="h-4 w-4 translate-x-0.5 fill-current" aria-hidden="true" />
           </span>
           {parsed.isPlaylist ? (
-            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
+            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
               <ListMusic className="h-2.5 w-2.5" aria-hidden="true" />
               <span>Playlist</span>
             </span>
           ) : null}
         </button>
         <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0F] px-2.5 py-1.5 text-[10px] text-zinc-400">
-          <span className="truncate font-mono">{providerBadgeText}</span>
+          <span className="flex min-w-0 items-center gap-1.5" title={providerBadgeText}>
+            <BrandIcon className={`h-3.5 w-3.5 ${isTikTok ? 'text-white' : brandColorClass}`} />
+            <span className="truncate font-mono">
+              {parsed.isPlaylist ? 'Playlist' : parsed.isYouTubeMusic ? 'YT Music' : parsed.kind}
+            </span>
+          </span>
           <a
             href={parsed.canonicalUrl}
             target="_blank"
@@ -238,7 +267,10 @@ export function EmbedPlayerCard({
       : 'aspect-video w-full';
 
   return (
-    <div className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.08]">
+    <div
+      className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.08]"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className={`relative w-full bg-[#09090B] ${frameHeightClass}`}>
         <iframe
           src={parsed.embedUrl}
@@ -252,11 +284,15 @@ export function EmbedPlayerCard({
         />
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0F] px-3 py-1.5 text-[11px] text-zinc-400">
-        <span className="truncate font-mono">{providerBadgeText}</span>
+        <span className="flex min-w-0 items-center gap-1.5" title={providerBadgeText}>
+          <BrandIcon className={`h-3.5 w-3.5 ${isTikTok ? 'text-white' : brandColorClass}`} />
+          <span className="truncate font-mono">{providerBadgeText}</span>
+        </span>
         <a
           href={parsed.canonicalUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
           className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-300 transition-colors hover:text-white"
         >
           <span>Open</span>

@@ -2,11 +2,13 @@ import type {Session, User} from '@supabase/supabase-js';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Camera,
   Check,
   Clock,
   Crown,
   FileText,
   Heart,
+  Loader2,
   LogIn,
   Mail,
   Moon,
@@ -16,11 +18,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
-import {useEffect, useState, type FormEvent} from 'react';
+import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {AFTLOZ_THEMES, useTheme} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
 import {displayNameSchema, usernameSchema} from '../../lib/validation';
 import {authService, getHandleCooldownInfo} from '../../services/authService';
+import {uploadService} from '../../services/uploadService';
 import type {AuthProviderType, Profile} from '../../types/database';
 import {CreditsView} from '../layout/CreditsView';
 import {
@@ -29,7 +32,8 @@ import {
   ProviderBadge,
   TikTokLogoIcon,
 } from '../layout/ProviderBadge';
-import {PWAInstallButton} from '../pwa/PWAInstallButton';
+import {UserAvatar} from '../layout/UserAvatar';
+import {CountryFlagPicker} from '../profile/CountryFlag';
 
 interface SettingsViewProps {
   user: User | null;
@@ -84,8 +88,12 @@ export function SettingsView({
   const {theme, setTheme} = useTheme();
   const {showError, showSuccess} = useToast();
 
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [handleInput, setHandleInput] = useState(profile?.username ?? '');
+  const [countryCode, setCountryCode] = useState<string | null>(profile?.country_code ?? null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url ?? null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [savingAccount, setSavingAccount] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [syncingDiscord, setSyncingDiscord] = useState(false);
@@ -97,8 +105,33 @@ export function SettingsView({
   useEffect(() => {
     setDisplayName(profile?.display_name ?? '');
     setHandleInput(profile?.username ?? '');
+    setCountryCode(profile?.country_code ?? null);
+    setAvatarUrl(profile?.avatar_url ?? null);
     setAccountError(null);
   }, [profile]);
+
+  const handleAvatarUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const check = uploadService.validateImageFile(file);
+    if (!check.valid) {
+      showError('Invalid photo', check.error);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const signed = await uploadService.fetchSignedUploadPayload();
+      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
+      setAvatarUrl(uploaded.secure_url);
+      showSuccess('Profile photo ready', 'Click Save Changes to apply it.');
+    } catch (err) {
+      showError('Photo upload failed', err);
+    } finally {
+      setAvatarUploading(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  };
 
   const isOwnerUser = profile?.is_owner === true;
   const cooldownInfo = getHandleCooldownInfo(profile);
@@ -144,6 +177,8 @@ export function SettingsView({
       const updated = await authService.updateAccountNames(user, profile, {
         displayName: parsedDisplay.data,
         username: handleChanged ? trimmedHandle : profile.username ?? undefined,
+        avatarUrl,
+        countryCode,
       });
       onProfileUpdated?.(updated);
       showSuccess(
@@ -300,19 +335,6 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Home Screen Shortcut */}
-      <section aria-labelledby="settings-install-heading" className="py-7">
-        <div className="mb-3">
-          <h2
-            id="settings-install-heading"
-            className="font-display text-base font-bold text-zinc-900 dark:text-white"
-          >
-            Home Screen Shortcut
-          </h2>
-        </div>
-        <PWAInstallButton variant="card" />
-      </section>
-
       {/* 02 · Account & Identity */}
       <section aria-labelledby="settings-account-heading" className="py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -343,6 +365,64 @@ export function SettingsView({
 
         {user && profile ? (
           <form onSubmit={handleSaveAccount} className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-center gap-3.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/50">
+                <UserAvatar
+                  username={profile.username}
+                  avatarUrl={avatarUrl}
+                  size="lg"
+                  isOwner={isOwnerUser}
+                  className="h-14 w-14 shrink-0 ring-2 ring-zinc-200 dark:ring-white/10"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    Profile Photo
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      id="settings-avatar-upload"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
+                      disabled={savingAccount || avatarUploading}
+                      onChange={(e) => void handleAvatarUpload(e)}
+                      className="sr-only"
+                    />
+                    <label
+                      htmlFor="settings-avatar-upload"
+                      className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/[0.1] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-white/[0.06]"
+                    >
+                      {avatarUploading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Camera className="h-3.5 w-3.5" />
+                      )}
+                      <span>{avatarUploading ? 'Uploading...' : 'Upload Photo'}</span>
+                    </label>
+                    {avatarUrl ? (
+                      <button
+                        type="button"
+                        disabled={savingAccount || avatarUploading}
+                        onClick={() => setAvatarUrl(null)}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-rose-500 dark:text-zinc-400 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              <CountryFlagPicker
+                id="settings-country-picker"
+                label="Country / Flag (optional)"
+                value={countryCode}
+                onChange={setCountryCode}
+                disabled={savingAccount}
+              />
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label
@@ -444,7 +524,7 @@ export function SettingsView({
 
               <button
                 type="submit"
-                disabled={savingAccount}
+                disabled={savingAccount || avatarUploading}
                 className="aftloz-accent-bg inline-flex min-h-[40px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />

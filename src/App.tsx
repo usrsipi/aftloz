@@ -4,7 +4,6 @@ import {OnboardingModal} from './components/auth/OnboardingModal';
 import {SuspendedScreen} from './components/auth/SuspendedScreen';
 import {BassLoaderScreen} from './components/layout/BassLoaderScreen';
 import {MissingEnvScreen} from './components/layout/MissingEnvScreen';
-import {OfflineIndicator} from './components/pwa/OfflineIndicator';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
 import {SavedTracksProvider} from './context/SavedTracksContext';
 import {ThemeProvider} from './context/ThemeContext';
@@ -343,7 +342,6 @@ export default function App() {
       <ToastProvider>
         <SavedTracksProvider>
           <AudioPlayerProvider>
-            <OfflineIndicator />
             <AFTLOZShell />
           </AudioPlayerProvider>
         </SavedTracksProvider>
