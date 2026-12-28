@@ -1,5 +1,5 @@
-import {Crown, Loader2, MessageSquare, RotateCcw, Send, Trash2, X} from 'lucide-react';
-import {useCallback, useEffect, useState, type FormEvent} from 'react';
+import {Crown, Loader2, MessageSquare, MoreVertical, RotateCcw, Send, Trash2, X} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
@@ -42,6 +42,8 @@ export function LobbyChatPanel({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
+  const ownerMenuRef = useRef<HTMLDivElement | null>(null);
   const [resetting, setResetting] = useState(false);
   const [showKlipyPicker, setShowKlipyPicker] = useState(false);
   const [attachedMedia, setAttachedMedia] = useState<SelectedKlipyMedia | null>(null);
@@ -68,6 +70,24 @@ export function LobbyChatPanel({
     });
     return unsub;
   }, [loadMessages, dayKey]);
+
+  useEffect(() => {
+    if (!ownerMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ownerMenuRef.current?.contains(e.target as Node)) {
+        setOwnerMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOwnerMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [ownerMenuOpen]);
 
   // Automatic 24-hour daily reset ticker & midnight rollover handler
   useEffect(() => {
@@ -204,7 +224,7 @@ export function LobbyChatPanel({
                   type="button"
                   disabled={resetting}
                   onClick={() => void handleResetLobby()}
-                  className="inline-flex min-h-[26px] items-center gap-1 rounded-md bg-[#8C5249] px-2 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-md bg-[#B84A3E] px-2 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {resetting ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                   <span>Clear</span>
@@ -219,16 +239,32 @@ export function LobbyChatPanel({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                title="Reset Lobby Chat now"
-                aria-label="Reset Lobby Chat"
-                className="inline-flex min-h-[26px] items-center gap-1 text-[11px] font-medium text-zinc-500 transition-colors hover:text-[var(--aftloz-accent)] dark:text-zinc-400"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>Reset</span>
-              </button>
+              <div ref={ownerMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="Lobby options"
+                  aria-expanded={ownerMenuOpen}
+                  onClick={() => setOwnerMenuOpen((prev) => !prev)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                {ownerMenuOpen ? (
+                  <div className="absolute right-0 top-full z-40 mt-1 w-40 overflow-hidden rounded-xl border border-zinc-200/80 bg-white p-1 shadow-xl dark:border-white/[0.1] dark:bg-[#171B24]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOwnerMenuOpen(false);
+                        setConfirmReset(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#E07264] transition-colors hover:bg-[#E07264]/12"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Reset Lobby</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             )
           ) : null}
         </div>
@@ -274,26 +310,28 @@ export function LobbyChatPanel({
                   className="mt-0.5 shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => senderHandle && onNavigateToProfile(senderHandle)}
-                      className={`truncate text-[11px] font-bold hover:underline ${
+                      className={`min-w-0 truncate text-[11px] font-bold hover:underline ${
                         msg.profile?.is_owner
                           ? 'aftloz-owner-rainbow font-extrabold'
                           : 'text-zinc-900 dark:text-white'
                       }`}
                     >
-                      {getDisplayName(msg.profile, 'Member')}
+                      {getDisplayName(msg.profile, msg.profile?.username || 'Member')}
                     </button>
                     {msg.profile?.is_owner ? (
-                      <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-0.5 rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#DFCFAF]">
+                      <span className="aftloz-owner-badge-rainbow inline-flex shrink-0 items-center gap-0.5 rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#DFCFAF]">
                         <Crown className="h-2.5 w-2.5 text-[#DFCFAF]" aria-hidden="true" />
                         <span>Owner</span>
                       </span>
                     ) : null}
-                    <CrewInlineBadge crew={msg.profile?.crew} />
-                    <span className="font-mono text-[10px] tabular-nums text-zinc-500 dark:text-[#a1a1aa]">
+                    <span className="shrink-0">
+                      <CrewInlineBadge crew={msg.profile?.crew} />
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap font-mono text-[10px] tabular-nums text-zinc-500 dark:text-[#a1a1aa]">
                       {formatRelativeTime(msg.created_at)}
                     </span>
                   </div>

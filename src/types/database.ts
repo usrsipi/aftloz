@@ -41,6 +41,7 @@ export interface Profile {
   is_owner?: boolean;
   is_vip?: boolean;
   og_number?: number | null;
+  og_site_shared_at?: string | null;
   successful_trades_count?: number;
   crew_id?: string | null;
   crew?: CrewSummary | null;
@@ -460,7 +461,7 @@ export interface TradeOfferRecord {
   offered_track_id: string | null;
   offered_audio_url: string | null;
   offered_title: string;
-  offered_media_type?: MediaType;
+  offered_media_type?: TradeRoomMediaType | null;
   duration_seconds?: number | null;
   message: string | null;
   status: TradeOfferStatus;

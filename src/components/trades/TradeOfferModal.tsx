@@ -81,7 +81,7 @@ export function TradeOfferModal({
   onClose,
   onTradeSent,
 }: TradeOfferModalProps) {
-  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
+  const {showError, showSuccess} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadEpochRef = useRef(0);
   const fullUploadPromiseRef = useRef<Promise<CloudinaryUploadResult | null> | null>(
@@ -250,7 +250,7 @@ export function TradeOfferModal({
     let offeredAudioUrl: string | null = null;
     let offeredDurationSeconds: number | null = null;
     let offeredTitle = '';
-    let offeredMediaType: MediaType = 'audio';
+    let offeredMediaType: MediaType | null = null;
 
     if (mode === 'library') {
       const chosen = myDemos.find((t) => t.id === selectedTrackId);
@@ -286,7 +286,6 @@ export function TradeOfferModal({
       return;
     }
 
-    const toastId = mode === 'upload' ? 'trade-offer-upload' : null;
     setSubmitting(true);
     try {
       if (mode === 'upload') {
@@ -295,19 +294,12 @@ export function TradeOfferModal({
           offeredDurationSeconds = snippetDuration ?? trimmedAsset.duration ?? null;
         } else if (uploadFile) {
           setUploadProgress(10);
-          upsertProgressToast(toastId, 'Uploading demo offer...', 'Signing upload', 10);
           const signed = await uploadService.fetchSignedUploadPayload();
           const uploadedSnippet = await uploadService.uploadMediaToCloudinary(
             uploadFile,
             signed,
             (pct) => {
               setUploadProgress(pct);
-              upsertProgressToast(
-                toastId,
-                'Uploading demo offer...',
-                `${pct}% uploaded`,
-                pct,
-              );
             },
           );
           offeredAudioUrl = uploadedSnippet.secure_url;
@@ -316,7 +308,6 @@ export function TradeOfferModal({
             (typeof uploadedSnippet.duration === 'number'
               ? Math.round(uploadedSnippet.duration * 10) / 10
               : null);
-          if (toastId) dismissToast(toastId);
         }
       }
 
@@ -350,7 +341,6 @@ export function TradeOfferModal({
       onTradeSent?.();
       onClose();
     } catch (err) {
-      if (toastId) dismissToast(toastId);
       showError('Trade request failed', err);
     } finally {
       setSubmitting(false);

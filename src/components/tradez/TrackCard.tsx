@@ -24,7 +24,7 @@ import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isEmbedMediaType} from '../../lib/embedMedia';
-import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
+import {cleanDisplayTitle, formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -824,7 +824,7 @@ export function TrackCard({
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
               <h2 className="truncate font-display text-[14px] font-bold leading-snug tracking-tight text-zinc-900 dark:text-[#F4F2EE]">
-                {track.title}
+                {cleanDisplayTitle(track.title)}
               </h2>
               {isPlayingLive ? <EqualizerBars playing className="shrink-0" /> : null}
             </div>

@@ -103,10 +103,10 @@ export function MemberListSidebar({
           onCloseMobile();
           popover?.openPopover(m, null);
         }}
-        className={`group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+        className={`group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aftloz-accent)] ${
           isOnline
             ? 'hover:bg-zinc-200/60 dark:hover:bg-white/[0.045]'
-            : 'opacity-65 hover:bg-zinc-200/45 hover:opacity-100 dark:hover:bg-white/[0.035]'
+            : 'opacity-70 hover:bg-zinc-200/45 hover:opacity-100 dark:hover:bg-white/[0.035]'
         }`}
       >
         <div className="relative shrink-0">
@@ -119,8 +119,8 @@ export function MemberListSidebar({
           />
           <span
             aria-label={isOnline ? 'Online' : 'Offline'}
-            className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-zinc-50 dark:border-[var(--aftloz-rail)] ${
-              isOnline ? 'bg-[#8BA695]' : 'bg-zinc-600'
+            className={`absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-zinc-50 dark:border-[var(--aftloz-rail)] ${
+              isOnline ? 'bg-[#34C782]' : 'bg-zinc-500'
             }`}
           />
         </div>
@@ -131,7 +131,7 @@ export function MemberListSidebar({
               className={`truncate text-xs font-semibold ${
                 isVip
                   ? 'aftloz-owner-rainbow font-bold'
-                  : 'text-zinc-800 dark:text-zinc-200'
+                  : 'text-zinc-800 dark:text-zinc-100'
               }`}
             >
               {getDisplayName(m)}
@@ -139,38 +139,38 @@ export function MemberListSidebar({
             <CountryFlag code={m.country_code} size="xs" />
             {isVip ? (
               <Crown
-                className="h-3 w-3 shrink-0 text-[#E5B44C]"
+                className="h-3 w-3 shrink-0 text-[#F0BA4A]"
                 aria-label="Owner"
               />
             ) : null}
             <OgFoundingBadge ogNumber={m.og_number} />
             {suspended ? (
-              <span className="rounded bg-[#B87A70]/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#B87A70]">
+              <span className="shrink-0 rounded bg-[#E07264]/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#E07264]">
                 BAN
               </span>
             ) : timedOut ? (
-              <span className="rounded bg-[#C9B086]/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#C9B086]">
+              <span className="shrink-0 rounded bg-[#F0BA4A]/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#F0BA4A]">
                 MUTE
               </span>
             ) : null}
-            <ProviderBadge provider={m.provider} compact className="ml-auto" />
+            <ProviderBadge provider={m.provider} compact className="ml-auto shrink-0" />
           </div>
           {isVip ? (
-            <span className="block truncate font-mono text-[10px] font-medium uppercase tracking-wider text-[#C9B086]/90">
+            <span className="block truncate font-mono text-[10px] font-medium tracking-wide text-[#F0BA4A]/90">
               {hasDistinctDisplayName(m) && getHandleTag(m)
-                ? `${getHandleTag(m)} · Owner`
-                : 'Owner'}
+                ? `${getHandleTag(m)?.toLowerCase()} · OWNER`
+                : 'OWNER'}
             </span>
           ) : m.crew?.crew_name ? (
             <span className="block truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
               {m.crew.crew_name}
             </span>
           ) : hasDistinctDisplayName(m) && getHandleTag(m) ? (
-            <span className="block truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-500">
-              {getHandleTag(m)}
+            <span className="block truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+              {getHandleTag(m)?.toLowerCase()}
             </span>
           ) : m.bio ? (
-            <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-500">
+            <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400">
               {m.bio}
             </span>
           ) : null}

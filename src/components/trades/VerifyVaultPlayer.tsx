@@ -252,8 +252,18 @@ export function VerifyVaultPlayer({
 
     wavesurferRef.current = ws;
 
+    let readySettled = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!destroyed && !readySettled) {
+        setFallbackMode(true);
+        setWaveformReady(false);
+      }
+    }, 10000);
+
     ws.on('ready', (wsDuration) => {
       if (destroyed) return;
+      readySettled = true;
+      window.clearTimeout(fallbackTimer);
       setWaveformReady(true);
       if (Number.isFinite(wsDuration) && wsDuration > 0) {
         setDuration(wsDuration);
@@ -321,12 +331,15 @@ export function VerifyVaultPlayer({
 
     ws.on('error', () => {
       if (destroyed) return;
+      readySettled = true;
+      window.clearTimeout(fallbackTimer);
       setFallbackMode(true);
       setWaveformReady(false);
     });
 
     return () => {
       destroyed = true;
+      window.clearTimeout(fallbackTimer);
       wavesurferRef.current = null;
       ws.destroy();
     };

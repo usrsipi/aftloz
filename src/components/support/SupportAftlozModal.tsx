@@ -134,7 +134,7 @@ export function SupportAftlozModal({
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
 
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-2">
           {COMMUNITY_LINKS.map((item) => {
             const isEmail = item.id === 'email';
             return (
@@ -143,9 +143,10 @@ export function SupportAftlozModal({
                 href={item.href}
                 target={isEmail ? undefined : '_blank'}
                 rel={isEmail ? undefined : 'noopener noreferrer'}
+                title={item.handle}
                 className="group flex min-h-[48px] items-center justify-between gap-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 transition-colors hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[#0B0B0F] dark:hover:border-white/[0.14]"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white dark:border-white/[0.08] dark:bg-[#111114]">
                     {item.id === 'discord' ? (
                       <DiscordLogoIcon className="h-4 w-4 text-[#5865F2] dark:text-[#8E9BFF]" />
@@ -157,11 +158,11 @@ export function SupportAftlozModal({
                       <Mail className="h-4 w-4 text-[#C9B086]" aria-hidden="true" />
                     )}
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-zinc-900 dark:text-white">
                       {item.label}
                     </p>
-                    <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                    <p className="break-all font-mono text-[11px] text-zinc-500 dark:text-zinc-400 sm:truncate">
                       {item.handle}
                     </p>
                   </div>

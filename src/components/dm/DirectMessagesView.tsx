@@ -6,6 +6,7 @@ import {
   Loader2,
   LogIn,
   MessageCircle,
+  Search,
   Send,
   Trash2,
   UserPlus,
@@ -78,6 +79,7 @@ function DirectMessagesInner({
   const [confirmDeleteThread, setConfirmDeleteThread] = useState(false);
   const [deletingThread, setDeletingThread] = useState(false);
   const [partnerTypingLabel, setPartnerTypingLabel] = useState<string | null>(null);
+  const [inboxQuery, setInboxQuery] = useState('');
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -286,14 +288,31 @@ function DirectMessagesInner({
     }
   }, [messages.length, partnerTypingLabel]);
 
+  const normalizedQuery = inboxQuery.trim().toLowerCase();
+
+  const matchesQuery = useCallback(
+    (t: ConversationThread) => {
+      if (!normalizedQuery) return true;
+      const username = (t.partnerProfile?.username ?? '').toLowerCase();
+      const displayName = (t.partnerProfile?.display_name ?? '').toLowerCase();
+      const preview = (t.lastMessage?.body ?? '').toLowerCase();
+      return (
+        username.includes(normalizedQuery) ||
+        displayName.includes(normalizedQuery) ||
+        preview.includes(normalizedQuery)
+      );
+    },
+    [normalizedQuery],
+  );
+
   const activeThreads = useMemo(
-    () => threads.filter((t) => t.lastMessage !== null),
-    [threads],
+    () => threads.filter((t) => t.lastMessage !== null && matchesQuery(t)),
+    [threads, matchesQuery],
   );
 
   const quickStartFriends = useMemo(
-    () => threads.filter((t) => t.lastMessage === null),
-    [threads],
+    () => threads.filter((t) => t.lastMessage === null && matchesQuery(t)),
+    [threads, matchesQuery],
   );
 
   const lastSentMessageId = useMemo(() => {
@@ -519,7 +538,7 @@ function DirectMessagesInner({
               : 'Tap to start chat'}
           </p>
         </div>
-        {thread.unreadCount > 0 ? (
+        {thread.unreadCount > 0 && !(sentByMe && thread.lastMessage?.is_read) ? (
           <span
             aria-label={`${thread.unreadCount} unread`}
             className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--aftloz-accent)]"
@@ -561,6 +580,33 @@ function DirectMessagesInner({
           ) : null}
         </div>
 
+        <div className="shrink-0 border-b border-zinc-200 px-3 py-2 dark:border-[#1f2432]">
+          <div className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-zinc-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={inboxQuery}
+              onChange={(e) => setInboxQuery(e.target.value)}
+              placeholder="Search conversations..."
+              aria-label="Search conversations"
+              className="h-8 w-full rounded-lg border border-zinc-200/80 bg-zinc-50 pl-8 pr-7 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+            />
+            {inboxQuery ? (
+              <button
+                type="button"
+                onClick={() => setInboxQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-2">
           {loadingThreads ? (
             <div className="space-y-2 p-2">
@@ -580,6 +626,20 @@ function DirectMessagesInner({
               <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                 Add friends or tap &apos;Send DM&apos; on any member profile to start chatting.
               </p>
+            </div>
+          ) : activeThreads.length === 0 && quickStartFriends.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+              <Search className="h-6 w-6 text-zinc-400 dark:text-zinc-600" />
+              <p className="mt-2.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                No matching chats
+              </p>
+              <button
+                type="button"
+                onClick={() => setInboxQuery('')}
+                className="mt-2 text-[11px] font-semibold text-[var(--aftloz-accent)] hover:underline"
+              >
+                Clear search
+              </button>
             </div>
           ) : (
             <div className="space-y-4">
@@ -620,7 +680,7 @@ function DirectMessagesInner({
                   type="button"
                   onClick={handleBackToInbox}
                   aria-label="Back to inbox"
-                  className="aftloz-touch flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="aftloz-touch flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 md:hidden dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>

@@ -19,6 +19,11 @@ export function buildAutoTitleFromFilename(fileName: string): string {
     if (stripped === base) break;
     base = stripped;
   }
+  base = base.replace(/(?:[_-\s]+cut(?:\s*\d*)?)+$/i, '').trim();
+  const screenRecMatch = base.match(/^Screen[_\s-]*Recording[_\s-]*(\d{4}-\d{2}-\d{2})/i);
+  if (screenRecMatch) {
+    return `Screen Recording ${screenRecMatch[1]}`.slice(0, 80);
+  }
   const spaced = base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   return spaced.slice(0, 80);
 }

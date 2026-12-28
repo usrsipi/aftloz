@@ -66,15 +66,15 @@ export function ReactionBar({
         const label = isLike ? 'Like' : 'Dislike';
 
         const activeStyle = isLike
-          ? 'border-[#8BA695]/40 bg-[#8BA695]/14 text-[#4C6B57] dark:text-[#A9C2B2]'
-          : 'border-[#B87A70]/40 bg-[#B87A70]/14 text-[#8C5249] dark:text-[#D19E95]';
+          ? 'border-[#2CD18F]/45 bg-[#2CD18F]/16 text-[#187A54] dark:text-[#65E5B4]'
+          : 'border-[#E07264]/45 bg-[#E07264]/16 text-[#A34236] dark:text-[#F09A8E]';
 
         const inactiveStyle =
-          'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:border-white/[0.15] dark:hover:bg-white/[0.05] dark:hover:text-zinc-100';
+          'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300 dark:hover:border-white/[0.16] dark:hover:bg-white/[0.08] dark:hover:text-white';
 
         const sizeClass = compact
-          ? 'min-h-[30px] min-w-[32px] gap-1 rounded-lg px-2 text-[11px]'
-          : 'min-h-[38px] min-w-[42px] gap-1.5 rounded-xl px-3 text-xs';
+          ? 'min-h-[30px] min-w-[36px] gap-1 rounded-lg px-2 text-[11px]'
+          : 'min-h-[38px] min-w-[44px] gap-1.5 rounded-xl px-3 text-xs';
 
         return (
           <button
@@ -86,7 +86,8 @@ export function ReactionBar({
               if (isPopping) setPoppingEmoji(null);
             }}
             aria-pressed={item.reactedByMe}
-            aria-label={item.count > 0 ? `${label} (${item.count})` : label}
+            aria-label={`${label} (${item.count})`}
+            title={`${label} (${item.count})`}
             className={`aftloz-touch relative inline-flex shrink-0 items-center justify-center whitespace-nowrap border font-semibold transition-all duration-150 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 ${sizeClass} ${
               isPopping ? 'aftloz-reaction-pop' : ''
             } ${item.reactedByMe ? activeStyle : inactiveStyle}`}
@@ -97,19 +98,17 @@ export function ReactionBar({
                 aria-hidden="true"
                 className={`aftloz-float-emoji pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 text-[11px] font-bold ${
                   isLike
-                    ? 'text-[#5F7C6A] dark:text-[#A9C2B2]'
-                    : 'text-[#9E5F55] dark:text-[#D19E95]'
+                    ? 'text-[#2CD18F]'
+                    : 'text-[#E07264]'
                 }`}
               >
                 {isLike ? '+1' : '-1'}
               </span>
             ))}
             <Icon className={compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'} aria-hidden="true" />
-            {item.count > 0 ? (
-              <span className="font-mono text-[11px] font-semibold tabular-nums opacity-95">
-                {item.count}
-              </span>
-            ) : null}
+            <span className="font-mono text-[11px] font-semibold tabular-nums opacity-95">
+              {item.count}
+            </span>
           </button>
         );
       })}

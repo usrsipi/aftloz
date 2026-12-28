@@ -102,6 +102,7 @@ export function CrewsView({
   const [membersByCrewId, setMembersByCrewId] = useState<Record<string, ProfileSummary[]>>({});
   const [loadingMembersCrewId, setLoadingMembersCrewId] = useState<string | null>(null);
   const [membershipBusyId, setMembershipBusyId] = useState<string | null>(null);
+  const [confirmLeaveCrewId, setConfirmLeaveCrewId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -516,7 +517,7 @@ export function CrewsView({
           role="tab"
           aria-selected={subTab === 'roster'}
           onClick={() => setSubTab('roster')}
-          className={`relative flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
+          className={`relative flex min-h-[38px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
             subTab === 'roster'
               ? 'text-zinc-900 dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -544,7 +545,7 @@ export function CrewsView({
           role="tab"
           aria-selected={subTab === 'request'}
           onClick={() => setSubTab('request')}
-          className={`relative flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
+          className={`relative flex min-h-[38px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap sm:text-sm ${
             subTab === 'request'
               ? 'text-zinc-900 dark:text-white'
               : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -578,7 +579,10 @@ export function CrewsView({
           ) : null}
 
           {approvedCrews.length > 0 ? (
-            <div className="flex items-center justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Approved Crews ({approvedCrews.length})
+              </p>
               <div
                 role="group"
                 aria-label="Crew view layout"
@@ -734,25 +738,58 @@ export function CrewsView({
                           </span>
                         ) : null}
 
-                        <button
-                          type="button"
-                          disabled={isBusyJoin || isTimedOut}
-                          onClick={() => void handleToggleMembership(crew)}
-                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                            isJoined
-                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
-                              : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
-                          }`}
-                        >
-                          {isBusyJoin ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : isJoined ? (
-                            <Check className="h-3 w-3" />
-                          ) : (
-                            <UserPlus className="h-3 w-3" />
-                          )}
-                          <span>{isJoined ? 'Joined' : 'Join'}</span>
-                        </button>
+                        {isJoined && confirmLeaveCrewId === crew.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBusyJoin}
+                              onClick={() => {
+                                setConfirmLeaveCrewId(null);
+                                void handleToggleMembership(crew);
+                              }}
+                              title={memberCount <= 1 ? 'You are the last member' : undefined}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#8C5249] px-2.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              {isBusyJoin ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : null}
+                              <span>{memberCount <= 1 ? 'Leave (Last)' : 'Confirm'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmLeaveCrewId(null)}
+                              className="inline-flex min-h-[34px] items-center rounded-lg border border-zinc-200/80 px-2 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusyJoin || isTimedOut}
+                            onClick={() => {
+                              if (isJoined) {
+                                setConfirmLeaveCrewId(crew.id);
+                              } else {
+                                void handleToggleMembership(crew);
+                              }
+                            }}
+                            className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                              isJoined
+                                ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
+                                : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
+                            }`}
+                          >
+                            {isBusyJoin ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : isJoined ? (
+                              <Check className="h-3 w-3" />
+                            ) : (
+                              <UserPlus className="h-3 w-3" />
+                            )}
+                            <span>{isJoined ? 'Joined' : 'Join'}</span>
+                          </button>
+                        )}
 
                         {isOwner ? (
                           <button
@@ -920,25 +957,60 @@ export function CrewsView({
                           />
                         </button>
 
-                        <button
-                          type="button"
-                          disabled={isBusyJoin || isTimedOut}
-                          onClick={() => void handleToggleMembership(crew)}
-                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                            isJoined
-                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
-                              : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
-                          }`}
-                        >
-                          {isBusyJoin ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : isJoined ? (
-                            <UserMinus className="h-3 w-3" />
-                          ) : (
-                            <UserPlus className="h-3 w-3" />
-                          )}
-                          <span>{isJoined ? 'Leave Crew' : 'Join Crew'}</span>
-                        </button>
+                        {isJoined && confirmLeaveCrewId === crew.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBusyJoin}
+                              onClick={() => {
+                                setConfirmLeaveCrewId(null);
+                                void handleToggleMembership(crew);
+                              }}
+                              title={memberCount <= 1 ? 'You are the last member in this crew' : undefined}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#8C5249] px-2.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
+                            >
+                              {isBusyJoin ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <UserMinus className="h-3 w-3" />
+                              )}
+                              <span>{memberCount <= 1 ? 'Leave (Last Member)' : 'Confirm Leave'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmLeaveCrewId(null)}
+                              className="inline-flex min-h-[34px] items-center rounded-lg border border-zinc-200/80 px-2.5 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusyJoin || isTimedOut}
+                            onClick={() => {
+                              if (isJoined) {
+                                setConfirmLeaveCrewId(crew.id);
+                              } else {
+                                void handleToggleMembership(crew);
+                              }
+                            }}
+                            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                              isJoined
+                                ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
+                                : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
+                            }`}
+                          >
+                            {isBusyJoin ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : isJoined ? (
+                              <UserMinus className="h-3 w-3" />
+                            ) : (
+                              <UserPlus className="h-3 w-3" />
+                            )}
+                            <span>{isJoined ? 'Leave Crew' : 'Join Crew'}</span>
+                          </button>
+                        )}
                       </div>
 
                       {isOwner ? (
@@ -1044,12 +1116,17 @@ export function CrewsView({
 
             <div className="grid gap-3.5 sm:grid-cols-2">
               <div>
-                <label
-                  htmlFor="crew-name-input"
-                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                >
-                  Crew Name
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="crew-name-input"
+                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  >
+                    Crew Name
+                  </label>
+                  <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                    {crewName.length}/80
+                  </span>
+                </div>
                 <input
                   id="crew-name-input"
                   type="text"
@@ -1242,8 +1319,13 @@ export function CrewsView({
             <div className="flex justify-end pt-1">
               <button
                 type="submit"
-                disabled={submitting}
-                className="aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-bold transition-all hover:brightness-105 disabled:opacity-50"
+                disabled={
+                  submitting ||
+                  crewName.trim().length < 2 ||
+                  description.trim().length < 1 ||
+                  !logoFile
+                }
+                className="aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-bold transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {submitting ? (
                   <>

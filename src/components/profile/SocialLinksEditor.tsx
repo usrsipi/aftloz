@@ -202,6 +202,18 @@ export function SocialLinksEditor({
     }
   };
 
+  const isDirty =
+    displayName !== (profile.display_name ?? '') ||
+    username !== (profile.username ?? '') ||
+    bio !== (profile.bio ?? '') ||
+    countryCode !== (profile.country_code ?? null) ||
+    avatarUrl !== (profile.avatar_url ?? null) ||
+    youtubeUrl !== (profile.youtube_url ?? '') ||
+    tiktokUrl !== (profile.tiktok_url ?? '') ||
+    discordHandle !== (profile.discord_handle ?? '') ||
+    instagramUrl !== (profile.instagram_url ?? '') ||
+    robloxUrl !== (profile.roblox_url ?? '');
+
   return (
     <form
       onSubmit={handleSubmit}
@@ -268,12 +280,17 @@ export function SocialLinksEditor({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label
-            htmlFor="profile-display-name"
-            className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-          >
-            Display Name <span className="font-normal text-zinc-400">(No cooldown)</span>
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="profile-display-name"
+              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              Display Name <span className="font-normal text-zinc-400">(No cooldown)</span>
+            </label>
+            <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+              {displayName.length}/40
+            </span>
+          </div>
           <input
             id="profile-display-name"
             type="text"
@@ -347,9 +364,14 @@ export function SocialLinksEditor({
       </div>
 
       <div>
-        <label htmlFor="profile-bio" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-          Bio
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="profile-bio" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Bio
+          </label>
+          <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+            {bio.length}/280
+          </span>
+        </div>
         <textarea
           id="profile-bio"
           rows={2}
@@ -532,11 +554,11 @@ export function SocialLinksEditor({
 
         <button
           type="submit"
-          disabled={saving || avatarUploading}
-          className="aftloz-accent-bg flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={saving || avatarUploading || !isDirty}
+          className="aftloz-accent-bg flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Save className="h-4 w-4" />
-          <span>{saving ? 'Saving...' : 'Save'}</span>
+          <span>{saving ? 'Saving...' : isDirty ? 'Save Changes' : 'Saved'}</span>
         </button>
       </div>
     </form>

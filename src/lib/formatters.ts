@@ -33,3 +33,32 @@ export function formatRelativeTime(isoDate: string): string {
     day: 'numeric',
   });
 }
+
+export function cleanDisplayTitle(raw: string | null | undefined, fallback = 'Untitled Demo'): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return fallback;
+
+  // Strip trailing common media extensions and "_cut" / "-cut" suffix
+  let cleaned = trimmed
+    .replace(/\.(mp3|m4a|wav|aac|ogg|flac|opus|mp4|mov|webm|m4v)$/i, '')
+    .replace(/[_-\s]cut(?:\d+)?$/i, '')
+    .trim();
+
+  // Friendly formatting for raw screen recordings or untitled recording timestamps
+  if (/^screen[_\s-]*recording/i.test(cleaned)) {
+    const dateMatch = cleaned.match(/(\d{4}[-_]\d{2}[-_]\d{2})/);
+    return dateMatch ? `Screen Recording · ${dateMatch[1].replace(/_/g, '-')}` : 'Screen Recording Clip';
+  }
+  if (/^untitled\s+(song|video|recording)\s*\(/i.test(cleaned)) {
+    return cleaned.replace(/\s*\(.*\)\s*$/, '').trim() || 'Untitled Demo';
+  }
+
+  return cleaned || fallback;
+}
+
+export function isInternalTestLabel(value: string | null | undefined): boolean {
+  const clean = (value ?? '').trim().toLowerCase();
+  if (!clean) return false;
+  return clean === 'test' || clean === 'qa_test' || clean === 'test_account' || clean === 'internal_test';
+}
+

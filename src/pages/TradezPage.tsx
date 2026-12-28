@@ -4,13 +4,11 @@ import {
   Check,
   ChevronDown,
   Crown,
-  LayoutGrid,
   Loader2,
   Megaphone,
   Plus,
   Radio,
   RefreshCw,
-  Rows3,
   Search,
   ShieldAlert,
   Tag,
@@ -79,7 +77,6 @@ import {
   type CommentWithProfile,
   type CrewSummary,
   type FeedSortOption,
-  type FeedViewMode,
   type KlipyMediaType,
   type MediaType,
   type MemberProfile,
@@ -266,15 +263,6 @@ export function TradezPage({
   const [genresOpen, setGenresOpen] = useState(false);
   const [newGenreInput, setNewGenreInput] = useState('');
   const [submittingGenreRequest, setSubmittingGenreRequest] = useState(false);
-  const [viewMode, setViewMode] = useState<FeedViewMode>(() => {
-    if (typeof window === 'undefined') return 'grid';
-    try {
-      const stored = window.localStorage.getItem('aftloz_feed_view');
-      return stored === 'compact' ? 'compact' : 'grid';
-    } catch {
-      return 'grid';
-    }
-  });
   const [sortBy, setSortBy] = useState<FeedSortOption>('newest');
   const [fullPlayerTrackId, setFullPlayerTrackId] = useState<string | null>(null);
   const [approvedGenres, setApprovedGenres] = useState<string[]>([...DEFAULT_GENRES]);
@@ -300,7 +288,21 @@ export function TradezPage({
   const {savedIds, isSaved, pruneMissingIds} = useSavedTracks();
   const deepLinkHandledRef = useRef(false);
 
-  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
+  const [desktopPanelOpen, setDesktopPanelOpen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('aftloz_sidebar_open_v1');
+      return saved === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('aftloz_sidebar_open_v1', desktopPanelOpen ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [desktopPanelOpen]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<'members' | 'chat'>('members');
@@ -1000,15 +1002,6 @@ export function TradezPage({
     showError,
   ]);
 
-  // Persist feed layout preference (grid | compact)
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('aftloz_feed_view', viewMode);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [viewMode]);
-
   // Live optimistic play count updates from anti-spam session counter
   useEffect(() => {
     return subscribeTrackPlayIncrement(({trackId, playsCount}) => {
@@ -1557,7 +1550,10 @@ export function TradezPage({
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const seenIds = new Set<string>();
     const matched = tracks.filter((t) => {
+      if (!t.id || seenIds.has(t.id)) return false;
+      seenIds.add(t.id);
       if (savedOnlyFilter && !isSaved(t.id)) return false;
       if (activeMediaTab !== 'all' && t.media_type !== activeMediaTab) return false;
       if (embedSubFilter !== 'all') {
@@ -2582,22 +2578,40 @@ export function TradezPage({
                           });
                         }}
                         aria-pressed={savedOnlyFilter}
-                        title="Show bookmarked demos"
-                        className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors ${
+                        aria-label={
+                          activeSavedCount > 0
+                            ? `Saved demos (${activeSavedCount})`
+                            : 'Saved demos'
+                        }
+                        title={
+                          savedOnlyFilter
+                            ? 'Showing saved demos (click to clear)'
+                            : activeSavedCount > 0
+                              ? `Saved demos (${activeSavedCount})`
+                              : 'Saved demos'
+                        }
+                        className={`relative inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border transition-colors ${
                           savedOnlyFilter
                             ? 'aftloz-accent-soft'
-                            : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white'
+                            : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.09] dark:text-zinc-300 dark:hover:text-white'
                         }`}
                       >
                         <Bookmark
-                          className={`h-3.5 w-3.5 shrink-0 ${savedOnlyFilter ? 'fill-current' : ''}`}
+                          className={`h-4 w-4 shrink-0 ${savedOnlyFilter ? 'fill-current' : ''}`}
                           aria-hidden="true"
                         />
-                        <span className="hidden sm:inline">Saved</span>
                         {activeSavedCount > 0 ? (
-                          <span className="font-mono text-[11px] tabular-nums opacity-80">
-                            {activeSavedCount}
+                          <span
+                            className={`absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9px] font-bold tabular-nums ${
+                              savedOnlyFilter
+                                ? 'aftloz-accent-bg'
+                                : 'bg-zinc-700 text-zinc-100'
+                            }`}
+                          >
+                            {activeSavedCount > 99 ? '99+' : activeSavedCount}
                           </span>
+                        ) : savedOnlyFilter ? (
+                          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)]" />
                         ) : null}
                       </button>
 
@@ -2605,61 +2619,28 @@ export function TradezPage({
                         type="button"
                         onClick={() => setAutoPlayNext(!autoPlayNext)}
                         aria-pressed={autoPlayNext}
-                        title="Radio Mode: auto-play next track"
-                        className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors ${
+                        aria-label="Toggle Radio Mode"
+                        title={
+                          autoPlayNext
+                            ? 'Radio Mode ON (auto-plays next track)'
+                            : 'Radio Mode: auto-play next track'
+                        }
+                        className={`relative inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border transition-colors ${
                           autoPlayNext
                             ? 'aftloz-accent-soft'
-                            : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:text-white'
+                            : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.09] dark:text-zinc-300 dark:hover:text-white'
                         }`}
                       >
-                        <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="hidden sm:inline">Radio</span>
+                        <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {autoPlayNext ? (
+                          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)]" />
+                        ) : null}
                       </button>
 
                       <FeedSortDropdown
                         value={sortBy}
                         onChange={(next) => setSortBy(next as FeedSortOption)}
                       />
-
-                      <div
-                        role="group"
-                        aria-label="Feed view layout"
-                        className="aftloz-card inline-flex min-h-[42px] items-center rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
-                      >
-                        {(
-                          [
-                            {id: 'grid', label: 'Grid view', icon: LayoutGrid},
-                            {id: 'compact', label: 'Compact view', icon: Rows3},
-                          ] as const
-                        ).map((mode) => {
-                          const Icon = mode.icon;
-                          const active = viewMode === mode.id;
-                          return (
-                            <button
-                              key={mode.id}
-                              type="button"
-                              onClick={() => setViewMode(mode.id)}
-                              aria-label={mode.label}
-                              aria-pressed={active}
-                              title={mode.label}
-                              className={`relative flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg transition-colors ${
-                                active
-                                  ? 'aftloz-accent-text'
-                                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                              }`}
-                            >
-                              {active ? (
-                                <motion.span
-                                  layoutId="feed-view-mode"
-                                  transition={{type: 'spring', stiffness: 440, damping: 32}}
-                                  className="aftloz-accent-soft pointer-events-none absolute inset-0 rounded-lg border"
-                                />
-                              ) : null}
-                              <Icon className="relative z-10 h-4 w-4" aria-hidden="true" />
-                            </button>
-                          );
-                        })}
-                      </div>
 
                       <button
                         type="button"
@@ -2877,7 +2858,7 @@ export function TradezPage({
                       isOwner={profile?.is_owner === true}
                       isTimedOut={timeoutInfo.timedOut}
                       mediaFilter={activeMediaTab}
-                      viewMode={viewMode}
+                      viewMode="grid"
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
                       allowCommentLikes

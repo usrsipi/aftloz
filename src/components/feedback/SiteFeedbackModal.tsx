@@ -41,7 +41,6 @@ export function SiteFeedbackModal({
   userId,
   provider,
   username = null,
-  userEmail = null,
   onClose,
   onRequireSignIn,
 }: SiteFeedbackModalProps) {
@@ -51,6 +50,7 @@ export function SiteFeedbackModal({
   const [replyEmail, setReplyEmail] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submittedConfirmation, setSubmittedConfirmation] = useState(false);
   const [fallbackResult, setFallbackResult] = useState<DirectFeedbackResult | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedBody, setCopiedBody] = useState(false);
@@ -60,12 +60,13 @@ export function SiteFeedbackModal({
   useEffect(() => {
     if (!isOpen) return;
     setCategory('idea');
-    setReplyEmail((userEmail ?? '').trim());
+    setReplyEmail('');
     setDescription('');
+    setSubmittedConfirmation(false);
     setFallbackResult(null);
     setCopiedEmail(false);
     setCopiedBody(false);
-  }, [isOpen, userEmail]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -136,7 +137,7 @@ export function SiteFeedbackModal({
         category === 'bug' ? 'Report emailed' : 'Suggestion emailed',
         'Sent directly to the Aftloz team.',
       );
-      onClose();
+      setSubmittedConfirmation(true);
     } catch (err) {
       const cleanHandle = (username ?? '').trim().replace(/^@+/, '') || 'member';
       const categoryLabel = parsed.data.category === 'bug' ? 'Bug Report' : 'Suggestion';
@@ -202,7 +203,41 @@ export function SiteFeedbackModal({
           </button>
         </div>
 
-        {fallbackResult ? (
+        {submittedConfirmation ? (
+          <div className="mt-5 space-y-4 rounded-xl border border-[#34C782]/35 bg-[#34C782]/10 p-5 text-center">
+            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#34C782]/20 text-[#1F7A50] dark:text-[#7CE0B0]">
+              <Check className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                {category === 'bug' ? 'Bug report received' : 'Suggestion sent'}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                Thanks for helping improve Aftloz. Our team will review your note soon.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDescription('');
+                  setReplyEmail('');
+                  setSubmittedConfirmation(false);
+                }}
+                className="min-h-[38px] rounded-xl border border-zinc-200/80 bg-white px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+              >
+                Send Another
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="aftloz-accent-bg min-h-[38px] rounded-xl px-5 text-xs font-extrabold hover:brightness-105"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : fallbackResult ? (
           <div className="mt-5 space-y-4">
             <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-4 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
               <div className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
@@ -350,12 +385,17 @@ export function SiteFeedbackModal({
             </div>
 
             <div>
-              <label
-                htmlFor="site-feedback-desc"
-                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-              >
-                {category === 'bug' ? 'What happened?' : 'Your suggestion'}
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="site-feedback-desc"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  {category === 'bug' ? 'What happened?' : 'Your suggestion'}
+                </label>
+                <span className="font-mono text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                  {description.length}/800
+                </span>
+              </div>
               <textarea
                 id="site-feedback-desc"
                 rows={4}
@@ -407,12 +447,8 @@ export function SiteFeedbackModal({
 
             <button
               type="submit"
-              disabled={submitting}
-              className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-all hover:brightness-105 disabled:opacity-50 ${
-                category === 'bug'
-                  ? 'bg-[#8C5249] text-white'
-                  : 'aftloz-accent-bg'
-              }`}
+              disabled={submitting || description.trim().length < 5}
+              className="aftloz-accent-bg flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

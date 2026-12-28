@@ -596,6 +596,7 @@ export function NotificationBell({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -624,7 +625,10 @@ export function NotificationBell({
   }, []);
 
   useEffect(() => {
-    if (!open) setActivePreviewId(null);
+    if (!open) {
+      setActivePreviewId(null);
+      setConfirmDeleteAll(false);
+    }
   }, [open]);
 
   const userNotifications = useMemo(
@@ -776,10 +780,11 @@ export function NotificationBell({
 
   const handleDeleteAllClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (deletingAll || notifications.length === 0) return;
+    if (deletingAll || userNotifications.length === 0) return;
     setDeletingAll(true);
     try {
       await onDeleteAll();
+      setConfirmDeleteAll(false);
     } finally {
       setDeletingAll(false);
     }
@@ -838,16 +843,44 @@ export function NotificationBell({
                 </button>
               ) : null}
 
-              <button
-                type="button"
-                disabled={deletingAll || notifications.length === 0}
-                onClick={(e) => void handleDeleteAllClick(e)}
-                aria-label="Delete all notifications"
-                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:text-zinc-400 dark:hover:text-[#D19E95]"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Delete All</span>
-              </button>
+              {userNotifications.length > 0 ? (
+                confirmDeleteAll ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={deletingAll}
+                      onClick={(e) => void handleDeleteAllClick(e)}
+                      className="min-h-[28px] rounded-lg bg-[#B87A70] px-2 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {deletingAll ? 'Clearing...' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingAll}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteAll(false);
+                      }}
+                      className="min-h-[28px] rounded-lg px-1.5 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmDeleteAll(true);
+                    }}
+                    aria-label="Delete all notifications"
+                    className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-[#B87A70]/10 hover:text-[#B87A70] whitespace-nowrap dark:text-zinc-400 dark:hover:text-[#D19E95]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Delete All</span>
+                  </button>
+                )
+              ) : null}
             </div>
           </div>
 
@@ -855,7 +888,7 @@ export function NotificationBell({
           <div
             role="tablist"
             aria-label="Notification categories"
-            className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200/70 px-3 pb-2.5 dark:border-white/[0.06]"
+            className="flex flex-wrap items-center gap-1 border-b border-zinc-200/70 px-3 pb-2.5 dark:border-white/[0.06]"
           >
             {FILTER_TABS.map((tab) => {
               const selected = activeTab === tab.id;
@@ -867,7 +900,7 @@ export function NotificationBell({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
                     selected
                       ? 'bg-zinc-900 text-white dark:bg-white/[0.12] dark:text-white'
                       : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200'
@@ -890,11 +923,25 @@ export function NotificationBell({
               <div className="p-8 text-center">
                 <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                   {activeTab === 'all'
-                    ? 'No notifications yet'
-                    : `No ${activeTab} notifications`}
+                    ? 'All caught up'
+                    : activeTab === 'reactions'
+                      ? 'No reactions yet'
+                      : activeTab === 'comments'
+                        ? 'No comments or replies yet'
+                        : activeTab === 'crews'
+                          ? 'No crew or genre updates yet'
+                          : 'No friend requests yet'}
                 </p>
                 <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Reactions, replies, crew updates, and friend requests appear here.
+                  {activeTab === 'all'
+                    ? 'Reactions, replies, crew updates, and friend requests appear here.'
+                    : activeTab === 'reactions'
+                      ? 'Likes and ratings on your drops show up here.'
+                      : activeTab === 'comments'
+                        ? 'Comments, replies, and comment likes appear here.'
+                        : activeTab === 'crews'
+                          ? 'Crew approvals and genre tag reviews show up here.'
+                          : 'Friend requests and acceptances appear here.'}
                 </p>
               </div>
             ) : (

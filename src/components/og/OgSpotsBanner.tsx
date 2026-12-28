@@ -45,9 +45,7 @@ export function OgSpotsBanner({
       ? profile.og_number
       : null;
 
-  const handleOpen = () => {
-    setModalOpen(true);
-  };
+  const handleOpen = () => setModalOpen(true);
 
   if (variant === 'compact') {
     return (
@@ -55,10 +53,10 @@ export function OgSpotsBanner({
         <button
           type="button"
           onClick={handleOpen}
-          className="group inline-flex w-full items-center justify-between gap-3 rounded-xl border border-[#E5B44C]/30 bg-[#E5B44C]/[0.07] px-3.5 py-2.5 text-left transition-colors hover:border-[#E5B44C]/55 hover:bg-[#E5B44C]/[0.11] dark:border-[#E5B44C]/25 dark:bg-[#E5B44C]/[0.06] dark:hover:border-[#E5B44C]/45"
+          className="group inline-flex w-full items-center justify-between gap-3 rounded-xl border border-[#EAB64A]/30 bg-[#EAB64A]/[0.08] px-3.5 py-2.5 text-left transition-colors hover:border-[#EAB64A]/55 hover:bg-[#EAB64A]/[0.12] dark:border-[#EAB64A]/25 dark:bg-[#EAB64A]/[0.07] dark:hover:border-[#EAB64A]/45"
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E5B44C]/18 text-[#9E731A] dark:text-[#F0CA73]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EAB64A]/20 text-[#9E731A] dark:text-[#F5CC70]">
               {myOgNumber ? (
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               ) : isClosed ? (
@@ -75,9 +73,9 @@ export function OgSpotsBanner({
                     ? 'Founding 100 Closed'
                     : `OG Founding Spots · ${remaining} / ${totalCap} left`}
               </span>
-              <span className="mt-1 block h-1 w-32 max-w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-white/[0.08]">
+              <span className="mt-1 block h-1 w-32 max-w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-white/[0.1]">
                 <span
-                  className="block h-full rounded-full bg-[#E5B44C] transition-all duration-300"
+                  className="block h-full rounded-full bg-[#EAB64A] transition-all duration-300"
                   style={{width: `${pctUsed}%`}}
                 />
               </span>
@@ -85,7 +83,7 @@ export function OgSpotsBanner({
           </span>
 
           <ChevronRight
-            className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-[#E5B44C]"
+            className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-[#EAB64A]"
             aria-hidden="true"
           />
         </button>
@@ -99,6 +97,14 @@ export function OgSpotsBanner({
           provider={provider}
           profile={profile}
           onOpenSignIn={onOpenSignIn}
+          onSiteShared={() => {
+            if (profile && onProfileUpdated) {
+              onProfileUpdated({
+                ...profile,
+                og_site_shared_at: new Date().toISOString(),
+              });
+            }
+          }}
           onClaimed={(ogNum) => {
             void loadStatus();
             if (profile && onProfileUpdated) {
@@ -115,61 +121,53 @@ export function OgSpotsBanner({
       <button
         type="button"
         onClick={handleOpen}
-        className="group flex w-full flex-col gap-3 rounded-2xl border border-[#E5B44C]/30 bg-white p-4 text-left transition-colors hover:border-[#E5B44C]/55 sm:flex-row sm:items-center sm:justify-between dark:border-[#E5B44C]/22 dark:bg-[var(--aftloz-surface)] dark:hover:border-[#E5B44C]/45"
+        className="group flex h-full w-full flex-col justify-between gap-2.5 rounded-2xl border border-[#EAB64A]/28 bg-white p-3.5 text-left transition-colors hover:border-[#EAB64A]/55 dark:border-[#EAB64A]/24 dark:bg-[var(--aftloz-surface)] dark:hover:border-[#EAB64A]/45"
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5B44C]/30 bg-[#E5B44C]/12 text-[#9E731A] dark:text-[#F0CA73]">
-            {myOgNumber ? (
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-            ) : isClosed ? (
-              <Lock className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Award className="h-5 w-5" aria-hidden="true" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAB64A]/15 text-[#9E731A] dark:text-[#F5CC70]">
+              {myOgNumber ? (
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              ) : isClosed ? (
+                <Lock className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Award className="h-4 w-4" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-display text-[13px] font-bold text-zinc-900 dark:text-white">
                 {myOgNumber
-                  ? `You're Founding Member OG #${myOgNumber}`
+                  ? `Founding Member · OG #${myOgNumber}`
                   : isClosed
                     ? 'Founding 100 Closed'
-                    : `OG Founding Spots · ${remaining} / ${totalCap} left`}
+                    : `OG Spots · ${remaining} / ${totalCap} left`}
               </p>
-              {!myOgNumber && !isClosed ? (
-                <span className="rounded-md border border-[#E5B44C]/35 bg-[#E5B44C]/12 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#9E731A] dark:text-[#F0CA73]">
-                  Earnable
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {myOgNumber
-                ? 'Your numbered OG badge is permanently displayed across Aftloz.'
-                : isClosed
-                  ? 'All 100 founding producer spots have been earned.'
-                  : 'Drop 1 demo, make 5 community actions & complete 1 trade or a 3-day streak.'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-4">
-          <div className="w-28 space-y-1">
-            <div className="flex justify-between font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
-              <span>{claimed} claimed</span>
-              <span>{totalCap}</span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-white/[0.08]">
-              <div
-                className="h-full rounded-full bg-[#E5B44C] transition-all duration-300"
-                style={{width: `${pctUsed}%`}}
-              />
+              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                {myOgNumber
+                  ? 'Permanent badge active across Aftloz'
+                  : isClosed
+                    ? 'All 100 founding spots claimed'
+                    : '1 demo · Share link · 1 trade or 3d streak'}
+              </p>
             </div>
           </div>
-
-          <span className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-semibold text-zinc-800 transition-colors group-hover:border-[#E5B44C]/45 group-hover:bg-[#E5B44C]/12 group-hover:text-[#9E731A] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-100 dark:group-hover:border-[#E5B44C]/40 dark:group-hover:text-[#F0CA73]">
-            <span>{myOgNumber ? 'View' : isClosed ? 'Details' : 'Check Progress'}</span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[#9E731A] transition-transform group-hover:translate-x-0.5 dark:text-[#F5CC70]">
+            <span>{myOgNumber ? 'View' : isClosed ? 'Info' : 'Claim'}</span>
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
+        </div>
+
+        <div className="space-y-1">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-white/[0.09]">
+            <div
+              className="h-full rounded-full bg-[#EAB64A] transition-all duration-300"
+              style={{width: `${pctUsed}%`}}
+            />
+          </div>
+          <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+            <span>{claimed} claimed</span>
+            <span>{totalCap} max</span>
+          </div>
         </div>
       </button>
 
@@ -182,6 +180,14 @@ export function OgSpotsBanner({
         provider={provider}
         profile={profile}
         onOpenSignIn={onOpenSignIn}
+        onSiteShared={() => {
+          if (profile && onProfileUpdated) {
+            onProfileUpdated({
+              ...profile,
+              og_site_shared_at: new Date().toISOString(),
+            });
+          }
+        }}
         onClaimed={(ogNum) => {
           void loadStatus();
           if (profile && onProfileUpdated) {

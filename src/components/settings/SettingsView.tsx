@@ -497,6 +497,12 @@ export function SettingsView({
                 </p>
               ) : null}
 
+              {isOwnerUser ? (
+                <p className="rounded-xl border border-[#C9B086]/40 bg-[#C9B086]/10 px-3.5 py-2.5 text-xs font-medium text-[#7A613E] dark:text-[#DFCFAF]">
+                  Owner account safeguard: deleting this account removes platform owner privileges from this handle.
+                </p>
+              ) : null}
+
               <button
                 type="submit"
                 disabled={!isConfirmed || deleting}

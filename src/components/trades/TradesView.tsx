@@ -287,12 +287,10 @@ export function TradesView({
     [rooms, userId, provider],
   );
 
-  const resolvedCompletedCount = useMemo(() => {
-    if (typeof completedTradesCount === 'number' && completedTradesCount >= 0) {
-      return completedTradesCount;
-    }
-    return finishedTrades.filter((r) => r.status === 'completed').length;
-  }, [completedTradesCount, finishedTrades]);
+  const resolvedCompletedCount = useMemo(
+    () => finishedTrades.filter((r) => r.status === 'completed').length,
+    [finishedTrades],
+  );
 
   const incomingOffers = useMemo(
     () =>
@@ -1413,7 +1411,12 @@ export function TradesView({
                               onClick={() =>
                                 onJumpToTrack(
                                   offer.offered_track_id!,
-                                  offer.offered_media_type ?? undefined,
+                                  offer.offered_media_type === 'youtube_music'
+                                    ? 'youtube'
+                                    : offer.offered_media_type &&
+                                        offer.offered_media_type !== 'link'
+                                      ? offer.offered_media_type
+                                      : undefined,
                                 )
                               }
                               className="truncate text-left text-sm font-bold text-zinc-900 underline-offset-2 hover:text-[var(--aftloz-accent)] hover:underline dark:text-white"
@@ -1488,7 +1491,7 @@ export function TradesView({
                           <Clock className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />
                           <span>
                             {offer.status === 'pending'
-                              ? 'Mutual acceptance unlocks both full tracks instantly.'
+                              ? 'Flow: Sample → Vault → Verify → Unlocked.'
                               : 'Request declined.'}
                           </span>
                         </div>
@@ -1501,7 +1504,7 @@ export function TradesView({
                           type="button"
                           disabled={busy || (isTimedOut && !isOwnerActor)}
                           onClick={() => void handleRespond(offer, 'accepted')}
-                          className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#8BA695] px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E8B5F] px-4 text-xs font-extrabold text-white shadow-sm transition-all hover:bg-[#34C782] hover:text-[#09090B] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 disabled:shadow-none dark:bg-[#34C782] dark:text-[#09090B] dark:hover:brightness-105 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
                         >
                           <Check className="h-4 w-4" />
                           <span>Accept &amp; Open Trade</span>

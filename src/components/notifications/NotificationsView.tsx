@@ -827,7 +827,7 @@ export function NotificationsView({
       <div
         role="tablist"
         aria-label="Notification categories"
-        className="aftloz-card flex items-center gap-1 overflow-x-auto rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
+        className="aftloz-card flex flex-wrap items-center gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
       >
         {PAGE_TABS.map((tab) => {
           const selected = activeTab === tab.id;
@@ -839,7 +839,7 @@ export function NotificationsView({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`relative inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors whitespace-nowrap ${
                 selected
                   ? 'text-zinc-900 dark:text-white'
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -869,7 +869,15 @@ export function NotificationsView({
         <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-10 text-center dark:border-white/[0.08]">
           <Bell className="mx-auto h-8 w-8 text-zinc-400" aria-hidden="true" />
           <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
-            Nothing here right now
+            {activeTab === 'all'
+              ? 'All caught up'
+              : activeTab === 'reactions_comments'
+                ? 'No reactions or comments yet'
+                : activeTab === 'trades'
+                  ? 'No trade updates yet'
+                  : activeTab === 'friends'
+                    ? 'No friend activity yet'
+                    : 'No crew or genre updates yet'}
           </p>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             Reactions, replies, friend updates, crews, and genre reviews appear here live.

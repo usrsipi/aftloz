@@ -298,7 +298,7 @@ CREATE TABLE IF NOT EXISTS public.trade_offers (
   offered_track_id uuid REFERENCES public.tracks(id) ON DELETE SET NULL,
   offered_audio_url text,
   offered_title text NOT NULL,
-  offered_media_type text NOT NULL DEFAULT 'audio' CHECK (offered_media_type IN ('audio', 'video')),
+  offered_media_type text DEFAULT NULL CHECK (offered_media_type IS NULL OR offered_media_type IN ('audio', 'video', 'youtube', 'youtube_music', 'spotify', 'tiktok', 'link')),
   duration_seconds numeric(10, 2),
   message text,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
@@ -308,6 +308,17 @@ CREATE TABLE IF NOT EXISTS public.trade_offers (
 
 ALTER TABLE public.trade_offers
   DROP CONSTRAINT IF EXISTS trade_offers_target_present_check;
+
+ALTER TABLE public.trade_offers
+  ALTER COLUMN offered_media_type DROP NOT NULL,
+  ALTER COLUMN offered_media_type DROP DEFAULT;
+
+ALTER TABLE public.trade_offers
+  DROP CONSTRAINT IF EXISTS trade_offers_offered_media_type_check;
+
+ALTER TABLE public.trade_offers
+  ADD CONSTRAINT trade_offers_offered_media_type_check
+  CHECK (offered_media_type IS NULL OR offered_media_type IN ('audio', 'video', 'youtube', 'youtube_music', 'spotify', 'tiktok', 'link'));
 
 CREATE INDEX IF NOT EXISTS idx_trade_offers_users
   ON public.trade_offers (sender_id, recipient_id, created_at DESC);

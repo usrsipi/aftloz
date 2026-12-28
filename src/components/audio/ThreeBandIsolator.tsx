@@ -651,7 +651,7 @@ export function ThreeBandIsolator({
       onDrop={handleDrop}
       className={`aftloz-card relative flex w-full select-none flex-col gap-3.5 rounded-2xl border p-3.5 transition-colors sm:p-4 ${
         isDragOver
-          ? 'border-[#B2C5D4]400 ring-2 ring-[#B2C5D4]400'
+          ? 'border-[#8FA8BC] ring-2 ring-[#8FA8BC]/40'
           : 'border-zinc-200/80 dark:border-white/[0.08]'
       } ${className}`}
     >

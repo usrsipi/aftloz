@@ -15,7 +15,12 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
-import {formatRelativeTime} from '../../lib/formatters';
+import {
+  cleanDisplayTitle,
+  formatAudioTime,
+  formatRelativeTime,
+  isInternalTestLabel,
+} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import type {AppRoute} from '../../lib/routing';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -208,6 +213,12 @@ function HomeTrendingCard({
           </span>
         ) : null}
 
+        {track.duration_seconds && track.duration_seconds > 0 && !isPlayingHere ? (
+          <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-zinc-100">
+            {formatAudioTime(track.duration_seconds)}
+          </span>
+        ) : null}
+
         {isPlayingHere ? (
           <span className="pointer-events-none absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-md bg-black/80 px-2 py-1">
             <EqualizerBars playing />
@@ -231,7 +242,7 @@ function HomeTrendingCard({
               : 'text-zinc-900 group-hover:text-[var(--aftloz-accent)] dark:text-white'
           }`}
         >
-          {track.title}
+          {cleanDisplayTitle(track.title)}
         </p>
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="truncate">{authorName}</span>
@@ -286,27 +297,49 @@ export function HomeView({
     void loadWidgets();
   }, [loadWidgets]);
 
+  const dedupedTracks = useMemo(() => {
+    const seen = new Set<string>();
+    return tracks.filter((t) => {
+      if (!t.id || seen.has(t.id)) return false;
+      seen.add(t.id);
+      return true;
+    });
+  }, [tracks]);
+
   const trendingDemos = useMemo(() => {
     const score = (t: TrackWithDetails) =>
       t.reactions.reduce((acc, r) => acc + r.count, 0) * 3 + t.comments.length * 2;
-    return [...tracks]
-      .filter((t) => t.media_type === 'audio')
+    return [...dedupedTracks]
+      .filter((t) => t.media_type === 'audio' && !isInternalTestLabel(t.profile?.username))
       .sort((a, b) => score(b) - score(a))
       .slice(0, 8);
-  }, [tracks]);
+  }, [dedupedTracks]);
 
   useEffect(() => {
     setTrackOrder(trendingDemos.map((t) => t.id));
   }, [trendingDemos, setTrackOrder]);
 
   const recentVideos = useMemo(
-    () => tracks.filter((t) => t.media_type === 'video').slice(0, 4),
-    [tracks],
+    () =>
+      dedupedTracks
+        .filter((t) => t.media_type === 'video' && !isInternalTestLabel(t.profile?.username))
+        .slice(0, 4),
+    [dedupedTracks],
+  );
+
+  const visibleCrewLeaders = useMemo(
+    () => crewLeaders.filter((c) => !isInternalTestLabel(c.crewName)),
+    [crewLeaders],
   );
 
   const recentlyJoinedMembers = useMemo(() => {
     return [...members]
-      .filter((m) => Boolean(m.username))
+      .filter(
+        (m) =>
+          Boolean(m.username) &&
+          !isInternalTestLabel(m.username) &&
+          !isInternalTestLabel(m.display_name),
+      )
       .sort(
         (a, b) =>
           new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime(),
@@ -319,7 +352,7 @@ export function HomeView({
     (loadingTracks && recentVideos.length === 0) || recentVideos.length > 0;
   const showLiveTrades =
     (loadingWidgets && publicTrades.length === 0) || publicTrades.length > 0;
-  const showTopCrews = loadingWidgets || crewLeaders.length > 0;
+  const showTopCrews = loadingWidgets || visibleCrewLeaders.length > 0;
   const showNewMembers =
     (loadingMembers && recentlyJoinedMembers.length === 0) ||
     recentlyJoinedMembers.length > 0;
@@ -332,16 +365,18 @@ export function HomeView({
   ].filter(Boolean).length;
 
   return (
-    <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-8">
-      <KofiGoalCard variant="compact" />
-      <OgSpotsBanner
-        isSignedIn={isSignedIn}
-        userId={userId}
-        provider={provider}
-        profile={profile}
-        onOpenSignIn={onOpenSignIn}
-        onProfileUpdated={onProfileUpdated}
-      />
+    <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-6">
+      <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2">
+        <KofiGoalCard variant="compact" />
+        <OgSpotsBanner
+          isSignedIn={isSignedIn}
+          userId={userId}
+          provider={provider}
+          profile={profile}
+          onOpenSignIn={onOpenSignIn}
+          onProfileUpdated={onProfileUpdated}
+        />
+      </div>
 
       {/* Trending Demos Showcase (Single elevation on canvas, no double-nested outer card) */}
       <div className="space-y-4">
@@ -453,7 +488,7 @@ export function HomeView({
                           aria-hidden="true"
                         />
                         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-800 transition-colors group-hover:text-[var(--aftloz-accent)] dark:text-zinc-100">
-                          {vid.title}
+                          {cleanDisplayTitle(vid.title, 'Video Clip')}
                         </span>
                         <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">
                           {getDisplayName(vid.profile, 'Producer')}
@@ -544,7 +579,7 @@ export function HomeView({
                   </div>
                 ) : (
                   <div className="mt-2 divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
-                    {crewLeaders.slice(0, 4).map((crew, idx) => (
+                    {visibleCrewLeaders.slice(0, 4).map((crew, idx) => (
                       <button
                         key={crew.crewId}
                         type="button"
@@ -587,7 +622,11 @@ export function HomeView({
             ) : null}
 
             {showNewMembers ? (
-              <div className="flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+              <div
+                className={`flex flex-col rounded-2xl border border-zinc-200/75 bg-white p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] ${
+                  visibleWidgetsCount === 3 ? 'sm:col-span-2 lg:col-span-2' : ''
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-3 dark:border-white/[0.06]">
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-zinc-400" aria-hidden="true" />

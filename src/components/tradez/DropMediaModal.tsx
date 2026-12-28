@@ -242,6 +242,17 @@ export function DropMediaModal({
     };
   }, [videoPreviewUrl]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isPublishing && !coverUploading) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isPublishing, coverUploading, onClose]);
+
   if (!isOpen) return null;
 
   const clearSelectedFile = () => {
@@ -814,6 +825,19 @@ export function DropMediaModal({
 
   const activeStepIdx = activeStep ? STEP_ORDER.indexOf(activeStep) : -1;
   const activeCoverThemeObj = getCoverThemeOption(coverTheme);
+  const hasValidSource =
+    sourceMode === 'link' ? Boolean(parsedEmbed) : Boolean(selectedFile);
+  const hasValidGenreChoice =
+    genreChoice !== '__other__' || customGenre.trim().length > 0;
+  const canSubmit =
+    hasValidSource &&
+    title.trim().length > 0 &&
+    hasValidGenreChoice &&
+    rightsConfirmed &&
+    !isPublishing &&
+    !coverUploading &&
+    !cooldown.isBlocked &&
+    !isTimedOut;
 
   return (
     <div
@@ -1147,8 +1171,8 @@ export function DropMediaModal({
                     </p>
                     <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                       {mediaType === 'video'
-                        ? `.mp4, .mov, .webm · ≤${MAX_SNIPPET_SECONDS}s · 35 MB`
-                        : `.mp3, .wav, .m4a, .flac · ≤${MAX_SNIPPET_SECONDS}s · 35 MB`}
+                        ? `.mp4, .mov, .webm · up to 35 MB (trimmed to ${MIN_SNIPPET_SECONDS}–${MAX_SNIPPET_SECONDS}s)`
+                        : `.mp3, .wav, .m4a, .flac · up to 35 MB (trimmed to ${MIN_SNIPPET_SECONDS}–${MAX_SNIPPET_SECONDS}s snippet)`}
                     </p>
                   </div>
                 </>
@@ -1249,6 +1273,8 @@ export function DropMediaModal({
                     alt="Cover preview"
                     className="h-full w-full object-cover"
                   />
+                ) : sourceMode === 'link' ? (
+                  <Link2 className="h-4 w-4" style={{color: activeCoverThemeObj.accentText}} />
                 ) : mediaType === 'video' ? (
                   <FileVideo className="h-4 w-4" style={{color: activeCoverThemeObj.accentText}} />
                 ) : (
@@ -1473,83 +1499,56 @@ export function DropMediaModal({
             </div>
           ) : null}
 
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={isPublishing || coverUploading}
-              className="min-h-[42px] rounded-xl px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isPublishing || coverUploading || cooldown.isBlocked || isTimedOut}
-              className="aftloz-touch aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isPublishing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>
-                    {activeStep
-                      ? getStepLabel(activeStep, uploadProgress)
-                      : `Publishing ${uploadProgress}%`}
-                  </span>
-                </>
-              ) : cooldown.isBlocked ? (
-                <span>Wait {formatCooldown(cooldown.remainingSeconds)}</span>
-              ) : (
-                <span>Publish Demo</span>
-              )}
-            </button>
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="min-w-0 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+              {!isPublishing && !cooldown.isBlocked && !isTimedOut
+                ? !hasValidSource
+                  ? sourceMode === 'link'
+                    ? 'Paste a valid link first'
+                    : `Choose ${mediaType === 'video' ? 'a video' : 'an audio'} file`
+                  : !title.trim()
+                    ? 'Add a title'
+                    : !hasValidGenreChoice
+                      ? 'Enter a genre name'
+                      : !rightsConfirmed
+                        ? 'Confirm permission above'
+                        : 'Ready to publish'
+                : ''}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClose}
+                disabled={isPublishing || coverUploading}
+                className="min-h-[42px] rounded-xl px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!canSubmit}
+                className="aftloz-touch aftloz-accent-bg inline-flex min-h-[42px] items-center gap-2 rounded-xl px-5 text-sm font-bold transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {isPublishing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>
+                      {activeStep
+                        ? getStepLabel(activeStep, uploadProgress)
+                        : `Publishing ${uploadProgress}%`}
+                    </span>
+                  </>
+                ) : cooldown.isBlocked ? (
+                  <span>Wait {formatCooldown(cooldown.remainingSeconds)}</span>
+                ) : (
+                  <span>{failedStep ? 'Retry Publish' : 'Publish Demo'}</span>
+                )}
+              </button>
+            </div>
           </div>
         </form>
         )}
       </motion.div>
-
-      {isPublishing ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
-        >
-          <div className="aftloz-card w-full max-w-sm rounded-2xl border border-[var(--aftloz-accent-border)] p-6 text-zinc-900 shadow-2xl dark:text-white">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="aftloz-accent-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
-                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="font-display text-sm font-bold">
-                    {activeStep
-                      ? getStepLabel(activeStep, uploadProgress)
-                      : 'Publishing...'}
-                  </p>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                    Almost ready
-                  </p>
-                </div>
-              </div>
-              <span className="aftloz-accent-text font-mono text-lg font-bold tabular-nums">
-                {uploadProgress}%
-              </span>
-            </div>
-
-            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-              <div
-                className="aftloz-accent-bg h-full rounded-full transition-[width] duration-150"
-                style={{width: `${uploadProgress}%`}}
-              />
-            </div>
-
-            {selectedFile ? (
-              <p className="mt-3 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                {selectedFile.name} · {formatFileSize(selectedFile.size)}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

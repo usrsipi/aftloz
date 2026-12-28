@@ -110,23 +110,32 @@ export function ProfileMediaTabs({
     () => new Set(),
   );
 
+  const uniqueTracks = useMemo(() => {
+    const seen = new Set<string>();
+    return tracks.filter((t) => {
+      if (seen.has(t.id)) return false;
+      seen.add(t.id);
+      return true;
+    });
+  }, [tracks]);
+
   const counts = useMemo(() => {
     let youtube = 0;
     let spotify = 0;
     let tiktok = 0;
-    for (const t of tracks) {
+    for (const t of uniqueTracks) {
       if (t.media_type === 'youtube') youtube += 1;
       else if (t.media_type === 'spotify') spotify += 1;
       else if (t.media_type === 'tiktok') tiktok += 1;
     }
     return {youtube, spotify, tiktok};
-  }, [tracks]);
+  }, [uniqueTracks]);
 
   const displayedTracks = useMemo(() => {
     if (showcaseTab === 'friends') return [];
-    if (showcaseTab === 'all') return tracks;
-    return tracks.filter((t) => t.media_type === showcaseTab);
-  }, [tracks, showcaseTab]);
+    if (showcaseTab === 'all') return uniqueTracks;
+    return uniqueTracks.filter((t) => t.media_type === showcaseTab);
+  }, [uniqueTracks, showcaseTab]);
 
   const incomingRequests = useMemo(
     () =>
@@ -188,7 +197,7 @@ export function ProfileMediaTabs({
     {
       id: 'all',
       label: 'All',
-      count: tracks.length,
+      count: uniqueTracks.length,
       renderIcon: (active) => (
         <LayoutGrid className={`h-4 w-4 shrink-0 ${active ? 'aftloz-accent-text' : 'opacity-70'}`} />
       ),

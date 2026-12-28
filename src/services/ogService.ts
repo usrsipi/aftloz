@@ -3,9 +3,11 @@ import type {AuthProviderType, Profile} from '../types/database';
 
 export const OG_FOUNDING_CAP = 100;
 export const OG_REQUIRED_DEMOS = 1;
-export const OG_REQUIRED_ACTIONS = 5;
 export const OG_REQUIRED_TRADES = 1;
 export const OG_REQUIRED_STREAK = 3;
+export const AFTLOZ_SHARE_URL = 'https://aftloz.usrsipi.workers.dev';
+
+const LOCAL_SHARE_KEY_PREFIX = 'aftloz_og_site_shared_v1';
 
 export interface OgSpotsStatus {
   totalCap: number;
@@ -16,13 +18,10 @@ export interface OgSpotsStatus {
 
 export interface OgUserProgress {
   demosCount: number;
-  reactionsCount: number;
-  commentsCount: number;
-  communityActionsCount: number;
+  hasSharedSite: boolean;
   tradesCount: number;
   streakDays: number;
   hasDemo: boolean;
-  hasActions: boolean;
   hasTradeOrStreak: boolean;
   isEligible: boolean;
   alreadyClaimed: boolean;
@@ -34,6 +33,24 @@ export interface OgClaimResult {
   ogNumber: number | null;
   remainingCount?: number;
   message?: string;
+}
+
+function getLocalShareFlag(userId: string, provider: AuthProviderType): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(`${LOCAL_SHARE_KEY_PREFIX}:${userId}:${provider}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setLocalShareFlag(userId: string, provider: AuthProviderType): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${LOCAL_SHARE_KEY_PREFIX}:${userId}:${provider}`, '1');
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function normalizeStatusPayload(raw: unknown): OgSpotsStatus {
@@ -94,7 +111,6 @@ export const ogService = {
       // Fallback cleanly below
     }
 
-    // Fallback when RPC isn't yet deployed: count profiles with non-null og_number
     try {
       const {count, error} = await client
         .from('profiles')
@@ -125,108 +141,148 @@ export const ogService = {
   async fetchUserOgProgress(
     userId: string,
     provider: AuthProviderType,
-    profile?: Pick<Profile, 'og_number' | 'successful_trades_count' | 'streak_days'> | null,
+    profile?: Pick<
+      Profile,
+      'og_number' | 'og_site_shared_at' | 'successful_trades_count' | 'streak_days'
+    > | null,
   ): Promise<OgUserProgress> {
+    const localShared = getLocalShareFlag(userId, provider);
+    const profileShared = Boolean(profile?.og_site_shared_at);
     const client = supabase;
+
     if (!client) {
       const tradesCount = Math.max(0, Number(profile?.successful_trades_count ?? 0));
       const streakDays = Math.max(0, Number(profile?.streak_days ?? 0));
       const rawOg = profile?.og_number ?? null;
       const ogNumber = typeof rawOg === 'number' && rawOg > 0 ? rawOg : null;
+      const hasSharedSite = profileShared || localShared;
+      const hasTradeOrStreak =
+        tradesCount >= OG_REQUIRED_TRADES || streakDays >= OG_REQUIRED_STREAK;
       return {
         demosCount: 0,
-        reactionsCount: 0,
-        commentsCount: 0,
-        communityActionsCount: 0,
+        hasSharedSite,
         tradesCount,
         streakDays,
         hasDemo: false,
-        hasActions: false,
-        hasTradeOrStreak:
-          tradesCount >= OG_REQUIRED_TRADES || streakDays >= OG_REQUIRED_STREAK,
+        hasTradeOrStreak,
         isEligible: false,
         alreadyClaimed: ogNumber !== null,
         ogNumber,
       };
     }
 
-    const [tracksRes, reactionsRes, commentsRes, profileRes] = await Promise.allSettled([
+    const [tracksRes, profileRes, completedTradesRes] = await Promise.allSettled([
       client
         .from('tracks')
         .select('id', {count: 'exact', head: true})
         .eq('user_id', userId)
         .eq('provider', provider),
       client
-        .from('track_reactions')
-        .select('id', {count: 'exact', head: true})
-        .eq('user_id', userId)
-        .eq('provider', provider),
-      client
-        .from('track_comments')
-        .select('id', {count: 'exact', head: true})
-        .eq('user_id', userId)
-        .eq('provider', provider),
-      client
         .from('profiles')
-        .select('successful_trades_count, streak_days, og_number')
+        .select('successful_trades_count, streak_days, og_number, og_site_shared_at')
         .eq('id', userId)
         .eq('provider', provider)
         .maybeSingle(),
+      client
+        .from('trade_rooms')
+        .select('id', {count: 'exact', head: true})
+        .eq('status', 'completed')
+        .or(`and(requester_id.eq.${userId},requester_provider.eq.${provider}),and(owner_id.eq.${userId},owner_provider.eq.${provider})`),
     ]);
 
     const demosCount =
       tracksRes.status === 'fulfilled' && typeof tracksRes.value.count === 'number'
         ? tracksRes.value.count
         : 0;
-    const reactionsCount =
-      reactionsRes.status === 'fulfilled' && typeof reactionsRes.value.count === 'number'
-        ? reactionsRes.value.count
-        : 0;
-    const commentsCount =
-      commentsRes.status === 'fulfilled' && typeof commentsRes.value.count === 'number'
-        ? commentsRes.value.count
+
+    type FreshOgProfile = {
+      successful_trades_count?: number | null;
+      streak_days?: number | null;
+      og_number?: number | null;
+      og_site_shared_at?: string | null;
+    };
+
+    let freshProfile: FreshOgProfile | null = null;
+
+    if (profileRes.status === 'fulfilled' && !profileRes.value.error) {
+      freshProfile = (profileRes.value.data ?? null) as FreshOgProfile | null;
+    } else if (profileRes.status === 'fulfilled' && profileRes.value.error) {
+      // Retry without og_site_shared_at in case column hasn't been added yet
+      const fallbackRes = await client
+        .from('profiles')
+        .select('successful_trades_count, streak_days, og_number')
+        .eq('id', userId)
+        .eq('provider', provider)
+        .maybeSingle();
+      if (!fallbackRes.error) {
+        freshProfile = (fallbackRes.data ?? null) as FreshOgProfile | null;
+      }
+    }
+
+    const fp = freshProfile as FreshOgProfile | null;
+    const completedRoomsCount =
+      completedTradesRes.status === 'fulfilled' &&
+      !completedTradesRes.value.error &&
+      typeof completedTradesRes.value.count === 'number'
+        ? completedTradesRes.value.count
         : 0;
 
-    const freshProfile =
-      profileRes.status === 'fulfilled' && !profileRes.value.error
-        ? (profileRes.value.data as {
-            successful_trades_count?: number | null;
-            streak_days?: number | null;
-            og_number?: number | null;
-          } | null)
-        : null;
-
-    const tradesCount = Math.max(
+    const profileTradesCount = Math.max(
       0,
-      Number(freshProfile?.successful_trades_count ?? profile?.successful_trades_count ?? 0),
+      Number(fp?.successful_trades_count ?? profile?.successful_trades_count ?? 0),
     );
+    const tradesCount = Math.max(profileTradesCount, completedRoomsCount);
     const streakDays = Math.max(
       0,
-      Number(freshProfile?.streak_days ?? profile?.streak_days ?? 0),
+      Number(fp?.streak_days ?? profile?.streak_days ?? 0),
     );
-    const rawOg = freshProfile?.og_number ?? profile?.og_number ?? null;
+    const rawOg = fp?.og_number ?? profile?.og_number ?? null;
     const ogNumber = typeof rawOg === 'number' && rawOg > 0 ? rawOg : null;
+    const hasSharedSite =
+      Boolean(fp?.og_site_shared_at) || profileShared || localShared;
 
-    const communityActionsCount = reactionsCount + commentsCount;
     const hasDemo = demosCount >= OG_REQUIRED_DEMOS;
-    const hasActions = communityActionsCount >= OG_REQUIRED_ACTIONS;
     const hasTradeOrStreak =
       tradesCount >= OG_REQUIRED_TRADES || streakDays >= OG_REQUIRED_STREAK;
 
     return {
       demosCount,
-      reactionsCount,
-      commentsCount,
-      communityActionsCount,
+      hasSharedSite,
       tradesCount,
       streakDays,
       hasDemo,
-      hasActions,
       hasTradeOrStreak,
-      isEligible: hasDemo && hasActions && hasTradeOrStreak,
+      isEligible: hasDemo && hasSharedSite && hasTradeOrStreak,
       alreadyClaimed: ogNumber !== null,
       ogNumber,
     };
+  },
+
+  async markSiteShared(
+    userId: string,
+    provider: AuthProviderType,
+  ): Promise<{ok: boolean; persisted: boolean; message?: string}> {
+    setLocalShareFlag(userId, provider);
+    const client = supabase;
+    if (!client) {
+      return {ok: true, persisted: false};
+    }
+
+    try {
+      const {error} = await client.rpc('mark_og_site_shared', {
+        p_provider: provider,
+      });
+      if (error) {
+        return {ok: true, persisted: false, message: error.message};
+      }
+      return {ok: true, persisted: true};
+    } catch (err) {
+      return {
+        ok: true,
+        persisted: false,
+        message: err instanceof Error ? err.message : undefined,
+      };
+    }
   },
 
   async claimOgBadge(provider: AuthProviderType): Promise<OgClaimResult> {

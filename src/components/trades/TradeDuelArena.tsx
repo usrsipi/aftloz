@@ -185,6 +185,7 @@ export function TradeDuelArena({
   const [reviewingOfferId, setReviewingOfferId] = useState<string | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
   const [endBusy, setEndBusy] = useState(false);
+  const [confirmEndTrade, setConfirmEndTrade] = useState(false);
   const [nudging, setNudging] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
@@ -562,7 +563,7 @@ export function TradeDuelArena({
     room.targetBounty?.offering_title ??
     room.targetBounty?.offering_summary ??
     room.targetBounty?.looking_for ??
-    'Target Demo';
+    'Direct Trade';
   const targetPreviewUrl =
     room.targetTrack?.audio_url ??
     room.targetBounty?.offering_media_url ??
@@ -1131,6 +1132,7 @@ export function TradeDuelArena({
         'Sealed files were never revealed.',
       );
       await refreshRoom();
+      setConfirmEndTrade(false);
     } catch (err) {
       showError('Could not end trade', err);
     } finally {
@@ -1842,7 +1844,7 @@ export function TradeDuelArena({
                         <button
                           type="button"
                           disabled={endBusy}
-                          onClick={() => void handleEndTradeNow()}
+                          onClick={() => setConfirmEndTrade(true)}
                           className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:border-red-500/50 hover:text-red-400 dark:border-white/[0.08] dark:bg-[#0B0A0E] dark:text-zinc-300"
                         >
                           {endBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
@@ -1940,7 +1942,7 @@ export function TradeDuelArena({
                           <button
                             type="button"
                             disabled={endBusy || vaultUploading}
-                            onClick={() => void handleEndTradeNow()}
+                            onClick={() => setConfirmEndTrade(true)}
                             className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-white px-3.5 text-xs font-bold text-zinc-600 transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#0B0A0E] dark:text-zinc-300"
                           >
                             {endBusy ? (
@@ -2110,15 +2112,15 @@ export function TradeDuelArena({
                           </div>
                         </form>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
                           <button
                             type="button"
                             disabled={isDisputed || verifyBusy || (isTimedOut && !isOwnerActor)}
                             onClick={() => void handleToggleVerifyConfirm()}
-                            className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                            className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 disabled:shadow-none dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 ${
                               myVerifyConfirmed && !isDisputed
-                                ? 'border border-[#8BA695]/50 bg-[#8BA695]/20 text-[#5F7C6A] dark:text-[#A9C2B2]'
-                                : 'bg-[#8BA695] text-white shadow-md hover:brightness-110'
+                                ? 'border border-[#34C782]/45 bg-[#34C782]/15 text-[#1F7A50] dark:text-[#7CE0B0]'
+                                : 'bg-[#2E8B5F] text-white shadow-sm hover:bg-[#34C782] hover:text-[#09090B] dark:bg-[#34C782] dark:text-[#09090B] dark:hover:brightness-105'
                             }`}
                           >
                             {verifyBusy ? (
@@ -2140,13 +2142,13 @@ export function TradeDuelArena({
                               type="button"
                               disabled={reportBusy}
                               onClick={() => setReportOpen(true)}
-                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 text-xs font-extrabold text-red-500 transition-colors hover:bg-red-500/20 dark:text-red-300"
+                              className="ml-auto inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-transparent px-3 text-[11px] font-semibold text-zinc-500 transition-colors hover:border-[#B87A70]/50 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.08] dark:text-zinc-400 dark:hover:text-[#D19E95]"
                             >
-                              <AlertTriangle className="h-4 w-4" />
+                              <AlertTriangle className="h-3.5 w-3.5" />
                               <span>{isDisputed ? 'Counter-Report Fake' : 'Report Fake'}</span>
                             </button>
                           ) : myReportSubmitted ? (
-                            <span className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 text-xs font-bold text-red-400">
+                            <span className="ml-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3 text-[11px] font-semibold text-[#B87A70] dark:text-[#D19E95]">
                               <AlertTriangle className="h-3.5 w-3.5" />
                               <span>Dispute Submitted</span>
                             </span>
@@ -2438,11 +2440,13 @@ export function TradeDuelArena({
                   {/* Submitted Offers */}
                   <div className="mt-3 max-h-[250px] space-y-2 overflow-y-auto pr-0.5">
                     {room.offers.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3.5 text-center dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]">
-                        <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                          No demo offers yet
-                        </p>
-                      </div>
+                      submittingOffer || uploadProgress !== null ? null : (
+                        <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-3.5 text-center dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]">
+                          <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                            No demo offers yet
+                          </p>
+                        </div>
+                      )
                     ) : (
                       room.offers.map((offer) => {
                         const isSelectedAccepted =
@@ -2826,10 +2830,10 @@ export function TradeDuelArena({
                     (!myLockedIn && !room.accepted_offer_id)
                   }
                   onClick={() => void handleToggleLockIn()}
-                  className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                  className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:border disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400 disabled:shadow-none dark:disabled:border-white/[0.06] dark:disabled:bg-white/[0.04] dark:disabled:text-zinc-500 ${
                     myLockedIn
-                      ? 'border border-[#A9C2B2]/60 bg-[#8BA695]/20 text-[#5F7C6A] dark:text-[#A9C2B2]'
-                      : 'aftloz-accent-bg shadow-md hover:brightness-110'
+                      ? 'border border-[#34C782]/50 bg-[#34C782]/15 text-[#1F7A50] dark:text-[#7CE0B0]'
+                      : 'bg-[#2E8B5F] text-white shadow-sm hover:bg-[#34C782] hover:text-[#09090B] dark:bg-[#34C782] dark:text-[#09090B] dark:hover:brightness-105'
                   }`}
                 >
                   {lockBusy ? (
@@ -2843,7 +2847,7 @@ export function TradeDuelArena({
                 <button
                   type="button"
                   disabled={endBusy}
-                  onClick={() => void handleEndTradeNow()}
+                  onClick={() => setConfirmEndTrade(true)}
                   className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-bold text-zinc-600 transition-colors hover:border-red-500/50 hover:text-red-400 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                 >
                   {endBusy ? (
@@ -3052,7 +3056,7 @@ export function TradeDuelArena({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#C9B086]/45 bg-[#F0BA4A]/15 text-[#8A6116] dark:text-[#F0BA4A]">
                   <Gift className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
@@ -3147,7 +3151,7 @@ export function TradeDuelArena({
               <button
                 type="submit"
                 disabled={freeOfferBusy || !freeOfferFile}
-                className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#C9B086] px-4 text-xs font-extrabold text-[#1A1409] hover:bg-[#F0BA4A] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {freeOfferBusy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3158,6 +3162,63 @@ export function TradeDuelArena({
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {confirmEndTrade ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="end-trade-confirm-title"
+          onClick={() => {
+            if (!endBusy) setConfirmEndTrade(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="aftloz-card w-full max-w-sm space-y-4 rounded-2xl border border-zinc-200/80 p-5 shadow-2xl dark:border-white/[0.1]"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#B87A70]/40 bg-[#B87A70]/12 text-[#B87A70] dark:text-[#D19E95]">
+                <XCircle className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h3
+                  id="end-trade-confirm-title"
+                  className="font-display text-sm font-bold text-zinc-900 dark:text-white"
+                >
+                  End this trade?
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Sealed tracks stay private and will not be revealed. This closes the trade room for both creators.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={endBusy}
+                onClick={() => setConfirmEndTrade(false)}
+                className="min-h-[38px] rounded-xl px-4 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+              >
+                Keep Trading
+              </button>
+              <button
+                type="button"
+                disabled={endBusy}
+                onClick={() => void handleEndTradeNow()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#8C5249] px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              >
+                {endBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5" />
+                )}
+                <span>End Trade</span>
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </section>

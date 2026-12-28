@@ -217,6 +217,8 @@ export function ToastProvider({children}: {children: ReactNode}) {
       {children}
       <Toaster
         position="top-right"
+        offset={{top: 68, right: 16}}
+        mobileOffset={{top: 64, left: 12, right: 12}}
         theme={isDarkSurface ? 'dark' : 'light'}
         visibleToasts={4}
         gap={8}

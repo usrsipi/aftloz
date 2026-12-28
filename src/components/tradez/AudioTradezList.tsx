@@ -166,16 +166,19 @@ export function AudioTradezList({
     );
   }
 
+  const uniqueTracks = (() => {
+    const seen = new Set<string>();
+    return tracks.filter((t) => {
+      if (!t.id || seen.has(t.id)) return false;
+      seen.add(t.id);
+      return true;
+    });
+  })();
+
   return (
     <div className="space-y-4">
-      <div
-        className={
-          viewMode === 'compact'
-            ? 'space-y-2'
-            : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-        }
-      >
-        {tracks.map((track) => (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {uniqueTracks.map((track) => (
           <TrackCard
             key={track.id}
             track={track}
@@ -183,7 +186,7 @@ export function AudioTradezList({
             currentProvider={currentProvider}
             isOwner={isOwner}
             isTimedOut={isTimedOut}
-            viewMode={viewMode}
+            viewMode="grid"
             isHighlighted={highlightedTrackId === track.id}
             autoExpandComments={expandCommentsTrackId === track.id}
             allowCommentLikes={allowCommentLikes}

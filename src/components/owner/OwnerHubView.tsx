@@ -170,6 +170,7 @@ export function OwnerHubView({
   const [confirmDeleteAllCrewsTab, setConfirmDeleteAllCrewsTab] = useState<
     'approved' | 'rejected' | null
   >(null);
+  const [confirmDeleteCrewId, setConfirmDeleteCrewId] = useState<string | null>(null);
   const [confirmDeleteAllAlerts, setConfirmDeleteAllAlerts] = useState(false);
 
   const [createCrewOpen, setCreateCrewOpen] = useState(false);
@@ -581,12 +582,21 @@ export function OwnerHubView({
   const handleAddDirectGenre = async (e: FormEvent) => {
     e.preventDefault();
     if (addingGenre) return;
-    const parsed = genreNameSchema.safeParse(newDirectGenre);
+    const normalizedInput = newDirectGenre.trim().replace(/\s+/g, ' ');
+    const parsed = genreNameSchema.safeParse(normalizedInput);
     if (!parsed.success) {
       showError(
         'Check genre name',
         parsed.error.issues[0]?.message ?? 'Genre must be 2–40 characters.',
       );
+      return;
+    }
+    if (
+      approvedGenres.some(
+        (g) => g.trim().toLowerCase() === parsed.data.toLowerCase(),
+      )
+    ) {
+      showError('Duplicate genre', `"${parsed.data}" already exists.`);
       return;
     }
 
@@ -988,7 +998,7 @@ export function OwnerHubView({
                 activeAnnouncement.tone === 'rose'
                   ? 'bg-[#B87A70]'
                   : activeAnnouncement.tone === 'cyan'
-                    ? 'bg-[#B2C5D4]400'
+                    ? 'bg-[#8FA8BC]'
                     : activeAnnouncement.tone === 'emerald'
                       ? 'bg-[#8BA695]'
                       : 'bg-[#C9B086]'
@@ -1052,7 +1062,7 @@ export function OwnerHubView({
             {(
               [
                 {id: 'gold', label: 'Gold Notice', cls: 'border-[#C9B086]/45 bg-[#C9B086]/12 text-[#7A613E] dark:text-[#DFCFAF]'},
-                {id: 'cyan', label: 'Info Blue', cls: 'border-[#8FA8BC]500 bg-[#8FA8BC]500 text-[#586E80]700 dark:text-[#B2C5D4]300'},
+                {id: 'cyan', label: 'Info Blue', cls: 'border-[#8FA8BC]/45 bg-[#8FA8BC]/12 text-[#475C6E] dark:text-[#B2C5D4]'},
                 {id: 'rose', label: 'Urgent Red', cls: 'border-[#B87A70]/45 bg-[#B87A70]/12 text-[#8C5249] dark:text-[#D19E95]'},
                 {id: 'emerald', label: 'Green Update', cls: 'border-[#8BA695]/45 bg-[#8BA695]/12 text-[#5F7C6A] dark:text-[#A9C2B2]'},
               ] as const
@@ -1116,7 +1126,8 @@ export function OwnerHubView({
         </form>
       </div>
 
-      {/* Ko-fi Domain Goal Progress Editor */}
+      {/* Ko-fi Domain Goal Progress Editor — kept off Disputes & Alerts to preserve moderation focus */}
+      {mainTab !== 'disputes' && mainTab !== 'alerts' ? (
       <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1186,6 +1197,7 @@ export function OwnerHubView({
           </button>
         </form>
       </div>
+      ) : null}
 
       {/* Top 4 Owner Hub Sub-Tabs */}
       <div
@@ -1438,14 +1450,15 @@ export function OwnerHubView({
             ) : null}
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
             <button
               type="button"
               onClick={() => {
                 setCrewTab('pending');
                 setConfirmDeleteAllCrewsTab(null);
+                setConfirmDeleteCrewId(null);
               }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
+              className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors ${
                 crewTab === 'pending'
                   ? 'border border-[#C9B086]/55 bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -1460,8 +1473,9 @@ export function OwnerHubView({
               onClick={() => {
                 setCrewTab('approved');
                 setConfirmDeleteAllCrewsTab(null);
+                setConfirmDeleteCrewId(null);
               }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
+              className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors ${
                 crewTab === 'approved'
                   ? 'border border-[#8BA695]/55 bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -1478,8 +1492,9 @@ export function OwnerHubView({
               onClick={() => {
                 setCrewTab('rejected');
                 setConfirmDeleteAllCrewsTab(null);
+                setConfirmDeleteCrewId(null);
               }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
+              className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-bold transition-colors ${
                 crewTab === 'rejected'
                   ? 'border border-[#B87A70]/55 bg-[#B87A70]/15 text-[#B87A70]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -1959,21 +1974,43 @@ export function OwnerHubView({
                                   </div>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  disabled={deletingIds}
-                                  onClick={() =>
-                                    void handleDeleteCrewIds(
-                                      [req.id],
-                                      `Deleted "${req.crew_name}"`,
-                                    )
-                                  }
-                                  aria-label={`Delete ${req.crew_name}`}
-                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:border-[#B87A70]/50 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  <span>Delete</span>
-                                </button>
+                                {confirmDeleteCrewId === req.id ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={deletingIds}
+                                      onClick={() => {
+                                        setConfirmDeleteCrewId(null);
+                                        void handleDeleteCrewIds(
+                                          [req.id],
+                                          `Deleted "${req.crew_name}"`,
+                                        );
+                                      }}
+                                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#8C5249] px-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                                    >
+                                      <span>Confirm</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={deletingIds}
+                                      onClick={() => setConfirmDeleteCrewId(null)}
+                                      className="inline-flex min-h-[34px] items-center rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={deletingIds}
+                                    onClick={() => setConfirmDeleteCrewId(req.id)}
+                                    aria-label={`Delete ${req.crew_name}`}
+                                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:border-[#B87A70]/50 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    <span>Delete</span>
+                                  </button>
+                                )}
                               </div>
 
                               {req.description ? (
@@ -2086,10 +2123,23 @@ export function OwnerHubView({
                   return (
                     <span
                       key={genreName}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-bold text-zinc-800 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
+                      title={
+                        isProtected
+                          ? 'System fallback tag — cannot be removed'
+                          : undefined
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+                        isProtected
+                          ? 'border-dashed border-zinc-300 bg-transparent font-medium text-zinc-500 dark:border-white/[0.14] dark:text-zinc-400'
+                          : 'border-zinc-200 bg-zinc-50 font-bold text-zinc-800 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200'
+                      }`}
                     >
                       <span>{genreName}</span>
-                      {!isProtected ? (
+                      {isProtected ? (
+                        <span className="font-mono text-[10px] uppercase tracking-wide opacity-70">
+                          default
+                        </span>
+                      ) : (
                         <button
                           type="button"
                           disabled={removing}
@@ -2103,7 +2153,7 @@ export function OwnerHubView({
                             <X className="h-3 w-3" />
                           )}
                         </button>
-                      ) : null}
+                      )}
                     </span>
                   );
                 })}
@@ -2111,11 +2161,11 @@ export function OwnerHubView({
             ) : null}
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100 p-1.5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
             <button
               type="button"
               onClick={() => setGenreTab('pending')}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+              className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
                 genreTab === 'pending'
                   ? 'border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'

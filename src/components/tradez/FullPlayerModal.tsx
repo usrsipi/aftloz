@@ -21,7 +21,7 @@ import {shareOrCopyTrackLink, useSavedTracks} from '../../context/SavedTracksCon
 import {useToast} from '../../context/ToastContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isEmbedMediaType} from '../../lib/embedMedia';
-import {formatRelativeTime} from '../../lib/formatters';
+import {cleanDisplayTitle, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -253,7 +253,7 @@ export function FullPlayerModal({
         exit={{opacity: 0, scale: 0.98, y: 8}}
         transition={{duration: 0.18, ease: [0.22, 1, 0.36, 1]}}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.09] dark:bg-[#111114]"
+        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.1] dark:bg-[#141820]"
       >
         {/* Top Modal Header */}
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200/80 px-4 py-3 sm:px-5 dark:border-white/[0.07]">
@@ -352,18 +352,18 @@ export function FullPlayerModal({
         </header>
 
         {/* Main Body: Player Stage + Notes/Actions & Comments */}
-        <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.85fr)] lg:overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-y-auto lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.85fr)] lg:grid-rows-1 lg:overflow-hidden">
           {/* Left: Expanded Stage & Track Info */}
-          <div className="space-y-4 p-4 sm:p-5 lg:overflow-y-auto">
+          <div className="min-h-0 space-y-4 p-4 sm:p-5 lg:overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   {mediaBrandIcon}
                   <h2
                     id="full-player-title"
-                    className="font-display text-xl font-bold leading-tight tracking-tight text-zinc-900 sm:text-2xl dark:text-white"
+                    className="line-clamp-2 font-display text-xl font-bold leading-tight tracking-tight text-zinc-900 sm:text-2xl dark:text-white"
                   >
-                    {track.title}
+                    {cleanDisplayTitle(track.title)}
                   </h2>
                   {isPlayingLive ? <EqualizerBars playing className="shrink-0" /> : null}
                 </div>
@@ -592,7 +592,7 @@ export function FullPlayerModal({
           </div>
 
           {/* Right: Full Threaded Comments */}
-          <aside className="border-t border-zinc-200/80 bg-zinc-50/40 p-4 sm:p-5 lg:overflow-y-auto lg:border-l lg:border-t-0 dark:border-white/[0.07] dark:bg-[#0B0B0F]/60">
+          <aside className="flex min-h-0 flex-col border-t border-zinc-200/80 bg-zinc-50/40 p-4 sm:p-5 lg:overflow-y-auto lg:border-l lg:border-t-0 dark:border-white/[0.08] dark:bg-[#0D1016]/70">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />

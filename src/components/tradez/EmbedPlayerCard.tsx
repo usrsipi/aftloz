@@ -263,24 +263,30 @@ export function EmbedPlayerCard({
 
     return (
       <div
-        className={`relative flex h-full flex-col ${isPlaylistOnly ? 'pt-2 px-1' : ''}`}
+        className={`relative flex h-full flex-col ${isPlaylistOnly ? 'pt-3 px-1.5' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Stacked offset playlist cards peeking behind thumbnail */}
+        {/* Prominent stacked offset playlist cards peeking behind thumbnail */}
         {isPlaylistOnly ? (
           <>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-4 top-0 h-3 rounded-t-lg border border-b-0 border-white/[0.08] bg-zinc-300/60 dark:bg-white/[0.06]"
+              className="pointer-events-none absolute inset-x-5 top-0 h-3.5 rounded-t-lg border border-b-0 border-zinc-300 bg-zinc-200/90 dark:border-white/[0.16] dark:bg-[#242B3A]"
             />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-2.5 top-1 h-3 rounded-t-lg border border-b-0 border-white/[0.11] bg-zinc-400/50 dark:bg-white/[0.1]"
+              className="pointer-events-none absolute inset-x-3 top-1.5 h-3.5 rounded-t-lg border border-b-0 border-zinc-400/80 bg-zinc-300/95 dark:border-white/[0.22] dark:bg-[#2E374A]"
             />
           </>
         ) : null}
 
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200/75 bg-[#0B0C0E] dark:border-white/[0.08]">
+        <div
+          className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-[#0B0D11] ${
+            isPlaylistOnly
+              ? 'border border-[var(--aftloz-accent-border)] ring-1 ring-white/[0.06]'
+              : 'border border-zinc-200/75 dark:border-white/[0.09]'
+          }`}
+        >
           <button
             type="button"
             onClick={(e) => {
@@ -293,7 +299,7 @@ export function EmbedPlayerCard({
               }
             }}
             aria-label={`Play ${title}`}
-            className="group relative block min-h-0 flex-1 w-full overflow-hidden bg-[#101216] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aftloz-accent)]"
+            className="group relative block min-h-0 flex-1 w-full overflow-hidden bg-[#10131A] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aftloz-accent)]"
           >
             {displayThumb ? (
               <img
@@ -310,32 +316,39 @@ export function EmbedPlayerCard({
               <div
                 className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br ${providerGradient} px-3 text-center`}
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.05] text-zinc-200">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.12] bg-white/[0.06] text-zinc-200">
                   {isTikTok ? (
                     <TikTokLogoIcon className="h-4.5 w-4.5" />
                   ) : isSpotify ? (
-                    <SpotifyBrandIcon className="h-4.5 w-4.5 text-[#2EC28A]" />
+                    <SpotifyBrandIcon className="h-4.5 w-4.5 text-[#2CD18F]" />
                   ) : (
-                    <Icon className="h-4.5 w-4.5 text-zinc-300" aria-hidden="true" />
+                    <Icon className="h-4.5 w-4.5 text-zinc-200" aria-hidden="true" />
                   )}
                 </span>
-                <span className="line-clamp-1 font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-400">
+                <span className="line-clamp-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-300">
                   {typeBadgeLabel}
                 </span>
               </div>
             )}
 
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent transition-opacity group-hover:from-black/55" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent transition-opacity group-hover:from-black/55" />
 
             <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-[#F4F2EE] ring-1 ring-white/25 backdrop-blur-sm transition-all duration-200 group-hover:scale-110 group-hover:bg-[var(--aftloz-accent)] group-hover:text-[var(--aftloz-accent-contrast)] group-hover:ring-transparent">
               <Play className="h-4 w-4 translate-x-0.5 fill-current" aria-hidden="true" />
             </span>
 
             {/* Crisp distinct corner media type badge */}
-            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-white/10 bg-black/78 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-100 backdrop-blur-sm">
-              <Icon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              <span>{typeBadgeLabel}</span>
-            </span>
+            {isPlaylistOnly ? (
+              <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md border border-white/20 bg-black/85 px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#F5CC70] shadow-md backdrop-blur-sm">
+                <ListMusic className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Playlist</span>
+              </span>
+            ) : (
+              <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md border border-white/12 bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-100 backdrop-blur-sm">
+                <Icon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                <span>{typeBadgeLabel}</span>
+              </span>
+            )}
           </button>
 
           <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0C0E] px-2.5 text-[10px] text-zinc-400">

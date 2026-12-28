@@ -120,9 +120,18 @@ export function AudioTrimStudio({
     setDecodeError(null);
     stopPreview();
 
+    const timeoutId = window.setTimeout(() => {
+      if (!active) return;
+      setDecodeError(
+        'Waveform preview took too long to load. Try a smaller file or convert to MP3/WAV.',
+      );
+      setLoading(false);
+    }, 15000);
+
     void decodeAudioForTrim(file)
       .then((res) => {
         if (!active) return;
+        window.clearTimeout(timeoutId);
         setDecoded(res);
         const totalWholeSec = Math.max(1, Math.floor(res.duration));
         setStartSec(0);
@@ -131,6 +140,7 @@ export function AudioTrimStudio({
       })
       .catch((err) => {
         if (!active) return;
+        window.clearTimeout(timeoutId);
         setDecodeError(
           err instanceof Error
             ? err.message
@@ -143,6 +153,7 @@ export function AudioTrimStudio({
 
     return () => {
       active = false;
+      window.clearTimeout(timeoutId);
       stopPreview();
     };
   }, [file, stopPreview]);
@@ -617,7 +628,7 @@ export function AudioTrimStudio({
                 onPointerCancel={endDrag}
                 style={{width: `${zoomLevel * 100}%`}}
                 className={`relative flex h-28 min-w-full cursor-pointer select-none items-center overflow-hidden px-1.5 ${
-                  zoomLevel > 1.05 ? 'touch-pan-x' : 'touch-pinch-zoom'
+                  zoomLevel > 1.05 ? 'touch-pan-x' : 'touch-pan-y'
                 }`}
               >
                 {/* Crisp high-contrast vertical waveform bars */}

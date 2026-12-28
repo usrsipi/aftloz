@@ -683,7 +683,7 @@ export const tradeService = {
     fullCloudinaryPublicId?: string | null;
     fullDurationSeconds?: number | null;
     offeredTitle?: string | null;
-    offeredMediaType?: MediaType;
+    offeredMediaType?: TradeRoomMediaType | string | null;
     message?: string | null;
     isOwnerActor?: boolean;
   }): Promise<TradeOfferRecord> {
@@ -719,7 +719,7 @@ export const tradeService = {
       offered_track_id: params.offeredTrackId ?? null,
       offered_audio_url: hasMediaUrl ? params.offeredAudioUrl : null,
       offered_title: finalOfferedTitle,
-      offered_media_type: params.offeredMediaType ?? 'audio',
+      offered_media_type: normalizeTradeMediaType(params.offeredMediaType),
       duration_seconds: params.offeredDurationSeconds ?? null,
       message: validated.message,
       status: 'pending',
@@ -780,6 +780,12 @@ export const tradeService = {
       }
     }
 
+    const safeNotificationMediaType: MediaType = (() => {
+      const normalized = normalizeTradeMediaType(params.offeredMediaType);
+      if (normalized === 'youtube_music') return 'youtube';
+      return normalized && normalized !== 'link' ? normalized : 'audio';
+    })();
+
     if (resolvedFullUrl) {
       await this.saveMediaVaultEntry({
         ownerId: params.senderId,
@@ -788,7 +794,7 @@ export const tradeService = {
         entityId: record.id,
         fullMediaUrl: resolvedFullUrl,
         cloudinaryPublicId: resolvedFullPublicId,
-        mediaType: params.offeredMediaType ?? 'audio',
+        mediaType: safeNotificationMediaType,
         durationSeconds: resolvedFullDur,
       });
     }
@@ -808,7 +814,7 @@ export const tradeService = {
         mediaType: params.targetMediaType ?? 'audio',
         offeredTitle: hasMediaUrl ? finalOfferedTitle : undefined,
         offeredAudioUrl: hasMediaUrl ? (params.offeredAudioUrl ?? undefined) : undefined,
-        offeredMediaType: hasMediaUrl ? (params.offeredMediaType ?? 'audio') : undefined,
+        offeredMediaType: hasMediaUrl ? safeNotificationMediaType : undefined,
         offeredDurationSeconds: hasMediaUrl ? (params.offeredDurationSeconds ?? null) : undefined,
         preview:
           validated.message ??
@@ -916,7 +922,7 @@ export const tradeService = {
                 attempt_number: 1,
                 title: params.offer.offered_title || 'Initial Offer',
                 media_url: params.offer.offered_audio_url,
-                media_type: params.offer.offered_media_type ?? 'audio',
+                media_type: normalizeTradeMediaType(params.offer.offered_media_type) ?? 'audio',
                 duration_seconds: params.offer.duration_seconds ?? null,
                 status: 'pending',
               })
@@ -933,7 +939,7 @@ export const tradeService = {
                   attempt_number: 1,
                   title: params.offer.offered_title || 'Initial Offer',
                   media_url: params.offer.offered_audio_url,
-                  media_type: params.offer.offered_media_type ?? 'audio',
+                  media_type: normalizeTradeMediaType(params.offer.offered_media_type) ?? 'audio',
                   status: 'pending',
                 })
                 .select('id')
