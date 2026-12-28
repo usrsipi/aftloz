@@ -18,15 +18,18 @@ import {
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useState, type ChangeEvent, type RefObject} from 'react';
+import {createPortal} from 'react-dom';
 import {useToast} from '../../context/ToastContext';
 import type {AchievementStats} from '../../lib/achievements';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
 import {isSafeHttpUrl} from '../../lib/validation';
 import type {PairFriendshipState} from '../../services/friendService';
-import type {Profile} from '../../types/database';
+import type {AuthProviderType, Profile} from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {OgFoundingBadge} from '../og/OgFoundingBadge';
+import {OgSpotsBanner} from '../og/OgSpotsBanner';
 import {CountryFlag} from './CountryFlag';
 import {TradeAchievements} from './TradeAchievements';
 
@@ -58,6 +61,10 @@ interface ProfileHeroProps {
   onRemoveBanner: () => Promise<void>;
   onBannerLoadError: () => void;
   onToggleEdit: () => void;
+  currentUserId?: string | null;
+  currentProvider?: AuthProviderType | null;
+  onProfileUpdated?: (profile: Profile) => void;
+  onRequireSignIn?: (reason?: string) => void;
 }
 
 function YouTubeIcon() {
@@ -132,12 +139,17 @@ export function ProfileHero({
   onRemoveBanner,
   onBannerLoadError,
   onToggleEdit,
+  currentUserId = null,
+  currentProvider = null,
+  onProfileUpdated,
+  onRequireSignIn,
 }: ProfileHeroProps) {
   const prefersReducedMotion = useReducedMotion();
   const {showError, showSuccess} = useToast();
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedDiscord, setCopiedDiscord] = useState(false);
   const [copiedRoblox, setCopiedRoblox] = useState(false);
+  const [confirmRemoveBanner, setConfirmRemoveBanner] = useState(false);
 
   const shareableUrl = profile.username
     ? `${window.location.origin}/${profile.username}`
@@ -252,7 +264,7 @@ export function ProfileHero({
               {displayedBannerUrl ? (
                 <button
                   type="button"
-                  onClick={() => void onRemoveBanner()}
+                  onClick={() => setConfirmRemoveBanner(true)}
                   disabled={saving || bannerSaving}
                   aria-label="Remove banner"
                   className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-black/70 px-3 text-xs font-semibold text-white transition-colors hover:bg-black/90 disabled:opacity-50"
@@ -263,7 +275,7 @@ export function ProfileHero({
               ) : null}
               <label
                 htmlFor="profile-banner-input"
-                aria-label={displayedBannerUrl ? 'Edit banner' : 'Upload banner'}
+                aria-label={displayedBannerUrl ? 'Replace banner' : 'Upload banner'}
                 className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-black/75 px-3 text-xs font-semibold text-white transition-colors hover:bg-black/90"
               >
                 {bannerSaving ? (
@@ -275,7 +287,7 @@ export function ProfileHero({
                   {bannerSaving
                     ? 'Saving...'
                     : displayedBannerUrl
-                      ? 'Edit Banner'
+                      ? 'Replace Banner'
                       : 'Upload Banner'}
                 </span>
               </label>
@@ -311,9 +323,10 @@ export function ProfileHero({
                 </h1>
                 <CountryFlag code={profile.country_code} size="md" />
                 <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
+                <OgFoundingBadge ogNumber={profile.og_number} size="sm" />
                 {profile.is_owner === true ? (
-                  <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide text-[#7A613E] dark:text-[#DFCFAF]">
-                    <Crown className="h-3 w-3 text-[#DFCFAF]" aria-hidden="true" />
+                  <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide text-[#9E731A] dark:text-[#F0CA73]">
+                    <Crown className="h-3 w-3 text-[#E5B44C]" aria-hidden="true" />
                     <span>Owner</span>
                   </span>
                 ) : null}
@@ -672,12 +685,80 @@ export function ProfileHero({
           </div>
         </div>
 
+        {isOwnProfile ? (
+          <div className="mt-4">
+            <OgSpotsBanner
+              variant="compact"
+              isSignedIn={Boolean(currentUserId)}
+              userId={currentUserId}
+              provider={currentProvider}
+              profile={profile}
+              onOpenSignIn={onRequireSignIn}
+              onProfileUpdated={onProfileUpdated}
+            />
+          </div>
+        ) : null}
+
         <TradeAchievements
           stats={achievementStats}
           completedCount={profile.successful_trades_count}
           displayName={getDisplayName(profile)}
         />
       </div>
+
+      {confirmRemoveBanner && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="remove-banner-confirm-title"
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+              onClick={() => !bannerSaving && setConfirmRemoveBanner(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-sm rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xl dark:border-white/[0.1] dark:bg-[#14161B]"
+              >
+                <h2
+                  id="remove-banner-confirm-title"
+                  className="font-display text-base font-bold text-zinc-900 dark:text-white"
+                >
+                  Remove Banner?
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Your profile header will revert to the default studio gradient. You can upload a new banner anytime.
+                </p>
+                <div className="mt-5 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={bannerSaving}
+                    onClick={() => setConfirmRemoveBanner(false)}
+                    className="min-h-[38px] rounded-xl border border-zinc-200/80 bg-zinc-50 px-4 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.09]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bannerSaving}
+                    onClick={async () => {
+                      await onRemoveBanner();
+                      setConfirmRemoveBanner(false);
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#D16F64] px-4 text-xs font-bold text-white transition-colors hover:brightness-110 disabled:opacity-50"
+                  >
+                    {bannerSaving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>{bannerSaving ? 'Removing...' : 'Remove Banner'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

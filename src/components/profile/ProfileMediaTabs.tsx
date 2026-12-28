@@ -1,8 +1,10 @@
 import {
   Check,
   Clock,
+  Disc3,
   FileAudio,
   FileVideo,
+  LayoutGrid,
   MessageCircle,
   UserMinus,
   Users,
@@ -20,11 +22,16 @@ import type {
   ReactionEmoji,
   TrackWithDetails,
 } from '../../types/database';
-import {ProviderBadge} from '../layout/ProviderBadge';
+import {
+  ProviderBadge,
+  SpotifyBrandIcon,
+  TikTokLogoIcon,
+  YouTubeBrandIcon,
+} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {TrackCard} from '../tradez/TrackCard';
 
-type ProfileTab = MediaType | 'friends';
+type ProfileTab = 'all' | MediaType | 'friends';
 
 interface ProfileMediaTabsProps {
   username: string | null;
@@ -65,6 +72,7 @@ interface ProfileMediaTabsProps {
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onOpenFullPlayer?: (track: TrackWithDetails) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
 }
@@ -91,23 +99,34 @@ export function ProfileMediaTabs({
   onDeleteTrack,
   onSuggestGenre,
   onOfferTrade,
+  onOpenFullPlayer,
   onNavigateToProfile,
   onRequireSignIn,
 }: ProfileMediaTabsProps) {
   const prefersReducedMotion = useReducedMotion();
-  const [showcaseTab, setShowcaseTab] = useState<ProfileTab>('audio');
+  const [showcaseTab, setShowcaseTab] = useState<ProfileTab>('all');
   const [busyFriendshipId, setBusyFriendshipId] = useState<string | null>(null);
   const [optimisticAcceptedIds, setOptimisticAcceptedIds] = useState<Set<string>>(
     () => new Set(),
   );
 
-  const displayedTracks = useMemo(
-    () =>
-      showcaseTab === 'friends'
-        ? []
-        : tracks.filter((t) => t.media_type === showcaseTab),
-    [tracks, showcaseTab],
-  );
+  const counts = useMemo(() => {
+    let youtube = 0;
+    let spotify = 0;
+    let tiktok = 0;
+    for (const t of tracks) {
+      if (t.media_type === 'youtube') youtube += 1;
+      else if (t.media_type === 'spotify') spotify += 1;
+      else if (t.media_type === 'tiktok') tiktok += 1;
+    }
+    return {youtube, spotify, tiktok};
+  }, [tracks]);
+
+  const displayedTracks = useMemo(() => {
+    if (showcaseTab === 'friends') return [];
+    if (showcaseTab === 'all') return tracks;
+    return tracks.filter((t) => t.media_type === showcaseTab);
+  }, [tracks, showcaseTab]);
 
   const incomingRequests = useMemo(
     () =>
@@ -164,10 +183,56 @@ export function ProfileMediaTabs({
     label: string;
     count: number;
     badge?: number;
-    icon: typeof FileAudio;
+    renderIcon: (active: boolean) => React.ReactNode;
   }> = [
-    {id: 'audio', label: 'Audio', count: audioCount, icon: FileAudio},
-    {id: 'video', label: 'Video', count: videoCount, icon: FileVideo},
+    {
+      id: 'all',
+      label: 'All',
+      count: tracks.length,
+      renderIcon: (active) => (
+        <LayoutGrid className={`h-4 w-4 shrink-0 ${active ? 'aftloz-accent-text' : 'opacity-70'}`} />
+      ),
+    },
+    {
+      id: 'audio',
+      label: 'Audio',
+      count: audioCount,
+      renderIcon: (active) => (
+        <FileAudio className={`h-4 w-4 shrink-0 ${active ? 'aftloz-accent-text' : 'opacity-70'}`} />
+      ),
+    },
+    {
+      id: 'video',
+      label: 'Video',
+      count: videoCount,
+      renderIcon: (active) => (
+        <FileVideo className={`h-4 w-4 shrink-0 ${active ? 'aftloz-accent-text' : 'opacity-70'}`} />
+      ),
+    },
+    {
+      id: 'youtube',
+      label: 'YouTube',
+      count: counts.youtube,
+      renderIcon: (active) => (
+        <YouTubeBrandIcon className={`h-4 w-4 shrink-0 ${active ? 'text-[#E06C62]' : 'opacity-70'}`} />
+      ),
+    },
+    {
+      id: 'spotify',
+      label: 'Spotify',
+      count: counts.spotify,
+      renderIcon: (active) => (
+        <SpotifyBrandIcon className={`h-4 w-4 shrink-0 ${active ? 'text-[#2EC28A]' : 'opacity-70'}`} />
+      ),
+    },
+    {
+      id: 'tiktok',
+      label: 'TikTok',
+      count: counts.tiktok,
+      renderIcon: (active) => (
+        <TikTokLogoIcon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-zinc-900 dark:text-white' : 'opacity-70'}`} />
+      ),
+    },
     ...(isOwnProfile
       ? [
           {
@@ -175,22 +240,28 @@ export function ProfileMediaTabs({
             label: 'Friends',
             count: acceptedFriends.length,
             badge: incomingRequests.length,
-            icon: Users,
+            renderIcon: (active: boolean) => (
+              <Users className={`h-4 w-4 shrink-0 ${active ? 'aftloz-accent-text' : 'opacity-70'}`} />
+            ),
           },
         ]
       : []),
   ];
+
+  const emptyLabel =
+    showcaseTab === 'all'
+      ? 'No drops yet'
+      : `No ${showcaseTab === 'youtube' ? 'YouTube' : showcaseTab === 'spotify' ? 'Spotify' : showcaseTab === 'tiktok' ? 'TikTok' : showcaseTab} drops yet`;
 
   return (
     <section aria-label="Creator drops" className="space-y-4">
       <div
         role="tablist"
         aria-label="Profile media categories"
-        className="flex items-center gap-6 border-b border-zinc-200/80 px-1 dark:border-white/[0.08]"
+        className="flex items-center gap-5 overflow-x-auto border-b border-zinc-200/80 px-1 dark:border-white/[0.08]"
       >
         {tabs.map((tab) => {
           const active = showcaseTab === tab.id;
-          const Icon = tab.icon;
           return (
             <button
               key={tab.id}
@@ -198,24 +269,19 @@ export function ProfileMediaTabs({
               role="tab"
               aria-selected={active}
               onClick={() => setShowcaseTab(tab.id)}
-              className={`relative flex min-h-[44px] items-center gap-2 pb-1 text-sm font-semibold transition-colors whitespace-nowrap ${
+              className={`relative flex min-h-[44px] shrink-0 items-center gap-1.5 pb-1 text-sm font-semibold transition-colors whitespace-nowrap ${
                 active
                   ? 'text-zinc-900 dark:text-white'
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  active ? 'aftloz-accent-text' : 'opacity-70'
-                }`}
-                aria-hidden="true"
-              />
+              {tab.renderIcon(active)}
               <span>{tab.label}</span>
               <span className="font-mono text-xs tabular-nums opacity-65">
                 {tab.count}
               </span>
               {tab.badge && tab.badge > 0 ? (
-                <span className="rounded bg-[#B87A70] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+                <span className="rounded bg-[#D16F64] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
                   {tab.badge}
                 </span>
               ) : null}
@@ -245,8 +311,8 @@ export function ProfileMediaTabs({
           ) : (
             <>
               {incomingRequests.length > 0 ? (
-                <div className="aftloz-card rounded-2xl border border-[#C9B086]/35 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
+                <div className="aftloz-card rounded-2xl border border-[#E5B44C]/35 p-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#9E731A] dark:text-[#F0CA73]">
                     Incoming Requests ({incomingRequests.length})
                   </p>
                   <div className="mt-3 space-y-2.5">
@@ -280,7 +346,7 @@ export function ProfileMediaTabs({
                               <button
                                 type="button"
                                 disabled
-                                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#8BA695]/40 bg-[#8BA695]/10 px-3 text-xs font-semibold text-[#5F7C6A] dark:text-[#A9C2B2]"
+                                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#2EC28A]/40 bg-[#2EC28A]/10 px-3 text-xs font-semibold text-[#1B8A5F] dark:text-[#5BE0AA]"
                               >
                                 <Check className="h-3.5 w-3.5" />
                                 <span>Friends</span>
@@ -291,7 +357,7 @@ export function ProfileMediaTabs({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleAccept(req)}
-                                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#8BA695] px-3 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#2EC28A] px-3 text-xs font-bold text-[#06130E] hover:brightness-110 disabled:opacity-50"
                                 >
                                   <Check className="h-3.5 w-3.5" />
                                   <span>Accept</span>
@@ -376,7 +442,7 @@ export function ProfileMediaTabs({
                               disabled={busy}
                               onClick={() => void handleRemove(f)}
                               aria-label={`Remove @${uname ?? 'friend'}`}
-                              className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:border-[#B87A70]/45 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-400"
+                              className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:border-[#D16F64]/45 hover:bg-[#D16F64]/10 hover:text-[#D16F64] disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-400"
                             >
                               <UserMinus className="h-4 w-4" />
                             </button>
@@ -416,7 +482,7 @@ export function ProfileMediaTabs({
                             <span className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                               @{uname ?? 'member'}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-[#7A613E] dark:text-[#DFCFAF]">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-[#9E731A] dark:text-[#F0CA73]">
                               <Clock className="h-3 w-3" />
                               Pending
                             </span>
@@ -440,29 +506,36 @@ export function ProfileMediaTabs({
           )}
         </div>
       ) : loadingTracks ? (
-        <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-5 dark:border-white/[0.07]">
-          <div className="aftloz-shimmer h-5 w-48 rounded" />
-          <div className="aftloz-shimmer mt-4 h-20 rounded-xl" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({length: 4}).map((_, idx) => (
+            <div
+              key={idx}
+              className="aftloz-card rounded-2xl border border-zinc-200/80 p-3.5 dark:border-white/[0.07]"
+            >
+              <div className="aftloz-shimmer h-10 w-full rounded-lg" />
+              <div className="aftloz-shimmer mt-3 h-[156px] w-full rounded-xl" />
+            </div>
+          ))}
         </div>
       ) : displayedTracks.length === 0 ? (
-        <div className="aftloz-card rounded-2xl border border-zinc-200/80 p-8 text-center dark:border-white/[0.07]">
+        <div className="aftloz-card flex flex-col items-center justify-center rounded-2xl border border-zinc-200/80 p-10 text-center dark:border-white/[0.07]">
+          <Disc3 className="mb-2 h-6 w-6 text-zinc-400 opacity-60" aria-hidden="true" />
           <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
-            {showcaseTab === 'video' ? 'No video demos yet' : 'No audio demos yet'}
+            {emptyLabel}
           </p>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             {isOwnProfile
-              ? 'Use Drop Demo to share your first track.'
-              : `@${username ?? 'member'} hasn't dropped any ${
-                  showcaseTab === 'video' ? 'video demos' : 'audio demos'
-                } yet.`}
+              ? 'Use Drop Demo to share your next track or link.'
+              : `@${username ?? 'member'} hasn't posted anything in this category yet.`}
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {displayedTracks.map((track) => (
             <TrackCard
               key={track.id}
               track={track}
+              viewMode="grid"
               currentUserId={currentUserId}
               currentProvider={currentProvider}
               isOwner={isOwner}
@@ -473,6 +546,7 @@ export function ProfileMediaTabs({
               onDeleteTrack={onDeleteTrack}
               onSuggestGenre={onSuggestGenre}
               onOfferTrade={onOfferTrade}
+              onOpenFullPlayer={onOpenFullPlayer}
               onNavigateToProfile={onNavigateToProfile}
               onRequireSignIn={onRequireSignIn}
             />

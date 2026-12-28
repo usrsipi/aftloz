@@ -2273,6 +2273,7 @@ export function TradezPage({
                     onNavigate({kind: 'trades', initialSubTab: 'trades'});
                   }}
                   onNavigateToProfile={navigateToProfile}
+                  onProfileUpdated={onProfileUpdated}
                 />
               ) : route.kind === 'public-profile' ? (
                 <Suspense fallback={<LazyTabFallback />}>
@@ -2288,6 +2289,7 @@ export function TradezPage({
                     onEditTrack={handleOpenEditTrack}
                     onSuggestGenre={handleOpenSuggestGenre}
                     onOfferTrade={handleOfferTrade}
+                    onOpenFullPlayer={(track) => setFullPlayerTrackId(track.id)}
                     onRequestTradeWithProfile={handleRequestTradeWithProfile}
                     onModerateUser={(target) => setModerationTarget(target)}
                     onNavigateToProfile={navigateToProfile}

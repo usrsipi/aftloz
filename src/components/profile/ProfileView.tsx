@@ -57,6 +57,7 @@ interface ProfileViewProps {
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onOpenFullPlayer?: (track: TrackWithDetails) => void;
   onRequestTrade?: () => void;
   onModerateUser?: (target: Profile) => void;
   onNavigateToProfile?: (username: string) => void;
@@ -82,6 +83,7 @@ export function ProfileView({
   onDeleteTrack,
   onSuggestGenre,
   onOfferTrade,
+  onOpenFullPlayer,
   onRequestTrade,
   onModerateUser,
   onNavigateToProfile,
@@ -540,6 +542,17 @@ export function ProfileView({
           onRemoveBanner={handleRemoveBanner}
           onBannerLoadError={() => setBannerImgFailed(true)}
           onToggleEdit={() => setIsEditing((prev) => !prev)}
+          currentUserId={currentUser?.id ?? null}
+          currentProvider={currentProvider}
+          onProfileUpdated={onProfileUpdated}
+          onRequireSignIn={
+            onRequireSignIn
+              ? (reason) =>
+                  onRequireSignIn(
+                    reason ?? 'Sign in to claim your Founding 100 OG badge.',
+                  )
+              : undefined
+          }
         />
 
         {isOwnProfile && isEditing ? (
@@ -602,6 +615,7 @@ export function ProfileView({
         onDeleteTrack={onDeleteTrack}
         onSuggestGenre={onSuggestGenre}
         onOfferTrade={onOfferTrade}
+        onOpenFullPlayer={onOpenFullPlayer}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}
       />

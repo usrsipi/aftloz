@@ -2,28 +2,23 @@ import type {Session, User} from '@supabase/supabase-js';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Camera,
   Check,
-  Clock,
   Crown,
+  ExternalLink,
   FileText,
   Heart,
-  Loader2,
   LogIn,
   Mail,
   Moon,
   RefreshCw,
-  Save,
   Sun,
   Trash2,
 } from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
-import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useState, type FormEvent} from 'react';
 import {AFTLOZ_THEMES, useTheme} from '../../context/ThemeContext';
 import {useToast} from '../../context/ToastContext';
-import {displayNameSchema, usernameSchema} from '../../lib/validation';
-import {authService, getHandleCooldownInfo} from '../../services/authService';
-import {uploadService} from '../../services/uploadService';
+import {authService} from '../../services/authService';
 import type {AuthProviderType, Profile} from '../../types/database';
 import {CreditsView} from '../layout/CreditsView';
 import {
@@ -33,7 +28,6 @@ import {
   TikTokLogoIcon,
 } from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
-import {CountryFlagPicker} from '../profile/CountryFlag';
 
 interface SettingsViewProps {
   user: User | null;
@@ -88,112 +82,16 @@ export function SettingsView({
   const {theme, setTheme} = useTheme();
   const {showError, showSuccess} = useToast();
 
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
-  const [handleInput, setHandleInput] = useState(profile?.username ?? '');
-  const [countryCode, setCountryCode] = useState<string | null>(profile?.country_code ?? null);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url ?? null);
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const [savingAccount, setSavingAccount] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
   const [syncingDiscord, setSyncingDiscord] = useState(false);
 
   const [confirmInput, setConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setDisplayName(profile?.display_name ?? '');
-    setHandleInput(profile?.username ?? '');
-    setCountryCode(profile?.country_code ?? null);
-    setAvatarUrl(profile?.avatar_url ?? null);
-    setAccountError(null);
-  }, [profile]);
-
-  const handleAvatarUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const check = uploadService.validateImageFile(file);
-    if (!check.valid) {
-      showError('Invalid photo', check.error);
-      if (avatarInputRef.current) avatarInputRef.current.value = '';
-      return;
-    }
-    setAvatarUploading(true);
-    try {
-      const signed = await uploadService.fetchSignedUploadPayload();
-      const uploaded = await uploadService.uploadMediaToCloudinary(file, signed);
-      setAvatarUrl(uploaded.secure_url);
-      showSuccess('Profile photo ready', 'Click Save Changes to apply it.');
-    } catch (err) {
-      showError('Photo upload failed', err);
-    } finally {
-      setAvatarUploading(false);
-      if (avatarInputRef.current) avatarInputRef.current.value = '';
-    }
-  };
-
   const isOwnerUser = profile?.is_owner === true;
-  const cooldownInfo = getHandleCooldownInfo(profile);
   const expectedHandle = profile?.username ? `@${profile.username}` : '';
   const isConfirmed =
     Boolean(expectedHandle) && confirmInput.trim() === expectedHandle;
-
-  const handleSaveAccount = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!user || !profile || savingAccount) return;
-    setAccountError(null);
-
-    const parsedDisplay = displayNameSchema.safeParse(displayName);
-    if (!parsedDisplay.success) {
-      setAccountError(
-        parsedDisplay.error.issues[0]?.message ?? 'Invalid display name.',
-      );
-      return;
-    }
-
-    const trimmedHandle = handleInput.trim();
-    const handleChanged =
-      trimmedHandle.toLowerCase() !== (profile.username ?? '').toLowerCase();
-
-    if (handleChanged) {
-      if (!isOwnerUser && cooldownInfo.isLocked) {
-        setAccountError(
-          `@handle can only be changed once every 7 days. Next change available in ${cooldownInfo.remainingLabel}.`,
-        );
-        return;
-      }
-      const parsedHandle = usernameSchema.safeParse(trimmedHandle);
-      if (!parsedHandle.success) {
-        setAccountError(
-          parsedHandle.error.issues[0]?.message ?? 'Invalid @handle.',
-        );
-        return;
-      }
-    }
-
-    setSavingAccount(true);
-    try {
-      const updated = await authService.updateAccountNames(user, profile, {
-        displayName: parsedDisplay.data,
-        username: handleChanged ? trimmedHandle : profile.username ?? undefined,
-        avatarUrl,
-        countryCode,
-      });
-      onProfileUpdated?.(updated);
-      showSuccess(
-        'Account updated',
-        updated.display_name ? updated.display_name : `@${updated.username}`,
-      );
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Could not update account.';
-      setAccountError(msg);
-      showError('Update failed', msg);
-    } finally {
-      setSavingAccount(false);
-    }
-  };
 
   const handleSyncDiscord = async () => {
     if (!user || provider !== 'discord' || syncingDiscord) return;
@@ -354,9 +252,7 @@ export function SettingsView({
               ) : null}
             </div>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {isOwnerUser
-                ? 'Display Name and @handle can be changed anytime with zero cooldown.'
-                : 'Display Name updates anytime; @handle changes once every 7 days.'}
+              Manage your Display Name, @handle, photo, banner, country flag, and socials directly on your Profile.
             </p>
           </div>
 
@@ -364,150 +260,32 @@ export function SettingsView({
         </div>
 
         {user && profile ? (
-          <form onSubmit={handleSaveAccount} className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex items-center gap-3.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/50">
-                <UserAvatar
-                  username={profile.username}
-                  avatarUrl={avatarUrl}
-                  size="lg"
-                  isOwner={isOwnerUser}
-                  className="h-14 w-14 shrink-0 ring-2 ring-zinc-200 dark:ring-white/10"
-                />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                    Profile Photo
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={avatarInputRef}
-                      id="settings-avatar-upload"
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
-                      disabled={savingAccount || avatarUploading}
-                      onChange={(e) => void handleAvatarUpload(e)}
-                      className="sr-only"
-                    />
-                    <label
-                      htmlFor="settings-avatar-upload"
-                      className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/[0.1] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:hover:bg-white/[0.06]"
-                    >
-                      {avatarUploading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Camera className="h-3.5 w-3.5" />
-                      )}
-                      <span>{avatarUploading ? 'Uploading...' : 'Upload Photo'}</span>
-                    </label>
-                    {avatarUrl ? (
-                      <button
-                        type="button"
-                        disabled={savingAccount || avatarUploading}
-                        onClick={() => setAvatarUrl(null)}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-[#B87A70] dark:text-zinc-400 dark:hover:text-[#D19E95]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Remove</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              <CountryFlagPicker
-                id="settings-country-picker"
-                label="Country / Flag (optional)"
-                value={countryCode}
-                onChange={setCountryCode}
-                disabled={savingAccount}
+          <div className="mt-5 flex flex-col gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/70">
+            <div className="flex min-w-0 items-center gap-3">
+              <UserAvatar
+                username={profile.username}
+                avatarUrl={profile.avatar_url}
+                size="md"
+                isOwner={isOwnerUser}
+                className="shrink-0 ring-2 ring-zinc-200 dark:ring-white/10"
               />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="settings-display-name"
-                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                >
-                  Display Name
-                </label>
-                <input
-                  id="settings-display-name"
-                  type="text"
-                  maxLength={40}
-                  value={displayName}
-                  onChange={(e) => {
-                    setDisplayName(e.target.value);
-                    setAccountError(null);
-                  }}
-                  placeholder="Optional public name"
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-white px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
-                />
-                <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Shown alongside @{profile.username ?? 'handle'} across the feed.
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                  {profile.display_name || `@${profile.username ?? 'member'}`}
+                </p>
+                <p className="truncate font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                  @{profile.username ?? 'member'}
                 </p>
               </div>
-
-              <div>
-                <label
-                  htmlFor="settings-handle"
-                  className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                >
-                  Unique @handle
-                </label>
-                <div
-                  className={`mt-1.5 flex min-h-[42px] items-center overflow-hidden rounded-xl border bg-white dark:bg-[var(--aftloz-surface)] ${
-                    !isOwnerUser && cooldownInfo.isLocked
-                      ? 'border-zinc-200 opacity-65 dark:border-white/[0.07]'
-                      : 'border-zinc-200/80 focus-within:border-[var(--aftloz-accent)] dark:border-white/[0.08]'
-                  }`}
-                >
-                  <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
-                  <input
-                    id="settings-handle"
-                    type="text"
-                    maxLength={20}
-                    disabled={!isOwnerUser && cooldownInfo.isLocked}
-                    value={handleInput}
-                    onChange={(e) => {
-                      setHandleInput(e.target.value);
-                      setAccountError(null);
-                    }}
-                    className="h-full w-full bg-transparent px-2 py-2.5 text-sm text-zinc-900 focus:outline-none disabled:cursor-not-allowed dark:text-zinc-100"
-                  />
-                </div>
-                {!isOwnerUser && cooldownInfo.isLocked ? (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#7A613E] dark:text-[#DFCFAF]">
-                    <Clock className="h-3 w-3 shrink-0" />
-                    <span>
-                      Next change available in {cooldownInfo.remainingLabel}
-                    </span>
-                  </p>
-                ) : isOwnerUser ? (
-                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    3–20 chars · Owner bypass active (no cooldown).
-                  </p>
-                ) : (
-                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    3–20 chars · 7-day cooldown after changing.
-                  </p>
-                )}
-              </div>
             </div>
 
-            {accountError ? (
-              <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
-                {accountError}
-              </p>
-            ) : null}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
               {provider === 'discord' ? (
                 <button
                   type="button"
                   onClick={() => void handleSyncDiscord()}
                   disabled={syncingDiscord}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#5865F2]/35 bg-[#5865F2]/10 px-4 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/20 disabled:opacity-50 dark:text-[#9AA4FF]"
+                  className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[#5865F2]/35 bg-[#5865F2]/10 px-3.5 text-xs font-bold text-[#4752C4] transition-colors hover:bg-[#5865F2]/20 disabled:opacity-50 dark:text-[#9AA4FF]"
                 >
                   {syncingDiscord ? (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -515,27 +293,27 @@ export function SettingsView({
                     <DiscordLogoIcon className="h-3.5 w-3.5" />
                   )}
                   <span>
-                    {syncingDiscord ? 'Syncing Discord...' : 'Sync from Discord'}
+                    {syncingDiscord ? 'Syncing...' : 'Sync Discord'}
                   </span>
                 </button>
-              ) : (
-                <span />
-              )}
+              ) : null}
 
-              <button
-                type="submit"
-                disabled={savingAccount || avatarUploading}
-                className="aftloz-accent-bg inline-flex min-h-[40px] items-center gap-2 rounded-xl px-5 text-xs font-extrabold transition-all hover:brightness-110 disabled:opacity-50"
-              >
-                <Save className="h-3.5 w-3.5" />
-                <span>{savingAccount ? 'Saving...' : 'Save Changes'}</span>
-              </button>
+              {profile.username && onNavigateToProfile ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToProfile(profile.username!)}
+                  className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all hover:brightness-110"
+                >
+                  <span>Edit on Profile</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
-          </form>
+          </div>
         ) : (
           <div className="mt-4 flex flex-col gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]/60">
             <p className="text-xs text-zinc-600 dark:text-zinc-300">
-              Sign in with Discord or Google to customize your Display Name or @handle.
+              Sign in with Discord or Google to customize your profile.
             </p>
             <button
               type="button"

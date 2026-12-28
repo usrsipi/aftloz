@@ -46,6 +46,7 @@ import {
   YouTubeBrandIcon,
 } from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {OgFoundingBadge} from '../og/OgFoundingBadge';
 import {CountryFlag} from '../profile/CountryFlag';
 import {EmbedPlayerCard} from './EmbedPlayerCard';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
@@ -335,6 +336,7 @@ export function TrackCard({
               )}
 
               <CrewInlineBadge crew={track.profile?.crew} />
+              <OgFoundingBadge ogNumber={track.profile?.og_number} />
 
               <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
               {mediaBrandIcon}
@@ -384,7 +386,7 @@ export function TrackCard({
               className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-transform duration-150 active:scale-90 disabled:opacity-50 ${
                 likeReaction?.reactedByMe
                   ? 'aftloz-accent-soft'
-                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/[0.09] dark:hover:text-white'
               }`}
             >
               <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -411,7 +413,7 @@ export function TrackCard({
               className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors ${
                 commentsExpanded && !onOpenFullPlayer
                   ? 'aftloz-accent-soft'
-                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/[0.09] dark:hover:text-white'
               }`}
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -430,8 +432,8 @@ export function TrackCard({
               title={saved ? 'Saved' : 'Save demo'}
               className={`flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border transition-colors ${
                 saved
-                  ? 'aftloz-accent-soft'
-                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:text-white'
+                  ? 'aftloz-accent-soft hover:brightness-110'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:bg-white/[0.09] dark:hover:text-white'
               }`}
             >
               <Bookmark
@@ -445,7 +447,7 @@ export function TrackCard({
               onClick={() => void handleShareLink()}
               aria-label="Copy link to demo"
               title={copiedLink ? 'Copied!' : 'Copy link'}
-              className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:text-white"
+              className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:bg-white/[0.09] dark:hover:text-white"
             >
               {copiedLink ? (
                 <Check className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />
@@ -672,6 +674,7 @@ export function TrackCard({
                 )}
                 <CountryFlag code={track.profile?.country_code} size="xs" />
                 <CrewInlineBadge crew={track.profile?.crew} />
+                <OgFoundingBadge ogNumber={track.profile?.og_number} />
               </div>
 
               <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">

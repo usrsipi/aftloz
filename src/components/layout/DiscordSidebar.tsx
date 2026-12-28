@@ -7,10 +7,10 @@ import {
   Home,
   LogIn,
   LogOut,
+  Megaphone,
   MessageSquare,
   MessageSquarePlus,
   Music2,
-  Radio,
   Settings,
   ShieldCheck,
   X,
@@ -247,7 +247,7 @@ export function DiscordSidebar({
             {renderNavItem({
               id: 'sirens',
               label: 'Siren Battles',
-              icon: Radio,
+              icon: Megaphone,
               isMobileDrawer,
             })}
           </div>
@@ -430,14 +430,139 @@ export function DiscordSidebar({
     <>
       <aside
         aria-label="AFTLOZ navigation"
-        inert={!desktopPanelOpen ? true : undefined}
-        className={`hidden shrink-0 flex-col overflow-hidden border-zinc-200/70 bg-zinc-50/90 transition-[width,opacity] duration-200 ease-out md:sticky md:top-14 md:flex md:h-[calc(100dvh-3.5rem)] dark:border-white/[0.05] dark:bg-[var(--aftloz-rail)] ${
-          desktopPanelOpen
-            ? 'w-[220px] border-r opacity-100'
-            : 'invisible pointer-events-none w-0 border-r-0 opacity-0'
+        className={`hidden shrink-0 flex-col overflow-hidden border-r border-zinc-200/70 bg-zinc-50/90 transition-[width] duration-200 ease-out md:sticky md:top-14 md:flex md:h-[calc(100dvh-3.5rem)] dark:border-white/[0.06] dark:bg-[var(--aftloz-rail)] ${
+          desktopPanelOpen ? 'w-[220px]' : 'w-[68px]'
         }`}
       >
-        <div className="h-full w-[220px]">{renderChannelPanelContent(false)}</div>
+        {desktopPanelOpen ? (
+          <div className="h-full w-[220px]">{renderChannelPanelContent(false)}</div>
+        ) : (
+          <div className="flex h-full w-[68px] flex-col items-center py-3">
+            <nav aria-label="Compact navigation" className="flex flex-1 flex-col items-center gap-1.5">
+              {(
+                [
+                  {id: 'home', label: 'Home', icon: Home},
+                  {id: 'demos', label: 'Live Feed', icon: Music2, badge: totalDemosCount},
+                  {
+                    id: 'trades',
+                    label: 'Trades',
+                    icon: ArrowLeftRight,
+                    badge: incomingTradesCount,
+                    dot: ongoingDisputesCount > 0,
+                  },
+                  {id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadDmsCount},
+                  {id: 'sirens', label: 'Siren Battles', icon: Megaphone},
+                  {id: 'crews', label: 'Community Crew', icon: ShieldCheck},
+                  ...(isOwnerUser
+                    ? [
+                        {
+                          id: 'owner' as const,
+                          label: 'Owner Hub',
+                          icon: Crown,
+                          badge: ownerPendingCount,
+                          isGold: true,
+                        },
+                      ]
+                    : []),
+                ] as Array<{
+                  id: SidebarChannel;
+                  label: string;
+                  icon: typeof Home;
+                  badge?: number;
+                  dot?: boolean;
+                  isGold?: boolean;
+                }>
+              ).map((item) => {
+                const active = activeChannel === item.id;
+                const Icon = item.icon;
+                const hasBadge = typeof item.badge === 'number' && item.badge > 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    onClick={() => handleChannelClick(item.id)}
+                    className={`group relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                      active
+                        ? 'aftloz-accent-soft border'
+                        : 'text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon
+                      className={`h-[18px] w-[18px] ${
+                        item.isGold
+                          ? 'text-[#E5B44C]'
+                          : active
+                            ? 'aftloz-accent-text'
+                            : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {hasBadge ? (
+                      <span
+                        className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9px] font-bold tabular-nums ${
+                          item.isGold
+                            ? 'bg-[#E5B44C] text-[#0B0C0E]'
+                            : item.id === 'demos'
+                              ? 'bg-zinc-700 text-zinc-100'
+                              : 'aftloz-accent-bg'
+                        }`}
+                      >
+                        {item.badge! > 99 ? '99+' : item.badge}
+                      </span>
+                    ) : item.dot ? (
+                      <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#D16F64]" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex flex-col items-center gap-1.5 border-t border-zinc-200/60 pt-3 dark:border-white/[0.06]">
+              <button
+                type="button"
+                title="Settings"
+                aria-label="Open settings"
+                onClick={() => handleChannelClick('settings')}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+                  activeChannel === 'settings'
+                    ? 'aftloz-accent-soft border'
+                    : 'text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white'
+                }`}
+              >
+                <Settings className="h-[17px] w-[17px]" aria-hidden="true" />
+              </button>
+
+              {user && profile ? (
+                <button
+                  type="button"
+                  title={displayName}
+                  aria-label={`Open @${profile.username ?? 'profile'}`}
+                  onClick={() => handleChannelClick('profile')}
+                  className="rounded-full p-0.5 transition-opacity hover:opacity-85"
+                >
+                  <UserAvatar
+                    username={profile.username}
+                    avatarUrl={profile.avatar_url}
+                    size="sm"
+                    isOwner={isOwnerUser}
+                  />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  title="Sign In"
+                  aria-label="Sign in"
+                  onClick={() => onOpenSignIn()}
+                  className="aftloz-accent-bg flex h-10 w-10 items-center justify-center rounded-xl hover:brightness-110"
+                >
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </aside>
 
       <AnimatePresence>

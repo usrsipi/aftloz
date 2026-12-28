@@ -18,7 +18,7 @@ const LazyEmojiPickerInner = lazy(async () => {
       <Picker
         onEmojiClick={(emojiData) => onSelectEmoji(emojiData.emoji)}
         theme={isDarkSurface ? Theme.DARK : Theme.LIGHT}
-        emojiStyle={EmojiStyle.GOOGLE}
+        emojiStyle={EmojiStyle.NATIVE}
         lazyLoadEmojis
         width={305}
         height={350}
@@ -97,7 +97,7 @@ export function UniversalEmojiPicker({
         className={`aftloz-touch flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors ${
           isOpen
             ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
-            : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+            : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/[0.1] dark:hover:text-white'
         }`}
       >
         <Smile className="h-5 w-5" />

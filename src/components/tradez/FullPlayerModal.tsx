@@ -42,6 +42,7 @@ import {
   YouTubeBrandIcon,
 } from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {OgFoundingBadge} from '../og/OgFoundingBadge';
 import {CountryFlag} from '../profile/CountryFlag';
 import {EmbedPlayerCard} from './EmbedPlayerCard';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
@@ -292,6 +293,7 @@ export function FullPlayerModal({
                       />
                     ) : null}
                     <CrewInlineBadge crew={track.profile?.crew} />
+                    <OgFoundingBadge ogNumber={track.profile?.og_number} />
                   </div>
                   <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                     @{handleUsername} · {formatRelativeTime(track.created_at)}
@@ -491,8 +493,8 @@ export function FullPlayerModal({
                   aria-label={saved ? 'Remove from saved' : 'Save demo'}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                     saved
-                      ? 'aftloz-accent-soft'
-                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:text-white'
+                      ? 'aftloz-accent-soft hover:brightness-110'
+                      : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.1] dark:hover:text-white'
                   }`}
                 >
                   <Bookmark
@@ -506,7 +508,7 @@ export function FullPlayerModal({
                   type="button"
                   onClick={() => void handleShareLink()}
                   aria-label="Copy link to demo"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-semibold text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:text-white"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-semibold text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.1] dark:hover:text-white"
                 >
                   {copiedLink ? (
                     <Check className="aftloz-accent-text h-3.5 w-3.5" aria-hidden="true" />

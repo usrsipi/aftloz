@@ -6,6 +6,7 @@ import type {AuthProviderType, CommentWithProfile} from '../../types/database';
 import {CrewInlineBadge} from '../crew/CrewInlineBadge';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {OgFoundingBadge} from '../og/OgFoundingBadge';
 import {CountryFlag} from '../profile/CountryFlag';
 import {RichMediaAttachment} from './RichMediaAttachment';
 
@@ -149,6 +150,7 @@ export function CommentItem({
           <CountryFlag code={comment.profile?.country_code} size="xs" />
           <ProviderBadge provider={comment.profile?.provider ?? comment.provider} compact />
           <CrewInlineBadge crew={comment.profile?.crew} />
+          <OgFoundingBadge ogNumber={comment.profile?.og_number} />
 
           {isVipFounder ? (
             <span className="aftloz-owner-badge-rainbow inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-[#7A613E] dark:text-[#DFCFAF]">

@@ -8,6 +8,7 @@ import {isProfileSuspended, isProfileTimedOut} from '../../services/authService'
 import {buildMemberKey} from '../../services/memberService';
 import type {AuthProviderType, MemberProfile, Profile} from '../../types/database';
 import {LobbyChatPanel} from '../community/LobbyChatPanel';
+import {OgFoundingBadge} from '../og/OgFoundingBadge';
 import {CountryFlag} from '../profile/CountryFlag';
 import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
@@ -138,10 +139,11 @@ export function MemberListSidebar({
             <CountryFlag code={m.country_code} size="xs" />
             {isVip ? (
               <Crown
-                className="h-3 w-3 shrink-0 text-[#C9B086]"
+                className="h-3 w-3 shrink-0 text-[#E5B44C]"
                 aria-label="Owner"
               />
             ) : null}
+            <OgFoundingBadge ogNumber={m.og_number} />
             {suspended ? (
               <span className="rounded bg-[#B87A70]/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#B87A70]">
                 BAN

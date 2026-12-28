@@ -810,17 +810,17 @@ export function NotificationBell({
               role="region"
               aria-label="Notifications"
               style={{top: panelStyle.top, right: panelStyle.right}}
-              className="fixed z-[80] w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]"
+              className="fixed z-[80] w-[min(23.5rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-[0_20px_50px_-18px_rgba(0,0,0,0.55)] dark:border-white/[0.09] dark:bg-[#13151A]"
             >
-          {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-[#1f2432]">
+          {/* Minimalist Header */}
+          <div className="flex items-center justify-between gap-2 px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+              <span className="font-display text-sm font-bold tracking-tight text-zinc-900 dark:text-white">
                 Notifications
               </span>
               {unreadCount > 0 ? (
-                <span className="rounded-md bg-[#B87A70]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#B87A70]">
-                  {unreadCount} new
+                <span className="rounded-md bg-[var(--aftloz-accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[var(--aftloz-accent)]">
+                  {unreadCount}
                 </span>
               ) : null}
             </div>
@@ -855,7 +855,7 @@ export function NotificationBell({
           <div
             role="tablist"
             aria-label="Notification categories"
-            className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 px-3 py-2 dark:border-white/[0.07]"
+            className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200/70 px-3 pb-2.5 dark:border-white/[0.06]"
           >
             {FILTER_TABS.map((tab) => {
               const selected = activeTab === tab.id;
@@ -867,15 +867,15 @@ export function NotificationBell({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                     selected
-                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950'
+                      ? 'bg-zinc-900 text-white dark:bg-white/[0.12] dark:text-white'
                       : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tabUnread > 0 ? (
-                    <span className="font-mono text-[10px] tabular-nums opacity-80">
+                    <span className="font-mono text-[10px] tabular-nums opacity-75">
                       {tabUnread}
                     </span>
                   ) : null}
@@ -885,7 +885,7 @@ export function NotificationBell({
           </div>
 
           {/* Feed */}
-          <div className="max-h-[65vh] divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800/80">
+          <div className="max-h-[60vh] divide-y divide-zinc-100/80 overflow-y-auto dark:divide-white/[0.05]">
             {displayItems.length === 0 ? (
               <div className="p-8 text-center">
                 <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
@@ -1242,14 +1242,14 @@ export function NotificationBell({
                     }}
                     className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors ${
                       isFounderVip
-                        ? `aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/50 ${
-                            n.is_read ? 'opacity-90' : ''
+                        ? `aftloz-founder-notif bg-[#E5B44C]/[0.06] hover:bg-[#E5B44C]/[0.1] ${
+                            n.is_read ? 'opacity-80' : ''
                           }`
                         : isTradePreview
-                          ? 'bg-gradient-to-r from-[#C9B086]/12 via-[#C9B086]/5 to-transparent ring-1 ring-inset ring-[#C9B086]/40 hover:from-[#C9B086]/16'
+                          ? 'bg-[#E5B44C]/[0.05] hover:bg-[#E5B44C]/[0.09]'
                           : !n.is_read
-                            ? 'bg-[var(--aftloz-accent-soft)] hover:brightness-105'
-                            : 'opacity-80 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
+                            ? 'bg-zinc-50/90 hover:bg-zinc-100/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]'
+                            : 'opacity-75 hover:bg-zinc-50 hover:opacity-100 dark:hover:bg-white/[0.04]'
                     }`}
                   >
                     <UserAvatar
@@ -1382,14 +1382,14 @@ export function NotificationBell({
             )}
           </div>
 
-          <div className="border-t border-zinc-200 px-3 py-2 dark:border-[#1f2432]">
+          <div className="border-t border-zinc-200/70 px-3 py-2 dark:border-white/[0.06]">
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
                 onViewAll();
               }}
-              className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-[var(--aftloz-accent)] transition-colors hover:bg-[var(--aftloz-accent-soft)]"
+              className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
             >
               <span>View all notifications</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

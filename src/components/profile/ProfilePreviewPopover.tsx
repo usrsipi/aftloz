@@ -33,6 +33,7 @@ import type {
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
+import {OgFoundingBadge} from '../og/OgFoundingBadge';
 import {TradeAchievements} from './TradeAchievements';
 
 export function ProfilePreviewPopover() {
@@ -284,7 +285,13 @@ export function ProfilePreviewPopover() {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] sm:block sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] ${
+        positionStyle
+          ? 'sm:block sm:bg-transparent sm:p-0 sm:backdrop-blur-none'
+          : 'sm:bg-black/50 sm:backdrop-blur-[2px]'
+      }`}
+    >
       <div
         ref={cardRef}
         role="dialog"
@@ -294,10 +301,12 @@ export function ProfilePreviewPopover() {
             ? {top: `${positionStyle.top}px`, left: `${positionStyle.left}px`}
             : undefined
         }
-        className={`max-h-[calc(100vh-24px)] w-full max-w-[320px] overflow-y-auto overflow-x-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[var(--aftloz-surface)] ${
+        className={`max-h-[calc(100vh-24px)] w-full max-w-[320px] overflow-y-auto overflow-x-hidden rounded-2xl border bg-white shadow-2xl dark:bg-[var(--aftloz-surface)] ${
+          positionStyle ? 'sm:fixed' : ''
+        } ${
           isVipOwner
-            ? 'border-[#C9B086]/75'
-            : 'border-zinc-200/80 dark:border-white/[0.08]'
+            ? 'border-[#E5B44C]/60'
+            : 'border-zinc-200/80 dark:border-white/[0.09]'
         }`}
       >
         {/* Mini 3:1 Banner */}
@@ -368,9 +377,10 @@ export function ProfilePreviewPopover() {
                 {getDisplayName(resolvedProfile)}
               </p>
               <ProviderBadge provider={targetProvider} compact />
+              <OgFoundingBadge ogNumber={resolvedProfile.og_number} />
               {isVipOwner ? (
                 <Crown
-                  className="h-4 w-4 shrink-0 text-[#C9B086]"
+                  className="h-4 w-4 shrink-0 text-[#E5B44C]"
                   aria-label="Owner"
                 />
               ) : null}

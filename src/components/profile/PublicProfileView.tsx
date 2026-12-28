@@ -28,6 +28,7 @@ interface PublicProfileViewProps {
   onEditTrack?: (track: TrackWithDetails) => void;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onOpenFullPlayer?: (track: TrackWithDetails) => void;
   onRequestTradeWithProfile?: (target: ProfileSummary) => void;
   onModerateUser?: (target: Profile) => void;
   onNavigateToProfile: (username: string) => void;
@@ -47,6 +48,7 @@ export function PublicProfileView({
   onEditTrack,
   onSuggestGenre,
   onOfferTrade,
+  onOpenFullPlayer,
   onRequestTradeWithProfile,
   onModerateUser,
   onNavigateToProfile,
@@ -468,6 +470,7 @@ export function PublicProfileView({
         onDeleteTrack={handleDeleteTrack}
         onSuggestGenre={onSuggestGenre}
         onOfferTrade={onOfferTrade}
+        onOpenFullPlayer={onOpenFullPlayer}
         onRequestTrade={
           onRequestTradeWithProfile && targetProfile
             ? () => {

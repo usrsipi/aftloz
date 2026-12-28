@@ -34,6 +34,7 @@ import {LobbyChatPanel} from '../community/LobbyChatPanel';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 import {LeaderboardSkeleton} from '../layout/SkeletonLoaders';
 import {UserAvatar} from '../layout/UserAvatar';
+import {OgSpotsBanner} from '../og/OgSpotsBanner';
 import {KofiGoalCard} from '../support/KofiGoalCard';
 
 interface HomeViewProps {
@@ -52,6 +53,7 @@ interface HomeViewProps {
   onJumpToTrack: (trackId: string) => void;
   onOpenTrade: (roomId: string) => void;
   onNavigateToProfile: (username: string) => void;
+  onProfileUpdated?: (profile: Profile) => void;
 }
 
 function HomeTrendingCard({
@@ -260,6 +262,7 @@ export function HomeView({
   onJumpToTrack,
   onOpenTrade,
   onNavigateToProfile,
+  onProfileUpdated,
 }: HomeViewProps) {
   const {setTrackOrder} = useAudioPlayer();
   const [publicTrades, setPublicTrades] = useState<TradeRoomWithDetails[]>([]);
@@ -331,6 +334,14 @@ export function HomeView({
   return (
     <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-8">
       <KofiGoalCard variant="compact" />
+      <OgSpotsBanner
+        isSignedIn={isSignedIn}
+        userId={userId}
+        provider={provider}
+        profile={profile}
+        onOpenSignIn={onOpenSignIn}
+        onProfileUpdated={onProfileUpdated}
+      />
 
       {/* Trending Demos Showcase (Single elevation on canvas, no double-nested outer card) */}
       <div className="space-y-4">

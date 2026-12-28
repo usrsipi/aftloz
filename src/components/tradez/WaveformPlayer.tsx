@@ -360,8 +360,35 @@ export function WaveformPlayer({
     );
   }
 
-  const barScale = isCompact ? 0.25 : 0.44;
-  const minBarPx = isCompact ? 3 : 4;
+  const svgHeight = isCompact ? 28 : 44;
+  const vbWidth = Math.max(1, bars.length * 3 - 1);
+  const maxBarH = isCompact ? 24 : 38;
+  const minBarH = isCompact ? 3 : 4;
+
+  const renderSvgBars = (fill: string) => (
+    <svg
+      viewBox={`0 0 ${vbWidth} ${svgHeight}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="block h-full w-full"
+    >
+      {bars.map((peak, idx) => {
+        const h = Math.max(minBarH, Math.round((peak / 100) * maxBarH));
+        const y = (svgHeight - h) / 2;
+        return (
+          <rect
+            key={idx}
+            x={idx * 3}
+            y={y}
+            width={1.9}
+            height={h}
+            rx={0.95}
+            fill={fill}
+          />
+        );
+      })}
+    </svg>
+  );
 
   const waveformNode = (
     <div
@@ -378,24 +405,16 @@ export function WaveformPlayer({
       onPointerCancel={() => {
         isScrubbingRef.current = false;
       }}
-      className={`group/wf relative flex w-full select-none items-center ${
+      className={`group/wf relative w-full select-none ${
         isCompact ? 'h-7' : 'h-11'
       } ${effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'}`}
     >
-      {/* Unplayed real waveform bars — clean floating geometry, zero bottom line */}
+      {/* Unplayed real waveform bars — crisp SVG geometry at ANY card width */}
       <div
         aria-hidden="true"
-        className="pointer-events-none flex h-full w-full items-center justify-between gap-[2px]"
+        className="pointer-events-none h-full w-full text-zinc-300 dark:text-zinc-700/90"
       >
-        {bars.map((peak, idx) => (
-          <span
-            key={idx}
-            className="w-[2px] flex-1 rounded-full bg-zinc-200/90 dark:bg-zinc-800"
-            style={{
-              height: `${Math.max(minBarPx, Math.round(peak * barScale))}px`,
-            }}
-          />
-        ))}
+        {renderSvgBars('currentColor')}
       </div>
 
       {/* Played progress layer — GPU clip-path driven directly by rAF ref (zero re-renders) */}
@@ -405,18 +424,9 @@ export function WaveformPlayer({
         style={{
           clipPath: `inset(0 ${Math.max(0, 100 - initialPct)}% 0 0)`,
         }}
-        className="pointer-events-none absolute inset-0 flex items-center justify-between gap-[2px] will-change-[clip-path]"
+        className="pointer-events-none absolute inset-0 h-full w-full will-change-[clip-path]"
       >
-        {bars.map((peak, idx) => (
-          <span
-            key={idx}
-            className="w-[2px] flex-1 rounded-full"
-            style={{
-              height: `${Math.max(minBarPx, Math.round(peak * barScale))}px`,
-              backgroundColor: activeThemeMeta.accentHex,
-            }}
-          />
-        ))}
+        {renderSvgBars(activeThemeMeta.accentHex)}
       </div>
 
       {/* Subtle playhead indicator while active */}

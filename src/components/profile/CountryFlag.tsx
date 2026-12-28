@@ -168,7 +168,7 @@ export function CountryFlagPicker({
         <div
           role="listbox"
           aria-label="Choose country"
-          className="absolute left-0 right-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.1] dark:bg-[var(--aftloz-surface-raised)]"
+          className="absolute left-0 right-0 z-[80] mt-1.5 overflow-hidden rounded-xl border border-zinc-200/85 bg-white shadow-2xl dark:border-white/[0.12] dark:bg-[#17191F]"
         >
           <div className="flex items-center gap-2 border-b border-zinc-200/70 px-3 py-2 dark:border-white/[0.07]">
             <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />

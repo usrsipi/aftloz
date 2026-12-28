@@ -549,7 +549,7 @@ export function DropMediaModal({
 
       if (sourceMode === 'link') {
         if (!parsedEmbed) {
-          const msg = 'Paste a valid HTTPS YouTube, Spotify, or TikTok link (tracks, videos, or playlists).';
+          const msg = 'Paste a valid HTTPS YouTube, Spotify, or TikTok link (tracks, albums, videos, or playlists).';
           setFormError(msg);
           setFailedStep('checking');
           showError('Invalid link', msg);
@@ -616,7 +616,7 @@ export function DropMediaModal({
           durationSeconds: null,
           fileSizeBytes: 0,
           mediaType: parsedEmbed.provider,
-          coverUrl: coverUrl ?? parsedEmbed.thumbnailUrl,
+          coverUrl: coverUrl ?? embedCheck.thumbnailUrl ?? parsedEmbed.thumbnailUrl,
           coverTheme,
         });
 

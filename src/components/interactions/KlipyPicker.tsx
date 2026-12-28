@@ -538,7 +538,7 @@ export function KlipyPicker({
         } ${
           isOpen
             ? 'aftloz-accent-soft'
-            : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+            : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/[0.1] dark:hover:text-white'
         }`}
       >
         <Clapperboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

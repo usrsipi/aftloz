@@ -40,6 +40,7 @@ export interface Profile {
   banner_position_y?: number | null;
   is_owner?: boolean;
   is_vip?: boolean;
+  og_number?: number | null;
   successful_trades_count?: number;
   crew_id?: string | null;
   crew?: CrewSummary | null;
@@ -80,6 +81,7 @@ export type ProfileSummary = Pick<
   | 'avatar_url'
   | 'is_owner'
   | 'is_vip'
+  | 'og_number'
   | 'successful_trades_count'
   | 'discord_accent_color'
   | 'crew_id'
@@ -105,6 +107,7 @@ export type MemberProfile = Pick<
   | 'bio'
   | 'is_owner'
   | 'is_vip'
+  | 'og_number'
   | 'successful_trades_count'
   | 'crew_id'
   | 'crew'
@@ -200,6 +203,7 @@ export interface TrackWithDetails extends Track {
     | 'bio'
     | 'is_owner'
     | 'is_vip'
+    | 'og_number'
     | 'successful_trades_count'
     | 'streak_days'
     | 'discord_accent_color'
