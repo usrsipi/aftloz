@@ -39,5 +39,6 @@
   <body class="bg-[#F6F7F9] text-zinc-900 dark:bg-[#09090B] dark:text-zinc-100 antialiased selection:bg-[var(--aftloz-accent-soft)] selection:text-zinc-900 dark:selection:text-zinc-50">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){});});}</script>
   </body>
 </html>

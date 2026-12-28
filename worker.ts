@@ -14,7 +14,7 @@ const CSP_POLICY = [
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  "script-src 'self'",
+  "script-src 'self' 'sha256-YPJ/HUPu7yYhrrVImFQP+0ht/RRu0pJ0fs1pBI9u7yA='",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://res.cloudinary.com https://*.klipy.com https://static.klipy.com https://media.klipy.com https://i.ytimg.com https://i.scdn.co",
