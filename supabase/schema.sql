@@ -304,6 +304,9 @@ CREATE TABLE IF NOT EXISTS public.trade_offers (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.trade_offers
+  DROP CONSTRAINT IF EXISTS trade_offers_target_present_check;
+
 CREATE INDEX IF NOT EXISTS idx_trade_offers_users
   ON public.trade_offers (sender_id, recipient_id, created_at DESC);
 

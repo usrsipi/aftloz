@@ -223,6 +223,52 @@ export default {
       });
     }
 
+    if (url.pathname === '/sw.js') {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const upstreamType = assetResponse.headers.get('Content-Type') ?? '';
+      if (!assetResponse.ok || upstreamType.includes('text/html')) {
+        return new Response('// sw.js not found\n', {
+          status: 404,
+          headers: {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+          },
+        });
+      }
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', 'application/javascript; charset=utf-8');
+      headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+      applySecurityHeaders(headers, url.pathname, 'application/javascript');
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
+    if (url.pathname === '/manifest.json') {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const upstreamType = assetResponse.headers.get('Content-Type') ?? '';
+      if (!assetResponse.ok || upstreamType.includes('text/html')) {
+        return new Response('{"error":"manifest.json not found"}', {
+          status: 404,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', 'application/manifest+json; charset=utf-8');
+      headers.set('Cache-Control', 'public, max-age=3600');
+      applySecurityHeaders(headers, url.pathname, 'application/manifest+json');
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
     if (url.pathname === '/.well-known/ard.json') {
       const assetResponse = await env.ASSETS.fetch(request);
       const headers = new Headers(assetResponse.headers);
