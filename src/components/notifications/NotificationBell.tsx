@@ -37,6 +37,7 @@ import {
 import type {
   AuthProviderType,
   DisplayNotificationItem,
+  MediaType,
   NotificationRecord,
 } from '../../types/database';
 import {UserAvatar} from '../layout/UserAvatar';
@@ -476,7 +477,7 @@ function BellInlineTradePreview({
 }: {
   itemId: string;
   mediaUrl: string;
-  mediaType?: 'audio' | 'video';
+  mediaType?: MediaType;
   title?: string | null;
   initialDuration?: number | null;
   activePreviewId: string | null;

@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Crown,
   Image as ImageIcon,
   LayoutGrid,
@@ -30,7 +31,9 @@ import {
 } from 'react';
 import {useToast} from '../../context/ToastContext';
 import {SlidingTabPill} from '../layout/MotionPrimitives';
+import {UserAvatar} from '../layout/UserAvatar';
 import {formatFileSize} from '../../lib/formatters';
+import {getDisplayName} from '../../lib/profileDisplay';
 import {crewRequestSchema, isSafeHttpUrl} from '../../lib/validation';
 import {communityService} from '../../services/communityService';
 import {crewService} from '../../services/crewService';
@@ -43,6 +46,7 @@ import type {
   CrewType,
   FeedViewMode,
   Profile,
+  ProfileSummary,
 } from '../../types/database';
 import {CrewEditRequestModal} from './CrewEditRequestModal';
 import {DirectEditCrewModal} from './DirectEditCrewModal';
@@ -72,11 +76,8 @@ function formatCrewTypeLabel(crewType?: CrewType | null): string {
   return 'Bass / Siren Crew';
 }
 
-function getCrewTypeBadgeClass(crewType?: CrewType | null): string {
-  if (crewType === 'siren') {
-    return 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-300';
-  }
-  return 'border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-300';
+function getCrewTypeBadgeClass(_crewType?: CrewType | null): string {
+  return 'border-zinc-200/80 bg-zinc-100/80 text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300';
 }
 
 export function CrewsView({
@@ -84,6 +85,7 @@ export function CrewsView({
   provider,
   profile,
   isTimedOut = false,
+  onNavigateToProfile,
   onCrewMembershipChanged,
   onOpenSignIn,
   onOpenOwnerHub,
@@ -97,6 +99,9 @@ export function CrewsView({
   const [requests, setRequests] = useState<CrewRequestRecord[]>([]);
   const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
   const [pointsByCrewId, setPointsByCrewId] = useState<Record<string, number>>({});
+  const [expandedCrewId, setExpandedCrewId] = useState<string | null>(null);
+  const [membersByCrewId, setMembersByCrewId] = useState<Record<string, ProfileSummary[]>>({});
+  const [loadingMembersCrewId, setLoadingMembersCrewId] = useState<string | null>(null);
   const [membershipBusyId, setMembershipBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -447,6 +452,33 @@ export function CrewsView({
       showError('Could not update crew', err);
     } finally {
       setMembershipBusyId(null);
+      if (expandedCrewId === crew.id) {
+        void crewService
+          .fetchCrewMembers(crew.id)
+          .then((list) =>
+            setMembersByCrewId((prev) => ({...prev, [crew.id]: list})),
+          )
+          .catch(() => undefined);
+      }
+    }
+  };
+
+  const handleToggleCrewMembers = async (crewId: string) => {
+    if (expandedCrewId === crewId) {
+      setExpandedCrewId(null);
+      return;
+    }
+    setExpandedCrewId(crewId);
+    if (!membersByCrewId[crewId]) {
+      setLoadingMembersCrewId(crewId);
+      try {
+        const list = await crewService.fetchCrewMembers(crewId);
+        setMembersByCrewId((prev) => ({...prev, [crewId]: list}));
+      } catch {
+        setMembersByCrewId((prev) => ({...prev, [crewId]: []}));
+      } finally {
+        setLoadingMembersCrewId((curr) => (curr === crewId ? null : curr));
+      }
     }
   };
 
@@ -461,12 +493,12 @@ export function CrewsView({
           <button
             type="button"
             onClick={onOpenOwnerHub}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#FFB800]/55 bg-[#FFB800]/12 px-3.5 text-xs font-extrabold text-amber-800 hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3.5 text-xs font-semibold text-zinc-800 transition-colors hover:border-zinc-300 dark:border-white/[0.09] dark:bg-[#111114] dark:text-zinc-200 dark:hover:border-white/[0.16]"
           >
-            <Crown className="h-4 w-4" aria-hidden="true" />
+            <Crown className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
             <span>Manage Requests</span>
             {pendingCount > 0 ? (
-              <span className="rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#05080d]">
+              <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-600 dark:text-amber-300">
                 {pendingCount}
               </span>
             ) : null}
@@ -710,10 +742,10 @@ export function CrewsView({
                           type="button"
                           disabled={isBusyJoin || isTimedOut}
                           onClick={() => void handleToggleMembership(crew)}
-                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
+                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                             isJoined
-                              ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:text-emerald-300'
-                              : 'aftloz-accent-bg hover:brightness-110'
+                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
+                              : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
                           }`}
                         >
                           {isBusyJoin ? (
@@ -731,7 +763,7 @@ export function CrewsView({
                             type="button"
                             onClick={() => setDirectEditingCrew(crew)}
                             aria-label={`Edit ${crew.crew_name}`}
-                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#FFB800]/50 bg-[#FFB800]/10 text-amber-800 hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
+                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/[0.16]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -741,15 +773,19 @@ export function CrewsView({
                   );
                 }
 
+                const isExpanded = expandedCrewId === crew.id;
+                const crewMembers = membersByCrewId[crew.id] ?? [];
+                const loadingMembers = loadingMembersCrewId === crew.id;
+
                 return (
                   <motion.article
                     key={crew.id}
-                    whileHover={prefersReducedMotion ? undefined : {y: -2}}
+                    whileHover={prefersReducedMotion ? undefined : {y: -1}}
                     transition={{duration: 0.16}}
-                    className={`aftloz-card flex flex-col justify-between rounded-2xl border p-5 ${
+                    className={`aftloz-card flex flex-col justify-between rounded-2xl border p-5 transition-colors ${
                       isJoined
-                        ? 'border-[var(--aftloz-accent-border)] ring-1 ring-[var(--aftloz-accent-border)]'
-                        : 'border-zinc-200/80 dark:border-white/[0.06]'
+                        ? 'border-zinc-300 dark:border-white/[0.18]'
+                        : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.14]'
                     }`}
                   >
                     <div>
@@ -758,25 +794,32 @@ export function CrewsView({
                           <img
                             src={logoSrc}
                             alt={`${crew.crew_name} logo`}
-                            className="h-14 w-14 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
+                            loading="lazy"
+                            decoding="async"
+                            className="h-14 w-14 shrink-0 rounded-xl border border-zinc-200/80 object-cover dark:border-white/[0.08]"
                           />
                         ) : (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#FFB800]/40 bg-[#FFB800]/10 text-[#FFB800]">
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-100 text-zinc-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400">
                             <ShieldCheck className="h-6 w-6" />
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="truncate font-display text-lg font-extrabold text-zinc-900 dark:text-white">
+                            <h2 className="truncate font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-white">
                               {crew.crew_name}
                             </h2>
                             <span
-                              className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
+                              className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${getCrewTypeBadgeClass(
                                 crew.crew_type,
                               )}`}
                             >
                               {formatCrewTypeLabel(crew.crew_type)}
                             </span>
+                            {isJoined ? (
+                              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                                Your Crew
+                              </span>
+                            ) : null}
                           </div>
                           {locationText ? (
                             <p className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -792,33 +835,103 @@ export function CrewsView({
                           {crew.description}
                         </p>
                       ) : null}
+
+                      {/* Expandable real member roster */}
+                      {isExpanded ? (
+                        <div className="mt-4 rounded-xl border border-zinc-200/70 bg-zinc-50/70 p-3 dark:border-white/[0.06] dark:bg-[#09090B]">
+                          <p className="mb-2 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                            Members
+                          </p>
+                          {loadingMembers ? (
+                            <div className="flex items-center gap-2 py-2 text-xs text-zinc-500">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>Loading members...</span>
+                            </div>
+                          ) : crewMembers.length === 0 ? (
+                            <p className="py-1 text-xs text-zinc-500 dark:text-zinc-400">
+                              No members yet. Be the first to join.
+                            </p>
+                          ) : (
+                            <ul className="space-y-1.5">
+                              {crewMembers.map((member) => {
+                                const memberName = getDisplayName(member, 'Member');
+                                const canOpenProfile = Boolean(member.username && onNavigateToProfile);
+                                return (
+                                  <li key={`${member.id}:${member.provider ?? 'google'}`}>
+                                    <button
+                                      type="button"
+                                      disabled={!canOpenProfile}
+                                      onClick={() =>
+                                        member.username && onNavigateToProfile?.(member.username)
+                                      }
+                                      className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-zinc-200/60 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-white/[0.05]"
+                                    >
+                                      <UserAvatar
+                                        username={member.username}
+                                        avatarUrl={member.avatar_url}
+                                        size="xs"
+                                        isOwner={member.is_owner === true}
+                                      />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                                          {memberName}
+                                        </p>
+                                        {member.username ? (
+                                          <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                                            @{member.username}
+                                          </p>
+                                        ) : null}
+                                      </div>
+                                      {member.is_owner ? (
+                                        <Crown className="h-3 w-3 shrink-0 text-amber-500" aria-label="Owner" />
+                                      ) : null}
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/70 pt-3.5 dark:border-white/[0.06]">
                       <div className="flex flex-wrap items-center gap-2">
                         {crewPoints > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 dark:text-amber-300">
-                            <Trophy className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300">
+                            <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
                             <span>{crewPoints} pts</span>
-                          </span>
-                        ) : null}
-                        {memberCount > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-bold tabular-nums text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300">
-                            <Users className="aftloz-accent-text h-3 w-3" aria-hidden="true" />
-                            <span>
-                              {memberCount} {memberCount === 1 ? 'member' : 'members'}
-                            </span>
                           </span>
                         ) : null}
 
                         <button
                           type="button"
+                          onClick={() => void handleToggleCrewMembers(crew.id)}
+                          aria-expanded={isExpanded}
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                            isExpanded
+                              ? 'border-zinc-300 bg-zinc-100 text-zinc-900 dark:border-white/[0.16] dark:bg-white/[0.08] dark:text-white'
+                              : 'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[#09090B] dark:text-zinc-300 dark:hover:border-white/[0.16]'
+                          }`}
+                        >
+                          <Users className="h-3 w-3 opacity-80" aria-hidden="true" />
+                          <span>
+                            {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                          </span>
+                          <ChevronDown
+                            className={`h-3 w-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        <button
+                          type="button"
                           disabled={isBusyJoin || isTimedOut}
                           onClick={() => void handleToggleMembership(crew)}
-                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold transition-colors disabled:opacity-50 ${
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                             isJoined
-                              ? 'border border-emerald-500/45 bg-emerald-500/12 text-emerald-700 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:text-emerald-300'
-                              : 'aftloz-accent-bg hover:brightness-110'
+                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
+                              : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
                           }`}
                         >
                           {isBusyJoin ? (
@@ -828,7 +941,7 @@ export function CrewsView({
                           ) : (
                             <UserPlus className="h-3 w-3" />
                           )}
-                          <span>{isJoined ? 'Joined · Leave' : 'Join Crew'}</span>
+                          <span>{isJoined ? 'Leave Crew' : 'Join Crew'}</span>
                         </button>
                       </div>
 
@@ -839,7 +952,7 @@ export function CrewsView({
                               type="button"
                               disabled={deletingThis}
                               onClick={() => void handleDirectDeleteCrew(crew)}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#FF4D5A] px-2.5 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
                             >
                               {deletingThis ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -852,7 +965,7 @@ export function CrewsView({
                               type="button"
                               disabled={deletingThis}
                               onClick={() => setConfirmDeleteCrewId(null)}
-                              className="min-h-[34px] rounded-lg px-2 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                              className="min-h-[34px] rounded-lg px-2 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
                             >
                               Cancel
                             </button>
@@ -862,7 +975,7 @@ export function CrewsView({
                             <button
                               type="button"
                               onClick={() => setDirectEditingCrew(crew)}
-                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FFB800]/50 bg-[#FFB800]/10 px-2.5 text-[11px] font-bold text-amber-800 transition-colors hover:bg-[#FFB800]/20 dark:text-[#FFB800]"
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-semibold text-zinc-700 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/[0.16] dark:hover:text-white"
                             >
                               <Pencil className="h-3 w-3" aria-hidden="true" />
                               <span>Edit</span>
@@ -870,7 +983,7 @@ export function CrewsView({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteCrewId(crew.id)}
-                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 px-2.5 text-[11px] font-bold text-[#FF4D5A] transition-colors hover:bg-[#FF4D5A]/20"
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-semibold text-zinc-500 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400"
                             >
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
                               <span>Delete</span>
@@ -882,7 +995,7 @@ export function CrewsView({
                           type="button"
                           disabled={isTimedOut}
                           onClick={() => handleOpenEditRequestModal(crew)}
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-[var(--aftloz-accent)] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-[var(--aftloz-accent)]"
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200/80 px-2.5 text-[11px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:text-zinc-900 disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:border-white/[0.16] dark:hover:text-white"
                         >
                           <Pencil className="h-3 w-3" aria-hidden="true" />
                           <span>Request Edit</span>

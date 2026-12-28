@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
-import {usePerformance} from '../../context/PerformanceContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {formatRelativeTime} from '../../lib/formatters';
@@ -35,6 +34,7 @@ import {LobbyChatPanel} from '../community/LobbyChatPanel';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 import {LeaderboardSkeleton} from '../layout/SkeletonLoaders';
 import {UserAvatar} from '../layout/UserAvatar';
+import {KofiGoalCard} from '../support/KofiGoalCard';
 
 interface HomeViewProps {
   isSignedIn: boolean;
@@ -60,7 +60,6 @@ function HomeTrendingCard({
   track: TrackWithDetails;
   onJumpToTrack: (trackId: string) => void;
 }) {
-  const {isLiteMode} = usePerformance();
   const {
     activeTrackId,
     isPlaying,
@@ -163,7 +162,7 @@ function HomeTrendingCard({
               />
               <Disc3
                 className={`relative h-8 w-8 opacity-75 ${
-                  isPlayingHere && !isLiteMode ? 'animate-spin' : ''
+                  isPlayingHere ? 'animate-spin' : ''
                 }`}
                 style={{color: themeOpt.accentText, animationDuration: '5s'}}
                 aria-hidden="true"
@@ -329,6 +328,8 @@ export function HomeView({
 
   return (
     <section aria-label="AFTLOZ Live Home" className="mx-auto max-w-6xl space-y-8">
+      <KofiGoalCard variant="compact" />
+
       {/* Trending Demos Showcase (Single elevation on canvas, no double-nested outer card) */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

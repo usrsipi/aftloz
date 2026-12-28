@@ -33,6 +33,7 @@ export interface ActiveTrackMeta {
 interface AudioPlayerContextValue {
   activeTrackId: string | null;
   activeTrackMeta: ActiveTrackMeta | null;
+  activeEmbedId: string | null;
   isPlaying: boolean;
   isLooping: boolean;
   currentTime: number;
@@ -62,6 +63,8 @@ interface AudioPlayerContextValue {
   playNext: () => void;
   playPrevious: () => void;
   pauseAll: () => void;
+  requestEmbedPlay: (trackId: string) => void;
+  clearActiveEmbed: (trackId?: string) => void;
 }
 
 const AudioPlayerContext = createContext<AudioPlayerContextValue | null>(null);
@@ -90,6 +93,7 @@ function loadAudioPrefs(): AudioPreferences {
 export function AudioPlayerProvider({children}: {children: ReactNode}) {
   const [prefs, setPrefs] = useState<AudioPreferences>(loadAudioPrefs);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
+  const [activeEmbedId, setActiveEmbedId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -220,14 +224,34 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     mediaRegistryRef.current.forEach((media) => {
       if (!media.paused) media.pause();
     });
+    setActiveEmbedId(null);
     setActiveTrackId(null);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
   }, [pauseSingletonAudio]);
 
+  const requestEmbedPlay = useCallback(
+    (trackId: string) => {
+      pendingSeekRef.current = null;
+      pauseSingletonAudio();
+      mediaRegistryRef.current.forEach((media) => {
+        if (!media.paused) media.pause();
+      });
+      setActiveTrackId(null);
+      setIsPlaying(false);
+      setActiveEmbedId(trackId);
+    },
+    [pauseSingletonAudio],
+  );
+
+  const clearActiveEmbed = useCallback((trackId?: string) => {
+    setActiveEmbedId((curr) => (!trackId || curr === trackId ? null : curr));
+  }, []);
+
   const requestPlay = useCallback(
     (trackId: string, meta?: ActiveTrackMeta, startTimeSeconds?: number) => {
+      setActiveEmbedId(null);
       const mergedMeta = meta
         ? {...(metaRegistryRef.current.get(trackId) ?? {}), ...meta}
         : metaRegistryRef.current.get(trackId);
@@ -653,6 +677,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
     () => ({
       activeTrackId,
       activeTrackMeta,
+      activeEmbedId,
       isPlaying,
       isLooping: prefs.isLooping,
       currentTime,
@@ -674,10 +699,13 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
       playNext: () => playByOffset(1),
       playPrevious: () => playByOffset(-1),
       pauseAll,
+      requestEmbedPlay,
+      clearActiveEmbed,
     }),
     [
       activeTrackId,
       activeTrackMeta,
+      activeEmbedId,
       isPlaying,
       prefs.isLooping,
       currentTime,
@@ -698,6 +726,8 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
       togglePlayPause,
       playByOffset,
       pauseAll,
+      requestEmbedPlay,
+      clearActiveEmbed,
     ],
   );
 

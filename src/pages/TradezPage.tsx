@@ -36,7 +36,6 @@ import {MiniPlayerBar} from '../components/layout/MiniPlayerBar';
 import {Navbar} from '../components/layout/Navbar';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
-import {usePerformance} from '../context/PerformanceContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
 import {useSavedTracks} from '../context/SavedTracksContext';
 import {useToast} from '../context/ToastContext';
@@ -179,7 +178,12 @@ const SignInModal = lazy(() =>
   })),
 );
 
-const FEED_PAGE_SIZE = 15;
+function getInitialFeedPageSize(): number {
+  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    return 6;
+  }
+  return 8;
+}
 
 interface TradezPageProps {
   user: User | null;
@@ -218,29 +222,30 @@ export function TradezPage({
 }: TradezPageProps) {
   const {showError, showSuccess} = useToast();
   const {activeTrackId, autoPlayNext, setAutoPlayNext, setTrackOrder} = useAudioPlayer();
-  const {isLiteMode, bannerDismissed, dismissBanner} = usePerformance();
 
   const [activeMediaTab, setActiveMediaTab] = useState<FeedMediaFilter>(
     route.kind === 'tradez' && route.mediaTab ? route.mediaTab : 'all',
   );
-  const [liteVisibleLimit, setLiteVisibleLimit] = useState(8);
+  const [feedPageSize, setFeedPageSize] = useState<number>(getInitialFeedPageSize);
+  const [visibleLimit, setVisibleLimit] = useState<number>(getInitialFeedPageSize);
   const [tracks, setTracks] = useState<TrackWithDetails[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const [hasMoreByTab, setHasMoreByTab] = useState<{
-    all: boolean;
-    audio: boolean;
-    video: boolean;
-  }>({
+  const [hasMoreByTab, setHasMoreByTab] = useState<
+    Partial<Record<FeedMediaFilter, boolean>>
+  >({
     all: false,
     audio: false,
     video: false,
   });
-  const [mediaCounts, setMediaCounts] = useState<{audio: number; video: number}>({
+  const [mediaCounts, setMediaCounts] = useState<Record<MediaType, number>>({
     audio: 0,
     video: 0,
+    youtube: 0,
+    spotify: 0,
+    tiktok: 0,
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
@@ -825,10 +830,17 @@ export function TradezPage({
   );
 
   useEffect(() => {
-    setLiteVisibleLimit(8);
-  }, [activeMediaTab, isLiteMode]);
+    const syncPageSize = () => {
+      const next = getInitialFeedPageSize();
+      setFeedPageSize(next);
+    };
+    window.addEventListener('resize', syncPageSize);
+    return () => window.removeEventListener('resize', syncPageSize);
+  }, []);
 
-  const feedPageSize = isLiteMode ? 8 : FEED_PAGE_SIZE;
+  useEffect(() => {
+    setVisibleLimit(feedPageSize);
+  }, [activeMediaTab, feedPageSize]);
 
   const loadFeed = useCallback(
     async (tab: FeedMediaFilter, isManualRefresh = false) => {
@@ -861,18 +873,28 @@ export function TradezPage({
         setHasMoreByTab((prev) => ({...prev, [tab]: page.hasMore}));
 
         if (tab === 'all' && !page.hasMore) {
-          let audioCount = 0;
-          let videoCount = 0;
+          const nextCounts: Record<MediaType, number> = {
+            audio: 0,
+            video: 0,
+            youtube: 0,
+            spotify: 0,
+            tiktok: 0,
+          };
           for (const t of page.tracks) {
-            if (t.media_type === 'video') videoCount += 1;
-            else audioCount += 1;
+            nextCounts[t.media_type] = (nextCounts[t.media_type] ?? 0) + 1;
           }
-          setMediaCounts({audio: audioCount, video: videoCount});
+          setMediaCounts(nextCounts);
         } else {
           void tradezService
             .fetchMediaCounts()
             .then((remoteCounts) => {
-              if (remoteCounts) setMediaCounts(remoteCounts);
+              if (remoteCounts) {
+                setMediaCounts((prev) => ({
+                  ...prev,
+                  audio: remoteCounts.audio,
+                  video: remoteCounts.video,
+                }));
+              }
             })
             .catch(() => undefined);
         }
@@ -899,16 +921,12 @@ export function TradezPage({
   const handleLoadMore = useCallback(async () => {
     if (loadingMore) return;
 
-    if (isLiteMode) {
-      const nextLimit = liteVisibleLimit + 8;
-      setLiteVisibleLimit(nextLimit);
-      const matchingLoadedCount = tracksRef.current.filter((t) =>
-        activeMediaTab === 'all' ? true : t.media_type === activeMediaTab,
-      ).length;
-      if (matchingLoadedCount >= nextLimit || !hasMoreByTab[activeMediaTab]) {
-        return;
-      }
-    } else if (!hasMoreByTab[activeMediaTab]) {
+    const nextLimit = visibleLimit + feedPageSize;
+    setVisibleLimit(nextLimit);
+    const matchingLoadedCount = tracksRef.current.filter((t) =>
+      activeMediaTab === 'all' ? true : t.media_type === activeMediaTab,
+    ).length;
+    if (matchingLoadedCount >= nextLimit || !hasMoreByTab[activeMediaTab]) {
       return;
     }
 
@@ -940,8 +958,7 @@ export function TradezPage({
     }
   }, [
     loadingMore,
-    isLiteMode,
-    liteVisibleLimit,
+    visibleLimit,
     hasMoreByTab,
     activeMediaTab,
     user?.id,
@@ -1482,8 +1499,8 @@ export function TradezPage({
   }, [tracks, activeMediaTab, selectedGenre, searchQuery, savedOnlyFilter, isSaved, savedIds]);
 
   const visibleFeedTracks = useMemo(
-    () => (isLiteMode ? filteredTracks.slice(0, liteVisibleLimit) : filteredTracks),
-    [isLiteMode, filteredTracks, liteVisibleLimit],
+    () => filteredTracks.slice(0, visibleLimit),
+    [filteredTracks, visibleLimit],
   );
 
   const ownTracks = useMemo(
@@ -1909,42 +1926,17 @@ export function TradezPage({
                 : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8'
             }`}
           >
-            {isLiteMode && !bannerDismissed ? (
-              <div
-                role="status"
-                className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-100/90 px-3.5 py-2 text-xs text-zinc-700 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
-              >
-                <p className="min-w-0 flex-1 leading-snug">
-                  ⚡ Lite Mode active for smoother performance on your device — dedicated Android app planned!
-                </p>
-                <button
-                  type="button"
-                  onClick={dismissBanner}
-                  aria-label="Dismiss Lite Mode notice"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : null}
-
             <AnimatePresence initial={false}>
               {ownerTypingState.isTyping ? (
                 <motion.div
                   key="owner-typing-indicator"
-                  initial={isLiteMode ? {opacity: 0} : {opacity: 0, y: -8}}
-                  animate={isLiteMode ? {opacity: 1} : {opacity: 1, y: 0}}
-                  exit={isLiteMode ? {opacity: 0} : {opacity: 0, y: -6}}
-                  transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
+                  initial={{opacity: 0, y: -6}}
+                  animate={{opacity: 1, y: 0}}
+                  exit={{opacity: 0, y: -4}}
+                  transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
                   role="status"
                   className="relative mb-3 overflow-hidden rounded-xl border border-[var(--aftloz-accent-border)] bg-[#0b0b0f] px-3.5 py-2.5 text-xs text-white"
                 >
-                  {!isLiteMode ? (
-                    <div
-                      aria-hidden="true"
-                      className="aftloz-godly-beam pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[var(--aftloz-accent)]/15 to-transparent"
-                    />
-                  ) : null}
                   <div className="relative flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
@@ -1961,25 +1953,17 @@ export function TradezPage({
                         </span>
                       </div>
                     </div>
-                    {isLiteMode ? (
-                      <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)]" />
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)] opacity-70" />
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--aftloz-accent)] opacity-45" />
-                      </span>
-                    ) : (
-                      <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
-                        <span className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]" />
-                        <span
-                          className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
-                          style={{animationDelay: '140ms'}}
-                        />
-                        <span
-                          className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
-                          style={{animationDelay: '280ms'}}
-                        />
-                      </span>
-                    )}
+                    <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
+                      <span className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]" />
+                      <span
+                        className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                        style={{animationDelay: '140ms'}}
+                      />
+                      <span
+                        className="aftloz-eq-bar h-full w-[2px] rounded-full bg-[var(--aftloz-accent)]"
+                        style={{animationDelay: '280ms'}}
+                      />
+                    </span>
                   </div>
                 </motion.div>
               ) : null}
@@ -1988,20 +1972,18 @@ export function TradezPage({
               activeAnnouncement.id !== dismissedAnnouncementId ? (
                 <motion.div
                   key={activeAnnouncement.id}
-                  initial={isLiteMode ? {opacity: 0} : {opacity: 0, y: -10, scale: 0.99}}
-                  animate={isLiteMode ? {opacity: 1} : {opacity: 1, y: 0, scale: 1}}
-                  exit={isLiteMode ? {opacity: 0} : {opacity: 0, y: -8, scale: 0.99}}
-                  transition={{duration: 0.24, ease: [0.16, 1, 0.3, 1]}}
+                  initial={{opacity: 0, y: -8}}
+                  animate={{opacity: 1, y: 0}}
+                  exit={{opacity: 0, y: -6}}
+                  transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
                   role="status"
                   className={`relative mb-5 overflow-hidden rounded-2xl border bg-[#0b0b0f] text-white ${
-                    isLiteMode ? '' : 'shadow-[0_18px_42px_-22px_rgba(0,0,0,0.85)]'
-                  } ${
                     activeAnnouncement.tone === 'rose'
-                      ? 'border-rose-500/45'
+                      ? 'border-rose-500/40'
                       : activeAnnouncement.tone === 'cyan'
-                        ? 'border-sky-400/45'
+                        ? 'border-sky-400/40'
                         : activeAnnouncement.tone === 'emerald'
-                          ? 'border-emerald-400/45'
+                          ? 'border-emerald-400/40'
                           : 'border-[var(--aftloz-accent-border)]'
                   }`}
                 >
@@ -2010,43 +1992,14 @@ export function TradezPage({
                     aria-hidden="true"
                     className={`relative h-[2px] w-full overflow-hidden ${
                       activeAnnouncement.tone === 'rose'
-                        ? 'bg-rose-500/30'
+                        ? 'bg-rose-500/50'
                         : activeAnnouncement.tone === 'cyan'
-                          ? 'bg-sky-400/30'
+                          ? 'bg-sky-400/50'
                           : activeAnnouncement.tone === 'emerald'
-                            ? 'bg-emerald-400/30'
-                            : 'bg-[var(--aftloz-accent)]/35'
+                            ? 'bg-emerald-400/50'
+                            : 'bg-[var(--aftloz-accent)]/60'
                     }`}
-                  >
-                    {!isLiteMode ? (
-                      <div
-                        className={`aftloz-godly-beam h-full w-1/3 bg-gradient-to-r from-transparent to-transparent ${
-                          activeAnnouncement.tone === 'rose'
-                            ? 'via-rose-300'
-                            : activeAnnouncement.tone === 'cyan'
-                              ? 'via-sky-200'
-                              : activeAnnouncement.tone === 'emerald'
-                                ? 'via-emerald-200'
-                                : 'via-[var(--aftloz-accent)]'
-                        }`}
-                      />
-                    ) : null}
-                  </div>
-
-                  {!isLiteMode ? (
-                    <div
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 ${
-                        activeAnnouncement.tone === 'rose'
-                          ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(244,63,94,0.14),transparent_48%)]'
-                          : activeAnnouncement.tone === 'cyan'
-                            ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(56,189,248,0.14),transparent_48%)]'
-                            : activeAnnouncement.tone === 'emerald'
-                              ? 'bg-[radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.14),transparent_48%)]'
-                              : 'bg-[radial-gradient(circle_at_10%_0%,rgba(229,169,60,0.16),transparent_48%)]'
-                      }`}
-                    />
-                  ) : null}
+                  />
 
                   <div className="relative flex items-start justify-between gap-3 px-4 py-3.5 sm:items-center sm:px-5 sm:py-4">
                     <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
@@ -2679,10 +2632,8 @@ export function TradezPage({
                           : undefined
                       }
                       hasMore={
-                        isLiteMode
-                          ? filteredTracks.length > liteVisibleLimit ||
-                            hasMoreByTab[activeMediaTab]
-                          : hasMoreByTab[activeMediaTab]
+                        filteredTracks.length > visibleLimit ||
+                        Boolean(hasMoreByTab[activeMediaTab])
                       }
                       loadingMore={loadingMore}
                       onLoadMore={() => void handleLoadMore()}
@@ -2767,18 +2718,22 @@ export function TradezPage({
                     ? prev
                     : [optimisticTrack, ...prev],
                 );
-                setMediaCounts((prev) => ({
-                  ...prev,
-                  [mediaType]: prev[mediaType] + 1,
-                }));
+                if (mediaType === 'audio' || mediaType === 'video') {
+                  setMediaCounts((prev) => ({
+                    ...prev,
+                    [mediaType]: prev[mediaType] + 1,
+                  }));
+                }
                 if (profile?.is_owner === true) {
                   void loadApprovedGenres();
                 } else {
                   void refreshOwnerPendingCounts();
                 }
-                setActiveMediaTab(mediaType);
+                const targetTab: FeedMediaFilter =
+                  mediaType === 'audio' || mediaType === 'video' ? mediaType : 'all';
+                setActiveMediaTab(targetTab);
                 setSelectedGenre('all');
-                onNavigate({kind: 'tradez', mediaTab: mediaType});
+                onNavigate({kind: 'tradez', mediaTab: targetTab});
                 window.setTimeout(() => {
                   void checkOwnAchievementUnlocks({demos_count: ownTracks.length + 1});
                 }, 450);

@@ -11,19 +11,21 @@ import {
   Pause,
   Pencil,
   Play,
+  Radio,
   Tag,
   ThumbsUp,
   Trash2,
+  Tv2,
 } from 'lucide-react';
 import {motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
-import {usePerformance} from '../../context/PerformanceContext';
+import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {shareOrCopyTrackLink, useSavedTracks} from '../../context/SavedTracksContext';
 import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
+import {isEmbedMediaType} from '../../lib/embedMedia';
 import {formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
@@ -36,10 +38,12 @@ import {
   type ReactionEmoji,
   type TrackWithDetails,
 } from '../../types/database';
+import {CrewInlineBadge} from '../crew/CrewInlineBadge';
 import {CommentSection} from '../interactions/CommentSection';
 import {ReactionBar} from '../interactions/ReactionBar';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 import {UserAvatar} from '../layout/UserAvatar';
+import {EmbedPlayerCard} from './EmbedPlayerCard';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
 import {WaveformPlayer} from './WaveformPlayer';
 
@@ -100,7 +104,6 @@ export function TrackCard({
   onRequireSignIn,
 }: TrackCardProps) {
   const {activeTrackId, isPlaying} = useAudioPlayer();
-  const {isLiteMode} = usePerformance();
   const popover = useProfilePopover();
   const {showError, showSuccess} = useToast();
   const {isSaved, toggleSaved} = useSavedTracks();
@@ -258,10 +261,10 @@ export function TrackCard({
     return (
       <motion.article
         id={`track-${track.id}`}
-        initial={isLiteMode ? false : {opacity: 0, y: 6}}
+        initial={{opacity: 0, y: 6}}
         animate={{opacity: 1, y: 0}}
-        transition={{duration: isLiteMode ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1]}}
-        className={`aftloz-card rounded-xl border px-3.5 py-3 transition-colors ${
+        transition={{duration: 0.18, ease: [0.22, 1, 0.36, 1]}}
+        className={`aftloz-card aftloz-feed-item rounded-xl border px-3.5 py-3 transition-colors ${
           isHighlighted
             ? 'border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/35'
             : isPlayingHere
@@ -299,6 +302,8 @@ export function TrackCard({
                   {displayName}
                 </span>
               )}
+
+              <CrewInlineBadge crew={track.profile?.crew} />
 
               <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
               <h2 className="truncate font-display text-sm font-bold text-zinc-900 dark:text-white">
@@ -458,7 +463,14 @@ export function TrackCard({
 
         {/* Slim Interactive Waveform (Audio) or Toggle Strip (Video) */}
         <div className="mt-2.5">
-          {track.media_type === 'audio' ? (
+          {isEmbedMediaType(track.media_type) ? (
+            <EmbedPlayerCard
+              trackId={track.id}
+              url={track.audio_url}
+              title={track.title}
+              compact
+            />
+          ) : track.media_type === 'audio' ? (
             <WaveformPlayer
               variant="compact"
               trackId={track.id}
@@ -468,6 +480,7 @@ export function TrackCard({
               authorName={displayName}
               coverUrl={safeCoverUrl}
               coverTheme={track.cover_theme ?? coverThemeMeta.id}
+              waveformPeaks={track.waveform_peaks ?? null}
             />
           ) : (
             <div className="space-y-2.5">
@@ -531,10 +544,10 @@ export function TrackCard({
   return (
     <motion.article
       id={`track-${track.id}`}
-      initial={isLiteMode ? false : {opacity: 0, y: 10}}
+      initial={{opacity: 0, y: 10}}
       animate={{opacity: 1, y: 0}}
-      transition={{duration: isLiteMode ? 0.1 : 0.22, ease: [0.22, 1, 0.36, 1]}}
-      className={`aftloz-card rounded-2xl border transition-colors duration-150 ${
+      transition={{duration: 0.2, ease: [0.22, 1, 0.36, 1]}}
+      className={`aftloz-card aftloz-feed-item rounded-2xl border transition-colors duration-150 ${
         viewMode === 'grid' ? 'flex flex-col justify-between p-4' : 'p-4 sm:p-5'
       } ${
         isHighlighted
@@ -598,6 +611,8 @@ export function TrackCard({
                   {displayName}
                 </span>
               )}
+
+              <CrewInlineBadge crew={track.profile?.crew} />
 
               {authorRank.level > 1 && !isVipFounder ? (
                 <>
@@ -739,11 +754,15 @@ export function TrackCard({
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
+              ) : track.media_type === 'spotify' ? (
+                <Radio className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
+              ) : track.media_type === 'youtube' || track.media_type === 'tiktok' ? (
+                <Tv2 className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
               ) : track.media_type === 'video' ? (
                 <Film className="h-5 w-5" style={{color: coverThemeMeta.accentText}} />
               ) : (
                 <Disc3
-                  className={`h-5 w-5 ${isPlayingLive && !isLiteMode ? 'animate-spin' : ''}`}
+                  className={`h-5 w-5 ${isPlayingLive ? 'animate-spin' : ''}`}
                   style={{color: coverThemeMeta.accentText, animationDuration: '4s'}}
                 />
               )}
@@ -775,7 +794,13 @@ export function TrackCard({
         </div>
 
         <div className="mt-3.5">
-          {track.media_type === 'video' ? (
+          {isEmbedMediaType(track.media_type) ? (
+            <EmbedPlayerCard
+              trackId={track.id}
+              url={track.audio_url}
+              title={track.title}
+            />
+          ) : track.media_type === 'video' ? (
             <VideoSnippetPlayer
               trackId={track.id}
               videoUrl={track.audio_url}
@@ -792,6 +817,7 @@ export function TrackCard({
               authorName={displayName}
               coverUrl={safeCoverUrl}
               coverTheme={track.cover_theme ?? coverThemeMeta.id}
+              waveformPeaks={track.waveform_peaks ?? null}
             />
           )}
         </div>

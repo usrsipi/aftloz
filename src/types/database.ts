@@ -1,4 +1,4 @@
-export type MediaType = 'audio' | 'video';
+export type MediaType = 'audio' | 'video' | 'youtube' | 'spotify' | 'tiktok';
 export type AuthProviderType = 'discord' | 'google';
 export type FeedViewMode = 'list' | 'grid' | 'compact';
 
@@ -108,6 +108,7 @@ export interface Track {
   media_type?: MediaType;
   cover_url?: string | null;
   cover_theme?: string | null;
+  waveform_peaks?: number[] | null;
   is_hidden: boolean;
   created_at: string;
 }

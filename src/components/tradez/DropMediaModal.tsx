@@ -7,19 +7,25 @@ import {
   FileAudio,
   FileVideo,
   Image as ImageIcon,
+  Link2,
+  ListMusic,
   Loader2,
   Palette,
+  Radio,
   Scissors,
   Tag,
+  Tv2,
   Upload,
   X,
 } from 'lucide-react';
 import {motion} from 'motion/react';
-import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {applyVideoTrimTransform} from '../../lib/cloudinaryUrl';
 import {COVER_THEMES, getCoverThemeOption} from '../../lib/coverThemes';
+import {isEmbedMediaType, parseExternalEmbedUrl} from '../../lib/embedMedia';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
+import {extractWaveformPeaksFromBlob} from '../../lib/waveformPeaks';
 import {
   MAX_SNIPPET_SECONDS,
   MIN_SNIPPET_SECONDS,
@@ -94,15 +100,18 @@ export function DropMediaModal({
   onClose,
   onTrackCreated,
 }: DropMediaModalProps) {
-  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
+  const {showError, showSuccess} = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
-  const progressToastIdRef = useRef<string | null>(null);
   const uploadEpochRef = useRef(0);
   const bgUploadPromiseRef = useRef<Promise<CloudinaryUploadResult> | null>(null);
   const lastAutoTitleRef = useRef<string>('');
 
-  const [mediaType, setMediaType] = useState<MediaType>(defaultMediaType);
+  const [sourceMode, setSourceMode] = useState<'file' | 'link'>('file');
+  const [embedUrlInput, setEmbedUrlInput] = useState('');
+  const [mediaType, setMediaType] = useState<MediaType>(
+    isEmbedMediaType(defaultMediaType) ? 'audio' : defaultMediaType,
+  );
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [genreChoice, setGenreChoice] = useState<string>(UNDETERMINED_GENRE);
@@ -141,9 +150,19 @@ export function DropMediaModal({
   const [activeStep, setActiveStep] = useState<DiagnosticStep | null>(null);
   const [failedStep, setFailedStep] = useState<DiagnosticStep | null>(null);
 
+  const parsedEmbed = useMemo(
+    () => (sourceMode === 'link' ? parseExternalEmbedUrl(embedUrlInput) : null),
+    [sourceMode, embedUrlInput],
+  );
+
   useEffect(() => {
     if (isOpen) {
-      setMediaType(defaultMediaType);
+      if (isEmbedMediaType(defaultMediaType)) {
+        setSourceMode('link');
+      } else {
+        setSourceMode('file');
+        setMediaType(defaultMediaType);
+      }
       void tradezService
         .checkUploadCooldown(userId, provider)
         .then(setCooldown)
@@ -197,6 +216,8 @@ export function DropMediaModal({
 
   const resetForm = () => {
     lastAutoTitleRef.current = '';
+    setSourceMode('file');
+    setEmbedUrlInput('');
     setTitle('');
     setDescription('');
     setGenreChoice(UNDETERMINED_GENRE);
@@ -216,11 +237,20 @@ export function DropMediaModal({
     onClose();
   };
 
-  const handleMediaTypeChange = (nextType: MediaType) => {
-    if (isPublishing || nextType === mediaType) return;
-    setMediaType(nextType);
+  const handleSelectTab = (next: 'audio' | 'video' | 'link') => {
+    if (isPublishing) return;
     setFormError(null);
-    clearSelectedFile();
+    if (next === 'link') {
+      setSourceMode('link');
+      clearSelectedFile();
+      return;
+    }
+    const changed = sourceMode !== 'file' || next !== mediaType;
+    setSourceMode('file');
+    setMediaType(next);
+    if (changed) {
+      clearSelectedFile();
+    }
   };
 
   const handleCoverImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -293,14 +323,6 @@ export function DropMediaModal({
           if (uploadEpochRef.current !== epoch) return;
           const clamped = Math.max(22, Math.min(95, Math.round(22 + (percent * 73) / 100)));
           setUploadProgress(clamped);
-          if (progressToastIdRef.current) {
-            progressToastIdRef.current = upsertProgressToast(
-              progressToastIdRef.current,
-              `Uploading (${percent}%)...`,
-              file.name,
-              clamped,
-            );
-          }
         },
       );
 
@@ -446,17 +468,7 @@ export function DropMediaModal({
     setCopiedError(false);
 
     try {
-      if (!selectedFile) {
-        const msg =
-          mediaType === 'video'
-            ? 'Pick a video file first (.mp4, .mov, .webm, or .m4v).'
-            : 'Pick an audio file first (.mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus).';
-        setFormError(msg);
-        setFailedStep('checking');
-        showError('File required', msg);
-        return;
-      }
-
+      // --- Shared validation (genre + fields) ---
       let resolvedGenre = genreChoice;
       let pendingGenreRequest: string | null = null;
 
@@ -476,6 +488,111 @@ export function DropMediaModal({
           resolvedGenre = UNDETERMINED_GENRE;
           pendingGenreRequest = parsedCustom.data;
         }
+      }
+
+      if (sourceMode === 'link') {
+        if (!parsedEmbed) {
+          const msg = 'Paste a valid HTTPS YouTube, Spotify, or TikTok link (tracks, videos, or playlists).';
+          setFormError(msg);
+          setFailedStep('checking');
+          showError('Invalid link', msg);
+          return;
+        }
+
+        const parsedForm = trackFormSchema.safeParse({
+          title,
+          description,
+          genre: resolvedGenre,
+          mediaType: parsedEmbed.provider,
+          rightsConfirmed,
+        });
+        if (!parsedForm.success) {
+          const msg =
+            parsedForm.error.issues[0]?.message ?? 'Please check the form fields.';
+          setFormError(msg);
+          setFailedStep('checking');
+          showError('Check your demo details', msg);
+          return;
+        }
+
+        setIsPublishing(true);
+        setActiveStep('checking');
+        setUploadProgress(25);
+
+        const freshCooldown = await tradezService.checkUploadCooldown(
+          userId,
+          provider,
+        );
+        if (freshCooldown.isBlocked) {
+          setCooldown(freshCooldown);
+          const msg = `Cooldown: posted 3 times in 5m — ready in ${formatCooldown(
+            freshCooldown.remainingSeconds,
+          )}.`;
+          setFormError(msg);
+          setFailedStep('checking');
+          showError('Upload cooldown active', msg);
+          return;
+        }
+
+        setActiveStep('saving');
+        setUploadProgress(80);
+
+        const createdTrack = await tradezService.createTrack({
+          userId,
+          provider,
+          title: parsedForm.data.title,
+          description: parsedForm.data.description,
+          genre: parsedForm.data.genre,
+          audioUrl: parsedEmbed.canonicalUrl,
+          cloudinaryPublicId: parsedEmbed.storagePublicId,
+          durationSeconds: null,
+          fileSizeBytes: 0,
+          mediaType: parsedEmbed.provider,
+          coverUrl: coverUrl ?? parsedEmbed.thumbnailUrl,
+          coverTheme,
+        });
+
+        if (pendingGenreRequest) {
+          await genreService
+            .submitGenreRequest({
+              userId,
+              provider,
+              requestedGenre: pendingGenreRequest,
+              trackId: createdTrack.id,
+              trackTitle: createdTrack.title,
+              mediaType: parsedEmbed.provider,
+            })
+            .catch(() => undefined);
+        }
+
+        setUploadProgress(100);
+        showSuccess(
+          `${parsedEmbed.providerLabel} shared`,
+          pendingGenreRequest
+            ? `"${parsedForm.data.title}" is live! Genre "${pendingGenreRequest}" sent for review.`
+            : `"${parsedForm.data.title}" is live on AFTLOZ.`,
+        );
+        await onTrackCreated({
+          ...createdTrack,
+          genre: createdTrack.genre ?? parsedForm.data.genre,
+          media_type: parsedEmbed.provider,
+          cover_url: createdTrack.cover_url ?? coverUrl ?? parsedEmbed.thumbnailUrl,
+          cover_theme: createdTrack.cover_theme ?? coverTheme,
+        });
+        resetForm();
+        onClose();
+        return;
+      }
+
+      if (!selectedFile) {
+        const msg =
+          mediaType === 'video'
+            ? 'Pick a video file first (.mp4, .mov, .webm, or .m4v).'
+            : 'Pick an audio file first (.mp3, .m4a, .wav, .aac, .ogg, .flac, or .opus).';
+        setFormError(msg);
+        setFailedStep('checking');
+        showError('File required', msg);
+        return;
       }
 
       const parsedForm = trackFormSchema.safeParse({
@@ -507,12 +624,6 @@ export function DropMediaModal({
       }
 
       setIsPublishing(true);
-      progressToastIdRef.current = upsertProgressToast(
-        null,
-        uploadedAsset ? 'Publishing demo...' : 'Uploading demo...',
-        parsedForm.data.title,
-        uploadedAsset ? 96 : Math.max(15, uploadProgress),
-      );
 
       const freshCooldown = await tradezService.checkUploadCooldown(
         userId,
@@ -527,6 +638,15 @@ export function DropMediaModal({
         setFailedStep('checking');
         showError('Upload cooldown active', msg);
         return;
+      }
+
+      // Extract real audio waveform peaks once at upload time before publishing
+      let waveformPeaks: number[] | null = null;
+      if (mediaType === 'audio') {
+        setActiveStep('preparing');
+        waveformPeaks = await extractWaveformPeaksFromBlob(selectedFile, 72).catch(
+          () => null,
+        );
       }
 
       let cloudinaryResult = uploadedAsset;
@@ -545,12 +665,6 @@ export function DropMediaModal({
 
       setActiveStep('saving');
       setUploadProgress(98);
-      progressToastIdRef.current = upsertProgressToast(
-        progressToastIdRef.current,
-        'Publishing demo...',
-        parsedForm.data.title,
-        98,
-      );
 
       const finalUrl = pendingVideoTrim
         ? applyVideoTrimTransform(
@@ -580,6 +694,7 @@ export function DropMediaModal({
         mediaType: parsedForm.data.mediaType,
         coverUrl,
         coverTheme,
+        waveformPeaks,
       });
 
       if (pendingGenreRequest) {
@@ -595,11 +710,6 @@ export function DropMediaModal({
           .catch(() => undefined);
       }
 
-      if (progressToastIdRef.current) {
-        dismissToast(progressToastIdRef.current);
-        progressToastIdRef.current = null;
-      }
-
       setUploadProgress(100);
       showSuccess(
         mediaType === 'video' ? 'Video demo dropped' : 'Audio demo dropped',
@@ -613,14 +723,11 @@ export function DropMediaModal({
         media_type: createdTrack.media_type ?? parsedForm.data.mediaType,
         cover_url: createdTrack.cover_url ?? coverUrl,
         cover_theme: createdTrack.cover_theme ?? coverTheme,
+        waveform_peaks: createdTrack.waveform_peaks ?? waveformPeaks,
       });
       resetForm();
       onClose();
     } catch (err) {
-      if (progressToastIdRef.current) {
-        dismissToast(progressToastIdRef.current);
-        progressToastIdRef.current = null;
-      }
       const rawMsg =
         err instanceof Error
           ? err.message
@@ -629,10 +736,6 @@ export function DropMediaModal({
       setFormError((prev) => prev ?? rawMsg);
       showError('Upload failed', rawMsg);
     } finally {
-      if (progressToastIdRef.current) {
-        dismissToast(progressToastIdRef.current);
-        progressToastIdRef.current = null;
-      }
       setIsPublishing(false);
     }
   };
@@ -694,16 +797,25 @@ export function DropMediaModal({
           </div>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
-          {(['audio', 'video'] as const).map((type) => {
-            const active = mediaType === type;
+        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)]">
+          {(
+            [
+              {id: 'audio' as const, label: 'Audio'},
+              {id: 'video' as const, label: 'Video'},
+              {id: 'link' as const, label: 'Link'},
+            ] as const
+          ).map((tab) => {
+            const active =
+              tab.id === 'link'
+                ? sourceMode === 'link'
+                : sourceMode === 'file' && mediaType === tab.id;
             return (
               <button
-                key={type}
+                key={tab.id}
                 type="button"
-                onClick={() => handleMediaTypeChange(type)}
+                onClick={() => handleSelectTab(tab.id)}
                 disabled={isPublishing}
-                className={`relative min-h-[38px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                className={`relative min-h-[38px] whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
                   active
                     ? 'text-zinc-900 dark:text-white'
                     : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -716,9 +828,7 @@ export function DropMediaModal({
                     className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-sm dark:bg-[var(--aftloz-surface)]"
                   />
                 ) : null}
-                <span className="relative z-10">
-                  {type === 'audio' ? 'Audio' : 'Video'}
-                </span>
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
@@ -804,6 +914,69 @@ export function DropMediaModal({
           />
         ) : (
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {sourceMode === 'link' ? (
+            <div className="space-y-2.5">
+              <label
+                htmlFor="track-embed-url"
+                className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              >
+                <Link2 className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                <span>YouTube, Spotify, or TikTok link</span>
+              </label>
+              <input
+                id="track-embed-url"
+                type="url"
+                disabled={isPublishing || cooldown.isBlocked || isTimedOut}
+                value={embedUrlInput}
+                onChange={(e) => {
+                  setEmbedUrlInput(e.target.value);
+                  setFormError(null);
+                }}
+                placeholder="https://open.spotify.com/track/... or YouTube / TikTok URL"
+                className="min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
+              />
+              {embedUrlInput.trim().length > 0 ? (
+                parsedEmbed ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 p-2.5 dark:border-white/[0.08] dark:bg-[#0B0B0F]">
+                    {parsedEmbed.thumbnailUrl ? (
+                      <img
+                        src={parsedEmbed.thumbnailUrl}
+                        alt=""
+                        className="h-11 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#141418] text-zinc-200">
+                        {parsedEmbed.isPlaylist ? (
+                          <ListMusic className="h-4 w-4" aria-hidden="true" />
+                        ) : parsedEmbed.provider === 'spotify' ? (
+                          <Radio className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Tv2 className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {parsedEmbed.providerLabel} ready
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {parsedEmbed.canonicalUrl}
+                      </p>
+                    </div>
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                  </div>
+                ) : (
+                  <p className="text-[11px] font-medium text-rose-500">
+                    Use an HTTPS link from youtube.com, youtu.be, open.spotify.com (track, album, playlist, episode), or tiktok.com.
+                  </p>
+                )
+              ) : (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Supports tracks, videos, and playlists. Players stay unloaded until tapped.
+                </p>
+              )}
+            </div>
+          ) : (
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
@@ -940,6 +1113,7 @@ export function DropMediaModal({
               </div>
             ) : null}
           </div>
+          )}
 
           <div>
             <div className="flex items-center justify-between">

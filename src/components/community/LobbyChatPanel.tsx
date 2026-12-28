@@ -10,6 +10,7 @@ import {
 } from '../../services/communityService';
 import {klipyAnalytics} from '../../services/klipyService';
 import type {AuthProviderType, Profile, ShoutboxMessage} from '../../types/database';
+import {CrewInlineBadge} from '../crew/CrewInlineBadge';
 import {KlipyPicker, type SelectedKlipyMedia} from '../interactions/KlipyPicker';
 import {RichMediaAttachment} from '../interactions/RichMediaAttachment';
 import {UserAvatar} from '../layout/UserAvatar';
@@ -291,6 +292,7 @@ export function LobbyChatPanel({
                         <span>Owner</span>
                       </span>
                     ) : null}
+                    <CrewInlineBadge crew={msg.profile?.crew} />
                     <span className="font-mono text-[10px] tabular-nums text-zinc-500 dark:text-[#a1a1aa]">
                       {formatRelativeTime(msg.created_at)}
                     </span>

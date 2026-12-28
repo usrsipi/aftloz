@@ -8,6 +8,7 @@ import {
   Crown,
   FileAudio,
   FileVideo,
+  Heart,
   Image as ImageIcon,
   Loader2,
   MapPin,
@@ -48,6 +49,11 @@ import {
 } from '../../services/announcementService';
 import {crewService, formatCrewEditFieldLabel} from '../../services/crewService';
 import {genreService} from '../../services/genreService';
+import {
+  DEFAULT_KOFI_GOAL,
+  kofiGoalService,
+  type KofiGoal,
+} from '../../services/kofiGoalService';
 import {tradeService} from '../../services/tradeService';
 import {uploadService} from '../../services/uploadService';
 import type {
@@ -136,6 +142,10 @@ export function OwnerHubView({
   const [announcementTone, setAnnouncementTone] = useState<AnnouncementTone>('gold');
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [confirmUrgentOpen, setConfirmUrgentOpen] = useState(false);
+  const [kofiGoal, setKofiGoal] = useState<KofiGoal>(DEFAULT_KOFI_GOAL);
+  const [kofiCurrentInput, setKofiCurrentInput] = useState(String(DEFAULT_KOFI_GOAL.current));
+  const [kofiTargetInput, setKofiTargetInput] = useState(String(DEFAULT_KOFI_GOAL.target));
+  const [savingKofiGoal, setSavingKofiGoal] = useState(false);
   const [isOwnerComposing, setIsOwnerComposing] = useState(false);
   const [typingSignalEnabled, setTypingSignalEnabled] = useState<boolean>(() => {
     try {
@@ -201,7 +211,7 @@ export function OwnerHubView({
       }
       if (!silent) setLoading(true);
       try {
-        const [crews, edits, gReqs, gSugs, genresList, disputes, liveBanner] =
+        const [crews, edits, gReqs, gSugs, genresList, disputes, liveBanner, loadedKofi] =
           await Promise.all([
             crewService.fetchCrewRequests(),
             crewService.fetchCrewEditRequests().catch(() => []),
@@ -210,6 +220,7 @@ export function OwnerHubView({
             genreService.fetchApprovedGenres().catch(() => []),
             tradeService.fetchDisputedTradeRoomsForOwner().catch(() => []),
             announcementService.fetchActiveAnnouncement().catch(() => null),
+            kofiGoalService.fetchGoal().catch(() => DEFAULT_KOFI_GOAL),
           ]);
         setCrewRequests(crews);
         setCrewEdits(edits);
@@ -218,6 +229,9 @@ export function OwnerHubView({
         setApprovedGenres(genresList);
         setDisputedRooms(disputes);
         setActiveAnnouncement(liveBanner);
+        setKofiGoal(loadedKofi);
+        setKofiCurrentInput(String(loadedKofi.current));
+        setKofiTargetInput(String(loadedKofi.target));
       } catch (err) {
         if (!silent) {
           showError('Could not load Owner Hub data', err);
@@ -816,6 +830,42 @@ export function OwnerHubView({
     }
   };
 
+  const handleSaveKofiGoal = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingKofiGoal) return;
+    const parsedCurrent = Number(kofiCurrentInput);
+    const parsedTarget = Number(kofiTargetInput);
+    if (!Number.isFinite(parsedCurrent) || parsedCurrent < 0) {
+      showError('Invalid amount', 'Current raised amount must be 0 or higher.');
+      return;
+    }
+    if (!Number.isFinite(parsedTarget) || parsedTarget <= 0) {
+      showError('Invalid target', 'Target goal must be greater than 0.');
+      return;
+    }
+
+    setSavingKofiGoal(true);
+    try {
+      const {goal: saved, persistedRemote} = await kofiGoalService.saveGoal({
+        current: parsedCurrent,
+        target: parsedTarget,
+      });
+      setKofiGoal(saved);
+      setKofiCurrentInput(String(saved.current));
+      setKofiTargetInput(String(saved.target));
+      showSuccess(
+        persistedRemote ? 'Ko-fi goal updated live' : 'Ko-fi goal saved locally',
+        persistedRemote
+          ? `${saved.currency}${saved.current} / ${saved.currency}${saved.target} for ${saved.label}`
+          : 'Run the SQL migration on site_settings to sync across all users.',
+      );
+    } catch (err) {
+      showError('Could not save Ko-fi goal', err);
+    } finally {
+      setSavingKofiGoal(false);
+    }
+  };
+
   const BAN_PRESETS = [
     {label: '24 Hours', amount: 1, unit: 'days' as ModerationDurationUnit},
     {label: '7 Days', amount: 7, unit: 'days' as ModerationDurationUnit},
@@ -1063,6 +1113,77 @@ export function OwnerHubView({
               </div>
             </div>
           ) : null}
+        </form>
+      </div>
+
+      {/* Ko-fi Domain Goal Progress Editor */}
+      <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Heart className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
+              Ko-fi Goal · {kofiGoal.label}
+            </h2>
+          </div>
+          <span className="font-mono text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+            {kofiGoal.currency}
+            {kofiGoal.current} / {kofiGoal.currency}
+            {kofiGoal.target} (
+            {Math.max(
+              0,
+              Math.min(100, Math.round((kofiGoal.current / Math.max(1, kofiGoal.target)) * 100)),
+            )}
+            %)
+          </span>
+        </div>
+
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/90 dark:bg-white/[0.08]">
+          <div
+            className="h-full rounded-full bg-amber-500 transition-[width] duration-300"
+            style={{
+              width: `${Math.max(
+                kofiGoal.current > 0 ? 4 : 0,
+                Math.min(100, Math.round((kofiGoal.current / Math.max(1, kofiGoal.target)) * 100)),
+              )}%`,
+            }}
+          />
+        </div>
+
+        <form onSubmit={handleSaveKofiGoal} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="block flex-1">
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Raised ({kofiGoal.currency})
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="0.5"
+              value={kofiCurrentInput}
+              onChange={(e) => setKofiCurrentInput(e.target.value)}
+              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs tabular-nums text-zinc-900 focus:border-amber-400 focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+            />
+          </label>
+          <label className="block flex-1">
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Goal Target ({kofiGoal.currency})
+            </span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={kofiTargetInput}
+              onChange={(e) => setKofiTargetInput(e.target.value)}
+              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs tabular-nums text-zinc-900 focus:border-amber-400 focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={savingKofiGoal}
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 text-xs font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white"
+          >
+            {savingKofiGoal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+            <span>Save Goal</span>
+          </button>
         </form>
       </div>
 

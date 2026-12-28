@@ -8,14 +8,18 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import WaveSurfer from 'wavesurfer.js';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
-import {usePerformance} from '../../context/PerformanceContext';
 import {useTheme} from '../../context/ThemeContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
-import {apiLogger} from '../../lib/logger';
 import {isSafeHttpUrl} from '../../lib/validation';
+import {
+  buildPlaceholderBars,
+  extractWaveformPeaksFromUrl,
+  getCachedWaveformPeaks,
+  sanitizeWaveformPeaks,
+  setCachedWaveformPeaks,
+} from '../../lib/waveformPeaks';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 
 interface WaveformPlayerProps {
@@ -26,23 +30,8 @@ interface WaveformPlayerProps {
   authorName?: string;
   coverUrl?: string | null;
   coverTheme?: string | null;
+  waveformPeaks?: number[] | null;
   variant?: 'default' | 'compact';
-}
-
-function buildTrackWaveBars(trackId: string): number[] {
-  let seed = 2166136261;
-  for (let i = 0; i < trackId.length; i += 1) {
-    seed ^= trackId.charCodeAt(i);
-    seed = Math.imul(seed, 16777619);
-  }
-  const barCount = 72;
-  return Array.from({length: barCount}, (_, idx) => {
-    const a = Math.sin((idx + (seed & 31)) * 0.52) * 0.36;
-    const b = Math.cos(idx * 1.45 + ((seed >> 5) & 15)) * 0.26;
-    const c = Math.sin(idx * 2.7 + ((seed >> 9) & 7)) * 0.14;
-    const envelope = 0.36 + 0.3 * Math.sin((idx / (barCount - 1)) * Math.PI);
-    return Math.max(14, Math.min(96, Math.round((a + b + c + envelope) * 82)));
-  });
 }
 
 export function WaveformPlayer({
@@ -53,6 +42,7 @@ export function WaveformPlayer({
   authorName = 'AFTLOZ Artist',
   coverUrl = null,
   coverTheme = null,
+  waveformPeaks = null,
   variant = 'default',
 }: WaveformPlayerProps) {
   const {
@@ -66,49 +56,50 @@ export function WaveformPlayer({
     seekTo,
     getLiveCurrentTime,
   } = useAudioPlayer();
-  const {isLiteMode} = usePerformance();
-  const {isDarkSurface, activeThemeMeta} = useTheme();
+  const {activeThemeMeta} = useTheme();
 
   const isCompact = variant === 'compact';
-  const waveHeight = isCompact ? 28 : 46;
-  const staticWaveBars = useMemo(() => buildTrackWaveBars(trackId), [trackId]);
 
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const waveformRef = useRef<HTMLDivElement | null>(null);
-  const wavesurferRef = useRef<WaveSurfer | null>(null);
-  const scrubTrackRef = useRef<HTMLDivElement | null>(null);
+  const progressLayerRef = useRef<HTMLDivElement | null>(null);
   const playheadRef = useRef<HTMLSpanElement | null>(null);
-  const fallbackFillRef = useRef<HTMLDivElement | null>(null);
   const clockRef = useRef<HTMLSpanElement | null>(null);
   const isScrubbingRef = useRef(false);
-
-  const [isVisible, setIsVisible] = useState(false);
-  const [hasRequestedLoad, setHasRequestedLoad] = useState(false);
-  const [waveformReady, setWaveformReady] = useState(false);
-  const [fallbackMode, setFallbackMode] = useState(false);
-  const [localDuration, setLocalDuration] = useState<number>(
-    initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
-  );
-  const [audioError, setAudioError] = useState<string | null>(null);
+  const lazyDecodeAttemptedRef = useRef(false);
 
   const safeUrl = isSafeHttpUrl(audioUrl) ? optimizeAudioStreamUrl(audioUrl) : '';
   const isActive = activeTrackId === trackId;
   const isPlaying = isActive && globalIsPlaying;
-  const currentTime = isActive ? globalCurrentTime : 0;
+
+  // Priority: DB pre-computed peaks -> localStorage cache -> lazy one-time decode on play -> calm silhouette
+  const dbPeaks = useMemo(() => sanitizeWaveformPeaks(waveformPeaks), [waveformPeaks]);
+  const [cachedOrDecodedPeaks, setCachedOrDecodedPeaks] = useState<number[] | null>(() => {
+    if (dbPeaks) return null;
+    return getCachedWaveformPeaks(trackId);
+  });
+
+  useEffect(() => {
+    if (dbPeaks) {
+      setCachedOrDecodedPeaks(null);
+      return;
+    }
+    const cached = getCachedWaveformPeaks(trackId);
+    if (cached) setCachedOrDecodedPeaks(cached);
+  }, [trackId, dbPeaks]);
+
+  const bars = useMemo(() => {
+    if (dbPeaks) return dbPeaks;
+    if (cachedOrDecodedPeaks) return cachedOrDecodedPeaks;
+    return buildPlaceholderBars(trackId);
+  }, [dbPeaks, cachedOrDecodedPeaks, trackId]);
+
+  const [audioError, setAudioError] = useState<string | null>(null);
+
   const effectiveDuration =
     isActive && globalDuration > 0
       ? globalDuration
-      : localDuration > 0
-        ? localDuration
-        : initialDurationSeconds && initialDurationSeconds > 0
-          ? initialDurationSeconds
-          : 0;
-
-  useEffect(() => {
-    if (isActive) {
-      setHasRequestedLoad(true);
-    }
-  }, [isActive]);
+      : initialDurationSeconds && initialDurationSeconds > 0
+        ? initialDurationSeconds
+        : 0;
 
   const trackMeta = useMemo<ActiveTrackMeta>(
     () => ({
@@ -138,138 +129,49 @@ export function WaveformPlayer({
     updateTrackMeta(trackId, trackMeta);
   }, [trackId, safeUrl, trackMeta, updateTrackMeta]);
 
-  const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
-
-  const isActiveRef = useRef(isActive);
-  isActiveRef.current = isActive;
-
   const effectiveDurationRef = useRef(effectiveDuration);
   effectiveDurationRef.current = effectiveDuration;
 
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      {rootMargin: '250px 0px'},
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // Only decode full waveform with WaveSurfer AFTER playback is requested (never eagerly on scroll),
-  // and skip duplicate WaveSurfer fetch completely in Lite Mode to save RAM & bandwidth.
-  useEffect(() => {
-    if (isLiteMode || !hasRequestedLoad || !isVisible || !safeUrl || fallbackMode) {
+  // Lazily decode real peaks ONLY when a legacy track without stored peaks is actually played
+  const triggerLazyDecodeIfNeeded = () => {
+    if (dbPeaks || cachedOrDecodedPeaks || lazyDecodeAttemptedRef.current || !safeUrl) {
       return;
     }
-    const container = waveformRef.current;
-    if (!container) return;
-
-    let destroyed = false;
-    const ws = WaveSurfer.create({
-      container,
-      url: safeUrl,
-      waveColor: isDarkSurface ? '#2E2E36' : '#D4D4D8',
-      progressColor: activeThemeMeta.accentHex,
-      cursorColor: 'transparent',
-      cursorWidth: 0,
-      barWidth: 2,
-      barGap: 2,
-      barRadius: 1,
-      height: waveHeight,
-      interact: false,
-      dragToSeek: false,
-      normalize: true,
-      fillParent: true,
+    lazyDecodeAttemptedRef.current = true;
+    void extractWaveformPeaksFromUrl(safeUrl).then((extracted) => {
+      if (!extracted) return;
+      setCachedWaveformPeaks(trackId, extracted);
+      setCachedOrDecodedPeaks(extracted);
     });
-
-    wavesurferRef.current = ws;
-
-    ws.on('ready', (wsDuration) => {
-      if (destroyed) return;
-      try {
-        ws.setMuted(true);
-      } catch {
-        // Ignore if muted setter is unavailable
-      }
-      setWaveformReady(true);
-      if (Number.isFinite(wsDuration) && wsDuration > 0) {
-        setLocalDuration(wsDuration);
-      }
-      if (isActiveRef.current) {
-        const live = getLiveCurrentTime(trackId);
-        if (live > 0) {
-          try {
-            ws.setTime(live);
-          } catch {
-            // Ignore sync failure
-          }
-        }
-      }
-    });
-
-    ws.on('error', (err) => {
-      if (destroyed) return;
-      apiLogger.warn('WaveformPlayer', 'Fallback seek bar enabled', {
-        trackId,
-        reason: err instanceof Error ? err.message : String(err),
-      });
-      setFallbackMode(true);
-      setWaveformReady(false);
-    });
-
-    return () => {
-      destroyed = true;
-      wavesurferRef.current = null;
-      ws.destroy();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLiteMode, hasRequestedLoad, isVisible, safeUrl, trackId, fallbackMode, waveHeight]);
+  };
 
   useEffect(() => {
-    wavesurferRef.current?.setOptions({
-      waveColor: isDarkSurface ? '#2E2E36' : '#D4D4D8',
-      progressColor: activeThemeMeta.accentHex,
-      cursorColor: 'transparent',
-    });
-  }, [isDarkSurface, activeThemeMeta.accentHex]);
+    if (isActive) {
+      triggerLazyDecodeIfNeeded();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive]);
 
-  // Helper to paint live progress directly into DOM + WaveSurfer without React re-renders
+  // Direct DOM paint — zero React setState per animation frame
   const paintProgressAtTime = (targetTime: number) => {
     const dur = effectiveDurationRef.current;
     const ratio = dur > 0 ? Math.min(1, Math.max(0, targetTime / dur)) : 0;
+    const pct = ratio * 100;
 
-    if (playheadRef.current) {
-      playheadRef.current.style.left = `${ratio * 100}%`;
+    if (progressLayerRef.current) {
+      progressLayerRef.current.style.clipPath = `inset(0 ${Math.max(0, 100 - pct)}% 0 0)`;
     }
-    if (fallbackFillRef.current) {
-      fallbackFillRef.current.style.transform = `scaleX(${ratio})`;
+    if (playheadRef.current) {
+      playheadRef.current.style.left = `${pct}%`;
     }
     if (clockRef.current) {
       clockRef.current.textContent = formatAudioTime(targetTime);
     }
-    const ws = wavesurferRef.current;
-    if (ws && waveformReady) {
-      try {
-        ws.setTime(targetTime);
-      } catch {
-        // Safe fallback
-      }
-    }
   };
 
-  // Smooth progress rAF loop while actively playing (disabled in Lite Mode; relies on timeupdate + CSS transitions)
+  // Single 60fps requestAnimationFrame loop only while actively playing
   useEffect(() => {
-    if (!isPlaying || isLiteMode) return;
+    if (!isPlaying) return;
     let rafId = 0;
 
     const tick = () => {
@@ -283,14 +185,13 @@ export function WaveformPlayer({
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, isLiteMode, trackId, waveformReady]);
+  }, [isPlaying, trackId, getLiveCurrentTime]);
 
-  // Sync paused / seeked / inactive state immediately
   useEffect(() => {
-    const targetTime = isActive ? currentTime : 0;
+    const targetTime = isActive ? globalCurrentTime : 0;
     paintProgressAtTime(targetTime);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, currentTime, waveformReady, effectiveDuration]);
+  }, [isActive, globalCurrentTime, effectiveDuration]);
 
   const handleTogglePlay = () => {
     if (!safeUrl) {
@@ -298,7 +199,7 @@ export function WaveformPlayer({
       return;
     }
     setAudioError(null);
-    setHasRequestedLoad(true);
+    triggerLazyDecodeIfNeeded();
     if (isActive) {
       togglePlayPause();
     } else {
@@ -308,7 +209,7 @@ export function WaveformPlayer({
 
   const seekByClientX = (clientX: number, el: HTMLDivElement | null) => {
     if (!el || effectiveDuration <= 0) return;
-    setHasRequestedLoad(true);
+    triggerLazyDecodeIfNeeded();
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
@@ -350,7 +251,7 @@ export function WaveformPlayer({
     if (effectiveDuration <= 0) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      setHasRequestedLoad(true);
+      triggerLazyDecodeIfNeeded();
       const delta = e.key === 'ArrowRight' ? 2 : -2;
       const base = isActive ? getLiveCurrentTime(trackId) : 0;
       const next = Math.min(effectiveDuration, Math.max(0, base + delta));
@@ -360,8 +261,11 @@ export function WaveformPlayer({
     }
   };
 
-  const progressRatio =
-    effectiveDuration > 0 ? Math.min(1, Math.max(0, currentTime / effectiveDuration)) : 0;
+  const currentTime = isActive ? globalCurrentTime : 0;
+  const initialPct =
+    effectiveDuration > 0
+      ? Math.min(100, Math.max(0, (currentTime / effectiveDuration) * 100))
+      : 0;
 
   if (!safeUrl) {
     return (
@@ -372,61 +276,11 @@ export function WaveformPlayer({
     );
   }
 
-  const waveformNode = !fallbackMode && !isLiteMode ? (
-    <div
-      role={effectiveDuration > 0 ? 'slider' : undefined}
-      tabIndex={effectiveDuration > 0 ? 0 : undefined}
-      aria-label={`Seek ${trackTitle}`}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(effectiveDuration)}
-      aria-valuenow={Math.round(currentTime)}
-      onKeyDown={handleWaveformKeyDown}
-      onPointerDown={handleWaveformPointerDown}
-      onPointerMove={handleWaveformPointerMove}
-      onPointerUp={handleWaveformPointerUp}
-      onPointerCancel={() => {
-        isScrubbingRef.current = false;
-      }}
-      className={`group/wf relative w-full select-none ${
-        isCompact ? 'min-h-[28px]' : 'min-h-[46px]'
-      } ${effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'}`}
-    >
-      {/* Crisp thin vertical waveform bars while WaveSurfer loads */}
-      {!waveformReady ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-between gap-[2px]"
-        >
-          {staticWaveBars.map((heightPct, idx) => (
-            <span
-              key={idx}
-              className="w-[2px] flex-1 rounded-[1px] bg-zinc-200 dark:bg-zinc-800"
-              style={{
-                height: `${Math.max(
-                  isCompact ? 4 : 6,
-                  Math.round(heightPct * (isCompact ? 0.26 : 0.44)),
-                )}px`,
-              }}
-            />
-          ))}
-        </div>
-      ) : null}
+  const barScale = isCompact ? 0.25 : 0.44;
+  const minBarPx = isCompact ? 3 : 4;
 
-      <div ref={waveformRef} aria-hidden="true" className="pointer-events-none w-full" />
-
-      {/* Crisp 60fps playhead indicator */}
-      {isActive && effectiveDuration > 0 ? (
-        <span
-          ref={playheadRef}
-          aria-hidden="true"
-          style={{left: `${progressRatio * 100}%`, backgroundColor: activeThemeMeta.accentHex}}
-          className="pointer-events-none absolute inset-y-0.5 z-20 w-[1.5px] -translate-x-1/2 rounded-full opacity-90"
-        />
-      ) : null}
-    </div>
-  ) : (
+  const waveformNode = (
     <div
-      ref={scrubTrackRef}
       role="slider"
       tabIndex={0}
       aria-label={`Seek ${trackTitle}`}
@@ -440,50 +294,57 @@ export function WaveformPlayer({
       onPointerCancel={() => {
         isScrubbingRef.current = false;
       }}
-      className={`relative flex cursor-pointer touch-none select-none items-center justify-between gap-[2px] ${
+      className={`group/wf relative flex w-full select-none items-center ${
         isCompact ? 'h-7' : 'h-11'
-      }`}
+      } ${effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'}`}
     >
-      {staticWaveBars.map((heightPct, idx) => {
-        const barProgress = (idx + 0.5) / staticWaveBars.length;
-        const isPlayed = isActive && progressRatio > 0 && barProgress <= progressRatio;
-        return (
+      {/* Unplayed real waveform bars — clean floating geometry, zero bottom line */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none flex h-full w-full items-center justify-between gap-[2px]"
+      >
+        {bars.map((peak, idx) => (
           <span
             key={idx}
-            className={`w-[2px] flex-1 rounded-[1px] transition-colors duration-150 ${
-              isPlayed ? '' : 'bg-zinc-200 dark:bg-zinc-800'
-            }`}
+            className="w-[2px] flex-1 rounded-full bg-zinc-200/90 dark:bg-zinc-800"
             style={{
-              height: `${Math.max(
-                isCompact ? 4 : 6,
-                Math.round(heightPct * (isCompact ? 0.26 : 0.44)),
-              )}px`,
-              backgroundColor: isPlayed ? activeThemeMeta.accentHex : undefined,
+              height: `${Math.max(minBarPx, Math.round(peak * barScale))}px`,
             }}
           />
-        );
-      })}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden rounded-full bg-zinc-200/70 dark:bg-white/[0.08]">
-        <div
-          ref={fallbackFillRef}
-          aria-hidden="true"
-          style={{
-            transform: `scaleX(${progressRatio})`,
-            backgroundColor: activeThemeMeta.accentHex,
-          }}
-          className={`h-full w-full origin-left ${
-            isLiteMode ? 'transition-transform duration-150 ease-linear' : ''
-          }`}
-        />
+        ))}
       </div>
+
+      {/* Played progress layer — GPU clip-path driven directly by rAF ref (zero re-renders) */}
+      <div
+        ref={progressLayerRef}
+        aria-hidden="true"
+        style={{
+          clipPath: `inset(0 ${Math.max(0, 100 - initialPct)}% 0 0)`,
+        }}
+        className="pointer-events-none absolute inset-0 flex items-center justify-between gap-[2px] will-change-[clip-path]"
+      >
+        {bars.map((peak, idx) => (
+          <span
+            key={idx}
+            className="w-[2px] flex-1 rounded-full"
+            style={{
+              height: `${Math.max(minBarPx, Math.round(peak * barScale))}px`,
+              backgroundColor: activeThemeMeta.accentHex,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Subtle playhead indicator while active */}
       {isActive && effectiveDuration > 0 ? (
         <span
           ref={playheadRef}
           aria-hidden="true"
-          style={{left: `${progressRatio * 100}%`, backgroundColor: activeThemeMeta.accentHex}}
-          className={`pointer-events-none absolute inset-y-0.5 z-20 w-[1.5px] -translate-x-1/2 rounded-full ${
-            isLiteMode ? 'transition-[left] duration-150 ease-linear' : ''
-          }`}
+          style={{
+            left: `${initialPct}%`,
+            backgroundColor: activeThemeMeta.accentHex,
+          }}
+          className="pointer-events-none absolute inset-y-1 z-10 w-[1.5px] -translate-x-1/2 rounded-full opacity-90"
         />
       ) : null}
     </div>
@@ -491,10 +352,7 @@ export function WaveformPlayer({
 
   if (isCompact) {
     return (
-      <div
-        ref={wrapperRef}
-        className="flex items-center gap-2.5 py-1 transition-colors duration-150"
-      >
+      <div className="flex items-center gap-2.5 py-1 transition-colors duration-150">
         <motion.button
           type="button"
           whileTap={{scale: 0.92}}
@@ -535,7 +393,7 @@ export function WaveformPlayer({
   }
 
   return (
-    <div ref={wrapperRef} className="py-1.5">
+    <div className="py-1.5">
       <div className="flex items-center gap-3">
         <motion.button
           type="button"

@@ -12,8 +12,8 @@ export function BassLoaderScreen() {
         transition={{duration: 0.25, ease: [0.16, 1, 0.3, 1]}}
         className="relative z-10 flex flex-col items-center"
       >
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-zinc-200/80 bg-[var(--aftloz-surface,#111114)] text-zinc-900 shadow-sm dark:border-white/[0.08] dark:text-white">
-          <AftlozLogo size="md" />
+        <div className="flex items-center justify-center">
+          <AftlozLogo size="lg" />
         </div>
 
         <h1 className="mt-4 font-display text-xl font-bold tracking-[0.18em] text-zinc-900 dark:text-zinc-100">

@@ -11,7 +11,6 @@ import {
   type DragEvent,
 } from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
-import {usePerformance} from '../../context/PerformanceContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {isSafeHttpUrl} from '../../lib/validation';
 
@@ -124,7 +123,6 @@ export function ThreeBandIsolator({
   className = '',
 }: ThreeBandIsolatorProps) {
   const {pauseAll: pauseGlobalPlayer} = useAudioPlayer();
-  const {isLiteMode} = usePerformance();
   const rawUid = useId();
   const uid = useMemo(() => rawUid.replace(/[^a-zA-Z0-9_-]/g, ''), [rawUid]);
 
@@ -148,8 +146,6 @@ export function ThreeBandIsolator({
   masterVolRef.current = masterVolume;
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
-  const isLiteModeRef = useRef(isLiteMode);
-  isLiteModeRef.current = isLiteMode;
   const sourceModeRef = useRef(sourceMode);
   sourceModeRef.current = sourceMode;
   const sourcesRef = useRef(sources);
@@ -391,16 +387,8 @@ export function ThreeBandIsolator({
     }
   }, [sources, sourceMode, stopPlayback, attachedFileTitle, trackTitle]);
 
-  // 3-band wave visualizer canvas loop (disabled in Lite Mode and idle when paused)
+  // 3-band wave visualizer canvas loop (idle when paused)
   useEffect(() => {
-    if (isLiteMode) {
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-      return;
-    }
-
     const canvas = waveCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -504,7 +492,7 @@ export function ThreeBandIsolator({
         rafIdRef.current = null;
       }
     };
-  }, [isLiteMode, isPlaying, bands]);
+  }, [isPlaying, bands]);
 
   // Full Web Audio + timers + ObjectURL cleanup on unmount
   useEffect(() => {
@@ -746,40 +734,12 @@ export function ThreeBandIsolator({
           </div>
         </div>
 
-        {isLiteMode ? (
-          <div className="grid h-[54px] grid-cols-3 items-center gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3">
-            {BAND_CONFIGS.map((cfg) => {
-              const band = bands[cfg.id];
-              const pct = band.on ? Math.min(100, Math.round((band.gain / 1.6) * 100)) : 0;
-              return (
-                <div key={cfg.id} className="space-y-1">
-                  <div className="flex items-center justify-between font-mono text-[9px] font-bold uppercase tracking-wider">
-                    <span className="text-zinc-400">{cfg.label}</span>
-                    <span style={{color: band.on ? cfg.accent : '#a1a1aa'}}>
-                      {band.on ? (isPlaying ? `${pct}%` : 'ON') : 'OFF'}
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-                    <div
-                      className="h-full rounded-full transition-[width] duration-150 ease-linear"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: band.on ? cfg.accent : '#3f3f46',
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <canvas
-            ref={waveCanvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
-            className="block h-[54px] w-full rounded-lg"
-          />
-        )}
+        <canvas
+          ref={waveCanvasRef}
+          width={CANVAS_W}
+          height={CANVAS_H}
+          className="block h-[54px] w-full rounded-lg"
+        />
 
         {audioError ? (
           <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300">
@@ -799,8 +759,7 @@ export function ThreeBandIsolator({
           const ringId = `ring-${uid}-${cfg.id}`;
           const bayStyle = {
             borderColor: band.on ? cfg.accentBorder : undefined,
-            boxShadow:
-              band.on && !isLiteMode ? `0 8px 26px ${cfg.accentGlow}` : undefined,
+            boxShadow: band.on ? `0 8px 22px ${cfg.accentGlow}` : undefined,
           } as CSSProperties;
 
           return (
@@ -827,8 +786,7 @@ export function ThreeBandIsolator({
                   aria-hidden="true"
                   style={{
                     backgroundColor: band.on ? cfg.accent : 'rgba(255,255,255,0.12)',
-                    boxShadow:
-                      band.on && !isLiteMode ? `0 0 10px ${cfg.accent}` : undefined,
+                    boxShadow: band.on ? `0 0 8px ${cfg.accent}` : undefined,
                   }}
                   className="h-2 w-2 rounded-full transition-colors duration-200"
                 />
@@ -847,11 +805,7 @@ export function ThreeBandIsolator({
                   <svg
                     viewBox="0 0 144 232"
                     xmlns="http://www.w3.org/2000/svg"
-                    className={`block h-full w-full ${
-                      isLiteMode
-                        ? ''
-                        : 'drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]'
-                    }`}
+                    className="block h-full w-full drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]"
                   >
                     <defs>
                       <linearGradient id={plateId} x1="0" y1="0" x2="1" y2="1">
@@ -988,8 +942,7 @@ export function ThreeBandIsolator({
                     style={{
                       width: `${fillPct}%`,
                       backgroundColor: band.on ? cfg.accent : '#3f3f46',
-                      boxShadow:
-                        band.on && !isLiteMode ? `0 0 8px ${cfg.accent}` : undefined,
+                      boxShadow: band.on ? `0 0 6px ${cfg.accent}` : undefined,
                     }}
                     className="pointer-events-none absolute inset-y-0 left-0 rounded-full transition-[background-color] duration-200"
                   />

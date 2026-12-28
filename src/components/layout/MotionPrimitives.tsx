@@ -1,5 +1,4 @@
 import {motion, useReducedMotion} from 'motion/react';
-import {usePerformance} from '../../context/PerformanceContext';
 
 export function EqualizerBars({
   playing = false,
@@ -11,7 +10,6 @@ export function EqualizerBars({
   barClassName?: string;
 }) {
   const reduced = useReducedMotion();
-  const {isLiteMode} = usePerformance();
 
   if (!playing) {
     return (
@@ -26,7 +24,7 @@ export function EqualizerBars({
     );
   }
 
-  if (isLiteMode || reduced) {
+  if (reduced) {
     return (
       <span
         aria-hidden="true"

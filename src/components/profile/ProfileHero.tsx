@@ -323,23 +323,6 @@ export function ProfileHero({
                 <span className="font-semibold text-zinc-700 dark:text-zinc-300">
                   Lv.{rank.level} {rank.title}
                 </span>
-                {profile.crew ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-zinc-700 dark:text-zinc-300">
-                      {profile.crew.logo_url && isSafeHttpUrl(profile.crew.logo_url) ? (
-                        <img
-                          src={profile.crew.logo_url}
-                          alt=""
-                          className="h-3.5 w-3.5 rounded-sm object-cover"
-                        />
-                      ) : (
-                        <Users className="h-3 w-3 opacity-75" aria-hidden="true" />
-                      )}
-                      <span>{profile.crew.crew_name}</span>
-                    </span>
-                  </>
-                ) : null}
                 {streakDays > 0 ? (
                   <>
                     <span aria-hidden="true">·</span>
@@ -349,6 +332,26 @@ export function ProfileHero({
                   </>
                 ) : null}
               </div>
+
+              {profile.crew ? (
+                <div className="mt-2.5 inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5 dark:border-white/[0.09] dark:bg-white/[0.04]">
+                  {profile.crew.logo_url && isSafeHttpUrl(profile.crew.logo_url) ? (
+                    <img
+                      src={profile.crew.logo_url}
+                      alt=""
+                      className="h-5 w-5 shrink-0 rounded-md object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-zinc-200/80 text-zinc-600 dark:bg-white/[0.08] dark:text-zinc-300">
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                    </span>
+                  )}
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Crew</span>
+                  <span className="text-xs font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                    {profile.crew.crew_name}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
 

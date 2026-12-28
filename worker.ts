@@ -17,10 +17,10 @@ const CSP_POLICY = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://res.cloudinary.com https://*.klipy.com https://static.klipy.com https://media.klipy.com",
+  "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://res.cloudinary.com https://*.klipy.com https://static.klipy.com https://media.klipy.com https://i.ytimg.com https://i.scdn.co",
   "media-src 'self' blob: https://res.cloudinary.com https://*.klipy.com",
   "connect-src 'self' https://jmupkpczcistaravnwag.supabase.co wss://jmupkpczcistaravnwag.supabase.co https://api.cloudinary.com https://api.web3forms.com https://fonts.googleapis.com https://fonts.gstatic.com",
-  "frame-src 'self' https://*.klipy.com about:",
+  "frame-src 'self' https://*.klipy.com https://www.youtube-nocookie.com https://www.youtube.com https://open.spotify.com https://www.tiktok.com about:",
 ].join('; ');
 
 function applySecurityHeaders(headers: Headers, pathname: string, contentType: string): void {
@@ -34,6 +34,12 @@ function applySecurityHeaders(headers: Headers, pathname: string, contentType: s
 
   if (pathname.startsWith('/assets/')) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (pathname === '/sw.js') {
+    headers.set('Content-Type', 'application/javascript; charset=utf-8');
+    headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  } else if (pathname === '/manifest.json') {
+    headers.set('Content-Type', 'application/manifest+json; charset=utf-8');
+    headers.set('Cache-Control', 'public, max-age=3600');
   } else if (contentType.includes('text/html') || pathname === '/' || pathname === '/index.html') {
     headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
   }

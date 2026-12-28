@@ -232,11 +232,26 @@ function formatReadError(
 function inferMediaType(row: {
   media_type?: string | null;
   audio_url?: string | null;
+  cloudinary_public_id?: string | null;
 }): MediaType {
-  if (row.media_type === 'video' || row.media_type === 'audio') {
+  if (
+    row.media_type === 'video' ||
+    row.media_type === 'audio' ||
+    row.media_type === 'youtube' ||
+    row.media_type === 'spotify' ||
+    row.media_type === 'tiktok'
+  ) {
     return row.media_type;
   }
-  const url = (row.audio_url ?? '').split('?')[0].toLowerCase();
+  const pubId = row.cloudinary_public_id ?? '';
+  if (pubId.startsWith('external:youtube:')) return 'youtube';
+  if (pubId.startsWith('external:spotify:')) return 'spotify';
+  if (pubId.startsWith('external:tiktok:')) return 'tiktok';
+  const rawUrl = (row.audio_url ?? '').toLowerCase();
+  if (rawUrl.includes('youtube.com/') || rawUrl.includes('youtu.be/')) return 'youtube';
+  if (rawUrl.includes('open.spotify.com/')) return 'spotify';
+  if (rawUrl.includes('tiktok.com/')) return 'tiktok';
+  const url = rawUrl.split('?')[0];
   if (
     url.endsWith('.mp4') ||
     url.endsWith('.mov') ||
@@ -423,6 +438,7 @@ function mapTrackRow(
     media_type: inferMediaType(row),
     cover_url: row.cover_url ?? null,
     cover_theme: row.cover_theme ?? null,
+    waveform_peaks: Array.isArray(row.waveform_peaks) ? row.waveform_peaks : null,
     is_hidden: row.is_hidden,
     created_at: row.created_at,
     profile: uploaderProfile,
@@ -854,6 +870,7 @@ export const tradezService = {
     mediaType: MediaType;
     coverUrl?: string | null;
     coverTheme?: string | null;
+    waveformPeaks?: number[] | null;
     fullAudioUrl?: string | null;
     fullCloudinaryPublicId?: string | null;
     fullDurationSeconds?: number | null;
@@ -871,6 +888,7 @@ export const tradezService = {
         withMediaType: boolean;
         withGenre: boolean;
         withCover: boolean;
+        withPeaks?: boolean;
       },
     ): Record<string, unknown> => {
       const payload: Record<string, unknown> = {
@@ -890,6 +908,9 @@ export const tradezService = {
         if (params.coverUrl) payload.cover_url = params.coverUrl;
         if (params.coverTheme) payload.cover_theme = params.coverTheme;
       }
+      if (opts.withPeaks && Array.isArray(params.waveformPeaks) && params.waveformPeaks.length >= 16) {
+        payload.waveform_peaks = params.waveformPeaks;
+      }
       return payload;
     };
 
@@ -902,10 +923,29 @@ export const tradezService = {
           withMediaType: true,
           withGenre: true,
           withCover: true,
+          withPeaks: true,
         }),
       )
       .select()
       .single();
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204') && params.waveformPeaks) {
+      const retryNoPeaks = await supabase
+        .from('tracks')
+        .insert(
+          buildPayload(durValue, {
+            withProvider: true,
+            withMediaType: true,
+            withGenre: true,
+            withCover: true,
+            withPeaks: false,
+          }),
+        )
+        .select()
+        .single();
+      data = retryNoPeaks.data;
+      error = retryNoPeaks.error;
+    }
 
     if (error && error.code === '22P02' && durValue !== null) {
       durValue = Math.round(durValue);
@@ -917,12 +957,38 @@ export const tradezService = {
             withMediaType: true,
             withGenre: true,
             withCover: true,
+            withPeaks: false,
           }),
         )
         .select()
         .single();
       data = retryInt.data;
       error = retryInt.error;
+    }
+
+    // Fallback if tracks.media_type CHECK constraint only allows 'audio'/'video'
+    if (
+      error &&
+      error.code === '23514' &&
+      (params.mediaType === 'youtube' ||
+        params.mediaType === 'spotify' ||
+        params.mediaType === 'tiktok')
+    ) {
+      const compatPayload = buildPayload(durValue, {
+        withProvider: true,
+        withMediaType: false,
+        withGenre: true,
+        withCover: true,
+        withPeaks: false,
+      });
+      compatPayload.media_type = params.mediaType === 'youtube' || params.mediaType === 'tiktok' ? 'video' : 'audio';
+      const retryCompat = await supabase
+        .from('tracks')
+        .insert(compatPayload)
+        .select()
+        .single();
+      data = retryCompat.data;
+      error = retryCompat.error;
     }
 
     if (error && (error.code === '42703' || error.code === 'PGRST204')) {
@@ -934,6 +1000,7 @@ export const tradezService = {
             withMediaType: true,
             withGenre: true,
             withCover: false,
+            withPeaks: false,
           }),
         )
         .select()

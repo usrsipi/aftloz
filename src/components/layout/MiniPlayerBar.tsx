@@ -15,7 +15,6 @@ import {
 import {AnimatePresence, motion} from 'motion/react';
 import {useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
 import {useAudioPlayer} from '../../context/AudioPlayerContext';
-import {usePerformance} from '../../context/PerformanceContext';
 import {shareOrCopyTrackLink} from '../../context/SavedTracksContext';
 import {useToast} from '../../context/ToastContext';
 import {getCoverThemeOption} from '../../lib/coverThemes';
@@ -51,7 +50,6 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
     pauseAll,
   } = useAudioPlayer();
 
-  const {isLiteMode} = usePerformance();
   const {showSuccess, showError} = useToast();
   const scrubbingRef = useRef(false);
   const fillRef = useRef<HTMLDivElement | null>(null);
@@ -130,7 +128,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   const pct = maxDuration > 0 ? Math.min(100, (currentTime / maxDuration) * 100) : 0;
 
   useEffect(() => {
-    if (!isPlaying || !activeTrackId || isLiteMode) return;
+    if (!isPlaying || !activeTrackId) return;
     let rafId = 0;
 
     const tick = () => {
@@ -152,7 +150,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, isLiteMode, activeTrackId, maxDuration, getLiveCurrentTime]);
+  }, [isPlaying, activeTrackId, maxDuration, getLiveCurrentTime]);
 
   const scrubFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -224,9 +222,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               <div className="relative h-1 w-full overflow-hidden rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-1.5 dark:bg-white/[0.1]">
                 <div
                   ref={fillRef}
-                  className={`h-full rounded-full ${
-                    isLiteMode ? 'transition-[width] duration-150 ease-linear' : ''
-                  }`}
+                  className="h-full rounded-full"
                   style={{
                     width: `${pct}%`,
                     backgroundColor: 'var(--aftloz-accent)',
@@ -236,11 +232,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               <span
                 ref={thumbRef}
                 aria-hidden="true"
-                className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm group-hover/scrub:scale-100 dark:border-[#09090B] ${
-                  isLiteMode
-                    ? 'transition-[left,transform] duration-150 ease-linear'
-                    : 'transition-transform duration-150'
-                }`}
+                className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#09090B]"
                 style={{
                   left: `${pct}%`,
                   backgroundColor: 'var(--aftloz-accent)',
@@ -267,7 +259,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                   ) : (
                     <Disc3
                       className={`h-4 w-4 text-white/95 ${
-                        isPlaying && !isLiteMode ? 'animate-spin' : ''
+                        isPlaying ? 'animate-spin' : ''
                       }`}
                       style={{animationDuration: '4s'}}
                       aria-hidden="true"

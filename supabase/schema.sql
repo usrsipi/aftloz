@@ -137,7 +137,8 @@ CREATE TABLE IF NOT EXISTS public.tracks (
   cloudinary_public_id text NOT NULL DEFAULT '',
   duration_seconds numeric(10, 2),
   file_size_bytes bigint,
-  media_type text NOT NULL DEFAULT 'audio' CHECK (media_type IN ('audio', 'video')),
+  media_type text NOT NULL DEFAULT 'audio' CHECK (media_type IN ('audio', 'video', 'youtube', 'spotify', 'tiktok')),
+  waveform_peaks jsonb,
   cover_url text,
   cover_theme text,
   is_hidden boolean NOT NULL DEFAULT false,
@@ -412,6 +413,7 @@ CREATE TABLE IF NOT EXISTS public.site_requests (
 CREATE TABLE IF NOT EXISTS public.site_settings (
   id text PRIMARY KEY DEFAULT 'global',
   trade_room_ttl_minutes integer NOT NULL DEFAULT 15,
+  kofi_goal jsonb,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 

@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
-import {usePerformance} from '../../context/PerformanceContext';
 import {useTheme} from '../../context/ThemeContext';
 import {buildVideoPosterUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
@@ -39,7 +38,6 @@ export function VideoSnippetPlayer({
     notifyPaused,
     handleTrackEnded,
   } = useAudioPlayer();
-  const {isLiteMode} = usePerformance();
   const {activeThemeMeta} = useTheme();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
@@ -106,9 +104,9 @@ export function VideoSnippetPlayer({
     }
   }, [activeTrackId, trackId, isPlaying]);
 
-  // Smooth 60fps progress loop in standard mode; in Lite Mode skip rAF and rely on native timeupdate + CSS transitions.
+  // Smooth 60fps progress loop via direct DOM refs while playing.
   useEffect(() => {
-    if (!isPlaying || isLiteMode) return;
+    if (!isPlaying) return;
     let rafId = 0;
 
     const tick = () => {
@@ -128,7 +126,7 @@ export function VideoSnippetPlayer({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, isLiteMode, duration]);
+  }, [isPlaying, duration]);
 
   const handleTogglePlay = async () => {
     const el = videoRef.current;
@@ -323,9 +321,7 @@ export function VideoSnippetPlayer({
             <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
               <div
                 ref={progressFillRef}
-                className={`aftloz-accent-bg h-full ${
-                  isLiteMode ? 'transition-[width] duration-150 ease-linear' : ''
-                }`}
+                className="aftloz-accent-bg h-full"
                 style={{width: `${progressPercent}%`}}
               />
             </div>

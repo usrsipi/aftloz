@@ -14,7 +14,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import {usePerformance} from '../../context/PerformanceContext';
 import {useTheme} from '../../context/ThemeContext';
 import {
   MAX_TRIM_SECONDS,
@@ -46,7 +45,6 @@ export function AudioTrimStudio({
   onConfirmTrim,
   onCancel,
 }: AudioTrimStudioProps) {
-  const {isLiteMode} = usePerformance();
   const {activeThemeMeta} = useTheme();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const previewCtxRef = useRef<AudioContext | null>(null);
@@ -201,24 +199,19 @@ export function AudioTrimStudio({
 
       source.start(0, clampedStart, cutLen);
 
-      let lastPaint = 0;
-      const minIntervalMs = isLiteMode ? 90 : 0;
-      const tick = (now: number) => {
+      const tick = () => {
         if (!previewCtxRef.current || previewCtxRef.current !== ctx) return;
         const elapsed = ctx.currentTime - startedAt;
         if (elapsed >= cutLen) {
           stopPreview();
           return;
         }
-        if (minIntervalMs === 0 || now - lastPaint >= minIntervalMs) {
-          lastPaint = now;
-          setPlayheadSec(clampedStart + elapsed);
-        }
+        setPlayheadSec(clampedStart + elapsed);
         rafRef.current = window.requestAnimationFrame(tick);
       };
       rafRef.current = window.requestAnimationFrame(tick);
     },
-    [decoded, isLiteMode, stopPreview],
+    [decoded, stopPreview],
   );
 
   const handleTogglePreview = async () => {

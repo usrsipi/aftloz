@@ -12,4 +12,12 @@ if (typeof document !== 'undefined' && !document.querySelector(`link[href="${GOO
   document.head.appendChild(link);
 }
 
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {
+      // Non-blocking registration error
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

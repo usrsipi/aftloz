@@ -3,6 +3,7 @@ import {useProfilePopover} from '../../context/ProfilePopoverContext';
 import {formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName, getHandleTag, hasDistinctDisplayName} from '../../lib/profileDisplay';
 import type {AuthProviderType, CommentWithProfile} from '../../types/database';
+import {CrewInlineBadge} from '../crew/CrewInlineBadge';
 import {ProviderBadge} from '../layout/ProviderBadge';
 import {UserAvatar} from '../layout/UserAvatar';
 import {RichMediaAttachment} from './RichMediaAttachment';
@@ -145,6 +146,7 @@ export function CommentItem({
           )}
 
           <ProviderBadge provider={comment.profile?.provider ?? comment.provider} compact />
+          <CrewInlineBadge crew={comment.profile?.crew} />
 
           {isVipFounder ? (
             <span className="aftloz-owner-badge-rainbow inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-amber-300">

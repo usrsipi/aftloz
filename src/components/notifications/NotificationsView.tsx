@@ -36,6 +36,7 @@ import {
 } from '../../services/notificationService';
 import type {
   DisplayNotificationItem,
+  MediaType,
   NotificationRecord,
 } from '../../types/database';
 import {ProviderBadge} from '../layout/ProviderBadge';
@@ -463,7 +464,7 @@ function isIncomingTradePreviewNotification(n: NotificationRecord): boolean {
 interface InlineTradeOfferPreviewPlayerProps {
   itemId: string;
   mediaUrl: string;
-  mediaType?: 'audio' | 'video';
+  mediaType?: MediaType;
   title?: string | null;
   initialDuration?: number | null;
   activePreviewId: string | null;

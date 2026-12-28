@@ -158,6 +158,71 @@ export const crewService = {
     return counts;
   },
 
+  async fetchCrewMembers(crewId: string): Promise<ProfileSummary[]> {
+    const supabase = getSupabaseClient();
+    const results: ProfileSummary[] = [];
+    const seen = new Set<string>();
+
+    const pushRow = (p: ProfileSummary) => {
+      const key = profileKey(p.id, p.provider ?? 'google');
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push(p);
+    };
+
+    try {
+      const {data: memberships, error: memErr} = await supabase
+        .from('crew_memberships')
+        .select('user_id, provider')
+        .eq('crew_id', crewId)
+        .limit(100);
+
+      if (!memErr && Array.isArray(memberships) && memberships.length > 0) {
+        const userIds = Array.from(
+          new Set((memberships as Array<{user_id: string; provider?: string}>).map((m) => m.user_id)),
+        );
+        const {data: profilesData} = await supabase
+          .from('profiles')
+          .select('id, provider, username, display_name, avatar_url, is_owner')
+          .in('id', userIds);
+
+        const validKeys = new Set(
+          (memberships as Array<{user_id: string; provider?: string}>).map((m) =>
+            profileKey(m.user_id, m.provider ?? 'google'),
+          ),
+        );
+        for (const p of (profilesData as ProfileSummary[] | null) ?? []) {
+          if (validKeys.has(profileKey(p.id, p.provider ?? 'google'))) {
+            pushRow(p);
+          }
+        }
+      }
+    } catch {
+      // Fallback below handles profiles.crew_id directly
+    }
+
+    if (results.length === 0) {
+      const {data: fallbackProfiles} = await supabase
+        .from('profiles')
+        .select('id, provider, username, display_name, avatar_url, is_owner')
+        .eq('crew_id', crewId)
+        .limit(100);
+
+      for (const p of (fallbackProfiles as ProfileSummary[] | null) ?? []) {
+        pushRow(p);
+      }
+    }
+
+    return results.sort((a, b) => {
+      if (Boolean(a.is_owner) !== Boolean(b.is_owner)) {
+        return a.is_owner ? -1 : 1;
+      }
+      const nameA = (a.display_name || a.username || '').toLowerCase();
+      const nameB = (b.display_name || b.username || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  },
+
   async joinCrew(params: {
     userId: string;
     provider: AuthProviderType;

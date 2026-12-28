@@ -35,7 +35,6 @@ import {
   type FormEvent,
   type MouseEvent,
 } from 'react';
-import {usePerformance} from '../../context/PerformanceContext';
 import {useToast} from '../../context/ToastContext';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
@@ -215,7 +214,6 @@ function SirenDeckCard({
   onBroadcastPause,
   onBroadcastSeek,
 }: SirenDeckCardProps) {
-  const {isLiteMode} = usePerformance();
   const prefersReducedMotion = useReducedMotion();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -344,7 +342,7 @@ function SirenDeckCard({
       }
     };
 
-    if (!deck.isPlaying || isLiteMode) {
+    if (!deck.isPlaying) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -376,7 +374,7 @@ function SirenDeckCard({
         rafRef.current = null;
       }
     };
-  }, [deck.isPlaying, deck.duration, isLiteMode]);
+  }, [deck.isPlaying, deck.duration]);
 
   useEffect(() => {
     return () => {
@@ -602,19 +600,7 @@ function SirenDeckCard({
               onDurationChange(deckId, d);
             }
           }}
-          onTimeUpdate={(e) => {
-            if (!isLiteMode) return;
-            const audioEl = e.currentTarget;
-            const dur =
-              Number.isFinite(audioEl.duration) && audioEl.duration > 0
-                ? audioEl.duration
-                : deck.duration;
-            const pct = dur > 0 ? Math.min(100, Math.max(0, (audioEl.currentTime / dur) * 100)) : 0;
-            if (fillRef.current) fillRef.current.style.width = `${pct}%`;
-            if (clockRef.current) {
-              clockRef.current.textContent = `${formatAudioTime(audioEl.currentTime)} / ${formatAudioTime(dur)}`;
-            }
-          }}
+          onTimeUpdate={() => undefined}
           onPlay={() => onPlayStateChange(deckId, true)}
           onPause={() => onPlayStateChange(deckId, false)}
           onEnded={() => onPlayStateChange(deckId, false)}
@@ -715,9 +701,7 @@ function SirenDeckCard({
               >
                 <div
                   ref={fillRef}
-                  className={`h-full w-0 rounded-full bg-[var(--aftloz-accent)] ${
-                    isLiteMode ? 'transition-[width] duration-150 ease-linear' : 'transition-none'
-                  }`}
+                  className="h-full w-0 rounded-full bg-[var(--aftloz-accent)] transition-none"
                 />
               </div>
 
@@ -867,7 +851,6 @@ export function SirenBattlesView({
   onOpenSignIn,
 }: SirenBattlesViewProps) {
   const prefersReducedMotion = useReducedMotion();
-  const {isLiteMode} = usePerformance();
   const {showError, showSuccess} = useToast();
 
   const isOwner = profile?.is_owner === true;
@@ -1535,7 +1518,7 @@ export function SirenBattlesView({
           <div className="relative mx-auto flex max-w-md flex-col items-center">
             {/* Pulsing Studio Audio Icon */}
             <div className="relative mb-5 flex h-16 w-16 items-center justify-center">
-              {!prefersReducedMotion && !isLiteMode ? (
+              {!prefersReducedMotion ? (
                 <span
                   aria-hidden="true"
                   className="absolute inset-0 animate-ping rounded-2xl border border-[var(--aftloz-accent)]/40 bg-[var(--aftloz-accent)]/10 [animation-duration:2.6s]"

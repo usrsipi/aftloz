@@ -1,8 +1,9 @@
-import {AlertCircle, Radio, X} from 'lucide-react';
+import {AlertCircle, X} from 'lucide-react';
 import {motion, useReducedMotion} from 'motion/react';
 import {useEffect, useState} from 'react';
 import {useToast} from '../../context/ToastContext';
 import {authService, type OAuthProvider} from '../../services/authService';
+import {AftlozLogo} from '../layout/AftlozLogo';
 
 interface SignInModalProps {
   isOpen: boolean;
@@ -87,9 +88,7 @@ export function SignInModal({
 
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]">
-              <Radio className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <AftlozLogo size="md" className="shrink-0" />
             <div>
               <h2
                 id="signin-modal-title"

@@ -402,7 +402,7 @@ export const trackFormSchema = z.object({
     .trim()
     .min(1, 'Select a genre or choose Skip (Undetermined).')
     .max(40, 'Genre cannot exceed 40 characters.'),
-  mediaType: z.enum(['audio', 'video']),
+  mediaType: z.enum(['audio', 'video', 'youtube', 'spotify', 'tiktok']),
   rightsConfirmed: z.literal(true, {
     message: 'Confirm that you have rights to share this demo.',
   }),

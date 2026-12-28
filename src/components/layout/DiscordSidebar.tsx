@@ -19,6 +19,7 @@ import {getDisplayName, getHandleTag} from '../../lib/profileDisplay';
 import type {AppRoute} from '../../lib/routing';
 import type {AuthProviderType, Profile} from '../../types/database';
 import {AftlozLogo} from './AftlozLogo';
+import {PWAInstallButton} from '../pwa/PWAInstallButton';
 import {ProviderBadge} from './ProviderBadge';
 import {UserAvatar} from './UserAvatar';
 
@@ -291,6 +292,7 @@ export function DiscordSidebar({
 
       {/* Muted Footer Links */}
       <div className="space-y-0.5 border-t border-zinc-200/70 px-3 py-2 dark:border-white/[0.07]">
+        <PWAInstallButton variant="footer" />
         <button
           type="button"
           onClick={() => {

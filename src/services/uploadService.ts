@@ -1,5 +1,6 @@
 import {apiLogger} from '../lib/logger';
 import {getSupabaseClient} from '../lib/supabase';
+import type {MediaType} from '../types/database';
 import {
   MAX_MEDIA_SIZE_BYTES,
   cloudinaryResponseSchema,
@@ -58,7 +59,7 @@ export const uploadService = {
 
   async extractDurationSeconds(
     file: File,
-    kind: 'audio' | 'video' = 'audio',
+    kind: MediaType = 'audio',
   ): Promise<number | null> {
     const endTimer = apiLogger.startTimer('Upload', `extractDurationSeconds:${kind}`, {
       fileName: file.name,

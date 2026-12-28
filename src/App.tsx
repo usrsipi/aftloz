@@ -4,8 +4,8 @@ import {OnboardingModal} from './components/auth/OnboardingModal';
 import {SuspendedScreen} from './components/auth/SuspendedScreen';
 import {BassLoaderScreen} from './components/layout/BassLoaderScreen';
 import {MissingEnvScreen} from './components/layout/MissingEnvScreen';
+import {OfflineIndicator} from './components/pwa/OfflineIndicator';
 import {AudioPlayerProvider} from './context/AudioPlayerContext';
-import {PerformanceProvider} from './context/PerformanceContext';
 import {SavedTracksProvider} from './context/SavedTracksContext';
 import {ThemeProvider} from './context/ThemeContext';
 import {ToastProvider, useToast} from './context/ToastContext';
@@ -28,6 +28,7 @@ function AFTLOZShell() {
   const [initializing, setInitializing] = useState(true);
   const [sessionReady, setSessionReady] = useState(!isSupabaseConfigured);
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [resolvedProfileKey, setResolvedProfileKey] = useState<string | null>(null);
 
   const hasBootedOnceRef = useRef(false);
   const loadedIdentityKeyRef = useRef<string | null>(null);
@@ -135,6 +136,7 @@ function AFTLOZShell() {
 
           loadedIdentityKeyRef.current = cacheKey;
           setProfile(fetched);
+          setResolvedProfileKey(cacheKey);
         } catch (err) {
           if (!isSilent) {
             showError('Profile load failed', err);
@@ -191,6 +193,7 @@ function AFTLOZShell() {
         recordedStreakKeyRef.current = null;
         setSession(null);
         setProfile(null);
+        setResolvedProfileKey(null);
         setRoute((curr) =>
           curr.kind === 'owner' || curr.kind === 'profile' || curr.kind === 'messages'
             ? {kind: 'home'}
@@ -251,6 +254,7 @@ function AFTLOZShell() {
     recordedStreakKeyRef.current = null;
     setSession(null);
     setProfile(null);
+    setResolvedProfileKey(null);
     navigate({kind: 'home'});
   };
 
@@ -260,6 +264,7 @@ function AFTLOZShell() {
     recordedStreakKeyRef.current = null;
     setSession(null);
     setProfile(null);
+    setResolvedProfileKey(null);
     navigate({kind: 'home'});
   };
 
@@ -272,11 +277,25 @@ function AFTLOZShell() {
     (/[?&](code|error)=/.test(window.location.search) ||
       /#.*(access_token|error)=/.test(window.location.hash));
 
-  if (!hasBootedOnceRef.current && isOAuthCallbackInUrl && initializing) {
+  const activeIdentityKey = session?.user
+    ? `${session.user.id}:${authService.getAuthIdentity(session.user).provider}`
+    : null;
+
+  if (
+    (!hasBootedOnceRef.current && isOAuthCallbackInUrl && initializing) ||
+    (activeIdentityKey !== null &&
+      (loadingProfile || resolvedProfileKey !== activeIdentityKey))
+  ) {
     return <BassLoaderScreen />;
   }
 
-  if (session?.user && !loadingProfile && (!profile || !profile.username)) {
+  if (
+    session?.user &&
+    activeIdentityKey !== null &&
+    resolvedProfileKey === activeIdentityKey &&
+    !loadingProfile &&
+    (!profile || !profile.username)
+  ) {
     return (
       <OnboardingModal
         user={session.user}
@@ -320,16 +339,15 @@ function AFTLOZShell() {
 
 export default function App() {
   return (
-    <PerformanceProvider>
-      <ThemeProvider>
-        <ToastProvider>
-          <SavedTracksProvider>
-            <AudioPlayerProvider>
-              <AFTLOZShell />
-            </AudioPlayerProvider>
-          </SavedTracksProvider>
-        </ToastProvider>
-      </ThemeProvider>
-    </PerformanceProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <SavedTracksProvider>
+          <AudioPlayerProvider>
+            <OfflineIndicator />
+            <AFTLOZShell />
+          </AudioPlayerProvider>
+        </SavedTracksProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
