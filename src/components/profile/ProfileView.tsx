@@ -57,6 +57,7 @@ interface ProfileViewProps {
   onDeleteTrack: (trackId: string) => Promise<void>;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onRequestTrade?: () => void;
   onModerateUser?: (target: Profile) => void;
   onNavigateToProfile?: (username: string) => void;
   onRequireSignIn?: (reason: string) => void;
@@ -81,6 +82,7 @@ export function ProfileView({
   onDeleteTrack,
   onSuggestGenre,
   onOfferTrade,
+  onRequestTrade,
   onModerateUser,
   onNavigateToProfile,
   onRequireSignIn,
@@ -479,6 +481,26 @@ export function ProfileView({
     });
   };
 
+  const handleRequestTrade = () => {
+    if (!currentUser || !currentProvider) {
+      onRequireSignIn?.('Sign in to send a trade offer.');
+      return;
+    }
+    if (onRequestTrade) {
+      onRequestTrade();
+      return;
+    }
+    const tradeableTrack = tracks.find((t) => t.media_type !== 'spotify');
+    if (tradeableTrack && onOfferTrade) {
+      onOfferTrade(tradeableTrack);
+    } else {
+      showError(
+        'No demos posted yet',
+        'Send a message to ask them to drop a demo or post a Want List bounty first.',
+      );
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <motion.section
@@ -508,6 +530,7 @@ export function ProfileView({
           onAcceptFriendRequest={handleAcceptFriendRequest}
           onRemoveOrDeclineFriend={handleRemoveOrDeclineFriend}
           onOpenDM={handleOpenDM}
+          onRequestTrade={!isOwnProfile ? handleRequestTrade : undefined}
           onModerateUser={
             onModerateUser ? () => onModerateUser(profile) : undefined
           }

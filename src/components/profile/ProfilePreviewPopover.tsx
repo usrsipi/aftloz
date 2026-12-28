@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Check,
   Clock,
   Crown,
@@ -476,6 +477,32 @@ export function ProfilePreviewPopover() {
                     <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Friends</span>
                   </span>
+                ) : null}
+
+                {ctx.onRequestTradeWithProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetSummary: ProfileSummary = {
+                        id: resolvedProfile.id,
+                        provider: targetProvider,
+                        username: resolvedProfile.username,
+                        display_name: resolvedProfile.display_name,
+                        avatar_url: resolvedProfile.avatar_url,
+                        is_owner: resolvedProfile.is_owner,
+                        discord_accent_color: resolvedProfile.discord_accent_color,
+                      };
+                      ctx.closePopover();
+                      ctx.onRequestTradeWithProfile?.(targetSummary);
+                    }}
+                    className="flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:bg-white/[0.08]"
+                  >
+                    <ArrowLeftRight
+                      className="aftloz-accent-text h-3.5 w-3.5"
+                      aria-hidden="true"
+                    />
+                    <span>Trade</span>
+                  </button>
                 ) : null}
               </div>
             ) : null}

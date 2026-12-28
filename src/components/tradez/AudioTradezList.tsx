@@ -91,15 +91,32 @@ export function AudioTradezList({
   const labelPlural =
     mediaFilter === 'video'
       ? 'Video Demos'
-      : mediaFilter === 'audio'
-        ? 'Audio Demos'
-        : 'Demos';
+      : mediaFilter === 'youtube'
+        ? 'YouTube Drops'
+        : mediaFilter === 'spotify'
+          ? 'Spotify Shares'
+          : mediaFilter === 'tiktok'
+            ? 'TikTok Clips'
+            : mediaFilter === 'audio'
+              ? 'Audio Demos'
+              : 'Demos';
   const labelSingular =
     mediaFilter === 'video'
       ? 'Video Demo'
-      : mediaFilter === 'audio'
-        ? 'Audio Demo'
-        : 'Demo';
+      : mediaFilter === 'youtube'
+        ? 'YouTube Drop'
+        : mediaFilter === 'spotify'
+          ? 'Spotify Share'
+          : mediaFilter === 'tiktok'
+            ? 'TikTok Clip'
+            : mediaFilter === 'audio'
+              ? 'Audio Demo'
+              : 'Demo';
+  const isVisualMediaTab =
+    mediaFilter === 'video' ||
+    mediaFilter === 'youtube' ||
+    mediaFilter === 'spotify' ||
+    mediaFilter === 'tiktok';
 
   if (loading) {
     return <FeedSkeletonList count={3} />;
@@ -157,7 +174,9 @@ export function AudioTradezList({
       <div
         className={
           viewMode === 'grid'
-            ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+            ? isVisualMediaTab
+              ? 'grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4'
+              : 'grid grid-cols-1 gap-4 md:grid-cols-2'
             : viewMode === 'compact'
               ? 'space-y-2'
               : 'space-y-4'

@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Camera,
   Check,
   Clock,
@@ -50,6 +51,7 @@ interface ProfileHeroProps {
   onAcceptFriendRequest?: () => Promise<void>;
   onRemoveOrDeclineFriend?: () => Promise<void>;
   onOpenDM?: () => void;
+  onRequestTrade?: () => void;
   onModerateUser?: () => void;
   onBannerSelect: (e: ChangeEvent<HTMLInputElement>) => void;
   onRemoveBanner: () => Promise<void>;
@@ -123,6 +125,7 @@ export function ProfileHero({
   onAcceptFriendRequest,
   onRemoveOrDeclineFriend,
   onOpenDM,
+  onRequestTrade,
   onModerateUser,
   onBannerSelect,
   onRemoveBanner,
@@ -463,6 +466,17 @@ export function ProfileHero({
                       <UserCheck className="h-3.5 w-3.5" />
                     )}
                     <span>Friends</span>
+                  </button>
+                ) : null}
+
+                {onRequestTrade ? (
+                  <button
+                    type="button"
+                    onClick={onRequestTrade}
+                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-100 dark:hover:bg-white/[0.07] whitespace-nowrap shrink-0"
+                  >
+                    <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5" />
+                    <span>Trade</span>
                   </button>
                 ) : null}
 

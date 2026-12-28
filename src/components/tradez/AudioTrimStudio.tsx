@@ -6,6 +6,8 @@ import {
   Play,
   Scissors,
   Square,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   useCallback,
@@ -23,6 +25,7 @@ import {
   type DecodedAudioForTrim,
 } from '../../lib/audioTrimmer';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
+import {normalizePeaks} from '../../lib/waveformPeaks';
 
 interface AudioTrimStudioProps {
   file: File;
@@ -32,6 +35,7 @@ interface AudioTrimStudioProps {
     trimmedFile: File,
     durationSeconds: number,
     originalFilename: string,
+    trimmedPeaks?: number[],
   ) => void;
   onCancel: () => void;
 }
@@ -71,6 +75,8 @@ export function AudioTrimStudio({
   // Single-source integer-second trim state so Start + Cut Length === End always holds cleanly
   const [startSec, setStartSec] = useState(0);
   const [clipLengthSec, setClipLengthSec] = useState(MAX_TRIM_SECONDS);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [zoomLevel, setZoomLevel] = useState<1 | 2 | 4 | 8>(1);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [playheadSec, setPlayheadSec] = useState<number | null>(null);
   const [encoding, setEncoding] = useState(false);
@@ -112,6 +118,7 @@ export function AudioTrimStudio({
         const totalWholeSec = Math.max(1, Math.floor(res.duration));
         setStartSec(0);
         setClipLengthSec(Math.min(MAX_TRIM_SECONDS, totalWholeSec));
+        setZoomLevel(1);
       })
       .catch((err) => {
         if (!active) return;
@@ -363,7 +370,22 @@ export function AudioTrimStudio({
         file.name,
         (pct) => setEncodeProgress(pct),
       );
-      onConfirmTrim(res.file, exactDisplayLength || res.durationSeconds, file.name);
+      let trimmedPeaks: number[] | undefined;
+      if (decoded.peaks.length > 0 && decoded.duration > 0) {
+        const startRatio = Math.max(0, Math.min(1, safeStartSec / decoded.duration));
+        const endRatio = Math.max(startRatio + 0.01, Math.min(1, safeEndSec / decoded.duration));
+        const startIdx = Math.floor(startRatio * decoded.peaks.length);
+        const endIdx = Math.max(startIdx + 1, Math.ceil(endRatio * decoded.peaks.length));
+        const slice = decoded.peaks.slice(startIdx, endIdx);
+        const normalized = normalizePeaks(slice, 72);
+        if (normalized.length >= 16) trimmedPeaks = normalized;
+      }
+      onConfirmTrim(
+        res.file,
+        exactDisplayLength || res.durationSeconds,
+        file.name,
+        trimmedPeaks,
+      );
     } catch (err) {
       setEncodeError(
         err instanceof Error ? err.message : 'Could not slice audio segment.',
@@ -429,18 +451,72 @@ export function AudioTrimStudio({
         </div>
       ) : decoded ? (
         <>
-          {/* High-contrast Waveform Trimmer */}
+          {/* High-contrast Waveform Trimmer with Zoom & Scroll */}
           <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                {zoomLevel > 1 ? 'Scroll horizontally to pan waveform' : 'Drag handles or click to preview'}
+              </span>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50 p-0.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
+                <button
+                  type="button"
+                  disabled={zoomLevel === 1}
+                  onClick={() => {
+                    const levels: Array<1 | 2 | 4 | 8> = [1, 2, 4, 8];
+                    const idx = levels.indexOf(zoomLevel);
+                    if (idx > 0) setZoomLevel(levels[idx - 1]);
+                  }}
+                  aria-label="Zoom out waveform"
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-200/70 disabled:opacity-35 dark:text-zinc-300 dark:hover:bg-white/[0.08]"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <span className="min-w-[2.25rem] text-center font-mono text-[10px] font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+                  {zoomLevel}x
+                </span>
+                <button
+                  type="button"
+                  disabled={zoomLevel === 8}
+                  onClick={() => {
+                    const levels: Array<1 | 2 | 4 | 8> = [1, 2, 4, 8];
+                    const idx = levels.indexOf(zoomLevel);
+                    if (idx < levels.length - 1) {
+                      const nextZoom = levels[idx + 1];
+                      setZoomLevel(nextZoom);
+                      window.requestAnimationFrame(() => {
+                        const scroller = scrollContainerRef.current;
+                        if (!scroller || durationInt <= 0) return;
+                        const centerRatio = (safeStartSec + safeEndSec) / 2 / durationInt;
+                        scroller.scrollLeft = Math.max(
+                          0,
+                          scroller.scrollWidth * centerRatio - scroller.clientWidth / 2,
+                        );
+                      });
+                    }
+                  }}
+                  aria-label="Zoom in waveform"
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-200/70 disabled:opacity-35 dark:text-zinc-300 dark:hover:bg-white/[0.08]"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
             <div
-              ref={trackRef}
-              onPointerDown={(e) => beginDrag('scrub', e)}
-              onPointerMove={moveDrag}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
-              className="relative flex h-28 w-full cursor-pointer touch-none select-none items-center overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50 px-1.5 dark:border-white/[0.07] dark:bg-[#09090B]"
+              ref={scrollContainerRef}
+              className="w-full overflow-x-auto rounded-xl border border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[#09090B]"
             >
-              {/* Crisp high-contrast vertical waveform bars */}
-              <div className="pointer-events-none flex h-full w-full items-center gap-[1.5px]">
+              <div
+                ref={trackRef}
+                onPointerDown={(e) => beginDrag('scrub', e)}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                style={{width: `${zoomLevel * 100}%`}}
+                className="relative flex h-28 min-w-full cursor-pointer touch-none select-none items-center overflow-hidden px-1.5"
+              >
+                {/* Crisp high-contrast vertical waveform bars */}
+                <div className="pointer-events-none flex h-full w-full items-center gap-[1.5px]">
                 {decoded.peaks.map((peak, idx) => {
                   const barPct = ((idx + 0.5) / decoded.peaks.length) * 100;
                   const inside = barPct >= leftPct && barPct <= rightPct;
@@ -542,6 +618,7 @@ export function AudioTrimStudio({
                   />
                 </span>
               </button>
+              </div>
             </div>
 
             {/* Clean Synchronized Timestamp Readouts */}

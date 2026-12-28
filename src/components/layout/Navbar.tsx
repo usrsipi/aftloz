@@ -4,7 +4,6 @@ import {
   Home,
   LogIn,
   Menu,
-  MessageCircle,
   Music2,
   PanelLeft,
   Plus,
@@ -59,7 +58,6 @@ export function Navbar({
   onlineCount,
   notifications,
   unreadNotificationsCount,
-  unreadDmsCount,
   ongoingDisputesCount = 0,
   onToggleDesktopPanel,
   onToggleMembers,
@@ -67,7 +65,6 @@ export function Navbar({
   onNavigate,
   onOpenDrop,
   onOpenProfile,
-  onOpenDMs,
   onOpenQuickSearch,
   onOpenSignIn,
   onMarkNotificationRead,
@@ -151,7 +148,7 @@ export function Navbar({
               type="button"
               onClick={onOpenQuickSearch}
               title="Search (⌘K)"
-              className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-2 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 sm:px-2.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#a1a1aa] dark:hover:border-white/[0.14] dark:hover:text-zinc-100"
+              className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-white/70 px-2 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 sm:px-2.5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#a1a1aa] dark:hover:border-white/[0.14] dark:hover:bg-white/10 dark:hover:text-zinc-100"
             >
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="sr-only lg:hidden">Search</span>
@@ -192,31 +189,6 @@ export function Navbar({
               onOpenSignIn('Sign in with Discord or Google to view notifications.')
             }
           />
-
-          <motion.button
-            type="button"
-            whileTap={{scale: 0.95}}
-            onClick={() => {
-              if (!isSignedIn) {
-                onOpenSignIn('Sign in with Discord or Google to send direct messages.');
-                return;
-              }
-              onOpenDMs();
-            }}
-            aria-label={`Direct Messages${unreadDmsCount > 0 ? ` (${unreadDmsCount} unread)` : ''}`}
-            className={`relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border transition-colors ${
-              route.kind === 'messages'
-                ? 'aftloz-accent-soft'
-                : 'border-zinc-200/80 bg-white/70 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.12]'
-            }`}
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            {unreadDmsCount > 0 ? (
-              <span className="aftloz-accent-bg absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
-                {unreadDmsCount > 99 ? '99+' : unreadDmsCount}
-              </span>
-            ) : null}
-          </motion.button>
 
           {/* Members / Lobby Toggle Button */}
           <motion.button

@@ -22,18 +22,23 @@ export function CrewInlineBadge({
         <img
           src={safeLogo}
           alt=""
-          width={14}
-          height={14}
+          width={16}
+          height={16}
           loading="lazy"
           decoding="async"
-          className="h-3.5 w-3.5 shrink-0 rounded-[3px] object-cover"
+          className="h-4 w-4 shrink-0 rounded-[4px] border border-white/[0.1] object-cover"
         />
       ) : (
-        <ShieldCheck className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden="true" />
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-zinc-200/80 text-zinc-700 dark:bg-white/[0.08] dark:text-zinc-200">
+          <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+        </span>
       )}
-      <span className="truncate max-w-[96px]">{crew.crew_name}</span>
+      <span className="max-w-[104px] truncate font-semibold tracking-tight">{crew.crew_name}</span>
     </>
   );
+
+  const badgeClass =
+    'inline-flex max-w-[136px] shrink-0 items-center gap-1.5 rounded-md border border-zinc-200/90 bg-zinc-100/85 py-0.5 pl-0.5 pr-2 text-[10.5px] leading-none text-zinc-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] dark:border-white/[0.11] dark:bg-white/[0.055] dark:text-zinc-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]';
 
   if (onClick) {
     return (
@@ -44,7 +49,7 @@ export function CrewInlineBadge({
           onClick();
         }}
         title={`Crew: ${crew.crew_name}`}
-        className={`inline-flex max-w-[120px] items-center gap-1 rounded-md border border-zinc-200/80 bg-zinc-100/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 transition-colors hover:border-zinc-300 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/[0.16] dark:hover:text-white ${className}`}
+        className={`${badgeClass} transition-colors hover:border-zinc-300 hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:border-white/[0.22] dark:hover:bg-white/[0.09] dark:hover:text-white ${className}`}
       >
         {inner}
       </button>
@@ -54,7 +59,7 @@ export function CrewInlineBadge({
   return (
     <span
       title={`Crew: ${crew.crew_name}`}
-      className={`inline-flex max-w-[120px] items-center gap-1 rounded-md border border-zinc-200/80 bg-zinc-100/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300 ${className}`}
+      className={`${badgeClass} ${className}`}
     >
       {inner}
     </span>

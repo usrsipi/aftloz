@@ -58,6 +58,15 @@ export function parsePathname(pathname: string): AppRoute {
   if (lower === 'videos' || lower === 'video' || lower === 'video-demos') {
     return {kind: 'tradez', mediaTab: 'video'};
   }
+  if (lower === 'youtube' || lower === 'yt') {
+    return {kind: 'tradez', mediaTab: 'youtube'};
+  }
+  if (lower === 'spotify') {
+    return {kind: 'tradez', mediaTab: 'spotify'};
+  }
+  if (lower === 'tiktok') {
+    return {kind: 'tradez', mediaTab: 'tiktok'};
+  }
   if (lower === 'trades' || lower === 'trade') return {kind: 'trades', initialSubTab: 'trades'};
   if (lower === 'want-list' || lower === 'bounties') {
     return {kind: 'trades', initialSubTab: 'bounties'};
@@ -109,6 +118,9 @@ export function buildPathForRoute(route: AppRoute): string {
     case 'tradez':
       if (route.mediaTab === 'video') return '/videos';
       if (route.mediaTab === 'audio') return '/audio';
+      if (route.mediaTab === 'youtube') return '/youtube';
+      if (route.mediaTab === 'spotify') return '/spotify';
+      if (route.mediaTab === 'tiktok') return '/tiktok';
       return '/tradez';
     case 'trades':
       if (route.initialSubTab === 'bounties') return '/want-list';

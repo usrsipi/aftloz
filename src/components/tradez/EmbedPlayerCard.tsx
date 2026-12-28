@@ -1,6 +1,5 @@
-import {ExternalLink, ListMusic, Play, Radio, Tv2} from 'lucide-react';
+import {ExternalLink, ListMusic, Radio, Tv2} from 'lucide-react';
 import {useMemo} from 'react';
-import {useAudioPlayer} from '../../context/AudioPlayerContext';
 import {parseExternalEmbedUrl} from '../../lib/embedMedia';
 
 interface EmbedPlayerCardProps {
@@ -10,13 +9,15 @@ interface EmbedPlayerCardProps {
   compact?: boolean;
 }
 
+/**
+ * Renders the official/native YouTube, YouTube Music, Spotify, or TikTok embed player.
+ * Never autoplays on load. Compact cards show a clean minimal link card to stay fast in dense grids.
+ */
 export function EmbedPlayerCard({
-  trackId,
   url,
   title,
   compact = false,
 }: EmbedPlayerCardProps) {
-  const {activeEmbedId, requestEmbedPlay, clearActiveEmbed} = useAudioPlayer();
   const parsed = useMemo(() => parseExternalEmbedUrl(url), [url]);
 
   if (!parsed) {
@@ -27,152 +28,89 @@ export function EmbedPlayerCard({
     );
   }
 
-  const isExpanded = activeEmbedId === trackId;
+  const providerBadgeText = parsed.providerLabel;
+  const isSpotify = parsed.provider === 'spotify';
+  const isTikTok = parsed.provider === 'tiktok';
 
-  const providerBadgeText =
-    parsed.provider === 'youtube'
-      ? parsed.isPlaylist
-        ? 'YouTube Playlist'
-        : 'YouTube'
-      : parsed.provider === 'spotify'
-        ? parsed.providerLabel
-        : 'TikTok';
-
-  const handleActivate = () => {
-    requestEmbedPlay(trackId);
-  };
-
-  if (isExpanded) {
-    const isSpotify = parsed.provider === 'spotify';
-    const isTikTok = parsed.provider === 'tiktok';
-    const frameHeightClass = isSpotify
-      ? parsed.isPlaylist
-        ? 'h-[352px]'
-        : 'h-[152px]'
-      : isTikTok
-        ? 'h-[480px] max-w-[340px] mx-auto'
-        : 'aspect-video w-full';
+  if (compact) {
+    const Icon = parsed.isPlaylist
+      ? ListMusic
+      : isSpotify
+        ? Radio
+        : Tv2;
 
     return (
-      <div className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.08]">
-        <div className={`relative w-full bg-[#09090B] ${frameHeightClass}`}>
-          <iframe
-            src={parsed.embedUrl}
-            title={`${title} (${providerBadgeText})`}
-            className="h-full w-full border-0"
-            loading="lazy"
-            referrerPolicy="strict-origin-when-cross-origin"
-            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0F] px-3 py-1.5 text-[11px] text-zinc-400">
-          <span className="truncate font-mono">{providerBadgeText}</span>
-          <div className="flex shrink-0 items-center gap-3">
-            <a
-              href={parsed.canonicalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 transition-colors hover:text-zinc-100"
-            >
-              <span>Open</span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              onClick={() => clearActiveEmbed(trackId)}
-              className="font-medium text-zinc-400 transition-colors hover:text-zinc-100"
-            >
-              Unload
-            </button>
+      <a
+        href={parsed.canonicalUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="group flex min-h-[56px] items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 transition-colors hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[#0B0B0F] dark:hover:border-white/[0.16]"
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          {parsed.thumbnailUrl ? (
+            <img
+              src={parsed.thumbnailUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-9 w-12 shrink-0 rounded-md object-cover"
+            />
+          ) : (
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-zinc-600 dark:border-white/[0.08] dark:bg-[#141418] dark:text-zinc-300">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              {title}
+            </p>
+            <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+              {providerBadgeText}
+            </p>
           </div>
         </div>
-      </div>
+        <ExternalLink
+          className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-zinc-900 dark:group-hover:text-white"
+          aria-hidden="true"
+        />
+      </a>
     );
   }
 
-  // Click-to-load dark studio facade (zero third-party iframe overhead on initial feed load)
-  const ProviderIcon = parsed.isPlaylist
-    ? ListMusic
-    : parsed.provider === 'spotify'
-      ? Radio
-      : Tv2;
+  const frameHeightClass = isSpotify
+    ? parsed.isPlaylist
+      ? 'h-[352px]'
+      : 'h-[152px]'
+    : isTikTok
+      ? 'mx-auto h-[520px] max-w-[340px]'
+      : 'aspect-video w-full';
 
   return (
-    <div
-      className={`group relative overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] transition-colors hover:border-zinc-300 dark:border-white/[0.07] dark:hover:border-white/[0.15] ${
-        compact ? 'min-h-[82px]' : ''
-      }`}
-    >
-      <button
-        type="button"
-        onClick={handleActivate}
-        aria-label={`Load and play ${title} on ${providerBadgeText}`}
-        className={`relative flex w-full text-left ${
-          parsed.thumbnailUrl && !compact
-            ? 'aspect-video max-h-[260px] items-center justify-center sm:max-h-[300px]'
-            : compact
-              ? 'min-h-[78px] items-center justify-between gap-3 px-3.5 py-3'
-              : 'min-h-[120px] items-center justify-between gap-4 px-5 py-5'
-        }`}
-      >
-        {parsed.thumbnailUrl && !compact ? (
-          <>
-            <img
-              src={parsed.thumbnailUrl}
-              alt={title}
-              loading="lazy"
-              decoding="async"
-              className="absolute inset-0 h-full w-full object-cover opacity-80 transition-transform duration-300 group-hover:scale-[1.02] group-hover:opacity-95"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/20"
-            />
-            <span className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-lg transition-transform group-hover:scale-105">
-              <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
-            </span>
-            <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex items-center justify-between gap-2 text-[11px] text-zinc-200">
-              <span className="font-mono font-medium">{providerBadgeText}</span>
-              <span className="text-zinc-300/90">Tap to load player</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex min-w-0 items-center gap-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#141418] text-zinc-200">
-                <ProviderIcon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-zinc-100">
-                  {title}
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-                  {providerBadgeText} · Tap to load player
-                </p>
-              </div>
-            </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.07] text-white transition-transform group-hover:scale-105 group-hover:bg-white/[0.14]">
-              <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
-            </span>
-          </>
-        )}
-      </button>
-
-      {!compact ? (
+    <div className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.08]">
+      <div className={`relative w-full bg-[#09090B] ${frameHeightClass}`}>
+        <iframe
+          src={parsed.embedUrl}
+          title={`${title} (${providerBadgeText})`}
+          className="h-full w-full border-0"
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
+          allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0F] px-3 py-1.5 text-[11px] text-zinc-400">
+        <span className="truncate font-mono">{providerBadgeText}</span>
         <a
           href={parsed.canonicalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          aria-label={`Open ${title} on ${providerBadgeText}`}
-          className="absolute right-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-md border border-white/10 bg-black/70 px-2 py-1 text-[10px] font-medium text-zinc-200 transition-colors hover:bg-black/90"
+          className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-300 transition-colors hover:text-white"
         >
           <span>Open</span>
-          <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
-      ) : null}
+      </div>
     </div>
   );
 }

@@ -236,6 +236,84 @@ export default {
       });
     }
 
+    if (url.pathname === '/api/oembed' && request.method === 'GET') {
+      if (!isAllowedSameOrigin(request)) {
+        return jsonResponse({valid: false, reason: 'Forbidden origin'}, 403);
+      }
+      const rawTarget = (url.searchParams.get('url') ?? '').trim();
+      let parsedTarget: URL;
+      try {
+        parsedTarget = new URL(rawTarget);
+      } catch {
+        return jsonResponse({valid: false, reason: 'Invalid URL format.'}, 422);
+      }
+      if (parsedTarget.protocol !== 'https:' || parsedTarget.username || parsedTarget.password) {
+        return jsonResponse({valid: false, reason: 'Only HTTPS links are supported.'}, 422);
+      }
+      const host = parsedTarget.hostname.toLowerCase();
+      let oembedUrl = '';
+      if (
+        host === 'youtube.com' ||
+        host === 'www.youtube.com' ||
+        host === 'm.youtube.com' ||
+        host === 'youtu.be' ||
+        host === 'music.youtube.com'
+      ) {
+        oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(parsedTarget.toString())}&format=json`;
+      } else if (host === 'open.spotify.com') {
+        oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(parsedTarget.toString())}`;
+      } else if (
+        host === 'tiktok.com' ||
+        host === 'www.tiktok.com' ||
+        host === 'm.tiktok.com'
+      ) {
+        oembedUrl = `https://www.tiktok.com/oembed?url=${encodeURIComponent(parsedTarget.toString())}`;
+      } else {
+        return jsonResponse({valid: false, reason: 'Unsupported provider.'}, 422);
+      }
+
+      try {
+        const upstream = await fetch(oembedUrl, {
+          headers: {Accept: 'application/json', 'User-Agent': 'AftlozLinkCheck/1.0'},
+        });
+        if (
+          upstream.status === 400 ||
+          upstream.status === 401 ||
+          upstream.status === 403 ||
+          upstream.status === 404
+        ) {
+          return jsonResponse(
+            {
+              valid: false,
+              reason:
+                'This link appears to be private, deleted, or unavailable to embed.',
+            },
+            422,
+          );
+        }
+        if (!upstream.ok) {
+          return jsonResponse({valid: true});
+        }
+        const data = (await upstream.json()) as {
+          title?: string;
+          author_name?: string;
+          thumbnail_url?: string;
+        };
+        return jsonResponse({
+          valid: true,
+          title: typeof data.title === 'string' ? data.title.slice(0, 120) : undefined,
+          authorName:
+            typeof data.author_name === 'string' ? data.author_name.slice(0, 80) : undefined,
+          thumbnailUrl:
+            typeof data.thumbnail_url === 'string' && data.thumbnail_url.startsWith('https://')
+              ? data.thumbnail_url
+              : null,
+        });
+      } catch {
+        return jsonResponse({valid: true});
+      }
+    }
+
     if (url.pathname.startsWith('/api/klipy/')) {
       return handleKlipyProxy(request, env, url);
     }

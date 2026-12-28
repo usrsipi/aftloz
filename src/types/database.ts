@@ -54,6 +54,15 @@ export interface Profile {
   created_at: string;
 }
 
+export type TradeRoomMediaType =
+  | 'audio'
+  | 'video'
+  | 'youtube'
+  | 'youtube_music'
+  | 'spotify'
+  | 'tiktok'
+  | 'link';
+
 export type ProfileSummary = Pick<
   Profile,
   | 'id'
@@ -67,6 +76,11 @@ export type ProfileSummary = Pick<
   | 'discord_accent_color'
   | 'crew_id'
   | 'crew'
+  | 'youtube_url'
+  | 'tiktok_url'
+  | 'instagram_url'
+  | 'discord_handle'
+  | 'roblox_url'
 >;
 
 export type MemberProfile = Pick<
@@ -180,6 +194,11 @@ export interface TrackWithDetails extends Track {
     | 'discord_accent_color'
     | 'crew_id'
     | 'crew'
+    | 'youtube_url'
+    | 'tiktok_url'
+    | 'instagram_url'
+    | 'discord_handle'
+    | 'roblox_url'
   > | null;
   reactions: ReactionCount[];
   comments: CommentWithProfile[];
@@ -473,10 +492,10 @@ export interface TradeRoomRecord {
   owner_cancel: boolean;
   owner_full_track_url?: string | null;
   owner_full_title?: string | null;
-  owner_full_media_type?: MediaType | null;
+  owner_full_media_type?: TradeRoomMediaType | null;
   requester_full_track_url?: string | null;
   requester_full_title?: string | null;
-  requester_full_media_type?: MediaType | null;
+  requester_full_media_type?: TradeRoomMediaType | null;
   owner_sample_duration_seconds?: number | null;
   requester_sample_duration_seconds?: number | null;
   owner_vault_duration_seconds?: number | null;
@@ -493,6 +512,9 @@ export interface TradeRoomRecord {
   counter_disputed_by_provider?: AuthProviderType | null;
   counter_dispute_reason?: string | null;
   counter_disputed_at?: string | null;
+  is_free_offer?: boolean;
+  deleted_by_owner?: boolean;
+  deleted_by_requester?: boolean;
   completed_at: string | null;
   expires_at: string | null;
   created_at: string;

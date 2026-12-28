@@ -15,6 +15,7 @@ interface SavedTracksContextValue {
   savedCount: number;
   isSaved: (trackId: string) => boolean;
   toggleSaved: (trackId: string) => boolean;
+  pruneMissingIds: (validIds: Set<string>) => void;
   clearSaved: () => void;
 }
 
@@ -60,6 +61,13 @@ export function SavedTracksProvider({children}: {children: ReactNode}) {
     return added;
   }, []);
 
+  const pruneMissingIds = useCallback((validIds: Set<string>) => {
+    setSavedIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, []);
+
   const clearSaved = useCallback(() => {
     setSavedIds([]);
   }, []);
@@ -70,9 +78,10 @@ export function SavedTracksProvider({children}: {children: ReactNode}) {
       savedCount: savedIds.length,
       isSaved,
       toggleSaved,
+      pruneMissingIds,
       clearSaved,
     }),
-    [savedIds, isSaved, toggleSaved, clearSaved],
+    [savedIds, isSaved, toggleSaved, pruneMissingIds, clearSaved],
   );
 
   return (
@@ -90,6 +99,7 @@ export function useSavedTracks(): SavedTracksContextValue {
       savedCount: 0,
       isSaved: () => false,
       toggleSaved: () => false,
+      pruneMissingIds: () => undefined,
       clearSaved: () => undefined,
     };
   }

@@ -23,9 +23,16 @@ import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} 
 import {useToast} from '../../context/ToastContext';
 import {applyVideoTrimTransform} from '../../lib/cloudinaryUrl';
 import {COVER_THEMES, getCoverThemeOption} from '../../lib/coverThemes';
-import {isEmbedMediaType, parseExternalEmbedUrl} from '../../lib/embedMedia';
+import {
+  isEmbedMediaType,
+  parseExternalEmbedUrl,
+  validateEmbedViaOEmbed,
+} from '../../lib/embedMedia';
 import {formatAudioTime, formatFileSize} from '../../lib/formatters';
-import {extractWaveformPeaksFromBlob} from '../../lib/waveformPeaks';
+import {
+  extractWaveformPeaksFromBlob,
+  setCachedWaveformPeaks,
+} from '../../lib/waveformPeaks';
 import {
   MAX_SNIPPET_SECONDS,
   MIN_SNIPPET_SECONDS,
@@ -136,6 +143,7 @@ export function DropMediaModal({
   } | null>(null);
   const [bgUploadState, setBgUploadState] = useState<BackgroundUploadState>('idle');
   const [uploadedAsset, setUploadedAsset] = useState<CloudinaryUploadResult | null>(null);
+  const [trimmedPeaks, setTrimmedPeaks] = useState<number[] | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
   const [copiedError, setCopiedError] = useState(false);
@@ -203,6 +211,7 @@ export function DropMediaModal({
     setVideoTrimDuration(null);
     setPendingVideoTrim(null);
     setUploadedAsset(null);
+    setTrimmedPeaks(null);
     setBgUploadState('idle');
     setUploadProgress(0);
     setActiveStep(null);
@@ -519,6 +528,17 @@ export function DropMediaModal({
         setActiveStep('checking');
         setUploadProgress(25);
 
+        const embedCheck = await validateEmbedViaOEmbed(parsedEmbed);
+        if (!embedCheck.valid) {
+          const msg =
+            embedCheck.reason ??
+            'This link appears private, deleted, or unavailable to embed.';
+          setFormError(msg);
+          setFailedStep('checking');
+          showError('Link unavailable', msg);
+          return;
+        }
+
         const freshCooldown = await tradezService.checkUploadCooldown(
           userId,
           provider,
@@ -640,9 +660,9 @@ export function DropMediaModal({
         return;
       }
 
-      // Extract real audio waveform peaks once at upload time before publishing
-      let waveformPeaks: number[] | null = null;
-      if (mediaType === 'audio') {
+      // Reuse exact peak slice from AudioTrimStudio when available; otherwise extract once
+      let waveformPeaks: number[] | null = mediaType === 'audio' ? trimmedPeaks : null;
+      if (mediaType === 'audio' && (!waveformPeaks || waveformPeaks.length < 16)) {
         setActiveStep('preparing');
         waveformPeaks = await extractWaveformPeaksFromBlob(selectedFile, 72).catch(
           () => null,
@@ -696,6 +716,10 @@ export function DropMediaModal({
         coverTheme,
         waveformPeaks,
       });
+
+      if (waveformPeaks && waveformPeaks.length >= 16) {
+        setCachedWaveformPeaks(createdTrack.id, waveformPeaks);
+      }
 
       if (pendingGenreRequest) {
         await genreService
@@ -846,11 +870,12 @@ export function DropMediaModal({
                 setCropSourceDuration(null);
               }
             }}
-            onConfirmTrim={(trimmedFile, trimmedDuration, origName) => {
+            onConfirmTrim={(trimmedFile, trimmedDuration, origName, peaks) => {
               setCropSourceFile(null);
               setCropSourceDuration(null);
               setSelectedFile(trimmedFile);
               setDetectedDuration(trimmedDuration);
+              setTrimmedPeaks(peaks ?? null);
               setPendingVideoTrim(null);
               setUploadedAsset(null);
               setBgUploadState('idle');
@@ -972,7 +997,7 @@ export function DropMediaModal({
                 )
               ) : (
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Supports tracks, videos, and playlists. Players stay unloaded until tapped.
+                  Live Feed is for demos & WIPs. Spotify shares post as simple listens without trade pressure. Private/deleted links are checked before publishing.
                 </p>
               )}
             </div>

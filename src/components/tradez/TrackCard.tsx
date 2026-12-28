@@ -5,9 +5,12 @@ import {
   Crown,
   Disc3,
   Film,
+  Gamepad2,
+  Instagram,
   Link2,
   MessageSquare,
   MoreHorizontal,
+  Music2,
   Pause,
   Pencil,
   Play,
@@ -16,6 +19,7 @@ import {
   ThumbsUp,
   Trash2,
   Tv2,
+  Youtube,
 } from 'lucide-react';
 import {motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -174,6 +178,26 @@ export function TrackCard({
   const likeCount = likeReaction?.count ?? 0;
   const safeCoverUrl = isSafeHttpUrl(track.cover_url) ? track.cover_url! : null;
   const coverThemeMeta = getCoverThemeOption(track.cover_theme);
+  const isSpotifyShare = track.media_type === 'spotify';
+
+  const socialLinks = useMemo(() => {
+    const p = track.profile;
+    if (!p) return [];
+    const items: Array<{key: string; label: string; href: string; kind: 'yt' | 'tt' | 'ig' | 'rb'}> = [];
+    if (isSafeHttpUrl(p.youtube_url)) {
+      items.push({key: 'yt', label: 'YouTube', href: p.youtube_url!, kind: 'yt'});
+    }
+    if (isSafeHttpUrl(p.tiktok_url)) {
+      items.push({key: 'tt', label: 'TikTok', href: p.tiktok_url!, kind: 'tt'});
+    }
+    if (isSafeHttpUrl(p.instagram_url)) {
+      items.push({key: 'ig', label: 'Instagram', href: p.instagram_url!, kind: 'ig'});
+    }
+    if (isSafeHttpUrl(p.roblox_url)) {
+      items.push({key: 'rb', label: 'Roblox', href: p.roblox_url!, kind: 'rb'});
+    }
+    return items;
+  }, [track.profile]);
 
   const hasOverflowActions = Boolean(
     canManagePost || (onSuggestGenre && isUndeterminedGenre),
@@ -404,7 +428,7 @@ export function TrackCard({
               )}
             </button>
 
-            {!isOwnPost && onOfferTrade ? (
+            {!isOwnPost && !isSpotifyShare && onOfferTrade ? (
               <button
                 type="button"
                 disabled={isTimedOut}
@@ -613,6 +637,33 @@ export function TrackCard({
               )}
 
               <CrewInlineBadge crew={track.profile?.crew} />
+
+              {socialLinks.length > 0 && viewMode !== 'grid' ? (
+                <span className="hidden items-center gap-1 sm:inline-flex">
+                  {socialLinks.map((s) => (
+                    <a
+                      key={s.key}
+                      href={s.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={s.label}
+                      aria-label={`${displayName} on ${s.label}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex h-5 w-5 items-center justify-center rounded text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
+                    >
+                      {s.kind === 'yt' ? (
+                        <Youtube className="h-3 w-3" aria-hidden="true" />
+                      ) : s.kind === 'tt' ? (
+                        <Music2 className="h-3 w-3" aria-hidden="true" />
+                      ) : s.kind === 'ig' ? (
+                        <Instagram className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Gamepad2 className="h-3 w-3" aria-hidden="true" />
+                      )}
+                    </a>
+                  ))}
+                </span>
+              ) : null}
 
               {authorRank.level > 1 && !isVipFounder ? (
                 <>
@@ -845,7 +896,7 @@ export function TrackCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!isOwnPost && onOfferTrade ? (
+            {!isOwnPost && !isSpotifyShare && onOfferTrade ? (
               <button
                 type="button"
                 disabled={isTimedOut}

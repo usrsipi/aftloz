@@ -28,6 +28,7 @@ interface PublicProfileViewProps {
   onEditTrack?: (track: TrackWithDetails) => void;
   onSuggestGenre?: (track: TrackWithDetails) => void;
   onOfferTrade?: (track: TrackWithDetails) => void;
+  onRequestTradeWithProfile?: (target: ProfileSummary) => void;
   onModerateUser?: (target: Profile) => void;
   onNavigateToProfile: (username: string) => void;
   onBackHome: () => void;
@@ -46,6 +47,7 @@ export function PublicProfileView({
   onEditTrack,
   onSuggestGenre,
   onOfferTrade,
+  onRequestTradeWithProfile,
   onModerateUser,
   onNavigateToProfile,
   onBackHome,
@@ -334,13 +336,40 @@ export function PublicProfileView({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl">
-        <div className="animate-pulse overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
-          <div className="aspect-[3/1] max-h-64 bg-zinc-200 dark:bg-zinc-800" />
-          <div className="space-y-3 p-6">
-            <div className="h-6 w-48 rounded bg-zinc-200 dark:bg-zinc-800" />
-            <div className="h-4 w-72 rounded bg-zinc-100 dark:bg-zinc-800/70" />
+      <div className="mx-auto w-full max-w-5xl space-y-5">
+        <div className="h-9 w-28 animate-pulse rounded-xl bg-zinc-200/70 dark:bg-white/[0.06]" />
+        <div className="w-full animate-pulse overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+          <div className="aspect-[3.4/1] w-full max-h-56 bg-zinc-200/80 dark:bg-white/[0.06]" />
+          <div className="px-5 pb-6 pt-4 sm:px-7">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex items-end gap-4">
+                <div className="-mt-11 h-16 w-16 shrink-0 rounded-full bg-zinc-300/80 ring-4 ring-white sm:-mt-12 sm:h-20 sm:w-20 dark:bg-zinc-800 dark:ring-[var(--aftloz-surface)]" />
+                <div className="space-y-2 pb-1">
+                  <div className="h-6 w-44 rounded-lg bg-zinc-200 dark:bg-white/[0.08]" />
+                  <div className="h-3.5 w-60 rounded bg-zinc-200/70 dark:bg-white/[0.05]" />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <div className="h-10 w-24 rounded-lg bg-zinc-200/70 dark:bg-white/[0.06]" />
+                <div className="h-10 w-24 rounded-lg bg-zinc-200/70 dark:bg-white/[0.06]" />
+                <div className="h-10 w-24 rounded-lg bg-zinc-200/70 dark:bg-white/[0.06]" />
+              </div>
+            </div>
+            <div className="mt-5 h-3.5 w-72 max-w-full rounded bg-zinc-200/60 dark:bg-white/[0.04]" />
+            <div className="mt-5 flex items-center justify-between border-t border-zinc-200/70 pt-4 dark:border-white/[0.06]">
+              <div className="h-3.5 w-64 rounded bg-zinc-200/60 dark:bg-white/[0.05]" />
+              <div className="h-2 w-24 rounded-full bg-zinc-200/70 dark:bg-white/[0.06]" />
+            </div>
           </div>
+        </div>
+        <div className="flex gap-4 border-b border-zinc-200/80 pb-3 dark:border-white/[0.07]">
+          <div className="h-8 w-20 animate-pulse rounded-lg bg-zinc-200/70 dark:bg-white/[0.06]" />
+          <div className="h-8 w-20 animate-pulse rounded-lg bg-zinc-200/60 dark:bg-white/[0.05]" />
+          <div className="h-8 w-20 animate-pulse rounded-lg bg-zinc-200/60 dark:bg-white/[0.05]" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="h-32 animate-pulse rounded-2xl border border-zinc-200/70 bg-white dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]" />
+          <div className="h-32 animate-pulse rounded-2xl border border-zinc-200/70 bg-white dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]" />
         </div>
       </div>
     );
@@ -439,6 +468,28 @@ export function PublicProfileView({
         onDeleteTrack={handleDeleteTrack}
         onSuggestGenre={onSuggestGenre}
         onOfferTrade={onOfferTrade}
+        onRequestTrade={
+          onRequestTradeWithProfile && targetProfile
+            ? () => {
+                const tradeableTrack = tracks.find(
+                  (t) => t.media_type !== 'spotify',
+                );
+                if (tradeableTrack && onOfferTrade) {
+                  onOfferTrade(tradeableTrack);
+                } else {
+                  onRequestTradeWithProfile({
+                    id: targetProfile.id,
+                    provider: (targetProfile.provider ?? 'google') as AuthProviderType,
+                    username: targetProfile.username,
+                    display_name: targetProfile.display_name,
+                    avatar_url: targetProfile.avatar_url,
+                    is_owner: targetProfile.is_owner,
+                    discord_accent_color: targetProfile.discord_accent_color,
+                  });
+                }
+              }
+            : undefined
+        }
         onModerateUser={onModerateUser}
         onNavigateToProfile={onNavigateToProfile}
         onRequireSignIn={onRequireSignIn}

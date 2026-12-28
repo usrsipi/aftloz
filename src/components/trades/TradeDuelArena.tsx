@@ -4,12 +4,11 @@ import {
   ArrowLeftRight,
   Check,
   CheckCircle2,
-  ChevronDown,
-  Clock,
   Download,
   Eye,
   FileAudio,
   FileVideo,
+  Gift,
   Handshake,
   Loader2,
   Lock,
@@ -19,7 +18,6 @@ import {
   Send,
   Share2,
   ShieldCheck,
-  Sliders,
   Tag,
   Unlock,
   UploadCloud,
@@ -74,10 +72,6 @@ import {SuggestGenreModal} from '../tradez/SuggestGenreModal';
 import {VideoSnippetPlayer} from '../tradez/VideoSnippetPlayer';
 import {VideoTrimStudio} from '../tradez/VideoTrimStudio';
 import {WaveformPlayer} from '../tradez/WaveformPlayer';
-import {
-  ThreeBandIsolator,
-  type IsolatorTrackSource,
-} from '../audio/ThreeBandIsolator';
 import {VerifyVaultPlayer} from './VerifyVaultPlayer';
 
 interface TradeDuelArenaProps {
@@ -99,27 +93,6 @@ const QUICK_CHAT_CHIPS = [
   'Swap?',
   'Send Another',
 ] as const;
-
-function formatCountdown(
-  expiresAtIso: string | null,
-  nowMs: number,
-): {label: string; urgency: 'critical' | 'warning' | 'normal'} | null {
-  if (!expiresAtIso) return null;
-  const diffMs = new Date(expiresAtIso).getTime() - nowMs;
-  if (!Number.isFinite(diffMs)) return null;
-  if (diffMs <= 0) return {label: 'Expiring shortly', urgency: 'critical'};
-  const totalSec = Math.floor(diffMs / 1000);
-  const hrs = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  const label =
-    hrs > 0
-      ? `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`
-      : `${mins}m ${String(secs).padStart(2, '0')}s`;
-  const urgency =
-    totalSec < 60 ? 'critical' : totalSec < 300 ? 'warning' : 'normal';
-  return {label, urgency};
-}
 
 function detectMediaType(file: File): MediaType | null {
   const mime = (file.type ?? '').trim().toLowerCase();
@@ -159,10 +132,10 @@ export function TradeDuelArena({
   onTradeCompleted,
 }: TradeDuelArenaProps) {
   const {activeThemeMeta} = useTheme();
-  const {showError, showSuccess, upsertProgressToast, dismissToast} = useToast();
+  const {showError, showSuccess} = useToast();
 
   const [room, setRoom] = useState<TradeRoomWithDetails>(initialRoom);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [partnerInRoom, setPartnerInRoom] = useState(false);
   const [mobilePane, setMobilePane] = useState<'stage' | 'chat'>('stage');
   const [seenMessageCount, setSeenMessageCount] = useState(
     initialRoom.messages.length,
@@ -221,15 +194,21 @@ export function TradeDuelArena({
   ]);
   const [suggestingGenreTrack, setSuggestingGenreTrack] =
     useState<TrackWithDetails | null>(null);
-  const [isolatorOpen, setIsolatorOpen] = useState(false);
+  const [freeOfferOpen, setFreeOfferOpen] = useState(false);
+  const [freeOfferFile, setFreeOfferFile] = useState<File | null>(null);
+  const [freeOfferMediaType, setFreeOfferMediaType] = useState<MediaType>('audio');
+  const [freeOfferTitle, setFreeOfferTitle] = useState('');
+  const [freeOfferDuration, setFreeOfferDuration] = useState<number | null>(null);
+  const [freeOfferPct, setFreeOfferPct] = useState<number | null>(null);
+  const [freeOfferBusy, setFreeOfferBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const vaultFileInputRef = useRef<HTMLInputElement | null>(null);
+  const freeOfferInputRef = useRef<HTMLInputElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const broadcastChannelRef = useRef<ReturnType<
     ReturnType<typeof getSupabaseClient>['channel']
   > | null>(null);
-  const purgedExpiredRef = useRef(false);
   const prevStageRef = useRef<TradeRoomStage>(getEffectiveStage(initialRoom));
   const notifiedCompletedRef = useRef(
     initialRoom.status === 'completed' || initialRoom.stage === 'revealed',
@@ -241,14 +220,17 @@ export function TradeDuelArena({
 
   useEffect(() => {
     setOptimisticMessages([]);
-    purgedExpiredRef.current = false;
     setJustUnlocked(false);
     setReportOpen(false);
     setReportReason('');
     setVaultFile(null);
     setVaultDuration(null);
     setVaultUploadPct(null);
-    setIsolatorOpen(false);
+    setFreeOfferOpen(false);
+    setFreeOfferFile(null);
+    setFreeOfferDuration(null);
+    setFreeOfferPct(null);
+    setPartnerInRoom(false);
     prevStageRef.current = getEffectiveStage(initialRoom);
     notifiedCompletedRef.current =
       initialRoom.status === 'completed' || initialRoom.stage === 'revealed';
@@ -338,6 +320,65 @@ export function TradeDuelArena({
     }
   }, [room.id, userId, provider]);
 
+  // Supabase Realtime Presence so both users see ● In room now vs Away
+  useEffect(() => {
+    if (!canConnectRealtime() || !userId || !provider) return;
+    try {
+      const supabase = getSupabaseClient();
+      const partnerId =
+        room.owner_id === userId && room.owner_provider === provider
+          ? room.requester_id
+          : room.owner_id;
+      const partnerProvider =
+        room.owner_id === userId && room.owner_provider === provider
+          ? room.requester_provider
+          : room.owner_provider;
+
+      const presenceChannel = supabase.channel(`trade-room-presence:${room.id}`, {
+        config: {presence: {key: `${userId}:${provider}`}},
+      });
+
+      const syncPartner = () => {
+        const state = presenceChannel.presenceState() as Record<
+          string,
+          Array<{userId?: string; provider?: string}>
+        >;
+        const targetKey = `${partnerId}:${partnerProvider}`;
+        const found = Boolean(
+          state[targetKey]?.length ||
+            Object.values(state)
+              .flat()
+              .some(
+                (entry) =>
+                  entry.userId === partnerId && entry.provider === partnerProvider,
+              ),
+        );
+        setPartnerInRoom(found);
+      };
+
+      presenceChannel
+        .on('presence', {event: 'sync'}, syncPartner)
+        .on('presence', {event: 'join'}, syncPartner)
+        .on('presence', {event: 'leave'}, syncPartner)
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            void presenceChannel.track({userId, provider, joinedAt: Date.now()});
+          }
+        });
+
+      return () => {
+        setPartnerInRoom(false);
+        try {
+          void supabase.removeChannel(presenceChannel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      return;
+    }
+  }, [room.id, room.owner_id, room.owner_provider, room.requester_id, room.requester_provider, userId, provider]);
+
   const stage = getEffectiveStage(room);
   const isCancelled = stage === 'cancelled';
   const isRevealed = stage === 'revealed';
@@ -357,25 +398,6 @@ export function TradeDuelArena({
     }
     prevStageRef.current = stage;
   }, [stage, onTradeCompleted]);
-
-  useEffect(() => {
-    if (!room.expires_at) return;
-    const timer = window.setInterval(() => {
-      const current = Date.now();
-      setNowMs(current);
-      const expiryMs = new Date(room.expires_at!).getTime();
-      if (Number.isFinite(expiryMs) && current >= expiryMs) {
-        if (!purgedExpiredRef.current) {
-          purgedExpiredRef.current = true;
-          void tradeService.purgeExpiredTradeRooms();
-        }
-        if (isRevealed || isCancelled) {
-          onBack();
-        }
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [room.expires_at, isRevealed, isCancelled, onBack]);
 
   const isRequester = Boolean(
     userId &&
@@ -445,7 +467,6 @@ export function TradeDuelArena({
     [room.offers, room.accepted_offer_id],
   );
 
-  const countdown = formatCountdown(room.expires_at, nowMs);
   const myLockedIn = isRequester ? room.requester_lock_in : room.owner_lock_in;
   const partnerLockedIn = isRequester ? room.owner_lock_in : room.requester_lock_in;
 
@@ -521,75 +542,16 @@ export function TradeDuelArena({
   const ownerFullTitle =
     room.owner_full_title || targetDisplayTitle || 'Owner Full Track';
   const ownerFullMediaType: MediaType =
-    room.owner_full_media_type ?? targetPreviewMediaType;
+    room.owner_full_media_type === 'video' ? 'video' : targetPreviewMediaType;
 
   const requesterFullUrl = room.requester_full_track_url || '';
   const requesterFullTitle =
     room.requester_full_title || acceptedOffer?.title || 'Partner Full Track';
   const requesterFullMediaType: MediaType =
-    room.requester_full_media_type ?? acceptedOffer?.media_type ?? 'audio';
-
-  // Safe audio preview sources for the collapsible 3-Band Isolator (NEVER expose locked full tracks before isRevealed)
-  const isolatorSources = useMemo<IsolatorTrackSource[]>(() => {
-    const list: IsolatorTrackSource[] = [];
-    if (targetPreviewUrl && targetPreviewMediaType === 'audio') {
-      list.push({
-        id: 'owner-demo',
-        label: 'Owner Demo',
-        title: targetDisplayTitle,
-        url: targetPreviewUrl,
-      });
-    }
-    const previewOffer =
-      acceptedOffer && acceptedOffer.media_type === 'audio' && acceptedOffer.media_url
-        ? acceptedOffer
-        : [...room.offers]
-            .reverse()
-            .find((o) => o.media_type === 'audio' && Boolean(o.media_url));
-    if (previewOffer) {
-      list.push({
-        id: `offer-${previewOffer.id}`,
-        label:
-          previewOffer.id === acceptedOffer?.id
-            ? 'Partner Demo'
-            : `Offer #${previewOffer.attempt_number}`,
-        title: previewOffer.title,
-        url: previewOffer.media_url,
-      });
-    }
-    if (isRevealed) {
-      if (ownerFullUrl && ownerFullMediaType === 'audio') {
-        list.push({
-          id: 'owner-full',
-          label: 'Owner Full',
-          title: ownerFullTitle,
-          url: ownerFullUrl,
-        });
-      }
-      if (requesterFullUrl && requesterFullMediaType === 'audio') {
-        list.push({
-          id: 'partner-full',
-          label: 'Partner Full',
-          title: requesterFullTitle,
-          url: requesterFullUrl,
-        });
-      }
-    }
-    return list;
-  }, [
-    targetPreviewUrl,
-    targetPreviewMediaType,
-    targetDisplayTitle,
-    acceptedOffer,
-    room.offers,
-    isRevealed,
-    ownerFullUrl,
-    ownerFullMediaType,
-    ownerFullTitle,
-    requesterFullUrl,
-    requesterFullMediaType,
-    requesterFullTitle,
-  ]);
+    room.requester_full_media_type === 'video'
+      ? 'video'
+      : acceptedOffer?.media_type ?? 'audio';
+  const isFreeOfferRoom = Boolean(room.is_free_offer) || (isRevealed && !requesterFullUrl && Boolean(ownerFullUrl));
 
   const handleShareTrade = async () => {
     const shareUrl = `${window.location.origin}/?trade=${room.id}`;
@@ -717,7 +679,6 @@ export function TradeDuelArena({
       return;
     }
 
-    const toastId = offerSource === 'upload' ? 'trade-offer-upload' : null;
     setSubmittingOffer(true);
     try {
       let mediaUrl = '';
@@ -751,19 +712,12 @@ export function TradeDuelArena({
         }
 
         setUploadProgress(10);
-        upsertProgressToast(toastId, 'Uploading demo offer...', 'Signing upload', 10);
         const signed = await uploadService.fetchSignedUploadPayload();
         const uploaded = await uploadService.uploadMediaToCloudinary(
           uploadFile,
           signed,
           (pct) => {
             setUploadProgress(pct);
-            upsertProgressToast(
-              toastId,
-              'Uploading demo offer...',
-              `${pct}% uploaded`,
-              pct,
-            );
           },
         );
 
@@ -779,7 +733,6 @@ export function TradeDuelArena({
           (typeof uploaded.duration === 'number'
             ? Math.round(uploaded.duration * 10) / 10
             : null);
-        if (toastId) dismissToast(toastId);
       }
 
       await tradeService.submitRoomOffer({
@@ -805,7 +758,6 @@ export function TradeDuelArena({
       );
       await refreshRoom();
     } catch (err) {
-      if (toastId) dismissToast(toastId);
       showError('Could not submit offer', err);
     } finally {
       setSubmittingOffer(false);
@@ -950,11 +902,9 @@ export function TradeDuelArena({
       return;
     }
 
-    const toastId = `vault-upload-${room.id}`;
     setVaultUploading(true);
     setVaultUploadPct(8);
     try {
-      upsertProgressToast(toastId, 'Sealing full track into Vault...', 'Uploading file', 12);
       const updated = await tradeService.uploadRoomVaultTrack({
         room,
         userId,
@@ -965,10 +915,8 @@ export function TradeDuelArena({
         durationSeconds: vaultDuration,
         onProgress: (pct) => {
           setVaultUploadPct(pct);
-          upsertProgressToast(toastId, 'Sealing full track into Vault...', `${pct}% uploaded`, pct);
         },
       });
-      dismissToast(toastId);
       setVaultFile(null);
       setVaultDuration(null);
       setVaultUploadPct(null);
@@ -983,11 +931,78 @@ export function TradeDuelArena({
       );
       await refreshRoom();
     } catch (err) {
-      dismissToast(toastId);
       showError('Vault upload failed', err);
     } finally {
       setVaultUploading(false);
       setVaultUploadPct(null);
+    }
+  };
+
+  const handleFreeOfferFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const detected = detectMediaType(file);
+    if (!detected) {
+      showError('Unsupported format', 'Pick an audio or video file.');
+      if (freeOfferInputRef.current) freeOfferInputRef.current.value = '';
+      return;
+    }
+    const validation =
+      detected === 'video'
+        ? uploadService.validateVideoFile(file)
+        : uploadService.validateAudioFile(file);
+    if (!validation.valid) {
+      showError('Invalid file', validation.error);
+      if (freeOfferInputRef.current) freeOfferInputRef.current.value = '';
+      return;
+    }
+    try {
+      await uploadService.verifyFileReadable(file);
+      const localDur = await uploadService.extractDurationSeconds(file, detected);
+      setFreeOfferFile(file);
+      setFreeOfferMediaType(detected);
+      setFreeOfferDuration(localDur);
+      if (!freeOfferTitle.trim()) {
+        setFreeOfferTitle(buildAutoTitleFromFilename(file.name) || ownerFullTitle);
+      }
+    } catch (err) {
+      showError('Could not read file', err);
+      if (freeOfferInputRef.current) freeOfferInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmFreeOffer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!userId || !provider || !isPostOwner || freeOfferBusy) return;
+    if (!freeOfferFile) {
+      showError('Select full track', 'Upload your full track file first.');
+      return;
+    }
+    setFreeOfferBusy(true);
+    setFreeOfferPct(8);
+    try {
+      await tradeService.offerTradeForFree({
+        room,
+        ownerId: userId,
+        ownerProvider: provider,
+        file: freeOfferFile,
+        mediaType: freeOfferMediaType,
+        title: freeOfferTitle.trim() || ownerFullTitle,
+        durationSeconds: freeOfferDuration ?? 0,
+        onProgress: (pct) => setFreeOfferPct(pct),
+        isOwnerActor,
+      });
+      setFreeOfferOpen(false);
+      setFreeOfferFile(null);
+      setFreeOfferDuration(null);
+      setFreeOfferPct(null);
+      showSuccess('Offered for free!', 'Your full track is now unlocked for your partner.');
+      await refreshRoom();
+    } catch (err) {
+      showError('Could not offer for free', err);
+    } finally {
+      setFreeOfferBusy(false);
+      setFreeOfferPct(null);
     }
   };
 
@@ -1062,7 +1077,7 @@ export function TradeDuelArena({
       });
       showSuccess(
         'Trade ended',
-        'Sealed files were never revealed. Room closes in 2 minutes.',
+        'Sealed files were never revealed.',
       );
       await refreshRoom();
     } catch (err) {
@@ -1315,18 +1330,21 @@ export function TradeDuelArena({
         </ol>
 
         <div className="flex items-center gap-2">
-          {countdown ? (
+          {isParticipant && !isCancelled && !isRevealed ? (
             <span
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11px] font-bold tabular-nums ${
-                countdown.urgency === 'critical'
-                  ? 'border-rose-500/45 bg-rose-500/12 text-rose-400'
-                  : countdown.urgency === 'warning'
-                    ? 'border-amber-500/45 bg-amber-500/12 text-amber-400'
-                    : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                partnerInRoom
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
               }`}
             >
-              <Clock className="h-3 w-3" />
-              <span>{countdown.label}</span>
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  partnerInRoom ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+                }`}
+              />
+              <span>{partnerInRoom ? 'In room now' : 'Away'}</span>
             </span>
           ) : null}
 
@@ -1400,7 +1418,6 @@ export function TradeDuelArena({
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
                   Sealed files were never revealed.
-                  {countdown ? ` Room closes in ${countdown.label}.` : ''}
                 </p>
               </div>
             ) : null}
@@ -1419,10 +1436,12 @@ export function TradeDuelArena({
                     </div>
                     <div>
                       <h3 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                        Full-Track Vault Unlocked
+                        {isFreeOfferRoom ? 'Track Offered for Free' : 'Full-Track Vault Unlocked'}
                       </h3>
                       <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
-                        Stream or download both verified full tracks below.
+                        {isFreeOfferRoom
+                          ? 'The Demo Owner shared the full track with no trade required.'
+                          : 'Stream or download both verified full tracks below.'}
                       </p>
                     </div>
                   </div>
@@ -1432,7 +1451,7 @@ export function TradeDuelArena({
                   </span>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className={`grid gap-3 ${isFreeOfferRoom && !requesterFullUrl ? 'md:grid-cols-1 max-w-lg' : 'md:grid-cols-2'}`}>
                   {/* Post Owner Full Track */}
                   <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
                     <div className="flex items-center justify-between gap-2">
@@ -1508,7 +1527,8 @@ export function TradeDuelArena({
                     ) : null}
                   </div>
 
-                  {/* Partner Full Track */}
+                  {/* Partner Full Track (hidden on pure free-offer rooms with no partner track) */}
+                  {!isFreeOfferRoom || requesterFullUrl ? (
                   <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
@@ -1582,6 +1602,7 @@ export function TradeDuelArena({
                       </button>
                     ) : null}
                   </div>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -2567,48 +2588,6 @@ export function TradeDuelArena({
               </div>
             ) : null}
 
-            {/* Collapsible 3-Band Isolator Audio Preview Panel */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-white dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
-              <button
-                type="button"
-                aria-expanded={isolatorOpen}
-                onClick={() => setIsolatorOpen((prev) => !prev)}
-                className="flex min-h-[44px] w-full items-center justify-between gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-zinc-50 dark:hover:bg-white/[0.02]"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="aftloz-accent-soft flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border">
-                    <Sliders className="h-3.5 w-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <span className="block truncate text-xs font-extrabold text-zinc-900 dark:text-white">
-                      3-Band Isolator
-                    </span>
-                    <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                      Solo Low, Mid, or High frequencies on room previews or local audio
-                    </span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="font-mono text-[10px] font-bold uppercase text-zinc-400">
-                    {isolatorOpen ? 'Hide' : 'Open'}
-                  </span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ${
-                      isolatorOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </div>
-              </button>
-
-              {isolatorOpen ? (
-                <div className="border-t border-zinc-200/80 p-3 dark:border-white/[0.07]">
-                  <ThreeBandIsolator
-                    sources={isolatorSources}
-                    subtitle="Trade Preview · 3-Band Isolator"
-                  />
-                </div>
-              ) : null}
-            </div>
           </div>
 
           {/* Pinned Minimal Stage 1 Action Bar */}
@@ -2645,7 +2624,19 @@ export function TradeDuelArena({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {isPostOwner ? (
+                  <button
+                    type="button"
+                    onClick={() => setFreeOfferOpen(true)}
+                    disabled={endBusy || lockBusy}
+                    className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-[var(--aftloz-accent-border)] hover:text-zinc-900 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200 dark:hover:text-white"
+                  >
+                    <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Offer for Free</span>
+                  </button>
+                ) : null}
+
                 <button
                   type="button"
                   disabled={
@@ -2864,6 +2855,129 @@ export function TradeDuelArena({
           approvedGenres={approvedGenres}
           onClose={() => setSuggestingGenreTrack(null)}
         />
+      ) : null}
+
+      {/* Owner Confirmation Modal: Offer Full Track for Free */}
+      {freeOfferOpen && isPostOwner ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="free-offer-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        >
+          <form
+            onSubmit={(e) => void handleConfirmFreeOffer(e)}
+            className="aftloz-card w-full max-w-md space-y-4 rounded-2xl border border-zinc-200/80 p-5 shadow-2xl dark:border-white/[0.1]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+                  <Gift className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3
+                    id="free-offer-modal-title"
+                    className="font-display text-sm font-bold text-zinc-900 dark:text-white"
+                  >
+                    Offer Track for Free?
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Skip requiring {getDisplayName(room.requesterProfile)}&apos;s demo and unlock your full track directly.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={freeOfferBusy}
+                onClick={() => setFreeOfferOpen(false)}
+                aria-label="Close modal"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                ref={freeOfferInputRef}
+                id={`free-offer-file-${room.id}`}
+                type="file"
+                accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.mov,.webm,.m4v"
+                onChange={(e) => void handleFreeOfferFileSelect(e)}
+                disabled={freeOfferBusy}
+                className="sr-only"
+              />
+              <label
+                htmlFor={`free-offer-file-${room.id}`}
+                className="flex min-h-[60px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 text-center transition-colors hover:border-[var(--aftloz-accent)] dark:border-white/[0.12] dark:bg-[var(--aftloz-bg)]"
+              >
+                {freeOfferFile ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                    <span className="truncate text-xs font-semibold text-emerald-600 dark:text-emerald-300">
+                      {freeOfferFile.name}
+                      {freeOfferDuration ? ` · ${formatAudioTime(freeOfferDuration)}` : ''}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <UploadCloud className="aftloz-accent-text h-4 w-4 shrink-0" />
+                    <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                      Upload full track to unlock
+                    </span>
+                  </>
+                )}
+              </label>
+
+              <input
+                type="text"
+                maxLength={120}
+                value={freeOfferTitle}
+                onChange={(e) => setFreeOfferTitle(e.target.value)}
+                placeholder={ownerFullTitle}
+                className="min-h-[38px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+              />
+
+              {freeOfferPct !== null ? (
+                <div className="aftloz-accent-soft rounded-lg border px-2.5 py-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold">
+                    <span>Uploading full track...</span>
+                    <span className="font-mono tabular-nums">{freeOfferPct}%</span>
+                  </div>
+                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                    <div
+                      className="aftloz-accent-bg h-full transition-[width] duration-150"
+                      style={{width: `${freeOfferPct}%`}}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={freeOfferBusy}
+                onClick={() => setFreeOfferOpen(false)}
+                className="min-h-[38px] rounded-xl px-4 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={freeOfferBusy || !freeOfferFile}
+                className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold hover:brightness-110 disabled:opacity-50"
+              >
+                {freeOfferBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Unlock className="h-3.5 w-3.5" />
+                )}
+                <span>{freeOfferBusy ? 'Unlocking...' : 'Confirm & Unlock Free'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
     </section>
   );

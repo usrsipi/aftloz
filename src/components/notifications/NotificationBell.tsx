@@ -804,7 +804,7 @@ export function NotificationBell({
         onClick={handleBellClick}
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={open}
-        className="relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-zinc-800"
+        className="relative flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-zinc-200/80 bg-white/70 text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:border-white/[0.14] dark:hover:bg-white/10 dark:hover:text-white"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadCount > 0 ? (

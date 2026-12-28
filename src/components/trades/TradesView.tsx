@@ -35,7 +35,11 @@ import {
   VIDEO_EXTENSION_REGEX,
   buildAutoTitleFromFilename,
 } from '../../lib/validation';
-import {resolveTradeRoomStage, tradeService} from '../../services/tradeService';
+import {
+  isRoomDeletedForUser,
+  resolveTradeRoomStage,
+  tradeService,
+} from '../../services/tradeService';
 import {uploadService} from '../../services/uploadService';
 import {
   DEFAULT_GENRES,
@@ -68,6 +72,7 @@ interface TradesViewProps {
   onClearInitialRoomId?: () => void;
   onTradeCompleted?: () => void;
   onActiveRoomChange?: (isOpen: boolean) => void;
+  onJumpToTrack?: (trackId: string, mediaType?: MediaType) => void;
   onNavigateToProfile: (username: string) => void;
   onOpenSignIn: (reason: string) => void;
   embedded?: boolean;
@@ -109,6 +114,7 @@ export function TradesView({
   onClearInitialRoomId,
   onTradeCompleted,
   onActiveRoomChange,
+  onJumpToTrack,
   onNavigateToProfile,
   onOpenSignIn,
   embedded = false,
@@ -124,6 +130,9 @@ export function TradesView({
   const [activeRoomId, setActiveRoomId] = useState<string | null>(initialRoomId);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteHistoryId, setConfirmDeleteHistoryId] = useState<string | null>(
+    null,
+  );
 
   // Two-sided Want List form state
   const [showBountyForm, setShowBountyForm] = useState(false);
@@ -269,8 +278,13 @@ export function TradesView({
   }, [publicTrades, rooms]);
 
   const finishedTrades = useMemo(
-    () => rooms.filter((r) => r.status === 'completed' || r.status === 'cancelled'),
-    [rooms],
+    () =>
+      rooms.filter(
+        (r) =>
+          (r.status === 'completed' || r.status === 'cancelled') &&
+          (!userId || !provider || !isRoomDeletedForUser(r, userId, provider)),
+      ),
+    [rooms, userId, provider],
   );
 
   const resolvedCompletedCount = useMemo(() => {
@@ -424,6 +438,30 @@ export function TradesView({
       showSuccess('Trade request removed');
     } catch (err) {
       showError('Could not remove request', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteHistoryRoom = async (room: TradeRoomWithDetails) => {
+    if (!userId || !provider) return;
+    setBusyId(room.id);
+    try {
+      await tradeService.deleteHistoryRoom(room, userId, provider);
+      const isOwner = room.owner_id === userId && room.owner_provider === provider;
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === room.id
+            ? isOwner
+              ? {...r, deleted_by_owner: true}
+              : {...r, deleted_by_requester: true}
+            : r,
+        ),
+      );
+      setConfirmDeleteHistoryId(null);
+      showSuccess('Removed from your history');
+    } catch (err) {
+      showError('Could not remove history item', err);
     } finally {
       setBusyId(null);
     }
@@ -726,7 +764,11 @@ export function TradesView({
     );
   }
 
-  const renderTradeCard = (room: TradeRoomWithDetails, isOtherTrade = false) => {
+  const renderTradeCard = (
+    room: TradeRoomWithDetails,
+    isOtherTrade = false,
+    isHistory = false,
+  ) => {
     const amRequester = Boolean(
       userId &&
         provider &&
@@ -736,6 +778,8 @@ export function TradesView({
     const partner = amRequester ? room.ownerProfile : room.requesterProfile;
     const stage = resolveTradeRoomStage(room);
     const hasOngoingDispute = isRoomDisputed(room);
+    const isConfirmingDelete = confirmDeleteHistoryId === room.id;
+    const isDeleting = busyId === room.id;
     const demoTitle =
       room.targetTrack?.title ??
       room.targetBounty?.offering_title ??
@@ -779,7 +823,9 @@ export function TradesView({
                 }`}
               >
                 {stage === 'revealed' || room.status === 'completed'
-                  ? 'Full Tracks Unlocked'
+                  ? room.is_free_offer
+                    ? 'Free Offer Unlocked'
+                    : 'Full Tracks Unlocked'
                   : stage === 'cancelled' || room.status === 'cancelled'
                     ? 'Ended'
                     : stage === 'verify'
@@ -804,21 +850,61 @@ export function TradesView({
           </div>
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={prefersReducedMotion ? undefined : {scale: 0.96}}
-          onClick={() => void handleOpenRoomById(room.id)}
-          className="aftloz-accent-bg inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold shadow-sm hover:brightness-110"
-        >
-          <ArrowLeftRight className="h-4 w-4" />
-          <span>
-            {isOtherTrade
-              ? 'View Trade'
-              : room.status === 'active'
-                ? 'Open Trade'
-                : 'View & Download'}
-          </span>
-        </motion.button>
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+          {isHistory ? (
+            isConfirmingDelete ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => void handleDeleteHistoryRoom(room)}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-bold text-rose-600 transition-colors hover:bg-rose-500/25 disabled:opacity-50 dark:text-rose-300"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Remove</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setConfirmDeleteHistoryId(null)}
+                  className="min-h-[40px] rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteHistoryId(room.id)}
+                aria-label="Remove from history"
+                title="Remove from your history"
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.08] dark:hover:text-rose-400"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )
+          ) : null}
+
+          <motion.button
+            type="button"
+            whileTap={prefersReducedMotion ? undefined : {scale: 0.96}}
+            onClick={() => void handleOpenRoomById(room.id)}
+            className="aftloz-accent-bg inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold shadow-sm hover:brightness-110"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+            <span>
+              {isOtherTrade
+                ? 'View Trade'
+                : room.status === 'active'
+                  ? 'Open Trade'
+                  : 'View & Download'}
+            </span>
+          </motion.button>
+        </div>
       </motion.article>
     );
   };
@@ -1211,7 +1297,7 @@ export function TradesView({
           </div>
         ) : (
           <div className="space-y-3">
-            {finishedTrades.map((room) => renderTradeCard(room, false))}
+            {finishedTrades.map((room) => renderTradeCard(room, false, true))}
           </div>
         )
       ) : (
@@ -1321,9 +1407,24 @@ export function TradesView({
                           ) : (
                             <ArrowLeftRight className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
-                          <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                            {offer.offered_title}
-                          </p>
+                          {offer.offered_track_id && onJumpToTrack ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onJumpToTrack(
+                                  offer.offered_track_id!,
+                                  offer.offered_media_type ?? undefined,
+                                )
+                              }
+                              className="truncate text-left text-sm font-bold text-zinc-900 underline-offset-2 hover:text-[var(--aftloz-accent)] hover:underline dark:text-white"
+                            >
+                              {offer.offered_title}
+                            </button>
+                          ) : (
+                            <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                              {offer.offered_title}
+                            </p>
+                          )}
                         </div>
 
                         {hasAttachedMedia && isIncoming ? (
@@ -1363,9 +1464,25 @@ export function TradesView({
                           ) : (
                             <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
-                          <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                            {targetTitle}
-                          </p>
+                          {(offer.target_track_id || offer.targetTrack?.id) &&
+                          onJumpToTrack ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onJumpToTrack(
+                                  offer.targetTrack?.id ?? offer.target_track_id!,
+                                  targetMediaType,
+                                )
+                              }
+                              className="truncate text-left text-sm font-bold text-zinc-900 underline-offset-2 hover:text-[var(--aftloz-accent)] hover:underline dark:text-white"
+                            >
+                              {targetTitle}
+                            </button>
+                          ) : (
+                            <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                              {targetTitle}
+                            </p>
+                          )}
                         </div>
                         <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                           <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />

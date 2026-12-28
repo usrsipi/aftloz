@@ -41,6 +41,7 @@ import {useSavedTracks} from '../context/SavedTracksContext';
 import {useToast} from '../context/ToastContext';
 import {useDebouncedReactions} from '../hooks/useDebouncedReactions';
 import type {AchievementStats} from '../lib/achievements';
+import {parseExternalEmbedUrl} from '../lib/embedMedia';
 import {playRewardSound} from '../lib/rewardSound';
 import type {AppRoute, FeedMediaFilter} from '../lib/routing';
 import {genreNameSchema, isSafeHttpUrl} from '../lib/validation';
@@ -269,7 +270,8 @@ export function TradezPage({
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickSearchCrews, setQuickSearchCrews] = useState<CrewSummary[]>([]);
   const [savedOnlyFilter, setSavedOnlyFilter] = useState(false);
-  const {savedIds, savedCount, isSaved} = useSavedTracks();
+  const [embedSubFilter, setEmbedSubFilter] = useState<'all' | 'youtube_video' | 'youtube_music' | 'youtube_playlist' | 'spotify_track' | 'spotify_playlist'>('all');
+  const {savedIds, isSaved, pruneMissingIds} = useSavedTracks();
   const deepLinkHandledRef = useRef(false);
 
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
@@ -794,7 +796,16 @@ export function TradezPage({
   const handleSelectMediaFilter = useCallback(
     (tab: FeedMediaFilter) => {
       setSavedOnlyFilter(false);
+      setEmbedSubFilter('all');
       setActiveMediaTab(tab);
+      if (
+        tab === 'video' ||
+        tab === 'youtube' ||
+        tab === 'spotify' ||
+        tab === 'tiktok'
+      ) {
+        setViewMode((prev) => (prev === 'list' ? 'grid' : prev));
+      }
       klipyAnalytics.trackPageView(`feed:${tab}`);
       onNavigate({kind: 'tradez', mediaTab: tab});
     },
@@ -1480,11 +1491,48 @@ export function TradezPage({
     };
   }, [tracks, mediaCounts]);
 
+  // Prune stale deleted track IDs once the full 'all' feed has loaded completely
+  useEffect(() => {
+    if (
+      !loadingFeed &&
+      loadedTabsRef.current.has('all') &&
+      !hasMoreByTab.all &&
+      savedIds.length > 0
+    ) {
+      pruneMissingIds(new Set(tracks.map((t) => t.id)));
+    }
+  }, [loadingFeed, hasMoreByTab.all, tracks, savedIds.length, pruneMissingIds]);
+
+  const activeSavedCount = useMemo(
+    () => tracks.filter((t) => isSaved(t.id)).length,
+    [tracks, isSaved],
+  );
+
+  const isVisualMediaTab =
+    activeMediaTab === 'video' ||
+    activeMediaTab === 'youtube' ||
+    activeMediaTab === 'spotify' ||
+    activeMediaTab === 'tiktok';
+
+  const effectiveViewMode: FeedViewMode =
+    isVisualMediaTab && viewMode === 'list' ? 'grid' : viewMode;
+
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((t) => {
       if (savedOnlyFilter && !isSaved(t.id)) return false;
       if (activeMediaTab !== 'all' && t.media_type !== activeMediaTab) return false;
+      if (embedSubFilter !== 'all') {
+        const parsed = parseExternalEmbedUrl(t.audio_url);
+        if (!parsed) return false;
+        if (embedSubFilter === 'spotify_playlist') {
+          if (parsed.subtype !== 'spotify_playlist' && parsed.subtype !== 'spotify_album') {
+            return false;
+          }
+        } else if (parsed.subtype !== embedSubFilter) {
+          return false;
+        }
+      }
       const trackGenre = t.genre?.trim() || UNDETERMINED_GENRE;
       if (selectedGenre !== 'all' && trackGenre !== selectedGenre) return false;
       if (!q) return true;
@@ -1496,7 +1544,7 @@ export function TradezPage({
         trackGenre.toLowerCase().includes(q)
       );
     });
-  }, [tracks, activeMediaTab, selectedGenre, searchQuery, savedOnlyFilter, isSaved, savedIds]);
+  }, [tracks, activeMediaTab, embedSubFilter, selectedGenre, searchQuery, savedOnlyFilter, isSaved, savedIds]);
 
   const visibleFeedTracks = useMemo(
     () => filteredTracks.slice(0, visibleLimit),
@@ -1789,6 +1837,50 @@ export function TradezPage({
     [user, activeProvider, timeoutInfo.timedOut, openSignInModal, showError],
   );
 
+  const handleRequestTradeWithProfile = useCallback(
+    (target: ProfileSummary) => {
+      if (!user || !activeProvider) {
+        openSignInModal('Sign in to send a trade offer.');
+        return;
+      }
+      if (timeoutInfo.timedOut) {
+        showError('Timed out', 'You are currently muted from trading.');
+        return;
+      }
+      const targetProvider = (target.provider ?? 'google') as AuthProviderType;
+      const loadedCandidate = tracksRef.current.find(
+        (t) =>
+          t.user_id === target.id &&
+          (t.provider ?? 'google') === targetProvider &&
+          t.media_type !== 'spotify',
+      );
+      if (loadedCandidate) {
+        setTradeTargetTrack(loadedCandidate);
+        return;
+      }
+      void tradezService
+        .fetchUserTracks(target.id, user.id, targetProvider, activeProvider)
+        .then((userTracks) => {
+          const candidate = userTracks.find((t) => t.media_type !== 'spotify');
+          if (candidate) {
+            setTradeTargetTrack(candidate);
+          } else {
+            showError(
+              'No demos posted yet',
+              'Send a message to ask them to drop a demo or post a Want List bounty first.',
+            );
+          }
+        })
+        .catch(() => {
+          showError(
+            'Could not start trade',
+            'Open their profile and select a demo to trade.',
+          );
+        });
+    },
+    [user, activeProvider, timeoutInfo.timedOut, openSignInModal, showError],
+  );
+
   const handleInlineGenreRequest = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingGenreRequest) return;
@@ -1843,6 +1935,7 @@ export function TradezPage({
       isCurrentUserOwner={profile?.is_owner === true}
       onNavigateToProfile={navigateToProfile}
       onOpenDMWithProfile={handleOpenDMWithProfile}
+      onRequestTradeWithProfile={handleRequestTradeWithProfile}
       onModerateUser={(target) => setModerationTarget(target)}
       onRequireSignIn={openSignInModal}
     >
@@ -2132,6 +2225,7 @@ export function TradezPage({
                     onEditTrack={handleOpenEditTrack}
                     onSuggestGenre={handleOpenSuggestGenre}
                     onOfferTrade={handleOfferTrade}
+                    onRequestTradeWithProfile={handleRequestTradeWithProfile}
                     onModerateUser={(target) => setModerationTarget(target)}
                     onNavigateToProfile={navigateToProfile}
                     onBackHome={() => onNavigate({kind: 'tradez', mediaTab: 'all'})}
@@ -2164,6 +2258,9 @@ export function TradezPage({
                       void loadMembers();
                       void refreshIncomingTrades();
                     }}
+                    onJumpToTrack={(trackId, mediaType) =>
+                      jumpToTrack(trackId, mediaType)
+                    }
                     onNavigateToProfile={navigateToProfile}
                     onOpenSignIn={openSignInModal}
                   />
@@ -2316,20 +2413,28 @@ export function TradezPage({
                 <section aria-label="Live Feed" className="min-w-0 space-y-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-3">
-                      <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                        Live Feed
-                      </h1>
+                      <div>
+                        <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                          Live Feed
+                        </h1>
+                        <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                          Demos, WIP clips, and simple Spotify listens
+                        </p>
+                      </div>
 
                       <div
                         role="tablist"
                         aria-label="Media type filter"
-                        className="aftloz-card inline-flex min-h-[40px] items-center rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
+                        className="aftloz-card inline-flex min-h-[40px] max-w-full items-center overflow-x-auto rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
                       >
                         {(
                           [
                             {id: 'all', label: 'All'},
                             {id: 'audio', label: 'Audio'},
                             {id: 'video', label: 'Video'},
+                            {id: 'youtube', label: 'YouTube'},
+                            {id: 'spotify', label: 'Spotify'},
+                            {id: 'tiktok', label: 'TikTok'},
                           ] as const
                         ).map((opt) => {
                           const active = activeMediaTab === opt.id;
@@ -2340,7 +2445,7 @@ export function TradezPage({
                               role="tab"
                               aria-selected={active}
                               onClick={() => handleSelectMediaFilter(opt.id)}
-                              className={`relative min-h-[30px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
+                              className={`relative min-h-[30px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition-colors ${
                                 active
                                   ? 'text-[var(--aftloz-accent-contrast)]'
                                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
@@ -2378,7 +2483,21 @@ export function TradezPage({
 
                       <button
                         type="button"
-                        onClick={() => setSavedOnlyFilter((prev) => !prev)}
+                        onClick={() => {
+                          setSavedOnlyFilter((prev) => {
+                            const next = !prev;
+                            if (next && activeMediaTab !== 'all') {
+                              const hasSavedInTab = tracks.some(
+                                (t) => t.media_type === activeMediaTab && isSaved(t.id),
+                              );
+                              if (!hasSavedInTab) {
+                                setActiveMediaTab('all');
+                                setEmbedSubFilter('all');
+                              }
+                            }
+                            return next;
+                          });
+                        }}
                         aria-pressed={savedOnlyFilter}
                         title="Show bookmarked demos"
                         className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors ${
@@ -2392,9 +2511,9 @@ export function TradezPage({
                           aria-hidden="true"
                         />
                         <span className="hidden sm:inline">Saved</span>
-                        {savedCount > 0 ? (
+                        {activeSavedCount > 0 ? (
                           <span className="font-mono text-[11px] tabular-nums opacity-80">
-                            {savedCount}
+                            {activeSavedCount}
                           </span>
                         ) : null}
                       </button>
@@ -2419,15 +2538,19 @@ export function TradezPage({
                         aria-label="Feed view layout"
                         className="aftloz-card inline-flex min-h-[42px] items-center rounded-xl border border-zinc-200/80 p-1 dark:border-white/[0.08]"
                       >
-                        {(
-                          [
-                            {id: 'list', label: 'List view', icon: List},
-                            {id: 'grid', label: 'Grid view', icon: LayoutGrid},
-                            {id: 'compact', label: 'Compact view', icon: Rows3},
-                          ] as const
+                        {(isVisualMediaTab
+                          ? ([
+                              {id: 'grid', label: 'Grid view', icon: LayoutGrid},
+                              {id: 'compact', label: 'Compact view', icon: Rows3},
+                            ] as const)
+                          : ([
+                              {id: 'list', label: 'List view', icon: List},
+                              {id: 'grid', label: 'Grid view', icon: LayoutGrid},
+                              {id: 'compact', label: 'Compact view', icon: Rows3},
+                            ] as const)
                         ).map((mode) => {
                           const Icon = mode.icon;
-                          const active = viewMode === mode.id;
+                          const active = effectiveViewMode === mode.id;
                           return (
                             <button
                               key={mode.id}
@@ -2436,9 +2559,7 @@ export function TradezPage({
                               aria-label={mode.label}
                               aria-pressed={active}
                               title={mode.label}
-                              className={`relative min-h-[32px] min-w-[32px] items-center justify-center rounded-lg transition-colors ${
-                                mode.id === 'grid' ? 'hidden md:flex' : 'flex'
-                              } ${
+                              className={`relative flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg transition-colors ${
                                 active
                                   ? 'aftloz-accent-text'
                                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -2468,6 +2589,62 @@ export function TradezPage({
                       </button>
                     </div>
                   </div>
+
+                  {/* Subtle sub-filter bar for YouTube & Spotify tabs */}
+                  {activeMediaTab === 'youtube' ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          {id: 'all', label: 'All'},
+                          {id: 'youtube_video', label: 'YouTube'},
+                          {id: 'youtube_music', label: 'YouTube Music'},
+                          {id: 'youtube_playlist', label: 'Playlist'},
+                        ] as const
+                      ).map((sub) => {
+                        const active = embedSubFilter === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => setEmbedSubFilter(sub.id)}
+                            className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                              active
+                                ? 'aftloz-accent-soft'
+                                : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-400 dark:hover:text-white'
+                            }`}
+                          >
+                            {sub.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : activeMediaTab === 'spotify' ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          {id: 'all', label: 'All'},
+                          {id: 'spotify_track', label: 'Track'},
+                          {id: 'spotify_playlist', label: 'Playlist'},
+                        ] as const
+                      ).map((sub) => {
+                        const active = embedSubFilter === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => setEmbedSubFilter(sub.id)}
+                            className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                              active
+                                ? 'aftloz-accent-soft'
+                                : 'aftloz-card border-zinc-200/80 text-zinc-600 hover:text-zinc-900 dark:border-white/[0.08] dark:text-zinc-400 dark:hover:text-white'
+                            }`}
+                          >
+                            {sub.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
 
                   {/* Collapsible Genres Dropdown + Inline Request a Genre */}
                   <div ref={genreDropdownRef} className="relative flex flex-wrap items-center gap-2">
@@ -2617,7 +2794,7 @@ export function TradezPage({
                       isOwner={profile?.is_owner === true}
                       isTimedOut={timeoutInfo.timedOut}
                       mediaFilter={activeMediaTab}
-                      viewMode={viewMode}
+                      viewMode={effectiveViewMode}
                       highlightedTrackId={highlightedTrackId}
                       expandCommentsTrackId={expandCommentsTrackId}
                       allowCommentLikes
@@ -2686,7 +2863,9 @@ export function TradezPage({
               isOwner={profile?.is_owner === true}
               isTimedOut={timeoutInfo.timedOut}
               approvedGenres={approvedGenres}
-              defaultMediaType={activeMediaTab === 'video' ? 'video' : 'audio'}
+              defaultMediaType={
+                activeMediaTab === 'all' ? 'audio' : activeMediaTab
+              }
               onClose={() => setDropModalOpen(false)}
               onTrackCreated={(createdTrack: Track) => {
                 const mediaType: MediaType = createdTrack.media_type ?? 'audio';

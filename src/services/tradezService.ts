@@ -66,7 +66,12 @@ const TRACK_SELECT_WITH_PROVIDER = `
     successful_trades_count,
     streak_days,
     discord_accent_color,
-    crew_id
+    crew_id,
+    youtube_url,
+    tiktok_url,
+    instagram_url,
+    discord_handle,
+    roblox_url
   ),
   reactions (
     id,
@@ -191,7 +196,12 @@ function isMissingV2ProfileColumn(err: {code?: string; message?: string} | null)
       msg.includes('crew_id') ||
       msg.includes('is_vip') ||
       msg.includes('successful_trades_count') ||
-      msg.includes('streak_days'))
+      msg.includes('streak_days') ||
+      msg.includes('youtube_url') ||
+      msg.includes('tiktok_url') ||
+      msg.includes('instagram_url') ||
+      msg.includes('discord_handle') ||
+      msg.includes('roblox_url'))
   );
 }
 

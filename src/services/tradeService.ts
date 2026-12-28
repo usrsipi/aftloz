@@ -20,6 +20,7 @@ import {
   type TradeBountyRecord,
   type TradeOfferRecord,
   type TradeOfferWithDetails,
+  type TradeRoomMediaType,
   type TradeRoomMessageRecord,
   type TradeRoomOfferRecord,
   type TradeRoomRecord,
@@ -53,10 +54,70 @@ export function buildCloudinaryAttachmentUrl(rawUrl: string): string {
   return buildAttachmentDownloadUrl(rawUrl);
 }
 
+const ALLOWED_TRADE_ROOM_MEDIA_TYPES = new Set<TradeRoomMediaType>([
+  'audio',
+  'video',
+  'youtube',
+  'youtube_music',
+  'spotify',
+  'tiktok',
+  'link',
+]);
+
+const HISTORY_DELETE_STORAGE_KEY = 'aftloz_deleted_trade_history_v1';
+
+export function normalizeTradeMediaType(raw: string | null | undefined): TradeRoomMediaType | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return null;
+  if (ALLOWED_TRADE_ROOM_MEDIA_TYPES.has(cleaned as TradeRoomMediaType)) {
+    return cleaned as TradeRoomMediaType;
+  }
+  return null;
+}
+
+function readLocalDeletedHistoryIds(userId: string, provider: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(`${HISTORY_DELETE_STORAGE_KEY}:${userId}:${provider}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function addLocalDeletedHistoryId(userId: string, provider: string, roomId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = `${HISTORY_DELETE_STORAGE_KEY}:${userId}:${provider}`;
+    const existing = readLocalDeletedHistoryIds(userId, provider);
+    existing.add(roomId);
+    window.localStorage.setItem(key, JSON.stringify(Array.from(existing)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function isRoomDeletedForUser(
+  room: TradeRoomRecord,
+  userId: string,
+  provider: AuthProviderType,
+): boolean {
+  const isOwner = room.owner_id === userId && room.owner_provider === provider;
+  const isReq = room.requester_id === userId && room.requester_provider === provider;
+  if (isOwner && room.deleted_by_owner) return true;
+  if (isReq && room.deleted_by_requester) return true;
+  return readLocalDeletedHistoryIds(userId, provider).has(room.id);
+}
+
 export async function downloadMediaFile(
   url: string,
   title: string,
-  mediaType?: MediaType,
+  mediaType?: MediaType | TradeRoomMediaType | null,
 ): Promise<void> {
   if (!isSafeHttpUrl(url)) {
     throw new Error('Invalid download URL.');
@@ -385,14 +446,8 @@ export const tradeService = {
   },
 
   async purgeExpiredTradeRooms(): Promise<number> {
-    try {
-      const supabase = getSupabaseClient();
-      const {data, error} = await supabase.rpc('purge_expired_trade_rooms');
-      if (error) return 0;
-      return typeof data === 'number' ? data : 0;
-    } catch {
-      return 0;
-    }
+    // Trade room expiration timer is disabled; rooms stay open until completed or ended.
+    return 0;
   },
 
   async fetchTradesForUser(
@@ -925,10 +980,10 @@ export const tradeService = {
       recipientProvider: params.offer.sender_provider,
       actorId: params.responderId,
       actorProvider: params.responderProvider,
-      type: params.status === 'accepted' ? 'trade_duel_started' : 'trade_declined',
+      type: params.status === 'accepted' ? 'trade_accepted' : 'trade_declined',
       trackId: params.offer.target_track_id ?? null,
       isOwnerActor: params.isOwnerActor,
-      dedupKey: `${params.status === 'accepted' ? 'trade_duel_started' : 'trade_declined'}:${params.offer.id}`,
+      dedupKey: `${params.status === 'accepted' ? 'trade_accepted_room' : 'trade_declined'}:${params.offer.id}`,
       metadata: {
         tradeOfferId: params.offer.id,
         tradeRoomId: roomId ?? undefined,
@@ -939,6 +994,10 @@ export const tradeService = {
           'audio',
         offeredTitle: params.offer.offered_title,
         status: params.status === 'accepted' ? 'approved' : 'rejected',
+        preview:
+          params.status === 'accepted'
+            ? `Accepted your trade request for "${fallbackTargetTitle}" and opened the room!`
+            : `Declined your trade request for "${fallbackTargetTitle}".`,
       },
     });
 
@@ -1210,18 +1269,19 @@ export const tradeService = {
       params.onProgress,
     );
 
+    const normalizedMediaType = normalizeTradeMediaType(params.mediaType) ?? 'audio';
     const supabase = getSupabaseClient();
     const patch: Record<string, unknown> = isOwner
       ? {
           owner_full_track_url: uploaded.secure_url,
           owner_full_title: cleanTitle,
-          owner_full_media_type: params.mediaType,
+          owner_full_media_type: normalizedMediaType,
           owner_vault_duration_seconds: cleanDuration,
         }
       : {
           requester_full_track_url: uploaded.secure_url,
           requester_full_title: cleanTitle,
-          requester_full_media_type: params.mediaType,
+          requester_full_media_type: normalizedMediaType,
           requester_vault_duration_seconds: cleanDuration,
         };
 
@@ -1688,6 +1748,130 @@ export const tradeService = {
     return data as TradeRoomRecord;
   },
 
+  async offerTradeForFree(params: {
+    room: TradeRoomWithDetails;
+    ownerId: string;
+    ownerProvider: AuthProviderType;
+    file: File;
+    mediaType: MediaType | TradeRoomMediaType;
+    title: string;
+    durationSeconds: number;
+    onProgress?: (percent: number) => void;
+    isOwnerActor?: boolean;
+  }): Promise<TradeRoomRecord> {
+    const isOwner =
+      params.room.owner_id === params.ownerId &&
+      params.room.owner_provider === params.ownerProvider;
+    if (!isOwner) {
+      throw new Error('Only the Demo Owner can offer a track for free.');
+    }
+
+    const normalizedMediaType = normalizeTradeMediaType(params.mediaType) ?? 'audio';
+    const cleanTitle =
+      params.title.trim().slice(0, 120) ||
+      params.room.targetTrack?.title ||
+      'Owner Full Track';
+    const cleanDuration =
+      Number.isFinite(params.durationSeconds) && params.durationSeconds > 0
+        ? Math.round(params.durationSeconds * 10) / 10
+        : null;
+
+    const signed = await uploadService.fetchSignedUploadPayload();
+    const uploaded = await uploadService.uploadMediaToCloudinary(
+      params.file,
+      signed,
+      params.onProgress,
+    );
+
+    const supabase = getSupabaseClient();
+    const nowIso = new Date().toISOString();
+    const basePatch: Record<string, unknown> = {
+      owner_full_track_url: uploaded.secure_url,
+      owner_full_title: cleanTitle,
+      owner_full_media_type: normalizedMediaType,
+      owner_vault_duration_seconds: cleanDuration,
+      owner_lock_in: true,
+      requester_lock_in: true,
+      owner_verify_confirm: true,
+      requester_verify_confirm: true,
+      stage: 'revealed',
+      status: 'completed',
+      completed_at: nowIso,
+    };
+
+    let {data, error} = await supabase
+      .from('trade_rooms')
+      .update({...basePatch, is_free_offer: true})
+      .eq('id', params.room.id)
+      .select()
+      .single();
+
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from('trade_rooms')
+        .update(basePatch)
+        .eq('id', params.room.id)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      throw new Error(error.message || 'Could not unlock free track.');
+    }
+
+    await notificationService.createNotification({
+      recipientId: params.room.requester_id,
+      recipientProvider: params.room.requester_provider,
+      actorId: params.ownerId,
+      actorProvider: params.ownerProvider,
+      type: 'trade_duel_completed',
+      trackId: params.room.target_track_id ?? null,
+      isOwnerActor: params.isOwnerActor,
+      dedupKey: `trade_free_offer:${params.room.id}:${params.room.requester_id}`,
+      metadata: {
+        tradeRoomId: params.room.id,
+        trackTitle: cleanTitle,
+        preview: 'Offered the full track for free — unlocked to download!',
+      },
+    });
+
+    return data as TradeRoomRecord;
+  },
+
+  async deleteHistoryRoom(
+    room: TradeRoomRecord,
+    userId: string,
+    provider: AuthProviderType,
+  ): Promise<void> {
+    const isOwner = room.owner_id === userId && room.owner_provider === provider;
+    const isReq = room.requester_id === userId && room.requester_provider === provider;
+    if (!isOwner && !isReq) {
+      throw new Error('Only participants can remove a trade from their history.');
+    }
+
+    // Persist locally immediately so UI reflects removal even before optional SQL columns exist
+    addLocalDeletedHistoryId(userId, provider, room.id);
+
+    try {
+      const supabase = getSupabaseClient();
+      const patch = isOwner ? {deleted_by_owner: true} : {deleted_by_requester: true};
+      const {error} = await supabase
+        .from('trade_rooms')
+        .update(patch)
+        .eq('id', room.id);
+      if (error && !isMissingColumnError(error)) {
+        apiLogger.warn('Trades', 'Could not persist history deletion server-side', {
+          roomId: room.id,
+          message: error.message,
+        });
+      }
+    } catch {
+      // Local fallback already saved
+    }
+  },
+
   async nudgeAnotherDemo(params: {
     room: TradeRoomWithDetails;
     senderId: string;
@@ -1796,10 +1980,7 @@ export const tradeService = {
       return [];
     }
 
-    const nowMs = Date.now();
-    const rooms = ((data as TradeRoomRecord[] | null) ?? []).filter(
-      (r) => !r.expires_at || new Date(r.expires_at).getTime() > nowMs,
-    );
+    const rooms = (data as TradeRoomRecord[] | null) ?? [];
     if (rooms.length === 0) return [];
 
     const roomIds = rooms.map((r) => r.id);

@@ -1,5 +1,15 @@
 export type EmbedProvider = 'youtube' | 'spotify' | 'tiktok';
 
+export type EmbedSubtype =
+  | 'youtube_video'
+  | 'youtube_music'
+  | 'youtube_playlist'
+  | 'spotify_track'
+  | 'spotify_playlist'
+  | 'spotify_album'
+  | 'spotify_episode'
+  | 'tiktok_video';
+
 export type EmbedKind =
   | 'video'
   | 'playlist'
@@ -9,6 +19,7 @@ export type EmbedKind =
 
 export interface ParsedEmbedMedia {
   provider: EmbedProvider;
+  subtype: EmbedSubtype;
   kind: EmbedKind;
   id: string;
   canonicalUrl: string;
@@ -16,6 +27,7 @@ export interface ParsedEmbedMedia {
   thumbnailUrl: string | null;
   providerLabel: string;
   isPlaylist: boolean;
+  isYouTubeMusic: boolean;
   /** Safe marker saved in tracks.cloudinary_public_id for zero-migration identification */
   storagePublicId: string;
 }
@@ -56,14 +68,14 @@ export function getEmbedProviderFromPublicId(publicId?: string | null): EmbedPro
 }
 
 /**
- * Strictly validate and parse an HTTPS URL from YouTube, Spotify, or TikTok.
+ * Strictly validate and parse an HTTPS URL from YouTube, YouTube Music, Spotify, or TikTok.
  * Rejects non-HTTPS URLs, unknown hosts, malformed IDs, and extra tracking/injection payloads.
+ * Note: Embed URLs NEVER include autoplay=1 so feeds never autoplay unexpectedly.
  */
 export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null {
   const trimmed = rawInput.trim();
   if (!trimmed || trimmed.length > 500) return null;
 
-  // Reject whitespace or control characters
   if (/[\s<>'"\\]/.test(trimmed)) return null;
 
   let parsed: URL;
@@ -73,15 +85,14 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
     return null;
   }
 
-  // Strictly HTTPS only
   if (parsed.protocol !== 'https:') return null;
-  // Disallow userinfo tricks like https://youtube.com@evil.com
   if (parsed.username || parsed.password) return null;
 
   const host = parsed.hostname.toLowerCase();
 
-  // --- YouTube ---
+  // --- YouTube / YouTube Music ---
   if (YOUTUBE_HOSTS.has(host)) {
+    const isMusicHost = host === 'music.youtube.com';
     const listParam = parsed.searchParams.get('list')?.trim() ?? '';
     const vParam = parsed.searchParams.get('v')?.trim() ?? '';
     const segments = parsed.pathname.split('/').filter(Boolean);
@@ -105,42 +116,64 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
     if (segments[0] === 'playlist' && validListId) {
       return {
         provider: 'youtube',
+        subtype: 'youtube_playlist',
         kind: 'playlist',
         id: validListId,
-        canonicalUrl: `https://www.youtube.com/playlist?list=${validListId}`,
+        canonicalUrl: isMusicHost
+          ? `https://music.youtube.com/playlist?list=${validListId}`
+          : `https://www.youtube.com/playlist?list=${validListId}`,
         embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${validListId}&rel=0&modestbranding=1`,
         thumbnailUrl: null,
-        providerLabel: 'YouTube Playlist',
+        providerLabel: isMusicHost ? 'YouTube Music Playlist' : 'YouTube Playlist',
         isPlaylist: true,
-        storagePublicId: `external:youtube:playlist:${validListId}`,
+        isYouTubeMusic: isMusicHost,
+        storagePublicId: `external:youtube:${isMusicHost ? 'music_playlist' : 'playlist'}:${validListId}`,
       };
     }
 
     if (videoId) {
       return {
         provider: 'youtube',
+        subtype: validListId
+          ? 'youtube_playlist'
+          : isMusicHost
+            ? 'youtube_music'
+            : 'youtube_video',
         kind: 'video',
         id: videoId,
-        canonicalUrl: `https://www.youtube.com/watch?v=${videoId}${validListId ? `&list=${validListId}` : ''}`,
-        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&autoplay=1${validListId ? `&list=${validListId}` : ''}`,
+        canonicalUrl: isMusicHost
+          ? `https://music.youtube.com/watch?v=${videoId}${validListId ? `&list=${validListId}` : ''}`
+          : `https://www.youtube.com/watch?v=${videoId}${validListId ? `&list=${validListId}` : ''}`,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1${validListId ? `&list=${validListId}` : ''}`,
         thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        providerLabel: validListId ? 'YouTube Playlist' : 'YouTube',
+        providerLabel: validListId
+          ? isMusicHost
+            ? 'YouTube Music Playlist'
+            : 'YouTube Playlist'
+          : isMusicHost
+            ? 'YouTube Music'
+            : 'YouTube',
         isPlaylist: Boolean(validListId),
-        storagePublicId: `external:youtube:video:${videoId}`,
+        isYouTubeMusic: isMusicHost,
+        storagePublicId: `external:youtube:${isMusicHost ? 'music' : 'video'}:${videoId}`,
       };
     }
 
     if (validListId) {
       return {
         provider: 'youtube',
+        subtype: 'youtube_playlist',
         kind: 'playlist',
         id: validListId,
-        canonicalUrl: `https://www.youtube.com/playlist?list=${validListId}`,
+        canonicalUrl: isMusicHost
+          ? `https://music.youtube.com/playlist?list=${validListId}`
+          : `https://www.youtube.com/playlist?list=${validListId}`,
         embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${validListId}&rel=0&modestbranding=1`,
         thumbnailUrl: null,
-        providerLabel: 'YouTube Playlist',
+        providerLabel: isMusicHost ? 'YouTube Music Playlist' : 'YouTube Playlist',
         isPlaylist: true,
-        storagePublicId: `external:youtube:playlist:${validListId}`,
+        isYouTubeMusic: isMusicHost,
+        storagePublicId: `external:youtube:${isMusicHost ? 'music_playlist' : 'playlist'}:${validListId}`,
       };
     }
 
@@ -149,7 +182,6 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
 
   // --- Spotify ---
   if (SPOTIFY_HOSTS.has(host)) {
-    // Handles optional locale prefix like /intl-de/track/<id>
     const rawSegments = parsed.pathname.split('/').filter(Boolean);
     const segments = rawSegments[0]?.startsWith('intl-')
       ? rawSegments.slice(1)
@@ -169,8 +201,15 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
         album: 'Spotify Album',
         episode: 'Spotify Episode',
       };
+      const subtypeMap: Record<typeof kind, EmbedSubtype> = {
+        track: 'spotify_track',
+        playlist: 'spotify_playlist',
+        album: 'spotify_album',
+        episode: 'spotify_episode',
+      };
       return {
         provider: 'spotify',
+        subtype: subtypeMap[kind],
         kind,
         id,
         canonicalUrl: `https://open.spotify.com/${kind}/${id}`,
@@ -178,6 +217,7 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
         thumbnailUrl: null,
         providerLabel: labelMap[kind],
         isPlaylist: kind === 'playlist' || kind === 'album',
+        isYouTubeMusic: false,
         storagePublicId: `external:spotify:${kind}:${id}`,
       };
     }
@@ -187,7 +227,6 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
 
   // --- TikTok ---
   if (TIKTOK_HOSTS.has(host)) {
-    // Match /@user/video/<id> or /embed/v2/<id> or /video/<id>
     const segments = parsed.pathname.split('/').filter(Boolean);
     const videoIdx = segments.indexOf('video');
     let id: string | null = null;
@@ -206,6 +245,7 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
     if (id) {
       return {
         provider: 'tiktok',
+        subtype: 'tiktok_video',
         kind: 'video',
         id,
         canonicalUrl: `https://www.tiktok.com/video/${id}`,
@@ -213,6 +253,7 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
         thumbnailUrl: null,
         providerLabel: 'TikTok',
         isPlaylist: false,
+        isYouTubeMusic: false,
         storagePublicId: `external:tiktok:video:${id}`,
       };
     }
@@ -221,4 +262,80 @@ export function parseExternalEmbedUrl(rawInput: string): ParsedEmbedMedia | null
   }
 
   return null;
+}
+
+export interface OEmbedValidationResult {
+  valid: boolean;
+  title?: string;
+  authorName?: string;
+  thumbnailUrl?: string | null;
+  reason?: string;
+}
+
+/**
+ * Verify via our server-side /api/oembed proxy (with graceful direct fallback when offline/dev)
+ * that a YouTube, Spotify, or TikTok link is public and playable (not private, deleted, or invalid).
+ */
+export async function validateEmbedViaOEmbed(
+  parsed: ParsedEmbedMedia,
+): Promise<OEmbedValidationResult> {
+  const safeTarget = parsed.canonicalUrl;
+
+  try {
+    const proxyRes = await fetch(
+      `/api/oembed?url=${encodeURIComponent(safeTarget)}`,
+      {method: 'GET', headers: {Accept: 'application/json'}},
+    );
+    if (proxyRes.ok) {
+      const data = (await proxyRes.json()) as OEmbedValidationResult;
+      if (typeof data.valid === 'boolean') return data;
+    } else if (proxyRes.status === 404 || proxyRes.status === 422) {
+      const data = (await proxyRes.json().catch(() => null)) as {reason?: string} | null;
+      return {
+        valid: false,
+        reason:
+          data?.reason ??
+          'This link appears to be private, deleted, or unavailable to embed.',
+      };
+    }
+  } catch {
+    // Proxy unavailable in local preview; try public CORS-friendly oEmbed endpoints below
+  }
+
+  try {
+    let directEndpoint = '';
+    if (parsed.provider === 'youtube') {
+      directEndpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(safeTarget)}&format=json`;
+    } else if (parsed.provider === 'spotify') {
+      directEndpoint = `https://open.spotify.com/oembed?url=${encodeURIComponent(safeTarget)}`;
+    } else if (parsed.provider === 'tiktok') {
+      directEndpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(safeTarget)}`;
+    }
+    if (directEndpoint) {
+      const res = await fetch(directEndpoint, {method: 'GET'});
+      if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+        return {
+          valid: false,
+          reason: 'This link appears to be private, deleted, or restricted from embedding.',
+        };
+      }
+      if (res.ok) {
+        const json = (await res.json()) as {
+          title?: string;
+          author_name?: string;
+          thumbnail_url?: string;
+        };
+        return {
+          valid: true,
+          title: json.title,
+          authorName: json.author_name,
+          thumbnailUrl: json.thumbnail_url ?? parsed.thumbnailUrl,
+        };
+      }
+    }
+  } catch {
+    // CORS blocked in browser without proxy — fall through to allowing valid-format HTTPS link
+  }
+
+  return {valid: true};
 }

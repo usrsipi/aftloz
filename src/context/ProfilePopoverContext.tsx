@@ -41,6 +41,7 @@ interface ProfilePopoverContextValue {
   closePopover: () => void;
   onNavigateToProfile: (username: string) => void;
   onOpenDMWithProfile: (target: ProfileSummary) => void;
+  onRequestTradeWithProfile?: (target: ProfileSummary) => void;
   onModerateUser?: (target: ProfileSummary | MemberProfile) => void;
   onRequireSignIn: (reason?: string) => void;
 }
@@ -58,6 +59,7 @@ interface ProfilePopoverProviderProps {
   isCurrentUserOwner?: boolean;
   onNavigateToProfile: (username: string) => void;
   onOpenDMWithProfile: (target: ProfileSummary) => void;
+  onRequestTradeWithProfile?: (target: ProfileSummary) => void;
   onModerateUser?: (target: ProfileSummary | MemberProfile) => void;
   onRequireSignIn: (reason?: string) => void;
 }
@@ -71,6 +73,7 @@ export function ProfilePopoverProvider({
   isCurrentUserOwner = false,
   onNavigateToProfile,
   onOpenDMWithProfile,
+  onRequestTradeWithProfile,
   onModerateUser,
   onRequireSignIn,
 }: ProfilePopoverProviderProps) {
@@ -120,6 +123,7 @@ export function ProfilePopoverProvider({
       closePopover,
       onNavigateToProfile,
       onOpenDMWithProfile,
+      onRequestTradeWithProfile,
       onModerateUser,
       onRequireSignIn,
     }),
@@ -134,6 +138,7 @@ export function ProfilePopoverProvider({
       closePopover,
       onNavigateToProfile,
       onOpenDMWithProfile,
+      onRequestTradeWithProfile,
       onModerateUser,
       onRequireSignIn,
     ],
