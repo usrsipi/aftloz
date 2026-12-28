@@ -168,10 +168,10 @@ export function DirectEditCrewModal({
       aria-modal="true"
       aria-labelledby="direct-edit-crew-title"
     >
-      <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#FFB800]/45 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:bg-[var(--aftloz-surface)]">
+      <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#C9B086]/45 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB800]/15 text-[#FFB800]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9B086]/15 text-[#C9B086]">
               <Crown className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -204,7 +204,7 @@ export function DirectEditCrewModal({
                 htmlFor="direct-crew-name"
                 className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
               >
-                Crew Name <span className="text-[#FF4D5A]">*</span>
+                Crew Name <span className="text-[#B87A70]">*</span>
               </label>
               <input
                 id="direct-crew-name"
@@ -241,7 +241,7 @@ export function DirectEditCrewModal({
 
           <div>
             <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              Crew Type <span className="text-[#FF4D5A]">*</span>
+              Crew Type <span className="text-[#B87A70]">*</span>
             </span>
             <div
               role="radiogroup"
@@ -298,7 +298,7 @@ export function DirectEditCrewModal({
                 <button
                   type="button"
                   onClick={clearNewLogo}
-                  className="text-[11px] font-semibold text-zinc-500 hover:text-[#FF4D5A]"
+                  className="text-[11px] font-semibold text-zinc-500 hover:text-[#B87A70]"
                 >
                   Revert logo
                 </button>
@@ -348,7 +348,7 @@ export function DirectEditCrewModal({
           {errorMsg ? (
             <p
               role="alert"
-              className="rounded-xl border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200"
+              className="rounded-xl border border-[#B87A70]/55 bg-[#B87A70]/15 px-3.5 py-2.5 text-xs font-semibold text-[#8C5249] dark:text-[#D19E95]"
             >
               {errorMsg}
             </p>
@@ -366,7 +366,7 @@ export function DirectEditCrewModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#FFB800] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#C9B086] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>

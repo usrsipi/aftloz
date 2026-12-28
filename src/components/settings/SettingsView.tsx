@@ -404,7 +404,7 @@ export function SettingsView({
                         type="button"
                         disabled={savingAccount || avatarUploading}
                         onClick={() => setAvatarUrl(null)}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-rose-500 dark:text-zinc-400 dark:hover:text-rose-400"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-[#B87A70] dark:text-zinc-400 dark:hover:text-[#D19E95]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>Remove</span>
@@ -477,7 +477,7 @@ export function SettingsView({
                   />
                 </div>
                 {!isOwnerUser && cooldownInfo.isLocked ? (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#7A613E] dark:text-[#DFCFAF]">
                     <Clock className="h-3 w-3 shrink-0" />
                     <span>
                       Next change available in {cooldownInfo.remainingLabel}
@@ -496,7 +496,7 @@ export function SettingsView({
             </div>
 
             {accountError ? (
-              <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+              <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
                 {accountError}
               </p>
             ) : null}
@@ -659,17 +659,17 @@ export function SettingsView({
 
       {/* 04 · Danger Zone */}
       <section aria-labelledby="settings-danger-heading" className="py-7">
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/[0.04] p-5">
+        <div className="rounded-xl border border-[#B87A70]/30 bg-[#B87A70]/[0.04] p-5">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#B87A70]" aria-hidden="true" />
             <div>
               <h2
                 id="settings-danger-heading"
-                className="font-display text-sm font-bold text-rose-600 dark:text-rose-400"
+                className="font-display text-sm font-bold text-[#8C5249] dark:text-[#D19E95]"
               >
                 Danger Zone
               </h2>
-              <p className="text-xs text-rose-600/80 dark:text-rose-200/75">
+              <p className="text-xs text-[#8C5249]/80 dark:text-[#D19E95]/75">
                 Permanent account deletion cannot be undone.
               </p>
             </div>
@@ -681,7 +681,7 @@ export function SettingsView({
                 Deleting your{' '}
                 <span className="font-bold capitalize">{provider ?? 'AFTLOZ'}</span>{' '}
                 account permanently removes{' '}
-                <span className="font-mono font-bold text-rose-600 dark:text-rose-300">
+                <span className="font-mono font-bold text-[#8C5249] dark:text-[#D19E95]">
                   {expectedHandle}
                 </span>
                 , your demos, comments, and reactions.
@@ -693,7 +693,7 @@ export function SettingsView({
                   className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
                 >
                   Type{' '}
-                  <span className="rounded bg-rose-500/12 px-1.5 py-0.5 font-mono font-bold text-rose-600 dark:text-rose-300">
+                  <span className="rounded bg-[#B87A70]/12 px-1.5 py-0.5 font-mono font-bold text-[#8C5249] dark:text-[#D19E95]">
                     {expectedHandle}
                   </span>{' '}
                   to confirm
@@ -709,12 +709,12 @@ export function SettingsView({
                   placeholder={expectedHandle}
                   disabled={deleting}
                   autoComplete="off"
-                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-rose-500/35 bg-white px-3.5 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-rose-500 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-600"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-[#B87A70]/35 bg-white px-3.5 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#B87A70] focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-zinc-600"
                 />
               </div>
 
               {deleteError ? (
-                <p className="rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-200">
+                <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/12 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
                   {deleteError}
                 </p>
               ) : null}
@@ -722,7 +722,7 @@ export function SettingsView({
               <button
                 type="submit"
                 disabled={!isConfirmed || deleting}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white transition-all hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#8C5249] px-4 text-xs font-bold text-white transition-all hover:bg-[#B87A70] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{deleting ? 'Deleting Account...' : 'Delete My Account'}</span>

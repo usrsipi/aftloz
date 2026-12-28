@@ -50,8 +50,8 @@ export function SuspendedScreen({
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-10 dark:bg-[var(--aftloz-bg)]">
-      <div className="w-full max-w-md rounded-2xl border border-[#FF4D5A]/45 bg-white p-6 text-center shadow-2xl dark:bg-[var(--aftloz-surface)]">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#FF4D5A]/40 bg-[#FF4D5A]/12 text-[#FF4D5A]">
+      <div className="w-full max-w-md rounded-2xl border border-[#B87A70]/45 bg-white p-6 text-center shadow-2xl dark:bg-[var(--aftloz-surface)]">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#B87A70]/40 bg-[#B87A70]/12 text-[#B87A70]">
           <ShieldAlert className="h-7 w-7" aria-hidden="true" />
         </div>
 
@@ -66,8 +66,8 @@ export function SuspendedScreen({
         ) : null}
 
         {reason?.trim() ? (
-          <div className="mt-5 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/8 p-4 text-left">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+          <div className="mt-5 rounded-xl border border-[#B87A70]/30 bg-[#B87A70]/8 p-4 text-left">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8C5249] dark:text-[#D19E95]">
               Note
             </p>
             <p className="mt-1 whitespace-pre-wrap text-sm font-medium text-zinc-800 dark:text-zinc-100">
@@ -77,7 +77,7 @@ export function SuspendedScreen({
         ) : null}
 
         {until ? (
-          <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 font-mono text-xs font-semibold tabular-nums text-amber-800 dark:text-[#FFB800]">
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-[#C9B086]/35 bg-[#C9B086]/10 px-3.5 py-2.5 font-mono text-xs font-semibold tabular-nums text-[#7A613E] dark:text-[#C9B086]">
             <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               {formatRemaining(until)} · Ends {new Date(until).toLocaleString()}

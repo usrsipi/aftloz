@@ -600,7 +600,7 @@ export function TradeOfferModal({
                           <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
                             {uploadFile.name}
                           </p>
-                          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[#5F7C6A] dark:text-[#A9C2B2]">
                             <ShieldCheck className="h-3 w-3" />
                             <span>
                               {snippetDuration ? `${Math.round(snippetDuration)}s` : 'Demo'} · {formatFileSize(uploadFile.size)}

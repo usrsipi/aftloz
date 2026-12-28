@@ -1,5 +1,5 @@
 import {ExternalLink, ListMusic, Play, Radio, Tv2} from 'lucide-react';
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {parseExternalEmbedUrl, validateEmbedViaOEmbed} from '../../lib/embedMedia';
 import {recordTrackPlayOncePerSession} from '../../lib/playCounter';
 import {isSafeHttpUrl} from '../../lib/validation';
@@ -12,6 +12,10 @@ interface EmbedPlayerCardProps {
   coverUrl?: string | null;
   compact?: boolean;
   gridFacade?: boolean;
+  /** When true (inside FullPlayerModal), reliably counts plays on click/focus or 3s active dwell. */
+  countPlayOnMount?: boolean;
+  /** Called when a grid facade is tapped so parent can open FullPlayerModal cleanly if desired. */
+  onActivateFacade?: () => void;
 }
 
 const THUMB_CACHE_KEY = 'aftloz_embed_thumbs_v1';
@@ -42,7 +46,6 @@ function writeCachedThumb(canonicalUrl: string, thumbUrl: string): void {
     const raw = window.localStorage.getItem(THUMB_CACHE_KEY);
     const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
     map[canonicalUrl] = thumbUrl;
-    // Keep cache compact
     const keys = Object.keys(map);
     if (keys.length > 120) {
       delete map[keys[0]];
@@ -54,11 +57,11 @@ function writeCachedThumb(canonicalUrl: string, thumbUrl: string): void {
 }
 
 /**
- * Renders the official/native YouTube, YouTube Music, Spotify, or TikTok embed player.
- * Never autoplays on load.
- * - Compact cards display the real thumbnail (auto-resolved via oEmbed for YouTube playlists).
- * - Grid facade cards show a crisp thumbnail + play button to prevent YouTube overlays
- *   from colliding with card titles in dense 4-column grids.
+ * Renders YouTube, YouTube Music, Spotify, and TikTok embeds with uniform grid geometry.
+ * - Grid mode (`gridFacade`): ALL providers (including Spotify playlists & TikTok) render
+ *   as uniform dark 16:9 thumbnail facades so rows never stretch and TikTok never shows white edges.
+ * - Full Player mode (`!gridFacade`): renders centered dark-framed TikTok, bounded Spotify playlist
+ *   (380px), and full YouTube iframe while reliably counting plays via click/focus or 3s active dwell.
  */
 export function EmbedPlayerCard({
   trackId,
@@ -67,9 +70,12 @@ export function EmbedPlayerCard({
   coverUrl = null,
   compact = false,
   gridFacade = false,
+  countPlayOnMount = false,
+  onActivateFacade,
 }: EmbedPlayerCardProps) {
   const parsed = useMemo(() => parseExternalEmbedUrl(url), [url]);
   const [facadeActivated, setFacadeActivated] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [resolvedThumb, setResolvedThumb] = useState<string | null>(() => {
     if (coverUrl && isSafeHttpUrl(coverUrl)) return coverUrl;
     if (parsed?.thumbnailUrl) return parsed.thumbnailUrl;
@@ -99,7 +105,6 @@ export function EmbedPlayerCard({
       return;
     }
 
-    // Lazily fetch real YouTube playlist / Spotify / TikTok thumbnail via oEmbed proxy
     let cancelled = false;
     void validateEmbedViaOEmbed(parsed).then((res) => {
       if (cancelled) return;
@@ -113,9 +118,33 @@ export function EmbedPlayerCard({
     };
   }, [coverUrl, parsed]);
 
+  // Count plays reliably when an iframe is actively mounted inside FullPlayerModal
+  // (covers Spotify/YouTube/TikTok embeds where no separate facade Play button is clicked).
+  const isIframeMounted = !compact && (!gridFacade || facadeActivated) && Boolean(parsed);
+  useEffect(() => {
+    if (!isIframeMounted || !countPlayOnMount) return;
+
+    const handleWindowBlur = () => {
+      // User clicked inside the cross-origin embed iframe (e.g., Play button)
+      if (document.activeElement === iframeRef.current) {
+        void recordTrackPlayOncePerSession(trackId);
+      }
+    };
+
+    const dwellTimer = window.setTimeout(() => {
+      void recordTrackPlayOncePerSession(trackId);
+    }, 3000);
+
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.clearTimeout(dwellTimer);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [isIframeMounted, countPlayOnMount, trackId]);
+
   if (!parsed) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-500 dark:border-white/[0.07] dark:bg-[#09090B] dark:text-zinc-400">
+      <div className="flex h-[164px] items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-500 dark:border-white/[0.06] dark:bg-[#0D0D10] dark:text-zinc-400">
         <span>External link unavailable</span>
       </div>
     );
@@ -130,11 +159,12 @@ export function EmbedPlayerCard({
     : isTikTok
       ? TikTokLogoIcon
       : YouTubeBrandIcon;
-  const brandColorClass = isSpotify
-    ? 'text-[#1DB954]'
+
+  const brandMutedClass = isSpotify
+    ? 'text-[#739F82]'
     : isTikTok
-      ? 'text-zinc-900 dark:text-white'
-      : 'text-[#FF0000]';
+      ? 'text-zinc-200'
+      : 'text-[#C2847C]';
 
   if (compact) {
     const Icon = parsed.isPlaylist
@@ -148,12 +178,15 @@ export function EmbedPlayerCard({
         href={parsed.canonicalUrl}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        className="group flex min-h-[58px] items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 transition-colors hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[#0B0B0F] dark:hover:border-white/[0.16]"
+        onClick={(e) => {
+          e.stopPropagation();
+          void recordTrackPlayOncePerSession(trackId);
+        }}
+        className="group flex min-h-[58px] items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 transition-colors hover:border-zinc-300 dark:border-white/[0.06] dark:bg-[#0D0D10] dark:hover:border-white/[0.14]"
       >
         <div className="flex min-w-0 items-center gap-3">
           {displayThumb ? (
-            <div className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-[#09090B] ring-1 ring-white/[0.06]">
+            <div className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-[#09090A] ring-1 ring-white/[0.06]">
               <img
                 src={displayThumb}
                 alt={title}
@@ -163,13 +196,13 @@ export function EmbedPlayerCard({
                 className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
               />
               {parsed.isPlaylist ? (
-                <span className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded bg-black/75 text-white">
+                <span className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded bg-black/80 text-white">
                   <ListMusic className="h-2.5 w-2.5" aria-hidden="true" />
                 </span>
               ) : null}
             </div>
           ) : (
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-zinc-600 dark:border-white/[0.08] dark:bg-[#141418] dark:text-zinc-300">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-zinc-500 dark:border-white/[0.07] dark:bg-[#141417] dark:text-zinc-300">
               <Icon className="h-4 w-4" aria-hidden="true" />
             </span>
           )}
@@ -190,23 +223,34 @@ export function EmbedPlayerCard({
     );
   }
 
-  // Clean click-to-play facade for dense 4-column Grid cards
+  // Uniform dark click-to-play facade for ALL embeds inside the 4-column Grid
+  // Guarantees zero playlist row stretching and zero white TikTok clipping/edges.
   if (gridFacade && !facadeActivated) {
     const Icon = parsed.isPlaylist ? ListMusic : isSpotify ? Radio : Tv2;
+    const providerGradient = isSpotify
+      ? 'from-[#141C17] via-[#111314] to-[#0C0C0E]'
+      : isTikTok
+        ? 'from-[#161517] via-[#111113] to-[#0B0B0D]'
+        : 'from-[#1B1414] via-[#121113] to-[#0B0B0D]';
+
     return (
       <div
-        className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.07]"
+        className="flex h-full flex-col overflow-hidden rounded-xl border border-zinc-200/75 bg-[#0C0C0E] dark:border-white/[0.07]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            setFacadeActivated(true);
             void recordTrackPlayOncePerSession(trackId);
+            if (onActivateFacade) {
+              onActivateFacade();
+            } else {
+              setFacadeActivated(true);
+            }
           }}
           aria-label={`Play ${title}`}
-          className="group relative block aspect-video w-full overflow-hidden bg-[#111114] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aftloz-accent)]"
+          className="group relative block min-h-0 flex-1 w-full overflow-hidden bg-[#101013] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--aftloz-accent)]"
         >
           {displayThumb ? (
             <img
@@ -215,40 +259,65 @@ export function EmbedPlayerCard({
               loading="lazy"
               decoding="async"
               onError={() => setThumbFailed(true)}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              className={`h-full w-full transition-transform duration-300 group-hover:scale-[1.03] ${
+                isTikTok ? 'object-cover object-center' : 'object-cover'
+              }`}
             />
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#111114] text-zinc-500">
-              <Icon className="h-8 w-8" aria-hidden="true" />
-              <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            <div
+              className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br ${providerGradient} px-3 text-center`}
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-zinc-200">
+                {isTikTok ? (
+                  <TikTokLogoIcon className="h-4.5 w-4.5" />
+                ) : isSpotify ? (
+                  <SpotifyBrandIcon className="h-4.5 w-4.5 text-[#8BA695]" />
+                ) : (
+                  <Icon className="h-4.5 w-4.5 text-zinc-300" aria-hidden="true" />
+                )}
+              </span>
+              <span className="line-clamp-1 font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                 {parsed.isPlaylist ? 'Playlist' : providerBadgeText}
               </span>
             </div>
           )}
+
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent transition-opacity group-hover:from-black/55" />
-          <span className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/75 text-white ring-1 ring-white/25 backdrop-blur-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-[var(--aftloz-accent)] group-hover:text-zinc-950">
+
+          <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/70 text-[#F4F2EE] ring-1 ring-white/25 backdrop-blur-sm transition-all duration-200 group-hover:scale-110 group-hover:bg-[var(--aftloz-accent)] group-hover:text-[var(--aftloz-accent-contrast)] group-hover:ring-transparent">
             <Play className="h-4 w-4 translate-x-0.5 fill-current" aria-hidden="true" />
           </span>
+
           {parsed.isPlaylist ? (
-            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
+            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-100 backdrop-blur-sm">
               <ListMusic className="h-2.5 w-2.5" aria-hidden="true" />
               <span>Playlist</span>
             </span>
           ) : null}
         </button>
-        <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0F] px-2.5 py-1.5 text-[10px] text-zinc-400">
+
+        <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0D] px-2.5 text-[10px] text-zinc-400">
           <span className="flex min-w-0 items-center gap-1.5" title={providerBadgeText}>
-            <BrandIcon className={`h-3.5 w-3.5 ${isTikTok ? 'text-white' : brandColorClass}`} />
+            <BrandIcon className={`h-3 w-3 shrink-0 ${brandMutedClass}`} />
             <span className="truncate font-mono">
-              {parsed.isPlaylist ? 'Playlist' : parsed.isYouTubeMusic ? 'YT Music' : parsed.kind}
+              {parsed.isPlaylist
+                ? 'Playlist'
+                : parsed.isYouTubeMusic
+                  ? 'YT Music'
+                  : parsed.provider === 'tiktok'
+                    ? 'TikTok'
+                    : parsed.kind}
             </span>
           </span>
           <a
             href={parsed.canonicalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-300 transition-colors hover:text-white"
+            onClick={(e) => {
+              e.stopPropagation();
+              void recordTrackPlayOncePerSession(trackId);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-400 transition-colors hover:text-[#F4F2EE]"
           >
             <span>Open</span>
             <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -258,41 +327,51 @@ export function EmbedPlayerCard({
     );
   }
 
-  const frameHeightClass = isSpotify
+  // Expanded Full Player stage (dark matte framing, centered TikTok, full playlist height)
+  const frameContainerClass = isTikTok
+    ? 'flex justify-center bg-[#09090A] py-3 px-2'
+    : 'bg-[#09090A]';
+  const frameInnerClass = isSpotify
     ? parsed.isPlaylist
-      ? 'h-[352px]'
-      : 'h-[152px]'
+      ? 'h-[380px] w-full'
+      : 'h-[152px] w-full'
     : isTikTok
-      ? 'mx-auto h-[520px] max-w-[340px]'
+      ? 'h-[540px] w-full max-w-[325px] overflow-hidden rounded-xl bg-[#09090A] ring-1 ring-white/[0.08]'
       : 'aspect-video w-full';
 
   return (
     <div
-      className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090B] dark:border-white/[0.08]"
+      className="overflow-hidden rounded-xl border border-zinc-200/80 bg-[#09090A] dark:border-white/[0.08]"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className={`relative w-full bg-[#09090B] ${frameHeightClass}`}>
-        <iframe
-          src={parsed.embedUrl}
-          title={`${title} (${providerBadgeText})`}
-          className="h-full w-full border-0"
-          loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
-          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
-          allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-        />
+      <div className={frameContainerClass}>
+        <div className={`relative ${frameInnerClass}`}>
+          <iframe
+            ref={iframeRef}
+            src={parsed.embedUrl}
+            title={`${title} (${providerBadgeText})`}
+            className="h-full w-full border-0 bg-[#09090A]"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
+            allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0F] px-3 py-1.5 text-[11px] text-zinc-400">
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0B0D] px-3 py-2 text-[11px] text-zinc-400">
         <span className="flex min-w-0 items-center gap-1.5" title={providerBadgeText}>
-          <BrandIcon className={`h-3.5 w-3.5 ${isTikTok ? 'text-white' : brandColorClass}`} />
+          <BrandIcon className={`h-3.5 w-3.5 shrink-0 ${brandMutedClass}`} />
           <span className="truncate font-mono">{providerBadgeText}</span>
         </span>
         <a
           href={parsed.canonicalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            void recordTrackPlayOncePerSession(trackId);
+          }}
           className="inline-flex shrink-0 items-center gap-1 font-medium text-zinc-300 transition-colors hover:text-white"
         >
           <span>Open</span>

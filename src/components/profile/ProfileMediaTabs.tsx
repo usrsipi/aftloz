@@ -215,7 +215,7 @@ export function ProfileMediaTabs({
                 {tab.count}
               </span>
               {tab.badge && tab.badge > 0 ? (
-                <span className="rounded bg-rose-500 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+                <span className="rounded bg-[#B87A70] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
                   {tab.badge}
                 </span>
               ) : null}
@@ -245,8 +245,8 @@ export function ProfileMediaTabs({
           ) : (
             <>
               {incomingRequests.length > 0 ? (
-                <div className="aftloz-card rounded-2xl border border-amber-500/35 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                <div className="aftloz-card rounded-2xl border border-[#C9B086]/35 p-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                     Incoming Requests ({incomingRequests.length})
                   </p>
                   <div className="mt-3 space-y-2.5">
@@ -280,7 +280,7 @@ export function ProfileMediaTabs({
                               <button
                                 type="button"
                                 disabled
-                                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#8BA695]/40 bg-[#8BA695]/10 px-3 text-xs font-semibold text-[#5F7C6A] dark:text-[#A9C2B2]"
                               >
                                 <Check className="h-3.5 w-3.5" />
                                 <span>Friends</span>
@@ -291,7 +291,7 @@ export function ProfileMediaTabs({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => void handleAccept(req)}
-                                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#8BA695] px-3 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
                                 >
                                   <Check className="h-3.5 w-3.5" />
                                   <span>Accept</span>
@@ -376,7 +376,7 @@ export function ProfileMediaTabs({
                               disabled={busy}
                               onClick={() => void handleRemove(f)}
                               aria-label={`Remove @${uname ?? 'friend'}`}
-                              className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-400"
+                              className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:border-[#B87A70]/45 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:border-white/[0.08] dark:text-zinc-400"
                             >
                               <UserMinus className="h-4 w-4" />
                             </button>
@@ -416,7 +416,7 @@ export function ProfileMediaTabs({
                             <span className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                               @{uname ?? 'member'}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-[#7A613E] dark:text-[#DFCFAF]">
                               <Clock className="h-3 w-3" />
                               Pending
                             </span>

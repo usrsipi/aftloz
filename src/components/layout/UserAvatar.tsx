@@ -71,7 +71,7 @@ export function UserAvatar({
         isOwner ? 'h-full w-full' : sizeClass
       } flex shrink-0 items-center justify-center rounded-full border ${
         isOwner
-          ? 'border-amber-400/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+          ? 'border-[#DFCFAF]/50 bg-[#C9B086]/15 text-[#7A613E] dark:text-[#DFCFAF]'
           : 'aftloz-accent-soft'
       } ${isOwner ? '' : `${rankRingClass} ${className}`}`}
     >

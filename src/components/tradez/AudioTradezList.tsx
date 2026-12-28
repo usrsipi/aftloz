@@ -121,7 +121,7 @@ export function AudioTradezList({
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-[#FF4D5A]/30 bg-white p-6 text-center dark:bg-[var(--aftloz-surface)]">
+      <div className="rounded-2xl border border-[#B87A70]/30 bg-white p-6 text-center dark:bg-[var(--aftloz-surface)]">
         <p className="text-sm font-semibold text-zinc-900 dark:text-white">
           Could not load {labelPlural}
         </p>

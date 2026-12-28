@@ -5,6 +5,7 @@ import type {ReactionCount, ReactionEmoji} from '../../types/database';
 interface ReactionBarProps {
   reactions: ReactionCount[];
   disabled?: boolean;
+  compact?: boolean;
   onToggleReaction: (emoji: ReactionEmoji) => Promise<void> | void;
 }
 
@@ -18,6 +19,7 @@ const DISPLAY_ORDER: ReadonlyArray<ReactionEmoji> = ['like', 'dislike'];
 export function ReactionBar({
   reactions,
   disabled = false,
+  compact = false,
   onToggleReaction,
 }: ReactionBarProps) {
   const [poppingEmoji, setPoppingEmoji] = useState<ReactionEmoji | null>(null);
@@ -52,7 +54,7 @@ export function ReactionBar({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-1"
       role="group"
       aria-label="Track rating"
     >
@@ -64,11 +66,15 @@ export function ReactionBar({
         const label = isLike ? 'Like' : 'Dislike';
 
         const activeStyle = isLike
-          ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-          : 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300';
+          ? 'border-[#8BA695]/40 bg-[#8BA695]/14 text-[#4C6B57] dark:text-[#A9C2B2]'
+          : 'border-[#B87A70]/40 bg-[#B87A70]/14 text-[#8C5249] dark:text-[#D19E95]';
 
         const inactiveStyle =
-          'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[#090a0f] dark:text-zinc-300 dark:hover:border-white/[0.18] dark:hover:bg-white/[0.05] dark:hover:text-white';
+          'border-zinc-200/80 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400 dark:hover:border-white/[0.15] dark:hover:bg-white/[0.05] dark:hover:text-zinc-100';
+
+        const sizeClass = compact
+          ? 'min-h-[30px] min-w-[32px] gap-1 rounded-lg px-2 text-[11px]'
+          : 'min-h-[38px] min-w-[42px] gap-1.5 rounded-xl px-3 text-xs';
 
         return (
           <button
@@ -81,7 +87,7 @@ export function ReactionBar({
             }}
             aria-pressed={item.reactedByMe}
             aria-label={item.count > 0 ? `${label} (${item.count})` : label}
-            className={`aftloz-touch relative inline-flex min-h-[40px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all duration-150 active:scale-90 whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`aftloz-touch relative inline-flex shrink-0 items-center justify-center whitespace-nowrap border font-semibold transition-all duration-150 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 ${sizeClass} ${
               isPopping ? 'aftloz-reaction-pop' : ''
             } ${item.reactedByMe ? activeStyle : inactiveStyle}`}
           >
@@ -89,18 +95,18 @@ export function ReactionBar({
               <span
                 key={burst.id}
                 aria-hidden="true"
-                className={`aftloz-float-emoji pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 text-xs font-extrabold ${
+                className={`aftloz-float-emoji pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 text-[11px] font-bold ${
                   isLike
-                    ? 'text-emerald-600 dark:text-emerald-300'
-                    : 'text-rose-600 dark:text-rose-300'
+                    ? 'text-[#5F7C6A] dark:text-[#A9C2B2]'
+                    : 'text-[#9E5F55] dark:text-[#D19E95]'
                 }`}
               >
                 {isLike ? '+1' : '-1'}
               </span>
             ))}
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Icon className={compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'} aria-hidden="true" />
             {item.count > 0 ? (
-              <span className="font-mono text-xs font-bold tabular-nums opacity-95">
+              <span className="font-mono text-[11px] font-semibold tabular-nums opacity-95">
                 {item.count}
               </span>
             ) : null}

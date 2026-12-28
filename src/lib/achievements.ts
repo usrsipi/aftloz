@@ -245,17 +245,17 @@ export function getRarityStyle(rarity: AchievementRarity): {
     case 'legendary':
       return {
         label: 'Legendary',
-        accentHex: '#F59E0B',
+        accentHex: '#C9B086',
         badgeClass:
-          'border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300',
+          'border-[#C9B086]/40 bg-[#C9B086]/12 text-[#7A613E] dark:text-[#DFCFAF]',
         cardBorderClass:
-          'border-amber-500/35 dark:border-amber-400/30',
-        barClass: 'bg-amber-500',
+          'border-[#C9B086]/35 dark:border-[#DFCFAF]/30',
+        barClass: 'bg-[#C9B086]',
       };
     case 'epic':
       return {
         label: 'Epic',
-        accentHex: '#F59E0B',
+        accentHex: '#C9B086',
         badgeClass:
           'border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100',
         cardBorderClass:
@@ -303,7 +303,7 @@ export const TRADE_ACHIEVEMENTS: readonly TradeAchievementDefinition[] = [
     emoji: '🤝',
     title: 'First Deal',
     description: 'Complete 1 verified 1v1 trade',
-    accentHex: '#F59E0B',
+    accentHex: '#C9B086',
   },
   {
     id: 'crate_digger',
@@ -311,7 +311,7 @@ export const TRADE_ACHIEVEMENTS: readonly TradeAchievementDefinition[] = [
     emoji: '🔥',
     title: 'Crate Digger',
     description: 'Complete 3 verified trades',
-    accentHex: '#FFB800',
+    accentHex: '#C9B086',
   },
   {
     id: 'trade_shark',
@@ -319,7 +319,7 @@ export const TRADE_ACHIEVEMENTS: readonly TradeAchievementDefinition[] = [
     emoji: '⚡',
     title: 'Trade Shark',
     description: 'Complete 5 verified trades',
-    accentHex: '#38BDF8',
+    accentHex: '#8FA8BC',
   },
   {
     id: 'zounds_legend',

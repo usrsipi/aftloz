@@ -103,7 +103,7 @@ function formatCrewTypeLabel(crewType?: CrewType | null): string {
 
 function getCrewTypeBadgeClass(crewType?: CrewType | null): string {
   if (crewType === 'siren') {
-    return 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-300';
+    return 'border-[#C9B086]/30 bg-[#C9B086]/10 text-[#7A613E] dark:border-[#DFCFAF]/25 dark:text-[#DFCFAF]';
   }
   return 'border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-zinc-300';
 }
@@ -338,8 +338,8 @@ export function OwnerHubView({
   if (!isOwner) {
     return (
       <section aria-label="Owner Hub" className="mx-auto max-w-3xl">
-        <div className="rounded-2xl border border-[#FFB800]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
-          <Crown className="mx-auto h-9 w-9 text-[#FFB800]" aria-hidden="true" />
+        <div className="rounded-2xl border border-[#C9B086]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+          <Crown className="mx-auto h-9 w-9 text-[#C9B086]" aria-hidden="true" />
           <h1 className="mt-3 font-display text-xl font-extrabold text-zinc-900 dark:text-white">
             Owner access required
           </h1>
@@ -931,7 +931,7 @@ export function OwnerHubView({
     <section aria-label="Owner Hub" className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Crown className="h-5 w-5 text-amber-400" aria-hidden="true" />
+          <Crown className="h-5 w-5 text-[#DFCFAF]" aria-hidden="true" />
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
             Owner Hub
           </h1>
@@ -942,7 +942,7 @@ export function OwnerHubView({
       <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Megaphone className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <Megaphone className="h-4 w-4 text-[#DFCFAF]" aria-hidden="true" />
             <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
               Live Site Announcement
             </h2>
@@ -986,12 +986,12 @@ export function OwnerHubView({
               aria-hidden="true"
               className={`h-2 w-2 shrink-0 rounded-full ${
                 activeAnnouncement.tone === 'rose'
-                  ? 'bg-rose-500'
+                  ? 'bg-[#B87A70]'
                   : activeAnnouncement.tone === 'cyan'
-                    ? 'bg-sky-400'
+                    ? 'bg-[#B2C5D4]400'
                     : activeAnnouncement.tone === 'emerald'
-                      ? 'bg-emerald-500'
-                      : 'bg-[#F59E0B]'
+                      ? 'bg-[#8BA695]'
+                      : 'bg-[#C9B086]'
               }`}
             />
             <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -1017,7 +1017,7 @@ export function OwnerHubView({
               }}
               onBlur={() => emitTypingStatus(false)}
               placeholder="Broadcast a live notice across every user's screen..."
-              className="min-h-[40px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-amber-400 focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
+              className="min-h-[40px] flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#DFCFAF] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
             />
             <button
               type="submit"
@@ -1036,7 +1036,7 @@ export function OwnerHubView({
           </div>
 
           {isOwnerComposing && typingSignalEnabled ? (
-            <p className="font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+            <p className="font-mono text-[10px] font-semibold text-[#7A613E] dark:text-[#DFCFAF]">
               Live signal ON: active users see &ldquo;Owner is typing an announcement...&rdquo;
             </p>
           ) : !typingSignalEnabled ? (
@@ -1051,10 +1051,10 @@ export function OwnerHubView({
             </span>
             {(
               [
-                {id: 'gold', label: 'Gold Notice', cls: 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300'},
-                {id: 'cyan', label: 'Info Blue', cls: 'border-sky-500/45 bg-sky-500/12 text-sky-700 dark:text-sky-300'},
-                {id: 'rose', label: 'Urgent Red', cls: 'border-rose-500/45 bg-rose-500/12 text-rose-600 dark:text-rose-300'},
-                {id: 'emerald', label: 'Green Update', cls: 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'},
+                {id: 'gold', label: 'Gold Notice', cls: 'border-[#C9B086]/45 bg-[#C9B086]/12 text-[#7A613E] dark:text-[#DFCFAF]'},
+                {id: 'cyan', label: 'Info Blue', cls: 'border-[#8FA8BC]500 bg-[#8FA8BC]500 text-[#586E80]700 dark:text-[#B2C5D4]300'},
+                {id: 'rose', label: 'Urgent Red', cls: 'border-[#B87A70]/45 bg-[#B87A70]/12 text-[#8C5249] dark:text-[#D19E95]'},
+                {id: 'emerald', label: 'Green Update', cls: 'border-[#8BA695]/45 bg-[#8BA695]/12 text-[#5F7C6A] dark:text-[#A9C2B2]'},
               ] as const
             ).map((t) => (
               <button
@@ -1076,12 +1076,12 @@ export function OwnerHubView({
           </div>
 
           {confirmUrgentOpen && announcementTone === 'rose' ? (
-            <div className="mt-2 rounded-xl border border-rose-500/50 bg-rose-950/35 p-3.5 text-xs">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-rose-300">
+            <div className="mt-2 rounded-xl border border-[#B87A70]/50 bg-rose-950/35 p-3.5 text-xs">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#D19E95]">
                 Urgent Red Preview · Confirm Site-Wide Broadcast
               </p>
-              <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-rose-500/45 bg-[#0b0b0f] px-3.5 py-2.5 text-white">
-                <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-[#B87A70]/45 bg-[#0b0b0f] px-3.5 py-2.5 text-white">
+                <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-[#D19E95]" aria-hidden="true" />
                 <p className="min-w-0 flex-1 break-words font-display text-sm font-bold leading-snug">
                   {announcementMsg.trim()}
                 </p>
@@ -1101,7 +1101,7 @@ export function OwnerHubView({
                   onClick={() =>
                     void executePublishAnnouncement(announcementMsg.trim(), 'rose')
                   }
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 text-[11px] font-extrabold text-white hover:bg-rose-500 disabled:opacity-50"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#8C5249] px-3.5 text-[11px] font-extrabold text-white hover:bg-[#B87A70] disabled:opacity-50"
                 >
                   {announcementBusy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1120,12 +1120,12 @@ export function OwnerHubView({
       <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Heart className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <Heart className="h-4 w-4 text-[#C9B086]" aria-hidden="true" />
             <h2 className="font-display text-sm font-extrabold text-zinc-900 dark:text-white">
               Ko-fi Goal · {kofiGoal.label}
             </h2>
           </div>
-          <span className="font-mono text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+          <span className="font-mono text-xs font-semibold tabular-nums text-[#7A613E] dark:text-[#DFCFAF]">
             {kofiGoal.currency}
             {kofiGoal.current} / {kofiGoal.currency}
             {kofiGoal.target} (
@@ -1139,7 +1139,7 @@ export function OwnerHubView({
 
         <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/90 dark:bg-white/[0.08]">
           <div
-            className="h-full rounded-full bg-amber-500 transition-[width] duration-300"
+            className="h-full rounded-full bg-[#C9B086] transition-[width] duration-300"
             style={{
               width: `${Math.max(
                 kofiGoal.current > 0 ? 4 : 0,
@@ -1160,7 +1160,7 @@ export function OwnerHubView({
               step="0.5"
               value={kofiCurrentInput}
               onChange={(e) => setKofiCurrentInput(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs tabular-nums text-zinc-900 focus:border-amber-400 focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs tabular-nums text-zinc-900 focus:border-[#DFCFAF] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
             />
           </label>
           <label className="block flex-1">
@@ -1173,7 +1173,7 @@ export function OwnerHubView({
               step="1"
               value={kofiTargetInput}
               onChange={(e) => setKofiTargetInput(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs tabular-nums text-zinc-900 focus:border-amber-400 focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
+              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs tabular-nums text-zinc-900 focus:border-[#DFCFAF] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-white"
             />
           </label>
           <button
@@ -1251,8 +1251,8 @@ export function OwnerHubView({
                 <span
                   className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
                     tab.urgent
-                      ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400'
-                      : 'bg-[#F59E0B]/15 text-amber-700 dark:text-[#F59E0B]'
+                      ? 'bg-[#B87A70]/15 text-[#B87A70] dark:text-[#D19E95]'
+                      : 'bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]'
                   }`}
                 >
                   {tab.count}
@@ -1447,7 +1447,7 @@ export function OwnerHubView({
               }}
               className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
                 crewTab === 'pending'
-                  ? 'border border-[#FFB800]/55 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                  ? 'border border-[#C9B086]/55 bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
@@ -1463,7 +1463,7 @@ export function OwnerHubView({
               }}
               className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
                 crewTab === 'approved'
-                  ? 'border border-emerald-500/55 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  ? 'border border-[#8BA695]/55 bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
@@ -1481,7 +1481,7 @@ export function OwnerHubView({
               }}
               className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-colors ${
                 crewTab === 'rejected'
-                  ? 'border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                  ? 'border border-[#B87A70]/55 bg-[#B87A70]/15 text-[#B87A70]'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
@@ -1496,7 +1496,7 @@ export function OwnerHubView({
             <div className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]" />
           ) : crewTab === 'pending' ? (
             crewPendingTotal === 0 ? (
-              <div className="rounded-2xl border border-[#FFB800]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+              <div className="rounded-2xl border border-[#C9B086]/35 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
                 <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
                   No pending crew requests
                 </p>
@@ -1581,7 +1581,7 @@ export function OwnerHubView({
                                 onClick={() =>
                                   void handleReviewCrewEdit(editReq, 'approved')
                                 }
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#8BA695] px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                               >
                                 {busy ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1596,7 +1596,7 @@ export function OwnerHubView({
                                 onClick={() =>
                                   void handleReviewCrewEdit(editReq, 'rejected')
                                 }
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/12 px-4 text-xs font-bold text-[#B87A70] hover:bg-[#B87A70]/20 disabled:opacity-50"
                               >
                                 <X className="h-4 w-4" />
                                 <span>Decline</span>
@@ -1638,7 +1638,7 @@ export function OwnerHubView({
                 {pendingCrews.length > 0 ? (
                   <div className="space-y-3">
                     {pendingCrewEdits.length > 0 ? (
-                      <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#7A613E] dark:text-[#C9B086]">
                         New Crew Applications ({pendingCrews.length})
                       </p>
                     ) : null}
@@ -1651,7 +1651,7 @@ export function OwnerHubView({
                       return (
                         <article
                           key={req.id}
-                          className="rounded-2xl border border-[#FFB800]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                          className="rounded-2xl border border-[#C9B086]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-4">
                             <div className="flex items-start gap-3.5">
@@ -1675,7 +1675,7 @@ export function OwnerHubView({
                                     {formatCrewTypeLabel(req.crew_type)}
                                   </span>
                                   {duplicateCrewNames.has(req.crew_name.trim().toLowerCase()) ? (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#C9B086]/60 bg-[#C9B086]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#C9B086]">
                                       <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                                       <span>Duplicate Name</span>
                                     </span>
@@ -1719,7 +1719,7 @@ export function OwnerHubView({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleReviewCrew(req, 'approved')}
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#8BA695] px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                               >
                                 {busy ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1732,7 +1732,7 @@ export function OwnerHubView({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleReviewCrew(req, 'rejected')}
-                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/12 px-4 text-xs font-bold text-[#B87A70] hover:bg-[#B87A70]/20 disabled:opacity-50"
                               >
                                 <X className="h-4 w-4" />
                                 <span>Decline</span>
@@ -1758,8 +1758,8 @@ export function OwnerHubView({
                 <div
                   className={`rounded-2xl border bg-white p-8 text-center dark:bg-[var(--aftloz-surface)] ${
                     crewTab === 'approved'
-                      ? 'border-emerald-500/35'
-                      : 'border-[#FF4D5A]/35'
+                      ? 'border-[#8BA695]/35'
+                      : 'border-[#B87A70]/35'
                   }`}
                 >
                   <p className="font-display text-base font-bold text-zinc-900 dark:text-white">
@@ -1803,7 +1803,7 @@ export function OwnerHubView({
                                   } crew(s) removed`,
                                 )
                               }
-                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#FF4D5A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#B87A70] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>
@@ -1820,7 +1820,7 @@ export function OwnerHubView({
                                 crewTab === 'approved' ? 'approved' : 'rejected',
                               )
                             }
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/10 px-3.5 text-xs font-bold text-[#B87A70] hover:bg-[#B87A70]/20 disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>Delete All</span>
@@ -1832,9 +1832,9 @@ export function OwnerHubView({
                         <div
                           role="alertdialog"
                           aria-label="Confirm delete all"
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FF4D5A]/60 bg-[#FF4D5A]/12 px-4 py-3"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B87A70]/60 bg-[#B87A70]/12 px-4 py-3"
                         >
-                          <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                          <p className="text-xs font-bold text-rose-900 dark:text-[#D19E95]">
                             Delete all {activeManageCrews.length}{' '}
                             {crewTab === 'approved'
                               ? 'accepted crews'
@@ -1864,7 +1864,7 @@ export function OwnerHubView({
                                   } entries deleted`,
                                 )
                               }
-                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#FF4D5A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#B87A70] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                             >
                               {deletingIds ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1889,8 +1889,8 @@ export function OwnerHubView({
                               key={req.id}
                               className={`rounded-2xl border bg-white p-4 dark:bg-[var(--aftloz-surface)] ${
                                 isApproved
-                                  ? 'border-emerald-500/45'
-                                  : 'border-[#FF4D5A]/45'
+                                  ? 'border-[#8BA695]/45'
+                                  : 'border-[#B87A70]/45'
                               }`}
                             >
                               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1932,8 +1932,8 @@ export function OwnerHubView({
                                       <span
                                         className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
                                           isApproved
-                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                                            ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
+                                            : 'bg-[#B87A70]/15 text-[#B87A70]'
                                         }`}
                                       >
                                         {isApproved ? 'Accepted' : 'Rejected'}
@@ -1942,7 +1942,7 @@ export function OwnerHubView({
                                       duplicateCrewNames.has(
                                         req.crew_name.trim().toLowerCase(),
                                       ) ? (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-[#FFB800]/60 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-[#FFB800]">
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-[#C9B086]/60 bg-[#C9B086]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#C9B086]">
                                           <AlertTriangle
                                             className="h-3 w-3"
                                             aria-hidden="true"
@@ -1969,7 +1969,7 @@ export function OwnerHubView({
                                     )
                                   }
                                   aria-label={`Delete ${req.crew_name}`}
-                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
+                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-zinc-200 px-3 text-xs font-semibold text-zinc-600 hover:border-[#B87A70]/50 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                   <span>Delete</span>
@@ -2018,7 +2018,7 @@ export function OwnerHubView({
                           <button
                             type="button"
                             onClick={() => void handleDeleteCrewEdit(editReq.id)}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#B87A70]/50 hover:text-[#B87A70] dark:border-zinc-700 dark:text-zinc-300"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>Remove</span>
@@ -2095,7 +2095,7 @@ export function OwnerHubView({
                           disabled={removing}
                           onClick={() => void handleDeleteDirectGenre(genreName)}
                           aria-label={`Remove ${genreName}`}
-                          className="inline-flex h-4 w-4 items-center justify-center rounded text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A] disabled:opacity-40"
+                          className="inline-flex h-4 w-4 items-center justify-center rounded text-zinc-400 hover:bg-[#B87A70]/15 hover:text-[#B87A70] disabled:opacity-40"
                         >
                           {removing ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
@@ -2229,7 +2229,7 @@ export function OwnerHubView({
                                 onClick={() =>
                                   void handleReviewGenreRequest(req, 'approved')
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#8BA695] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                               >
                                 {busy ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -2244,7 +2244,7 @@ export function OwnerHubView({
                                 onClick={() =>
                                   void handleReviewGenreRequest(req, 'rejected')
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/12 px-3.5 text-xs font-bold text-[#B87A70] hover:bg-[#B87A70]/20 disabled:opacity-50"
                               >
                                 <X className="h-4 w-4" />
                                 <span>Decline</span>
@@ -2259,7 +2259,7 @@ export function OwnerHubView({
 
                 {pendingGenreSuggestions.length > 0 ? (
                   <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-[#FFB800]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#7A613E] dark:text-[#C9B086]">
                       Crowd Genre Suggestions ({pendingGenreSuggestions.length})
                     </p>
                     {pendingGenreSuggestions.map((sug) => {
@@ -2268,12 +2268,12 @@ export function OwnerHubView({
                       return (
                         <article
                           key={sug.id}
-                          className="rounded-2xl border border-[#FFB800]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
+                          className="rounded-2xl border border-[#C9B086]/45 bg-white p-5 dark:bg-[var(--aftloz-surface)]"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-4">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-md border border-[#FFB800]/55 bg-[#FFB800]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-800 dark:text-[#FFB800]">
+                                <span className="rounded-md border border-[#C9B086]/55 bg-[#C9B086]/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#7A613E] dark:text-[#C9B086]">
                                   Crowd Suggestion
                                 </span>
                                 <h3 className="font-display text-lg font-extrabold text-zinc-900 dark:text-white">
@@ -2338,7 +2338,7 @@ export function OwnerHubView({
                                 onClick={() =>
                                   void handleReviewGenreSuggestion(sug, 'approved')
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#8BA695] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                               >
                                 {busy ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -2353,7 +2353,7 @@ export function OwnerHubView({
                                 onClick={() =>
                                   void handleReviewGenreSuggestion(sug, 'rejected')
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/12 px-3.5 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/12 px-3.5 text-xs font-bold text-[#B87A70] hover:bg-[#B87A70]/20 disabled:opacity-50"
                               >
                                 <X className="h-4 w-4" />
                                 <span>Decline</span>
@@ -2389,8 +2389,8 @@ export function OwnerHubView({
                       <span
                         className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
                           req.status === 'approved'
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                            ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
+                            : 'bg-[#B87A70]/15 text-[#B87A70]'
                         }`}
                       >
                         {req.status}
@@ -2403,7 +2403,7 @@ export function OwnerHubView({
                   <button
                     type="button"
                     onClick={() => void handleDeleteGenreRequest(req.id)}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#B87A70]/50 hover:text-[#B87A70] dark:border-zinc-700 dark:text-zinc-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Delete</span>
@@ -2424,8 +2424,8 @@ export function OwnerHubView({
                       <span
                         className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
                           sug.status === 'approved'
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-[#FF4D5A]/15 text-[#FF4D5A]'
+                            ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
+                            : 'bg-[#B87A70]/15 text-[#B87A70]'
                         }`}
                       >
                         {sug.status}
@@ -2439,7 +2439,7 @@ export function OwnerHubView({
                   <button
                     type="button"
                     onClick={() => void handleDeleteGenreSuggestion(sug.id)}
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-zinc-700 dark:text-zinc-300"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:border-[#B87A70]/50 hover:text-[#B87A70] dark:border-zinc-700 dark:text-zinc-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Delete</span>
@@ -2459,7 +2459,7 @@ export function OwnerHubView({
           ) : disputedRooms.length === 0 ? (
             <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
               <ShieldCheck
-                className="mx-auto h-8 w-8 text-emerald-500"
+                className="mx-auto h-8 w-8 text-[#8BA695]"
                 aria-hidden="true"
               />
               <p className="mt-3 font-display text-base font-bold text-zinc-900 dark:text-white">
@@ -2555,8 +2555,8 @@ export function OwnerHubView({
                         </div>
 
                         {room.counter_dispute_reason ? (
-                          <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3.5 text-xs">
-                            <p className="font-bold text-amber-700 dark:text-amber-300">
+                          <div className="rounded-xl border border-[#C9B086]/35 bg-[#C9B086]/8 p-3.5 text-xs">
+                            <p className="font-bold text-[#7A613E] dark:text-[#DFCFAF]">
                               Counter-report by {getDisplayName(counterProfile, 'Partner')}:
                             </p>
                             <p className="mt-1 text-zinc-800 dark:text-zinc-100">
@@ -2611,7 +2611,7 @@ export function OwnerHubView({
                                   <div className="flex items-center justify-between text-xs">
                                     <span className="font-bold text-zinc-900 dark:text-white">{offer.title}</span>
                                     <span className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                                      offer.status === 'accepted' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                      offer.status === 'accepted' ? 'bg-[#8BA695]/15 text-[#8BA695]' : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
                                     }`}>
                                       {offer.status}
                                     </span>
@@ -2641,10 +2641,10 @@ export function OwnerHubView({
                       </div>
 
                       {/* Step 2 Full-Track Vault Side-by-Side (Unsealed for Owner) */}
-                      <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-4 dark:border-amber-500/25 dark:bg-amber-500/8">
+                      <div className="rounded-2xl border border-[#C9B086]/35 bg-[#C9B086]/5 p-4 dark:border-[#C9B086]/25 dark:bg-[#C9B086]/8">
                         <div className="flex items-center gap-2">
-                          <Unlock className="h-4 w-4 text-amber-500" />
-                          <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                          <Unlock className="h-4 w-4 text-[#C9B086]" />
+                          <h3 className="font-display text-xs font-extrabold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                             Step 2 Full-Track Vault (Unsealed for Owner Inspector)
                           </h3>
                         </div>
@@ -2681,7 +2681,7 @@ export function OwnerHubView({
                                   />
                                 )
                               ) : (
-                                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Vault not yet locked in by Owner.</p>
+                                <p className="text-xs text-[#7A613E] dark:text-[#DFCFAF] font-medium">Vault not yet locked in by Owner.</p>
                               )}
                             </div>
                           </div>
@@ -2717,7 +2717,7 @@ export function OwnerHubView({
                                   />
                                 )
                               ) : (
-                                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Vault not yet locked in by Partner.</p>
+                                <p className="text-xs text-[#7A613E] dark:text-[#DFCFAF] font-medium">Vault not yet locked in by Partner.</p>
                               )}
                             </div>
                           </div>
@@ -2888,7 +2888,7 @@ export function OwnerHubView({
                             type="button"
                             disabled={busy}
                             onClick={() => void handleResolveDispute(room, 'clear_dispute')}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#5F7C6A] px-3.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                           >
                             {busy ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2928,14 +2928,14 @@ export function OwnerHubView({
               ) : null}
               {ownerAlerts.length > 0 ? (
                 confirmDeleteAllAlerts ? (
-                  <div className="flex items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-2.5 py-1">
+                  <div className="flex items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/10 px-2.5 py-1">
                     <button
                       type="button"
                       onClick={() => {
                         void onDeleteAllAlerts();
                         setConfirmDeleteAllAlerts(false);
                       }}
-                      className="min-h-[30px] rounded-lg bg-[#FF4D5A] px-2.5 text-xs font-extrabold text-white"
+                      className="min-h-[30px] rounded-lg bg-[#B87A70] px-2.5 text-xs font-extrabold text-white"
                     >
                       Confirm Clear
                     </button>
@@ -2951,7 +2951,7 @@ export function OwnerHubView({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteAllAlerts(true)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:border-[#B87A70]/50 hover:text-[#B87A70] dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Clear Alerts</span>
@@ -2997,7 +2997,7 @@ export function OwnerHubView({
                   <div
                     key={alert.id}
                     className={`flex items-start justify-between gap-3 px-4 py-3.5 ${
-                      !alert.is_read ? 'bg-[#FFB800]/[0.08]' : 'opacity-85'
+                      !alert.is_read ? 'bg-[#C9B086]/[0.08]' : 'opacity-85'
                     }`}
                   >
                     <button
@@ -3027,10 +3027,10 @@ export function OwnerHubView({
                               isDisputeAlert
                                 ? 'border-red-500/50 bg-red-500/15 text-red-500 dark:text-red-300'
                                 : isSiteAlert
-                                  ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                  ? 'border-[#8BA695]/45 bg-[#8BA695]/12 text-[#5F7C6A] dark:text-[#A9C2B2]'
                                   : isGenreAlert
                                     ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
-                                    : 'border-[#FFB800]/50 bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                                    : 'border-[#C9B086]/50 bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]'
                             }`}
                           >
                             {isDisputeAlert
@@ -3061,14 +3061,14 @@ export function OwnerHubView({
                       {!alert.is_read ? (
                         <span
                           aria-label="Unread"
-                          className="h-2 w-2 rounded-full bg-[#FFB800]"
+                          className="h-2 w-2 rounded-full bg-[#C9B086]"
                         />
                       ) : null}
                       <button
                         type="button"
                         onClick={() => void onDeleteAlert(alert.id)}
                         aria-label="Delete alert"
-                        className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                        className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#B87A70]/15 hover:text-[#B87A70]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

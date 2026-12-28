@@ -793,7 +793,7 @@ export function TradesView({
         transition={{duration: 0.16}}
         className={`aftloz-card flex flex-col justify-between gap-4 rounded-2xl border p-4 transition-colors sm:flex-row sm:items-center sm:p-5 ${
           hasOngoingDispute
-            ? 'border-rose-500/45 bg-rose-500/[0.04] hover:border-rose-500/65'
+            ? 'border-[#B87A70]/45 bg-[#B87A70]/[0.04] hover:border-[#B87A70]/65'
             : 'border-zinc-200/80 hover:border-zinc-300 dark:border-white/[0.08] dark:hover:border-white/[0.14]'
         }`}
       >
@@ -814,11 +814,11 @@ export function TradesView({
               <span
                 className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                   stage === 'revealed' || room.status === 'completed'
-                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    ? 'border-[#8BA695]/40 bg-[#8BA695]/12 text-[#5F7C6A] dark:text-[#A9C2B2]'
                     : stage === 'cancelled' || room.status === 'cancelled'
-                      ? 'border-rose-500/40 bg-rose-500/12 text-rose-500 dark:text-rose-400'
+                      ? 'border-[#B87A70]/40 bg-[#B87A70]/12 text-[#B87A70] dark:text-[#D19E95]'
                       : stage === 'verify'
-                        ? 'border-amber-500/40 bg-amber-500/12 text-amber-600 dark:text-amber-300'
+                        ? 'border-[#C9B086]/40 bg-[#C9B086]/12 text-[#7A613E] dark:text-[#DFCFAF]'
                         : 'aftloz-accent-soft'
                 }`}
               >
@@ -835,7 +835,7 @@ export function TradesView({
                         : 'Step 1 · Sampling'}
               </span>
               {hasOngoingDispute ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-500 dark:text-rose-300">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#B87A70]/50 bg-[#B87A70]/12 px-2 py-0.5 text-[10px] font-bold uppercase text-[#B87A70] dark:text-[#D19E95]">
                   <AlertTriangle className="h-2.5 w-2.5" />
                   <span>Dispute</span>
                 </span>
@@ -858,7 +858,7 @@ export function TradesView({
                   type="button"
                   disabled={isDeleting}
                   onClick={() => void handleDeleteHistoryRoom(room)}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-bold text-rose-600 transition-colors hover:bg-rose-500/25 disabled:opacity-50 dark:text-rose-300"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#B87A70]/40 bg-[#B87A70]/15 px-3 text-xs font-bold text-[#8C5249] transition-colors hover:bg-[#B87A70]/25 disabled:opacity-50 dark:text-[#D19E95]"
                 >
                   {isDeleting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -882,7 +882,7 @@ export function TradesView({
                 onClick={() => setConfirmDeleteHistoryId(room.id)}
                 aria-label="Remove from history"
                 title="Remove from your history"
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.08] dark:hover:text-rose-400"
+                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-zinc-200/80 text-zinc-400 transition-colors hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.08] dark:hover:text-[#D19E95]"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -978,7 +978,7 @@ export function TradesView({
                 <span
                   className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
                     tab.highlight
-                      ? 'bg-[#F59E0B]/15 text-amber-700 dark:text-[#F59E0B]'
+                      ? 'bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]'
                       : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400'
                   }`}
                 >
@@ -1010,14 +1010,14 @@ export function TradesView({
           {disputedActiveTrades.length > 0 ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/45 bg-rose-500/[0.07] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B87A70]/45 bg-[#B87A70]/[0.07] px-4 py-3"
             >
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-500 dark:text-rose-300">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B87A70]/15 text-[#B87A70] dark:text-[#D19E95]">
                   <AlertTriangle className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-300">
+                  <p className="font-display text-xs font-extrabold uppercase tracking-wider text-[#8C5249] dark:text-[#D19E95]">
                     Ongoing Dispute ({disputedActiveTrades.length})
                   </p>
                   <p className="text-[11px] text-zinc-700 dark:text-zinc-200">
@@ -1028,7 +1028,7 @@ export function TradesView({
               <button
                 type="button"
                 onClick={() => void handleOpenRoomById(disputedActiveTrades[0].id)}
-                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-rose-500 px-3.5 text-xs font-bold text-white hover:brightness-110"
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#B87A70] px-3.5 text-xs font-bold text-white hover:brightness-110"
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span>Open Disputed Trade</span>
@@ -1188,7 +1188,7 @@ export function TradesView({
 
                       <div className="mt-3 space-y-2.5 border-t border-zinc-200/70 pt-3 dark:border-white/[0.06]">
                         <div>
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                             Looking For
                           </span>
                           <p className="text-xs font-bold text-zinc-900 dark:text-white">
@@ -1216,7 +1216,7 @@ export function TradesView({
                         </div>
 
                         <div className="border-t border-zinc-200/70 pt-2.5 dark:border-white/[0.06]">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5F7C6A] dark:text-[#A9C2B2]">
                             Offering in Return
                           </span>
                           <p className="text-xs text-zinc-700 dark:text-zinc-300">
@@ -1369,10 +1369,10 @@ export function TradesView({
                         <span
                           className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
                             offer.status === 'accepted'
-                              ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                              ? 'border-[#8BA695]/45 bg-[#8BA695]/12 text-[#5F7C6A] dark:text-[#A9C2B2]'
                               : offer.status === 'declined'
-                                ? 'border-rose-500/45 bg-rose-500/12 text-rose-500 dark:text-rose-400'
-                                : 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                                ? 'border-[#B87A70]/45 bg-[#B87A70]/12 text-[#B87A70] dark:text-[#D19E95]'
+                                : 'border-[#C9B086]/45 bg-[#C9B086]/12 text-[#7A613E] dark:text-[#DFCFAF]'
                           }`}
                         >
                           {offer.status}
@@ -1384,7 +1384,7 @@ export function TradesView({
                             disabled={busy}
                             onClick={() => void handleDeleteOffer(offer.id)}
                             aria-label="Delete trade request"
-                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/12 hover:text-rose-500 disabled:opacity-40"
+                            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[#B87A70]/12 hover:text-[#B87A70] disabled:opacity-40"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1400,7 +1400,7 @@ export function TradesView({
                         <div className="mt-0.5 flex items-center gap-1.5">
                           {hasAttachedMedia ? (
                             offer.offered_media_type === 'video' ? (
-                              <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                              <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />
                             ) : (
                               <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                             )
@@ -1460,7 +1460,7 @@ export function TradesView({
                         </p>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           {targetMediaType === 'video' ? (
-                            <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                            <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />
                           ) : (
                             <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                           )}
@@ -1485,7 +1485,7 @@ export function TradesView({
                           )}
                         </div>
                         <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                          <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />
                           <span>
                             {offer.status === 'pending'
                               ? 'Mutual acceptance unlocks both full tracks instantly.'
@@ -1501,7 +1501,7 @@ export function TradesView({
                           type="button"
                           disabled={busy || (isTimedOut && !isOwnerActor)}
                           onClick={() => void handleRespond(offer, 'accepted')}
-                          className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#8BA695] px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                         >
                           <Check className="h-4 w-4" />
                           <span>Accept &amp; Open Trade</span>
@@ -1510,7 +1510,7 @@ export function TradesView({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleRespond(offer, 'declined')}
-                          className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-700 hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
+                          className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-700 hover:border-[#B87A70]/45 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-200"
                         >
                           <X className="h-4 w-4" />
                           <span>Decline</span>
@@ -1638,7 +1638,7 @@ export function TradesView({
                 <form onSubmit={handleCreateBounty} className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
-                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                         Looking For
                       </label>
                       <input
@@ -1666,7 +1666,7 @@ export function TradesView({
                           htmlFor="bounty-looking-media"
                           className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[var(--aftloz-accent)] dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                         >
-                          <UploadCloud className="h-3.5 w-3.5 text-amber-400" />
+                          <UploadCloud className="h-3.5 w-3.5 text-[#DFCFAF]" />
                           <span className="truncate">
                             {lookingFile
                               ? `${lookingFile.name} (${formatFileSize(lookingFile.size)})`
@@ -1689,7 +1689,7 @@ export function TradesView({
                     </div>
 
                     <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.06] dark:bg-[var(--aftloz-bg)]">
-                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-[#5F7C6A] dark:text-[#A9C2B2]">
                         Offering in Return
                       </label>
                       <input
@@ -1715,12 +1715,12 @@ export function TradesView({
                       <div className="flex items-center gap-2">
                         <label
                           htmlFor="bounty-offering-media"
-                          className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-emerald-500/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
+                          className="flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:border-[#8BA695]/60 dark:border-white/[0.12] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300"
                         >
                           {offeringSnippetFile || offeringVideoTrimmedAsset ? (
                             <>
-                              <Scissors className="h-3.5 w-3.5 text-emerald-400" />
-                              <span className="truncate text-emerald-600 dark:text-emerald-300">
+                              <Scissors className="h-3.5 w-3.5 text-[#A9C2B2]" />
+                              <span className="truncate text-[#5F7C6A] dark:text-[#A9C2B2]">
                                 {offeringTitle || 'Offering'} ·{' '}
                                 {offeringSnippetDuration
                                   ? `${Math.round(offeringSnippetDuration)}s snippet`
@@ -1730,7 +1730,7 @@ export function TradesView({
                             </>
                           ) : (
                             <>
-                              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                              <ShieldCheck className="h-3.5 w-3.5 text-[#A9C2B2]" />
                               <span className="truncate">
                                 Optional Short Demo (&le;20s, or trim longer)
                               </span>

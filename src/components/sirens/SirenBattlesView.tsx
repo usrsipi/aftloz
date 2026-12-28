@@ -674,7 +674,7 @@ function SirenDeckCard({
                     type="button"
                     onClick={() => onClearFile(deckId)}
                     aria-label={`Remove audio from Deck ${deckId}`}
-                    className="flex min-h-[30px] min-w-[30px] items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/12 hover:text-rose-500"
+                    className="flex min-h-[30px] min-w-[30px] items-center justify-center rounded-lg text-zinc-400 hover:bg-[#B87A70]/12 hover:text-[#B87A70]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -683,7 +683,7 @@ function SirenDeckCard({
             </div>
 
             {deck.error ? (
-              <p className="text-xs font-medium text-rose-500">{deck.error}</p>
+              <p className="text-xs font-medium text-[#B87A70]">{deck.error}</p>
             ) : null}
 
             {/* Interactive Scrub Timeline + 60fps Clock */}
@@ -1856,7 +1856,7 @@ export function SirenBattlesView({
                               onClick={() => void handleDeleteRoom(room.id)}
                               aria-label={`Delete room ${room.title}`}
                               title="Delete battle room"
-                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-[#B87A70]/30 bg-[#B87A70]/10 text-[#B87A70] transition-colors hover:bg-[#B87A70]/20 disabled:opacity-50"
                             >
                               {isDeleting ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1976,7 +1976,7 @@ export function SirenBattlesView({
                       type="button"
                       disabled={deletingRoomId === activeRoom.id}
                       onClick={() => void handleDeleteRoom(activeRoom.id)}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 text-xs font-bold text-rose-500 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3 text-xs font-bold text-[#B87A70] transition-colors hover:bg-[#B87A70]/20 disabled:opacity-50"
                     >
                       {deletingRoomId === activeRoom.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -129,7 +129,7 @@ export function SupportAftlozModal({
           rel="noopener noreferrer"
           className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-xs font-bold text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white"
         >
-          <Heart className="h-3.5 w-3.5 text-amber-400 dark:text-amber-600" aria-hidden="true" />
+          <Heart className="h-3.5 w-3.5 text-[#DFCFAF] dark:text-[#7A613E]" aria-hidden="true" />
           <span>Support on Ko-fi</span>
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
@@ -154,7 +154,7 @@ export function SupportAftlozModal({
                     ) : item.id === 'tiktok' ? (
                       <TikTokLogoIcon className="h-4 w-4 text-zinc-900 dark:text-white" />
                     ) : (
-                      <Mail className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                      <Mail className="h-4 w-4 text-[#C9B086]" aria-hidden="true" />
                     )}
                   </span>
                   <div className="min-w-0">
@@ -184,7 +184,7 @@ export function SupportAftlozModal({
                 onClose();
                 onOpenTerms('dmca');
               }}
-              className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-amber-600 hover:underline dark:text-amber-400"
+              className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-[#7A613E] hover:underline dark:text-[#DFCFAF]"
             >
               <FileText className="h-3 w-3" aria-hidden="true" />
               <span>Terms &amp; DMCA</span>

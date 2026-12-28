@@ -342,13 +342,13 @@ function getBadgeStyle(
 ): string {
   switch (tone) {
     case 'gold':
-      return 'aftloz-owner-badge-rainbow text-amber-900 dark:text-amber-300';
+      return 'aftloz-owner-badge-rainbow text-[#7A613E] dark:text-[#DFCFAF]';
     case 'green':
-      return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+      return 'border-[#8BA695]/35 bg-[#8BA695]/10 text-[#5F7C6A] dark:text-[#A9C2B2]';
     case 'red':
-      return 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-400';
+      return 'border-[#B87A70]/35 bg-[#B87A70]/10 text-[#8C5249] dark:text-[#D19E95]';
     case 'amber':
-      return 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300';
+      return 'border-[#C9B086]/35 bg-[#C9B086]/10 text-[#7A613E] dark:text-[#DFCFAF]';
     case 'violet':
     case 'cyan':
       return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-zinc-200';
@@ -544,7 +544,7 @@ function InlineTradeOfferPreviewPlayer({
     <div
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
-      className="mt-2 rounded-xl border border-amber-500/35 bg-white/80 p-2.5 dark:bg-[#0B0A0E]/90"
+      className="mt-2 rounded-xl border border-[#C9B086]/35 bg-white/80 p-2.5 dark:bg-[#0B0A0E]/90"
     >
       {mediaType === 'video' ? (
         <div className="relative mb-2 overflow-hidden rounded-lg border border-white/[0.08] bg-black">
@@ -766,7 +766,7 @@ export function NotificationsView({
               Notifications
             </h1>
             {unreadCount > 0 ? (
-              <span className="rounded-md bg-[#FF4D5A]/15 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#FF4D5A]">
+              <span className="rounded-md bg-[#B87A70]/15 px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#B87A70]">
                 {unreadCount} new
               </span>
             ) : null}
@@ -791,12 +791,12 @@ export function NotificationsView({
 
           {userNotifications.length > 0 ? (
             confirmDeleteAll ? (
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 px-2.5 py-1">
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/10 px-2.5 py-1">
                 <button
                   type="button"
                   disabled={deletingAll}
                   onClick={() => void handleDeleteAllConfirm()}
-                  className="min-h-[32px] rounded-lg bg-[#FF4D5A] px-2.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  className="min-h-[32px] rounded-lg bg-[#B87A70] px-2.5 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   Confirm Clear
                 </button>
@@ -813,7 +813,7 @@ export function NotificationsView({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteAll(true)}
-                className="aftloz-card inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-bold text-zinc-600 hover:border-[#FF4D5A]/50 hover:text-[#FF4D5A] dark:border-white/[0.08] dark:text-zinc-300"
+                className="aftloz-card inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200/80 px-3 text-xs font-bold text-zinc-600 hover:border-[#B87A70]/50 hover:text-[#B87A70] dark:border-white/[0.08] dark:text-zinc-300"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 <span>Delete All</span>
@@ -854,7 +854,7 @@ export function NotificationsView({
               <span className="relative z-10 inline-flex items-center gap-1.5">
                 <span>{tab.label}</span>
                 {tabUnread > 0 ? (
-                  <span className="rounded-md bg-[#FF4D5A]/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#FF4D5A]">
+                  <span className="rounded-md bg-[#B87A70]/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-[#B87A70]">
                     {tabUnread}
                   </span>
                 ) : null}
@@ -891,7 +891,7 @@ export function NotificationsView({
                   key={entry.id}
                   className={
                     entry.hasOwnerActor
-                      ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                      ? 'aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/45'
                       : entry.hasUnread
                         ? 'bg-[var(--aftloz-accent-soft)]/50'
                         : 'opacity-90'
@@ -909,12 +909,12 @@ export function NotificationsView({
                         avatarUrl={leadActor?.avatar_url}
                         size="sm"
                         className={`mt-0.5 shrink-0 ${
-                          entry.hasOwnerActor ? 'border-[#FFB800]' : ''
+                          entry.hasOwnerActor ? 'border-[#C9B086]' : ''
                         }`}
                       />
                       <div className="min-w-0 flex-1">
                         {entry.hasOwnerActor ? (
-                          <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-300">
+                          <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
                             <Crown className="h-2.5 w-2.5" aria-hidden="true" />
                             <span>Owner</span>
                             <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
@@ -936,7 +936,7 @@ export function NotificationsView({
                             aria-label="Unread"
                             className={`h-2 w-2 rounded-full ${
                               entry.hasOwnerActor
-                                ? 'bg-[#FFB800]'
+                                ? 'bg-[#C9B086]'
                                 : 'bg-[var(--aftloz-accent)]'
                             }`}
                           />
@@ -956,7 +956,7 @@ export function NotificationsView({
                         void onDeleteManyNotifications(entry.allIds);
                       }}
                       aria-label="Delete reaction notifications"
-                      className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                      className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#B87A70]/15 hover:text-[#B87A70]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -999,16 +999,16 @@ export function NotificationsView({
                                 ) : null}
                                 <ProviderBadge provider={child.actorProfile?.provider} compact />
                                 {childIsOwner ? (
-                                  <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
+                                  <Crown className="h-3 w-3 shrink-0 text-[#C9B086]" />
                                 ) : null}
                                 {child.metadata?.emoji === 'dislike' ? (
                                   <ThumbsDown
-                                    className="h-3.5 w-3.5 shrink-0 text-rose-500"
+                                    className="h-3.5 w-3.5 shrink-0 text-[#B87A70]"
                                     aria-label="Disliked"
                                   />
                                 ) : (
                                   <ThumbsUp
-                                    className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                                    className="h-3.5 w-3.5 shrink-0 text-[#8BA695]"
                                     aria-label="Liked"
                                   />
                                 )}
@@ -1066,7 +1066,7 @@ export function NotificationsView({
                   key={entry.id}
                   className={
                     entry.hasOwnerActor
-                      ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                      ? 'aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/45'
                       : entry.hasUnread
                         ? 'bg-[var(--aftloz-accent-soft)]/50'
                         : 'opacity-90'
@@ -1088,7 +1088,7 @@ export function NotificationsView({
                       />
                       <div className="min-w-0 flex-1">
                         {entry.hasOwnerActor ? (
-                          <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-300">
+                          <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
                             <Crown className="h-2.5 w-2.5" aria-hidden="true" />
                             <span>Owner</span>
                             <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1110,7 +1110,7 @@ export function NotificationsView({
                             aria-label="Unread"
                             className={`h-2 w-2 rounded-full ${
                               entry.hasOwnerActor
-                                ? 'bg-[#FFB800]'
+                                ? 'bg-[#C9B086]'
                                 : 'bg-[var(--aftloz-accent)]'
                             }`}
                           />
@@ -1130,7 +1130,7 @@ export function NotificationsView({
                         void onDeleteManyNotifications(entry.allIds);
                       }}
                       aria-label="Delete grouped notifications"
-                      className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                      className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#B87A70]/15 hover:text-[#B87A70]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1171,7 +1171,7 @@ export function NotificationsView({
                               }}
                               className={`cursor-pointer rounded-lg px-2.5 py-2 text-xs transition-colors ${
                                 hasInlineTradePreview
-                                  ? 'border border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-amber-500/4 to-transparent hover:border-amber-500/60'
+                                  ? 'border border-[#C9B086]/40 bg-gradient-to-r from-[#C9B086]/10 via-[#C9B086]/4 to-transparent hover:border-[#C9B086]/60'
                                   : 'hover:bg-zinc-200/60 dark:hover:bg-white/[0.05]'
                               }`}
                             >
@@ -1202,7 +1202,7 @@ export function NotificationsView({
                                       ) : null}
                                       <ProviderBadge provider={child.actorProfile?.provider} compact />
                                       {childIsOwner ? (
-                                        <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
+                                        <Crown className="h-3 w-3 shrink-0 text-[#C9B086]" />
                                       ) : null}
                                     </div>
                                     {detail ? (
@@ -1295,9 +1295,9 @@ export function NotificationsView({
                 }}
                 className={`flex cursor-pointer items-start gap-2 px-4 py-3.5 text-left transition-colors ${
                   isFounderVip
-                    ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50'
+                    ? 'aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/50'
                     : isTradeOfferPreview
-                      ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/5 to-transparent ring-1 ring-inset ring-amber-500/45 hover:from-amber-500/16'
+                      ? 'bg-gradient-to-r from-[#C9B086]/12 via-[#C9B086]/5 to-transparent ring-1 ring-inset ring-[#C9B086]/45 hover:from-[#C9B086]/16'
                       : !n.is_read
                         ? 'bg-[var(--aftloz-accent-soft)]/50'
                         : 'opacity-85 hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
@@ -1309,7 +1309,7 @@ export function NotificationsView({
                     avatarUrl={n.actorProfile?.avatar_url}
                     size="sm"
                     className={`mt-0.5 shrink-0 ${
-                      isFounderVip ? 'border-[#FFB800]' : isTradeOfferPreview ? 'border-amber-400' : ''
+                      isFounderVip ? 'border-[#C9B086]' : isTradeOfferPreview ? 'border-[#DFCFAF]' : ''
                     }`}
                   />
                   <div className="min-w-0 flex-1">
@@ -1405,7 +1405,7 @@ export function NotificationsView({
                     {isFriendReq ? (
                       <div className="mt-2 flex items-center gap-2">
                         {isAccepted ? (
-                          <span className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          <span className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#8BA695]/45 bg-[#8BA695]/15 px-2.5 text-[11px] font-extrabold text-[#5F7C6A] dark:text-[#A9C2B2]">
                             <Check className="h-3 w-3" />
                             <span>Friends</span>
                           </span>
@@ -1428,7 +1428,7 @@ export function NotificationsView({
                                   })
                                   .finally(() => setBusyId(null));
                               }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-500 px-3 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#8BA695] px-3 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                             >
                               <Check className="h-3 w-3" />
                               <span>Accept</span>
@@ -1460,7 +1460,7 @@ export function NotificationsView({
                     <span
                       aria-label="Unread"
                       className={`h-2 w-2 rounded-full ${
-                        isFounderVip || isTradeOfferPreview ? 'bg-[#FFB800]' : 'bg-[var(--aftloz-accent)]'
+                        isFounderVip || isTradeOfferPreview ? 'bg-[#C9B086]' : 'bg-[var(--aftloz-accent)]'
                       }`}
                     />
                   ) : null}
@@ -1471,7 +1471,7 @@ export function NotificationsView({
                       void onDeleteNotification(n.id);
                     }}
                     aria-label="Delete notification"
-                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-zinc-400 hover:bg-[#B87A70]/15 hover:text-[#B87A70]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

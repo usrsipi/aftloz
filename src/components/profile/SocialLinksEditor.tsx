@@ -247,7 +247,7 @@ export function SocialLinksEditor({
                   type="button"
                   disabled={saving || avatarUploading}
                   onClick={() => setAvatarUrl(null)}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-rose-500 dark:text-zinc-400 dark:hover:text-rose-400"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:text-[#B87A70] dark:text-zinc-400 dark:hover:text-[#D19E95]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Remove</span>
@@ -289,7 +289,7 @@ export function SocialLinksEditor({
             className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
           />
           {fieldErrors.displayName ? (
-            <p className="mt-1 text-xs text-rose-500">{fieldErrors.displayName}</p>
+            <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.displayName}</p>
           ) : (
             <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
               Shown on your posts &amp; profile without changing @{profile.username ?? 'handle'}.
@@ -328,9 +328,9 @@ export function SocialLinksEditor({
             />
           </div>
           {fieldErrors.username ? (
-            <p className="mt-1 text-xs text-rose-500">{fieldErrors.username}</p>
+            <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.username}</p>
           ) : cooldownInfo.isLocked ? (
-            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#7A613E] dark:text-[#DFCFAF]">
               <Clock className="h-3 w-3 shrink-0" />
               <span>Next handle change available in {cooldownInfo.remainingLabel}</span>
             </p>
@@ -382,10 +382,10 @@ export function SocialLinksEditor({
             onBlur={() => validateField('youtubeUrl', youtubeUrl)}
             placeholder="youtube.com/@name or @name"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
-              fieldErrors.youtubeUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
+              fieldErrors.youtubeUrl ? 'border-[#B87A70]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
-          {fieldErrors.youtubeUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.youtubeUrl}</p> : null}
+          {fieldErrors.youtubeUrl ? <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.youtubeUrl}</p> : null}
         </div>
 
         <div>
@@ -405,10 +405,10 @@ export function SocialLinksEditor({
             onBlur={() => validateField('tiktokUrl', tiktokUrl)}
             placeholder="tiktok.com/@name or @name"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
-              fieldErrors.tiktokUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
+              fieldErrors.tiktokUrl ? 'border-[#B87A70]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
-          {fieldErrors.tiktokUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.tiktokUrl}</p> : null}
+          {fieldErrors.tiktokUrl ? <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.tiktokUrl}</p> : null}
         </div>
 
         <div>
@@ -428,10 +428,10 @@ export function SocialLinksEditor({
             onBlur={() => validateField('instagramUrl', instagramUrl)}
             placeholder="instagram.com/name or @name"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
-              fieldErrors.instagramUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
+              fieldErrors.instagramUrl ? 'border-[#B87A70]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
-          {fieldErrors.instagramUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.instagramUrl}</p> : null}
+          {fieldErrors.instagramUrl ? <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.instagramUrl}</p> : null}
         </div>
 
         <div>
@@ -451,10 +451,10 @@ export function SocialLinksEditor({
             onBlur={() => validateField('discordHandle', discordHandle)}
             placeholder="username or discord.gg/..."
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
-              fieldErrors.discordHandle ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
+              fieldErrors.discordHandle ? 'border-[#B87A70]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
-          {fieldErrors.discordHandle ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.discordHandle}</p> : null}
+          {fieldErrors.discordHandle ? <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.discordHandle}</p> : null}
         </div>
 
         <div className="sm:col-span-2 lg:col-span-2">
@@ -474,10 +474,10 @@ export function SocialLinksEditor({
             onBlur={() => validateField('robloxUrl', robloxUrl)}
             placeholder="roblox.com/users/123456/profile or username"
             className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
-              fieldErrors.robloxUrl ? 'border-[#FF4D5A]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
+              fieldErrors.robloxUrl ? 'border-[#B87A70]' : 'border-zinc-200 focus:border-[var(--aftloz-accent)] dark:border-zinc-800'
             }`}
           />
-          {fieldErrors.robloxUrl ? <p className="mt-1 text-xs text-[#FF4D5A]">{fieldErrors.robloxUrl}</p> : null}
+          {fieldErrors.robloxUrl ? <p className="mt-1 text-xs text-[#B87A70]">{fieldErrors.robloxUrl}</p> : null}
         </div>
       </div>
 
@@ -494,7 +494,7 @@ export function SocialLinksEditor({
       ) : null}
 
       {formError ? (
-        <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+        <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
           {formError}
         </p>
       ) : null}
@@ -506,7 +506,7 @@ export function SocialLinksEditor({
               type="button"
               onClick={handleSignOutClick}
               disabled={signingOut}
-              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-4 text-xs font-semibold text-rose-600 hover:bg-[#FF4D5A]/20 disabled:opacity-50 dark:text-rose-300"
+              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-4 text-xs font-semibold text-[#8C5249] hover:bg-[#B87A70]/20 disabled:opacity-50 dark:text-[#D19E95]"
             >
               <LogOut className="h-4 w-4" />
               <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>

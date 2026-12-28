@@ -296,7 +296,7 @@ export function ProfilePreviewPopover() {
         }
         className={`max-h-[calc(100vh-24px)] w-full max-w-[320px] overflow-y-auto overflow-x-hidden rounded-2xl border bg-white shadow-2xl sm:fixed dark:bg-[var(--aftloz-surface)] ${
           isVipOwner
-            ? 'border-amber-500/75'
+            ? 'border-[#C9B086]/75'
             : 'border-zinc-200/80 dark:border-white/[0.08]'
         }`}
       >
@@ -345,14 +345,14 @@ export function ProfilePreviewPopover() {
               <span
                 title={isOnline ? 'Online' : 'Offline'}
                 className={`absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[var(--aftloz-surface)] ${
-                  isOnline ? 'bg-emerald-500' : 'bg-zinc-500'
+                  isOnline ? 'bg-[#8BA695]' : 'bg-zinc-500'
                 }`}
               />
             </div>
 
             {isVipOwner ? (
-              <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-amber-800 dark:text-amber-300">
-                <Crown className="h-3 w-3 fill-[#FFB800]/40 text-[#FFB800]" aria-hidden="true" />
+              <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-[#7A613E] dark:text-[#DFCFAF]">
+                <Crown className="h-3 w-3 fill-[#C9B086]/40 text-[#C9B086]" aria-hidden="true" />
                 <span>Owner</span>
               </span>
             ) : null}
@@ -370,7 +370,7 @@ export function ProfilePreviewPopover() {
               <ProviderBadge provider={targetProvider} compact />
               {isVipOwner ? (
                 <Crown
-                  className="h-4 w-4 shrink-0 text-[#FFB800]"
+                  className="h-4 w-4 shrink-0 text-[#C9B086]"
                   aria-label="Owner"
                 />
               ) : null}
@@ -438,7 +438,7 @@ export function ProfilePreviewPopover() {
                   <button
                     type="button"
                     disabled
-                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-bold text-amber-700 dark:text-[#FFB800]"
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#C9B086]/40 bg-[#C9B086]/10 px-3 text-xs font-bold text-[#7A613E] dark:text-[#C9B086]"
                   >
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Request Sent</span>
@@ -448,7 +448,7 @@ export function ProfilePreviewPopover() {
                     type="button"
                     disabled={friendBusy}
                     onClick={() => void handleAcceptFriend()}
-                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#8BA695] px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Accept Friend</span>
@@ -472,7 +472,7 @@ export function ProfilePreviewPopover() {
                 {friendship.status === 'accepted' ? (
                   <span
                     aria-label="Friends"
-                    className="flex h-10 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                    className="flex h-10 items-center gap-1 rounded-xl border border-[#8BA695]/40 bg-[#8BA695]/12 px-2.5 text-[11px] font-bold text-[#5F7C6A] dark:text-[#A9C2B2]"
                   >
                     <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Friends</span>
@@ -530,7 +530,7 @@ export function ProfilePreviewPopover() {
                   ctx.closePopover();
                   ctx.onModerateUser?.(targetProfile);
                 }}
-                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 px-3 text-xs font-extrabold text-rose-600 transition-colors hover:bg-[#FF4D5A]/20 dark:text-[#FF4D5A]"
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#B87A70]/45 bg-[#B87A70]/10 px-3 text-xs font-extrabold text-[#8C5249] transition-colors hover:bg-[#B87A70]/20 dark:text-[#B87A70]"
               >
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Moderate User</span>

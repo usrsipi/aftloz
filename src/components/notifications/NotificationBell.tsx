@@ -335,13 +335,13 @@ function getBadgeStyle(
 ): string {
   switch (tone) {
     case 'gold':
-      return 'aftloz-owner-badge-rainbow text-amber-900 dark:text-amber-300';
+      return 'aftloz-owner-badge-rainbow text-[#7A613E] dark:text-[#DFCFAF]';
     case 'green':
-      return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+      return 'border-[#8BA695]/35 bg-[#8BA695]/10 text-[#5F7C6A] dark:text-[#A9C2B2]';
     case 'red':
-      return 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-400';
+      return 'border-[#B87A70]/35 bg-[#B87A70]/10 text-[#8C5249] dark:text-[#D19E95]';
     case 'amber':
-      return 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300';
+      return 'border-[#C9B086]/35 bg-[#C9B086]/10 text-[#7A613E] dark:text-[#DFCFAF]';
     case 'violet':
     case 'cyan':
       return 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-zinc-200';
@@ -519,7 +519,7 @@ function BellInlineTradePreview({
     <div
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
-      className="mt-2 flex items-center gap-2 rounded-lg border border-amber-500/35 bg-white/80 px-2 py-1.5 dark:bg-[#0B0A0E]/90"
+      className="mt-2 flex items-center gap-2 rounded-lg border border-[#C9B086]/35 bg-white/80 px-2 py-1.5 dark:bg-[#0B0A0E]/90"
     >
       <audio
         ref={mediaRef}
@@ -797,7 +797,7 @@ export function NotificationBell({
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadCount > 0 ? (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#FF4D5A] px-1 font-mono text-[10px] font-extrabold tabular-nums text-white shadow">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#B87A70] px-1 font-mono text-[10px] font-extrabold tabular-nums text-white shadow">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         ) : null}
@@ -819,7 +819,7 @@ export function NotificationBell({
                 Notifications
               </span>
               {unreadCount > 0 ? (
-                <span className="rounded-md bg-[#FF4D5A]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#FF4D5A]">
+                <span className="rounded-md bg-[#B87A70]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#B87A70]">
                   {unreadCount} new
                 </span>
               ) : null}
@@ -843,7 +843,7 @@ export function NotificationBell({
                 disabled={deletingAll || notifications.length === 0}
                 onClick={(e) => void handleDeleteAllClick(e)}
                 aria-label="Delete all notifications"
-                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:text-zinc-400 dark:hover:text-rose-400"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-zinc-500 transition-colors hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:text-zinc-400 dark:hover:text-[#D19E95]"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Delete All</span>
@@ -912,7 +912,7 @@ export function NotificationBell({
                       key={entry.id}
                       className={`transition-colors ${
                         entry.hasOwnerActor
-                          ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                          ? 'aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/45'
                           : entry.hasUnread
                             ? 'bg-[var(--aftloz-accent-soft)]'
                             : 'opacity-85'
@@ -929,12 +929,12 @@ export function NotificationBell({
                           avatarUrl={leadActor?.avatar_url}
                           size="sm"
                           className={`mt-0.5 shrink-0 ${
-                            entry.hasOwnerActor ? 'border-[#FFB800]' : ''
+                            entry.hasOwnerActor ? 'border-[#C9B086]' : ''
                           }`}
                         />
                         <div className="min-w-0 flex-1">
                           {entry.hasOwnerActor ? (
-                            <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-300">
+                            <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
                               <Crown className="h-2.5 w-2.5" aria-hidden="true" />
                               <span>Owner</span>
                               <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
@@ -963,7 +963,7 @@ export function NotificationBell({
                               aria-label="Unread"
                               className={`h-2 w-2 rounded-full ${
                                 entry.hasOwnerActor
-                                  ? 'bg-[#FFB800]'
+                                  ? 'bg-[#C9B086]'
                                   : 'bg-[var(--aftloz-accent)]'
                               }`}
                             />
@@ -999,18 +999,18 @@ export function NotificationBell({
                                     </span>
                                     {childIsOwner ? (
                                       <Crown
-                                        className="h-3 w-3 shrink-0 text-[#FFB800]"
+                                        className="h-3 w-3 shrink-0 text-[#C9B086]"
                                         aria-label="Owner"
                                       />
                                     ) : null}
                                     {child.metadata?.emoji === 'dislike' ? (
                                       <ThumbsDown
-                                        className="h-3 w-3 shrink-0 text-rose-500"
+                                        className="h-3 w-3 shrink-0 text-[#B87A70]"
                                         aria-label="Disliked"
                                       />
                                     ) : (
                                       <ThumbsUp
-                                        className="h-3 w-3 shrink-0 text-emerald-500"
+                                        className="h-3 w-3 shrink-0 text-[#8BA695]"
                                         aria-label="Liked"
                                       />
                                     )}
@@ -1063,7 +1063,7 @@ export function NotificationBell({
                       key={entry.id}
                       className={`transition-colors ${
                         entry.hasOwnerActor
-                          ? 'aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/45'
+                          ? 'aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/45'
                           : entry.hasUnread
                             ? 'bg-[var(--aftloz-accent-soft)]'
                             : 'opacity-85'
@@ -1084,7 +1084,7 @@ export function NotificationBell({
                         />
                         <div className="min-w-0 flex-1">
                           {entry.hasOwnerActor ? (
-                            <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-300">
+                            <span className="aftloz-owner-badge-rainbow mb-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
                               <Crown className="h-2.5 w-2.5" aria-hidden="true" />
                               <span>Owner</span>
                               <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1113,7 +1113,7 @@ export function NotificationBell({
                               aria-label="Unread"
                               className={`h-2 w-2 rounded-full ${
                                 entry.hasOwnerActor
-                                  ? 'bg-[#FFB800]'
+                                  ? 'bg-[#C9B086]'
                                   : 'bg-[var(--aftloz-accent)]'
                               }`}
                             />
@@ -1164,7 +1164,7 @@ export function NotificationBell({
                                         </span>
                                         {childIsOwner ? (
                                           <Crown
-                                            className="h-3 w-3 shrink-0 text-[#FFB800]"
+                                            className="h-3 w-3 shrink-0 text-[#C9B086]"
                                             aria-label="Owner"
                                           />
                                         ) : null}
@@ -1242,11 +1242,11 @@ export function NotificationBell({
                     }}
                     className={`flex cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors ${
                       isFounderVip
-                        ? `aftloz-founder-notif bg-gradient-to-r from-[#FFB800]/16 via-[#FFB800]/6 to-transparent ring-1 ring-inset ring-[#FFB800]/50 ${
+                        ? `aftloz-founder-notif bg-gradient-to-r from-[#C9B086]/16 via-[#C9B086]/6 to-transparent ring-1 ring-inset ring-[#C9B086]/50 ${
                             n.is_read ? 'opacity-90' : ''
                           }`
                         : isTradePreview
-                          ? 'bg-gradient-to-r from-amber-500/12 via-amber-500/5 to-transparent ring-1 ring-inset ring-amber-500/40 hover:from-amber-500/16'
+                          ? 'bg-gradient-to-r from-[#C9B086]/12 via-[#C9B086]/5 to-transparent ring-1 ring-inset ring-[#C9B086]/40 hover:from-[#C9B086]/16'
                           : !n.is_read
                             ? 'bg-[var(--aftloz-accent-soft)] hover:brightness-105'
                             : 'opacity-80 hover:bg-zinc-50 dark:hover:bg-[var(--aftloz-bg)]'
@@ -1257,7 +1257,7 @@ export function NotificationBell({
                       avatarUrl={n.actorProfile?.avatar_url}
                       size="sm"
                       className={`mt-0.5 shrink-0 ${
-                        isFounderVip ? 'border-[#FFB800]' : isTradePreview ? 'border-amber-400' : ''
+                        isFounderVip ? 'border-[#C9B086]' : isTradePreview ? 'border-[#DFCFAF]' : ''
                       }`}
                     />
                     <div className="relative z-10 min-w-0 flex-1">
@@ -1335,7 +1335,7 @@ export function NotificationBell({
                             <button
                               type="button"
                               disabled
-                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300"
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#8BA695]/45 bg-[#8BA695]/15 px-2.5 text-[11px] font-extrabold text-[#5F7C6A] dark:text-[#A9C2B2]"
                             >
                               <Check className="h-3 w-3" />
                               <span>Friends</span>
@@ -1346,7 +1346,7 @@ export function NotificationBell({
                                 type="button"
                                 disabled={busy}
                                 onClick={(e) => void handleAccept(e, n)}
-                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#8BA695] px-2.5 text-[11px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                               >
                                 <Check className="h-3 w-3" />
                                 <span>Accept</span>
@@ -1371,7 +1371,7 @@ export function NotificationBell({
                         aria-label="Unread"
                         className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
                           isFounderVip
-                            ? 'bg-[#FFB800]'
+                            ? 'bg-[#C9B086]'
                             : 'bg-[var(--aftloz-accent)]'
                         }`}
                       />

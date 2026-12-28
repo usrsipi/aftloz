@@ -52,19 +52,19 @@ function ToastCard({
       role={isError ? 'alert' : 'status'}
       className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border p-3.5 shadow-xl backdrop-blur-md transition-all ${
         isError
-          ? 'border-rose-500/40 bg-rose-50/95 text-rose-950 dark:border-rose-500/35 dark:bg-[#191114]/95 dark:text-rose-100'
+          ? 'border-[#B87A70]/40 bg-rose-50/95 text-rose-950 dark:border-[#B87A70]/35 dark:bg-[#191114]/95 dark:text-rose-100'
           : isSuccess
             ? 'border-zinc-200 bg-white/95 text-zinc-900 dark:border-white/[0.09] dark:bg-[#111114]/95 dark:text-zinc-100'
             : isLoading
-              ? 'border-amber-500/35 bg-white/95 text-zinc-900 dark:border-amber-500/30 dark:bg-[#111114]/95 dark:text-zinc-100'
+              ? 'border-[#C9B086]/35 bg-white/95 text-zinc-900 dark:border-[#C9B086]/30 dark:bg-[#111114]/95 dark:text-zinc-100'
               : 'border-zinc-200 bg-white/95 text-zinc-900 dark:border-white/[0.09] dark:bg-[#111114]/95 dark:text-zinc-100'
       }`}
     >
       <span className="mt-0.5 shrink-0" aria-hidden="true">
         {isError ? (
-          <AlertCircle className="h-5 w-5 text-rose-500" />
+          <AlertCircle className="h-5 w-5 text-[#B87A70]" />
         ) : isSuccess ? (
-          <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+          <CheckCircle2 className="h-5 w-5 text-[#8BA695]" />
         ) : isLoading ? (
           <Loader2 className="h-5 w-5 animate-spin text-[var(--aftloz-accent)]" />
         ) : (

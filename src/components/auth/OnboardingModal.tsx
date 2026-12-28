@@ -362,7 +362,7 @@ export function OnboardingModal({
                     <button
                       type="button"
                       onClick={() => setAvatarUrl(null)}
-                      className="text-[11px] font-medium text-zinc-400 hover:text-rose-500"
+                      className="text-[11px] font-medium text-zinc-400 hover:text-[#B87A70]"
                     >
                       Remove photo
                     </button>
@@ -380,7 +380,7 @@ export function OnboardingModal({
                     htmlFor="onboarding-username"
                     className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
                   >
-                    Unique @handle <span className="text-[#FF4D5A]">*</span>
+                    Unique @handle <span className="text-[#B87A70]">*</span>
                   </label>
                   <div className="mt-1.5 flex min-h-[44px] items-center overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50 focus-within:border-[var(--aftloz-accent)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
                     <span className="pl-3.5 text-sm font-bold text-zinc-400">@</span>
@@ -451,7 +451,7 @@ export function OnboardingModal({
                 />
 
                 {errorMsg ? (
-                  <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                  <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
                     {errorMsg}
                   </p>
                 ) : null}
@@ -540,7 +540,7 @@ export function OnboardingModal({
                 </div>
 
                 {errorMsg ? (
-                  <p className="rounded-xl border border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+                  <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
                     {errorMsg}
                   </p>
                 ) : null}

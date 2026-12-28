@@ -353,7 +353,7 @@ export function WaveformPlayer({
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">
+      <div className="flex items-center gap-2 rounded-xl border border-[#B87A70]/30 bg-[#B87A70]/10 px-3 py-2 text-xs text-[#8C5249] dark:text-[#D19E95]">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Audio source unavailable.</span>
       </div>
@@ -521,7 +521,7 @@ export function WaveformPlayer({
       </div>
 
       {audioError ? (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-rose-500">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-[#B87A70]">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{audioError}</span>
         </p>

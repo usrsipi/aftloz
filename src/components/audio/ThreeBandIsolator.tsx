@@ -88,7 +88,7 @@ const BAND_CONFIGS: readonly BandConfig[] = [
     id: 'high',
     label: 'High',
     range: '2.4 – 18 kHz',
-    accent: '#38bdf8',
+    accent: '#8FA8BC',
     accentBorder: 'rgba(56, 189, 248, 0.42)',
     accentGlow: 'rgba(56, 189, 248, 0.14)',
     filterType: 'highpass',
@@ -651,7 +651,7 @@ export function ThreeBandIsolator({
       onDrop={handleDrop}
       className={`aftloz-card relative flex w-full select-none flex-col gap-3.5 rounded-2xl border p-3.5 transition-colors sm:p-4 ${
         isDragOver
-          ? 'border-sky-400/70 ring-2 ring-sky-400/20'
+          ? 'border-[#B2C5D4]400 ring-2 ring-[#B2C5D4]400'
           : 'border-zinc-200/80 dark:border-white/[0.08]'
       } ${className}`}
     >
@@ -742,7 +742,7 @@ export function ThreeBandIsolator({
         />
 
         {audioError ? (
-          <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300">
+          <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-[#B87A70]/35 bg-[#B87A70]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#D19E95]">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{audioError}</span>
           </div>

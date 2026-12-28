@@ -60,7 +60,7 @@ export function SiteLimitsBanner({compact = false}: SiteLimitsBannerProps) {
       className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 dark:border-[#1f2432] dark:bg-[#11141c]"
     >
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB800]/15 text-amber-600 dark:text-[#FFB800]">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]">
           <Info className="h-4 w-4" aria-hidden="true" />
         </div>
         <h2

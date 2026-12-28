@@ -158,10 +158,56 @@ export function DropMediaModal({
   const [activeStep, setActiveStep] = useState<DiagnosticStep | null>(null);
   const [failedStep, setFailedStep] = useState<DiagnosticStep | null>(null);
 
+  const [fetchingEmbedMeta, setFetchingEmbedMeta] = useState(false);
+  const [resolvedEmbedThumb, setResolvedEmbedThumb] = useState<string | null>(null);
+
   const parsedEmbed = useMemo(
     () => (sourceMode === 'link' ? parseExternalEmbedUrl(embedUrlInput) : null),
     [sourceMode, embedUrlInput],
   );
+
+  // Auto-fill real Title (and preview thumbnail) immediately when a YouTube, Spotify, or TikTok URL is pasted
+  useEffect(() => {
+    if (!isOpen || sourceMode !== 'link' || !parsedEmbed) {
+      setFetchingEmbedMeta(false);
+      setResolvedEmbedThumb(null);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvedEmbedThumb(parsedEmbed.thumbnailUrl ?? null);
+    setFetchingEmbedMeta(true);
+
+    const timer = window.setTimeout(() => {
+      void validateEmbedViaOEmbed(parsedEmbed)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.thumbnailUrl) {
+            setResolvedEmbedThumb(res.thumbnailUrl);
+          }
+          const fetchedTitle = res.title?.trim();
+          if (fetchedTitle) {
+            const safeTitle = fetchedTitle.slice(0, 80);
+            setTitle((prev) => {
+              const trimmed = prev.trim();
+              if (!trimmed || trimmed === lastAutoTitleRef.current) {
+                lastAutoTitleRef.current = safeTitle;
+                return safeTitle;
+              }
+              return prev;
+            });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setFetchingEmbedMeta(false);
+        });
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, sourceMode, parsedEmbed]);
 
   useEffect(() => {
     if (isOpen) {
@@ -227,6 +273,8 @@ export function DropMediaModal({
     lastAutoTitleRef.current = '';
     setSourceMode('file');
     setEmbedUrlInput('');
+    setResolvedEmbedThumb(null);
+    setFetchingEmbedMeta(false);
     setTitle('');
     setDescription('');
     setGenreChoice(UNDETERMINED_GENRE);
@@ -801,7 +849,7 @@ export function DropMediaModal({
         </div>
 
         {isTimedOut ? (
-          <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-medium text-amber-800 dark:text-amber-200">
+          <div className="mt-4 rounded-xl border border-[#C9B086]/30 bg-[#C9B086]/10 p-3 text-xs font-medium text-[#7A613E] dark:text-[#DFCFAF]">
             Your account is currently timed out and cannot drop demos until it ends.
           </div>
         ) : null}
@@ -962,15 +1010,15 @@ export function DropMediaModal({
               />
               {embedUrlInput.trim().length > 0 ? (
                 parsedEmbed ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 p-2.5 dark:border-white/[0.08] dark:bg-[#0B0B0F]">
-                    {parsedEmbed.thumbnailUrl ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 p-2.5 dark:border-white/[0.08] dark:bg-[#0D0D10]">
+                    {resolvedEmbedThumb || parsedEmbed.thumbnailUrl ? (
                       <img
-                        src={parsedEmbed.thumbnailUrl}
+                        src={resolvedEmbedThumb ?? parsedEmbed.thumbnailUrl ?? ''}
                         alt=""
                         className="h-11 w-16 shrink-0 rounded-lg object-cover"
                       />
                     ) : (
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#141418] text-zinc-200">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#141417] text-zinc-200">
                         {parsedEmbed.isPlaylist ? (
                           <ListMusic className="h-4 w-4" aria-hidden="true" />
                         ) : parsedEmbed.provider === 'spotify' ? (
@@ -982,16 +1030,22 @@ export function DropMediaModal({
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {parsedEmbed.providerLabel} ready
+                        {fetchingEmbedMeta
+                          ? `Fetching ${parsedEmbed.providerLabel} details...`
+                          : `${parsedEmbed.providerLabel} ready`}
                       </p>
                       <p className="truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                         {parsedEmbed.canonicalUrl}
                       </p>
                     </div>
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                    {fetchingEmbedMeta ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-400" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#8BA695]" aria-hidden="true" />
+                    )}
                   </div>
                 ) : (
-                  <p className="text-[11px] font-medium text-rose-500">
+                  <p className="text-[11px] font-medium text-[#B87A70]">
                     Use an HTTPS link from youtube.com, youtu.be, open.spotify.com (track, album, playlist, episode), or tiktok.com.
                   </p>
                 )
@@ -1013,7 +1067,7 @@ export function DropMediaModal({
                   <span>{uploadProgress}%</span>
                 </span>
               ) : bgUploadState === 'ready' ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5F7C6A] dark:text-[#A9C2B2]">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>Ready</span>
                 </span>
@@ -1037,7 +1091,7 @@ export function DropMediaModal({
               htmlFor="track-media-file"
               className={`mt-1.5 flex min-h-[64px] cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
                 bgUploadState === 'ready'
-                  ? 'border-emerald-500/50 bg-emerald-500/5'
+                  ? 'border-[#8BA695]/50 bg-[#8BA695]/5'
                   : selectedFile
                     ? 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)]'
                     : 'border-zinc-200/80 bg-zinc-50 hover:border-[var(--aftloz-accent-border)] dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]'
@@ -1049,7 +1103,7 @@ export function DropMediaModal({
                     <div
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                         bgUploadState === 'ready'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                           : 'aftloz-accent-soft'
                       }`}
                     >
@@ -1175,7 +1229,7 @@ export function DropMediaModal({
                 <button
                   type="button"
                   onClick={() => setCoverUrl(null)}
-                  className="text-[11px] font-semibold text-rose-500 hover:underline"
+                  className="text-[11px] font-semibold text-[#B87A70] hover:underline"
                 >
                   Remove photo
                 </button>
@@ -1361,9 +1415,9 @@ export function DropMediaModal({
                       key={step}
                       className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] font-semibold ${
                         isFailed
-                          ? 'border-rose-500/50 bg-rose-500/10 text-rose-500'
+                          ? 'border-[#B87A70]/50 bg-[#B87A70]/10 text-[#B87A70]'
                           : isDone
-                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            ? 'border-[#8BA695]/40 bg-[#8BA695]/10 text-[#5F7C6A] dark:text-[#A9C2B2]'
                             : isCurrent
                               ? 'aftloz-accent-soft'
                               : 'border-zinc-200/70 bg-white text-zinc-400 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#a1a1aa]'
@@ -1389,11 +1443,11 @@ export function DropMediaModal({
           {formError ? (
             <div
               role="alert"
-              className="rounded-xl border border-rose-500/50 bg-rose-500/10 p-3 text-rose-800 dark:text-rose-200"
+              className="rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/10 p-3 text-[#8C5249] dark:text-[#D19E95]"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B87A70]" />
                   <p className="select-all break-all font-mono text-xs font-medium leading-relaxed">
                     {formError}
                   </p>
@@ -1401,7 +1455,7 @@ export function DropMediaModal({
                 <button
                   type="button"
                   onClick={() => void handleCopyError()}
-                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-rose-500/40 bg-white/80 px-2 text-[11px] font-semibold text-rose-600 dark:bg-zinc-900 dark:text-rose-400"
+                  className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-[#B87A70]/40 bg-white/80 px-2 text-[11px] font-semibold text-[#8C5249] dark:bg-zinc-900 dark:text-[#D19E95]"
                 >
                   {copiedError ? (
                     <>

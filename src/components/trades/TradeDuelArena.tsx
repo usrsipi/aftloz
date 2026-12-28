@@ -1338,7 +1338,7 @@ export function TradeDuelArena({
               <div
                 className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
                   step.done && !step.active
-                    ? 'text-emerald-600 dark:text-emerald-300'
+                    ? 'text-[#5F7C6A] dark:text-[#A9C2B2]'
                     : step.active
                       ? 'text-zinc-900 dark:text-white'
                       : 'text-zinc-400 dark:text-zinc-500'
@@ -1350,7 +1350,7 @@ export function TradeDuelArena({
                     transition={{type: 'spring', stiffness: 420, damping: 32}}
                     className={`pointer-events-none absolute inset-0 rounded-lg border ${
                       isRevealed
-                        ? 'border-emerald-500/40 bg-emerald-500/15'
+                        ? 'border-[#8BA695]/40 bg-[#8BA695]/15'
                         : 'border-white/[0.1] bg-white shadow-sm dark:bg-[#18181D]'
                     }`}
                   />
@@ -1358,7 +1358,7 @@ export function TradeDuelArena({
                 <span
                   className={`relative z-10 flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-extrabold ${
                     step.done
-                      ? 'bg-emerald-500 text-white'
+                      ? 'bg-[#8BA695] text-white'
                       : step.active
                         ? 'aftloz-accent-bg'
                         : 'bg-zinc-200/90 text-zinc-500 dark:bg-white/[0.08] dark:text-zinc-400'
@@ -1379,7 +1379,7 @@ export function TradeDuelArena({
           className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-zinc-100 px-3 text-[11px] font-bold text-zinc-700 transition-colors hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.09]"
         >
           {copiedTradeLink ? (
-            <Check className="h-3.5 w-3.5 text-emerald-500" />
+            <Check className="h-3.5 w-3.5 text-[#8BA695]" />
           ) : (
             <Share2 className="h-3.5 w-3.5" />
           )}
@@ -1423,7 +1423,7 @@ export function TradeDuelArena({
               <span
                 aria-hidden="true"
                 className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-[#09090B] ${
-                  member.online ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+                  member.online ? 'bg-[#8BA695]' : 'bg-zinc-400 dark:bg-zinc-600'
                 }`}
               />
             </div>
@@ -1437,7 +1437,7 @@ export function TradeDuelArena({
               <p
                 className={`flex items-center gap-1.5 text-[11px] font-semibold ${
                   member.online
-                    ? 'text-emerald-600 dark:text-emerald-400'
+                    ? 'text-[#5F7C6A] dark:text-[#A9C2B2]'
                     : 'text-zinc-500 dark:text-zinc-500'
                 }`}
               >
@@ -1445,7 +1445,7 @@ export function TradeDuelArena({
                   aria-hidden="true"
                   className={`h-1.5 w-1.5 rounded-full ${
                     member.online
-                      ? 'animate-pulse bg-emerald-500'
+                      ? 'animate-pulse bg-[#8BA695]'
                       : 'bg-zinc-400 dark:bg-zinc-600'
                   }`}
                 />
@@ -1491,7 +1491,7 @@ export function TradeDuelArena({
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
-          <MessageCircle className="h-3.5 w-3.5 text-amber-400" />
+          <MessageCircle className="h-3.5 w-3.5 text-[#DFCFAF]" />
           <span>
             Trade Chat{displayMessages.length > 0 ? ` (${displayMessages.length})` : ''}
           </span>
@@ -1562,10 +1562,10 @@ export function TradeDuelArena({
                 <div
                   className={`${
                     justUnlocked ? 'aftloz-unlock-pop ' : ''
-                  }flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3`}
+                  }flex items-center justify-between gap-3 rounded-2xl border border-[#8BA695]/35 bg-[#8BA695]/10 px-4 py-3`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-500 dark:text-emerald-300">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#8BA695]/20 text-[#8BA695] dark:text-[#A9C2B2]">
                       <Handshake className="h-4 w-4" />
                     </div>
                     <div>
@@ -1579,7 +1579,7 @@ export function TradeDuelArena({
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500/20 px-2.5 py-1 text-[11px] font-extrabold text-emerald-600 dark:text-emerald-300">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#8BA695]/20 px-2.5 py-1 text-[11px] font-extrabold text-[#5F7C6A] dark:text-[#A9C2B2]">
                     <Unlock className="h-3 w-3" />
                     <span>Complete</span>
                   </span>
@@ -1587,12 +1587,12 @@ export function TradeDuelArena({
 
                 <div className={`grid gap-3 ${isFreeOfferRoom && !requesterFullUrl ? 'md:grid-cols-1 max-w-lg' : 'md:grid-cols-2'}`}>
                   {/* Post Owner Full Track */}
-                  <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
+                  <div className="rounded-2xl border border-[#8BA695]/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                      <span className="rounded-md border border-[#C9B086]/45 bg-[#C9B086]/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                         Owner Full Track
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#8BA695]/15 px-2 py-0.5 text-[10px] font-bold text-[#5F7C6A] dark:text-[#A9C2B2]">
                         <Unlock className="h-3 w-3" />
                         <span>Unlocked</span>
                       </span>
@@ -1663,12 +1663,12 @@ export function TradeDuelArena({
 
                   {/* Partner Full Track (hidden on pure free-offer rooms with no partner track) */}
                   {!isFreeOfferRoom || requesterFullUrl ? (
-                  <div className="rounded-2xl border border-emerald-500/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
+                  <div className="rounded-2xl border border-[#8BA695]/35 bg-white p-4 dark:bg-[var(--aftloz-surface)]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="aftloz-accent-soft rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
                         Partner Full Track
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#8BA695]/15 px-2 py-0.5 text-[10px] font-bold text-[#5F7C6A] dark:text-[#A9C2B2]">
                         <Unlock className="h-3 w-3" />
                         <span>Unlocked</span>
                       </span>
@@ -1725,7 +1725,7 @@ export function TradeDuelArena({
                             requesterFullMediaType,
                           )
                         }
-                        className="mt-3 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                        className="mt-3 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-[#8BA695] px-4 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                       >
                         {downloadingKey === 'duel:req-full' ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1760,7 +1760,7 @@ export function TradeDuelArena({
                       </div>
                     </div>
 
-                    <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-extrabold text-amber-600 dark:text-amber-300">
+                    <span className="rounded-lg bg-[#C9B086]/15 px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
                       {(room.owner_vault_ready ? 1 : 0) + (room.requester_vault_ready ? 1 : 0)} / 2 Ready
                     </span>
                   </div>
@@ -1769,13 +1769,13 @@ export function TradeDuelArena({
                     {/* Demo Owner Vault Slot */}
                     <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                           Owner Track
                         </span>
                         <span
                           className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
                             room.owner_vault_ready
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                              ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                               : 'bg-zinc-200/80 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400'
                           }`}
                         >
@@ -1786,7 +1786,7 @@ export function TradeDuelArena({
                         {getDisplayName(room.ownerProfile)} · {ownerFullTitle}
                       </p>
                       {room.owner_vault_duration_seconds ? (
-                        <p className="mt-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#5F7C6A] dark:text-[#A9C2B2]">
                           Full length: {formatAudioTime(room.owner_vault_duration_seconds)}
                         </p>
                       ) : room.owner_sample_duration_seconds ? (
@@ -1805,7 +1805,7 @@ export function TradeDuelArena({
                         <span
                           className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
                             room.requester_vault_ready
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                              ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                               : 'bg-zinc-200/80 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400'
                           }`}
                         >
@@ -1816,7 +1816,7 @@ export function TradeDuelArena({
                         {getDisplayName(room.requesterProfile)} · {requesterFullTitle}
                       </p>
                       {room.requester_vault_duration_seconds ? (
-                        <p className="mt-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#5F7C6A] dark:text-[#A9C2B2]">
                           Full length: {formatAudioTime(room.requester_vault_duration_seconds)}
                         </p>
                       ) : room.requester_sample_duration_seconds ? (
@@ -1829,8 +1829,8 @@ export function TradeDuelArena({
 
                   {isParticipant ? (
                     myVaultReady ? (
-                      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5">
-                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#8BA695]/35 bg-[#8BA695]/10 px-3.5 py-2.5">
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#5F7C6A] dark:text-[#A9C2B2]">
                           <CheckCircle2 className="h-4 w-4 shrink-0" />
                           <span>
                             Your full track is sealed in the Vault.{' '}
@@ -1859,7 +1859,7 @@ export function TradeDuelArena({
                             Upload Your Full Track
                           </p>
                           {mySampleDurationSeconds > 0 ? (
-                            <span className="font-mono text-[11px] font-bold text-amber-600 dark:text-amber-300">
+                            <span className="font-mono text-[11px] font-bold text-[#7A613E] dark:text-[#DFCFAF]">
                               Required: &gt; {formatAudioTime(mySampleDurationSeconds)}
                             </span>
                           ) : null}
@@ -1880,8 +1880,8 @@ export function TradeDuelArena({
                         >
                           {vaultFile ? (
                             <>
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                              <span className="truncate text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#8BA695]" />
+                              <span className="truncate text-xs font-bold text-[#5F7C6A] dark:text-[#A9C2B2]">
                                 {vaultFile.name} ·{' '}
                                 {vaultDuration ? formatAudioTime(vaultDuration) : 'Ready'} (
                                 {formatFileSize(vaultFile.size)})
@@ -1977,7 +1977,7 @@ export function TradeDuelArena({
                       </div>
                     </div>
 
-                    <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-mono text-[11px] font-extrabold text-emerald-600 dark:text-emerald-300">
+                    <span className="rounded-lg bg-[#8BA695]/15 px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#5F7C6A] dark:text-[#A9C2B2]">
                       {(room.owner_verify_confirm ? 1 : 0) +
                         (room.requester_verify_confirm ? 1 : 0)}{' '}
                       / 2 Verified
@@ -2117,8 +2117,8 @@ export function TradeDuelArena({
                             onClick={() => void handleToggleVerifyConfirm()}
                             className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
                               myVerifyConfirmed && !isDisputed
-                                ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
-                                : 'bg-emerald-500 text-white shadow-md hover:brightness-110'
+                                ? 'border border-[#8BA695]/50 bg-[#8BA695]/20 text-[#5F7C6A] dark:text-[#A9C2B2]'
+                                : 'bg-[#8BA695] text-white shadow-md hover:brightness-110'
                             }`}
                           >
                             {verifyBusy ? (
@@ -2215,14 +2215,14 @@ export function TradeDuelArena({
                 {/* Owner Track Card */}
                 <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    <span className="rounded-md border border-[#C9B086]/45 bg-[#C9B086]/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                       Owner Track
                     </span>
 
                     <span
                       className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
                         room.owner_lock_in
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                          ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                           : room.owner_cancel
                             ? 'bg-red-500/15 text-red-400'
                             : 'bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
@@ -2254,7 +2254,7 @@ export function TradeDuelArena({
                       <span
                         aria-hidden="true"
                         className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[var(--aftloz-surface)] ${
-                          ownerPresenceLive ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+                          ownerPresenceLive ? 'bg-[#8BA695]' : 'bg-zinc-400 dark:bg-zinc-600'
                         }`}
                       />
                     </div>
@@ -2268,7 +2268,7 @@ export function TradeDuelArena({
                       <p
                         className={`text-[10px] font-semibold ${
                           ownerPresenceLive
-                            ? 'text-emerald-600 dark:text-emerald-400'
+                            ? 'text-[#5F7C6A] dark:text-[#A9C2B2]'
                             : 'text-zinc-400 dark:text-zinc-500'
                         }`}
                       >
@@ -2281,7 +2281,7 @@ export function TradeDuelArena({
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex min-w-0 items-center gap-1.5">
                         {targetPreviewMediaType === 'video' ? (
-                          <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />
                         ) : (
                           <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                         )}
@@ -2300,7 +2300,7 @@ export function TradeDuelArena({
                           <button
                             type="button"
                             onClick={handleOpenSuggestTargetGenre}
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-300"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#C9B086]/45 bg-[#C9B086]/12 px-1.5 py-0.5 text-[10px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]"
                           >
                             <Tag className="h-2.5 w-2.5" />
                             <span>Tag</span>
@@ -2360,7 +2360,7 @@ export function TradeDuelArena({
                           type="button"
                           disabled={nudging || (isTimedOut && !isOwnerActor)}
                           onClick={() => void handleNudgeAnotherDemo()}
-                          className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-bold text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#C9B086]/45 bg-[#C9B086]/12 px-2 py-0.5 text-[10px] font-bold text-[#7A613E] hover:bg-[#C9B086]/20 disabled:opacity-50 dark:text-[#DFCFAF]"
                         >
                           {nudging ? (
                             <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -2374,7 +2374,7 @@ export function TradeDuelArena({
                       <span
                         className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
                           room.requester_lock_in
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                            ? 'bg-[#8BA695]/15 text-[#5F7C6A] dark:text-[#A9C2B2]'
                             : room.requester_cancel
                               ? 'bg-red-500/15 text-red-400'
                               : 'bg-zinc-100 text-zinc-500 dark:bg-white/[0.06] dark:text-zinc-400'
@@ -2408,7 +2408,7 @@ export function TradeDuelArena({
                         aria-hidden="true"
                         className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[var(--aftloz-surface)] ${
                           requesterPresenceLive
-                            ? 'bg-emerald-500'
+                            ? 'bg-[#8BA695]'
                             : 'bg-zinc-400 dark:bg-zinc-600'
                         }`}
                       />
@@ -2426,7 +2426,7 @@ export function TradeDuelArena({
                       <p
                         className={`text-[10px] font-semibold ${
                           requesterPresenceLive
-                            ? 'text-emerald-600 dark:text-emerald-400'
+                            ? 'text-[#5F7C6A] dark:text-[#A9C2B2]'
                             : 'text-zinc-400 dark:text-zinc-500'
                         }`}
                       >
@@ -2455,7 +2455,7 @@ export function TradeDuelArena({
                             key={offer.id}
                             className={`rounded-xl border p-2.5 ${
                               isSelectedAccepted
-                                ? 'border-emerald-500/55 bg-emerald-500/8'
+                                ? 'border-[#8BA695]/55 bg-[#8BA695]/8'
                                 : offer.status === 'rejected'
                                   ? 'border-zinc-200/70 bg-zinc-50/70 opacity-65 dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)]'
                                   : 'border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]'
@@ -2467,7 +2467,7 @@ export function TradeDuelArena({
                                   #{offer.attempt_number}
                                 </span>
                                 {offer.media_type === 'video' ? (
-                                  <FileVideo className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                                  <FileVideo className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />
                                 ) : (
                                   <FileAudio className="aftloz-accent-text h-3.5 w-3.5 shrink-0" />
                                 )}
@@ -2479,10 +2479,10 @@ export function TradeDuelArena({
                               <span
                                 className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
                                   isSelectedAccepted
-                                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                                    ? 'bg-[#8BA695]/20 text-[#5F7C6A] dark:text-[#A9C2B2]'
                                     : offer.status === 'rejected'
                                       ? 'bg-red-500/15 text-red-400'
-                                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                                      : 'bg-[#C9B086]/15 text-[#7A613E] dark:text-[#DFCFAF]'
                                 }`}
                               >
                                 {isSelectedAccepted ? 'Accepted' : offer.status}
@@ -2521,7 +2521,7 @@ export function TradeDuelArena({
                                       'accepted',
                                     )
                                   }
-                                  className="flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500 px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                                  className="flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#8BA695] px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                                 >
                                   {reviewing ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2658,12 +2658,12 @@ export function TradeDuelArena({
                             />
                             <label
                               htmlFor={`duel-offer-file-${room.id}`}
-                              className="flex min-h-[54px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 text-center transition-colors hover:border-amber-500/60 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]"
+                              className="flex min-h-[54px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 text-center transition-colors hover:border-[#C9B086]/60 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)]"
                             >
                               {uploadFile || trimmedAsset ? (
                                 <>
                                   <Scissors className="aftloz-accent-text h-4 w-4 shrink-0" />
-                                  <span className="truncate text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                                  <span className="truncate text-xs font-bold text-[#5F7C6A] dark:text-[#A9C2B2]">
                                     {uploadFile?.name ?? uploadTitle ?? 'Trimmed Offer'} ·{' '}
                                     {snippetDuration
                                       ? `${Math.round(snippetDuration)}s demo`
@@ -2787,7 +2787,7 @@ export function TradeDuelArena({
                   className={
                     Boolean(room.accepted_offer_id) &&
                     room.requester_lock_in !== room.owner_lock_in
-                      ? 'font-extrabold text-amber-600 dark:text-amber-300'
+                      ? 'font-extrabold text-[#7A613E] dark:text-[#DFCFAF]'
                       : ''
                   }
                 >
@@ -2828,7 +2828,7 @@ export function TradeDuelArena({
                   onClick={() => void handleToggleLockIn()}
                   className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
                     myLockedIn
-                      ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                      ? 'border border-[#A9C2B2]/60 bg-[#8BA695]/20 text-[#5F7C6A] dark:text-[#A9C2B2]'
                       : 'aftloz-accent-bg shadow-md hover:brightness-110'
                   }`}
                 >
@@ -3094,8 +3094,8 @@ export function TradeDuelArena({
               >
                 {freeOfferFile ? (
                   <>
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                    <span className="truncate text-xs font-semibold text-emerald-600 dark:text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#8BA695]" />
+                    <span className="truncate text-xs font-semibold text-[#5F7C6A] dark:text-[#A9C2B2]">
                       {freeOfferFile.name}
                       {freeOfferDuration ? ` · ${formatAudioTime(freeOfferDuration)}` : ''}
                     </span>

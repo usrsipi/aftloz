@@ -60,9 +60,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div
           role="alert"
-          className="mx-auto my-6 max-w-lg rounded-2xl border border-[#FF4D5A]/40 bg-white p-6 text-center shadow-xl dark:bg-[var(--aftloz-surface)]"
+          className="mx-auto my-6 max-w-lg rounded-2xl border border-[#B87A70]/40 bg-white p-6 text-center shadow-xl dark:bg-[var(--aftloz-surface)]"
         >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FF4D5A]/15 text-[#FF4D5A]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#B87A70]/15 text-[#B87A70]">
             <AlertTriangle className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-display text-lg font-extrabold text-zinc-900 dark:text-white">

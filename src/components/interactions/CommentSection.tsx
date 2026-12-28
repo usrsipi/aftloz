@@ -258,7 +258,7 @@ export function CommentSection({
       )}
 
       {isTimedOut ? (
-        <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+        <div className="mt-3 rounded-xl border border-[#C9B086]/40 bg-[#C9B086]/10 px-3.5 py-2.5 text-xs font-semibold text-[#7A613E] dark:text-[#DFCFAF]">
           Timed out — comments are paused until your timeout expires.
         </div>
       ) : currentUserId ? (
@@ -366,7 +366,7 @@ export function CommentSection({
           </div>
 
           {commentError ? (
-            <p className="mt-1.5 text-xs text-[#FF4D5A]">{commentError}</p>
+            <p className="mt-1.5 text-xs text-[#B87A70]">{commentError}</p>
           ) : null}
         </form>
       ) : (

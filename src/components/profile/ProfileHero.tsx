@@ -312,8 +312,8 @@ export function ProfileHero({
                 <CountryFlag code={profile.country_code} size="md" />
                 <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
                 {profile.is_owner === true ? (
-                  <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-800 dark:text-amber-300">
-                    <Crown className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                  <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide text-[#7A613E] dark:text-[#DFCFAF]">
+                    <Crown className="h-3 w-3 text-[#DFCFAF]" aria-hidden="true" />
                     <span>Owner</span>
                   </span>
                 ) : null}
@@ -419,7 +419,7 @@ export function ProfileHero({
                     disabled={friendBusy}
                     onClick={() => void onRemoveOrDeclineFriend()}
                     title="Click to cancel friend request"
-                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 text-xs font-semibold text-amber-700 transition-colors hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:text-amber-300 whitespace-nowrap shrink-0"
+                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#C9B086]/35 bg-[#C9B086]/10 px-3.5 text-xs font-semibold text-[#7A613E] transition-colors hover:border-[#B87A70]/45 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:text-[#DFCFAF] whitespace-nowrap shrink-0"
                   >
                     {friendBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -437,7 +437,7 @@ export function ProfileHero({
                         type="button"
                         disabled={friendBusy}
                         onClick={() => void onAcceptFriendRequest()}
-                        className="flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 text-xs font-bold text-white transition-all hover:brightness-110 disabled:opacity-50 whitespace-nowrap shrink-0"
+                        className="flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#8BA695] px-3.5 text-xs font-bold text-white transition-all hover:brightness-110 disabled:opacity-50 whitespace-nowrap shrink-0"
                       >
                         <Check className="h-3.5 w-3.5" />
                         <span>Accept</span>
@@ -462,7 +462,7 @@ export function ProfileHero({
                     disabled={friendBusy}
                     onClick={() => void onRemoveOrDeclineFriend()}
                     title="Click to unfriend"
-                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-700 transition-colors hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:text-emerald-300 whitespace-nowrap shrink-0"
+                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#8BA695]/35 bg-[#8BA695]/10 px-3.5 text-xs font-semibold text-[#5F7C6A] transition-colors hover:border-[#B87A70]/45 hover:bg-[#B87A70]/10 hover:text-[#B87A70] disabled:opacity-50 dark:text-[#A9C2B2] whitespace-nowrap shrink-0"
                   >
                     {friendBusy ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -499,7 +499,7 @@ export function ProfileHero({
                   <button
                     type="button"
                     onClick={onModerateUser}
-                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-400 whitespace-nowrap shrink-0"
+                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#B87A70]/40 bg-[#B87A70]/10 px-3 text-xs font-semibold text-[#8C5249] transition-colors hover:bg-[#B87A70]/15 dark:text-[#D19E95] whitespace-nowrap shrink-0"
                   >
                     <ShieldAlert className="h-3.5 w-3.5" />
                     <span>Moderate</span>

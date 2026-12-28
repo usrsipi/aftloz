@@ -588,8 +588,8 @@ export function VideoTrimStudio({
       ) : null}
 
       {errorMsg ? (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+        <div className="flex items-start gap-2 rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B87A70]" />
           <span>{errorMsg}</span>
         </div>
       ) : null}

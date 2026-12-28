@@ -1,6 +1,5 @@
 import type {Session, User} from '@supabase/supabase-js';
 import {
-  ArrowUpDown,
   Bookmark,
   Check,
   ChevronDown,
@@ -39,6 +38,7 @@ import {
   TikTokLogoIcon,
   YouTubeBrandIcon,
 } from '../components/layout/ProviderBadge';
+import {FeedSortDropdown} from '../components/tradez/FeedSortDropdown';
 import {ProfilePreviewPopover} from '../components/profile/ProfilePreviewPopover';
 import {useAudioPlayer} from '../context/AudioPlayerContext';
 import {ProfilePopoverProvider} from '../context/ProfilePopoverContext';
@@ -2016,20 +2016,6 @@ export function TradezPage({
       onRequireSignIn={openSignInModal}
     >
       <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100">
-        {/* Ambient Studio Atmosphere (desktop only for Android scroll fps, disabled in Lite Mode) */}
-        <div
-          aria-hidden="true"
-          className="aftloz-ambient-glow pointer-events-none fixed inset-0 z-0 hidden overflow-hidden md:block"
-        >
-          <div
-            className="absolute -left-28 -top-32 h-[420px] w-[420px] rounded-full opacity-[0.06] blur-[110px]"
-            style={{background: 'var(--aftloz-accent)'}}
-          />
-          <div
-            className="absolute -bottom-36 right-[-6%] h-[380px] w-[380px] rounded-full opacity-[0.05] blur-[120px]"
-            style={{background: 'var(--aftloz-secondary)'}}
-          />
-        </div>
         <Navbar
           user={user}
           profile={profile}
@@ -2069,6 +2055,7 @@ export function TradezPage({
             route={route}
             totalDemosCount={counts.audio + counts.video}
             incomingTradesCount={incomingTradesCount}
+            unreadDmsCount={unreadDmsCount}
             ongoingDisputesCount={ongoingDisputesCount}
             ownerPendingCount={ownerPendingCount}
             desktopPanelOpen={desktopPanelOpen}
@@ -2089,10 +2076,10 @@ export function TradezPage({
           />
 
           <main
-            className={`relative z-10 min-w-0 flex-1 scroll-pb-28 px-4 py-4 sm:px-6 sm:py-5 ${
+            className={`relative z-10 mx-auto w-full max-w-[1400px] min-w-0 flex-1 scroll-pb-28 px-4 py-4 sm:px-6 sm:py-6 ${
               activeTrackId
                 ? 'pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-28'
-                : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8'
+                : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10'
             }`}
           >
             <AnimatePresence initial={false}>
@@ -2146,56 +2133,55 @@ export function TradezPage({
                   exit={{opacity: 0, y: -6}}
                   transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
                   role="status"
-                  className={`relative mb-5 overflow-hidden rounded-2xl border bg-[#0b0b0f] text-white ${
+                  className={`relative mb-5 overflow-hidden rounded-2xl border bg-[#0E0E11] text-white ${
                     activeAnnouncement.tone === 'rose'
-                      ? 'border-rose-500/40'
+                      ? 'border-[#B87A70]/35'
                       : activeAnnouncement.tone === 'cyan'
-                        ? 'border-sky-400/40'
+                        ? 'border-[#8FA8BC]/35'
                         : activeAnnouncement.tone === 'emerald'
-                          ? 'border-emerald-400/40'
+                          ? 'border-[#8BA695]/35'
                           : 'border-[var(--aftloz-accent-border)]'
                   }`}
                 >
-                  {/* Top Studio Accent Rail */}
                   <div
                     aria-hidden="true"
-                    className={`relative h-[2px] w-full overflow-hidden ${
+                    className={`relative h-[1px] w-full overflow-hidden ${
                       activeAnnouncement.tone === 'rose'
-                        ? 'bg-rose-500/50'
+                        ? 'bg-[#B87A70]/45'
                         : activeAnnouncement.tone === 'cyan'
-                          ? 'bg-sky-400/50'
+                          ? 'bg-[#8FA8BC]/45'
                           : activeAnnouncement.tone === 'emerald'
-                            ? 'bg-emerald-400/50'
-                            : 'bg-[var(--aftloz-accent)]/60'
+                            ? 'bg-[#8BA695]/45'
+                            : 'bg-[var(--aftloz-accent)]/40'
                     }`}
                   />
 
                   <div className="relative flex items-start justify-between gap-3 px-4 py-3.5 sm:items-center sm:px-5 sm:py-4">
                     <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
                       <span
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
                           activeAnnouncement.tone === 'rose'
-                            ? 'border-rose-400/40 bg-rose-500/15 text-rose-300'
+                            ? 'border-[#B87A70]/35 bg-[#B87A70]/12 text-[#D19E95]'
                             : activeAnnouncement.tone === 'cyan'
-                              ? 'border-sky-400/40 bg-sky-500/15 text-sky-300'
+                              ? 'border-[#8FA8BC]/35 bg-[#8FA8BC]/12 text-[#B2C5D4]'
                               : activeAnnouncement.tone === 'emerald'
-                                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                                ? 'border-[#8BA695]/35 bg-[#8BA695]/12 text-[#A9C2B2]'
                                 : 'border-[var(--aftloz-accent-border)] bg-[var(--aftloz-accent-soft)] text-[var(--aftloz-accent)]'
                         }`}
                       >
-                        <Megaphone className="h-4.5 w-4.5" aria-hidden="true" />
+                        <Megaphone className="h-4 w-4" aria-hidden="true" />
                       </span>
 
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2 text-[10px]">
                           <span
-                            className={`inline-flex items-center gap-1 font-mono font-bold uppercase tracking-[0.16em] ${
+                            className={`inline-flex items-center gap-1 font-mono font-semibold uppercase tracking-[0.14em] ${
                               activeAnnouncement.tone === 'rose'
-                                ? 'text-rose-300'
+                                ? 'text-[#D19E95]'
                                 : activeAnnouncement.tone === 'cyan'
-                                  ? 'text-sky-300'
+                                  ? 'text-[#B2C5D4]'
                                   : activeAnnouncement.tone === 'emerald'
-                                    ? 'text-emerald-300'
+                                    ? 'text-[#A9C2B2]'
                                     : 'text-[var(--aftloz-accent)]'
                             }`}
                           >
@@ -2231,10 +2217,10 @@ export function TradezPage({
             {timeoutInfo.timedOut ? (
               <div
                 role="status"
-                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/55 bg-amber-500/12 px-4 py-3 text-xs text-amber-800 dark:text-amber-200"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#C9B086]/55 bg-[#C9B086]/12 px-4 py-3 text-xs text-[#7A613E] dark:text-[#DFCFAF]"
               >
                 <div className="flex items-center gap-2.5">
-                  <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-[#C9B086]" aria-hidden="true" />
                   <div>
                     <span className="font-extrabold">Account Muted</span>
                     {timeoutRemainingLabel ? (
@@ -2542,11 +2528,11 @@ export function TradezPage({
                               <span className="relative z-10 inline-flex items-center justify-center">
                                 {opt.icon === 'youtube' ? (
                                   <YouTubeBrandIcon
-                                    className={`h-4 w-4 ${active ? 'text-current' : 'text-[#FF0000]'}`}
+                                    className={`h-4 w-4 ${active ? 'text-current' : 'text-[#C2847C]'}`}
                                   />
                                 ) : opt.icon === 'spotify' ? (
                                   <SpotifyBrandIcon
-                                    className={`h-4 w-4 ${active ? 'text-current' : 'text-[#1DB954]'}`}
+                                    className={`h-4 w-4 ${active ? 'text-current' : 'text-[#739F82]'}`}
                                   />
                                 ) : opt.icon === 'tiktok' ? (
                                   <TikTokLogoIcon className="h-3.5 w-3.5" />
@@ -2628,29 +2614,10 @@ export function TradezPage({
                         <span className="hidden sm:inline">Radio</span>
                       </button>
 
-                      <div className="aftloz-card relative inline-flex min-h-[42px] shrink-0 items-center rounded-xl border border-zinc-200/80 dark:border-white/[0.08]">
-                        <ArrowUpDown
-                          className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-zinc-400"
-                          aria-hidden="true"
-                        />
-                        <select
-                          aria-label="Sort feed"
-                          value={sortBy}
-                          onChange={(e) => setSortBy(e.target.value as FeedSortOption)}
-                          className="min-h-[40px] cursor-pointer appearance-none rounded-xl bg-transparent pl-7 pr-7 text-xs font-bold text-zinc-700 focus:outline-none dark:text-zinc-200"
-                        >
-                          <option value="newest">Newest</option>
-                          <option value="most_liked">Most Liked</option>
-                          <option value="most_plays">Most Plays</option>
-                          <option value="most_commented">Most Commented</option>
-                          <option value="most_disliked">Most Disliked</option>
-                          <option value="oldest">Oldest</option>
-                        </select>
-                        <ChevronDown
-                          className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-zinc-400"
-                          aria-hidden="true"
-                        />
-                      </div>
+                      <FeedSortDropdown
+                        value={sortBy}
+                        onChange={(next) => setSortBy(next as FeedSortOption)}
+                      />
 
                       <div
                         role="group"
@@ -2851,7 +2818,7 @@ export function TradezPage({
                             }}
                             className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 text-xs font-bold transition-colors ${
                               selectedGenre === UNDETERMINED_GENRE
-                                ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                ? 'border-[#C9B086]/60 bg-[#C9B086]/15 text-[#7A613E] dark:text-[#DFCFAF]'
                                 : 'border-zinc-200/80 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-white/[0.07] dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
                             }`}
                           >
@@ -3025,7 +2992,15 @@ export function TradezPage({
                   void refreshOwnerPendingCounts();
                 }
                 const targetTab: FeedMediaFilter =
-                  mediaType === 'audio' || mediaType === 'video' ? mediaType : 'all';
+                  mediaType === 'audio' ||
+                  mediaType === 'video' ||
+                  mediaType === 'youtube' ||
+                  mediaType === 'spotify' ||
+                  mediaType === 'tiktok'
+                    ? mediaType
+                    : 'all';
+                setSavedOnlyFilter(false);
+                setEmbedSubFilter('all');
                 setActiveMediaTab(targetTab);
                 setSelectedGenre('all');
                 onNavigate({kind: 'tradez', mediaTab: targetTab});

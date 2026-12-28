@@ -180,7 +180,7 @@ export function EditTrackModal({
               htmlFor="edit-track-title-input"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Title <span className="text-[#FF4D5A]">*</span>
+              Title <span className="text-[#B87A70]">*</span>
             </label>
             <input
               id="edit-track-title-input"
@@ -275,7 +275,7 @@ export function EditTrackModal({
           </div>
 
           {formError ? (
-            <p className="rounded-xl border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200">
+            <p className="rounded-xl border border-[#B87A70]/55 bg-[#B87A70]/15 px-3.5 py-2.5 text-xs font-semibold text-[#8C5249] dark:text-[#D19E95]">
               {formError}
             </p>
           ) : null}

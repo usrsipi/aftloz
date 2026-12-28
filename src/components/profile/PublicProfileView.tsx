@@ -377,7 +377,7 @@ export function PublicProfileView({
 
   if (loadError) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-[#FF4D5A]/30 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
+      <div className="mx-auto max-w-xl rounded-2xl border border-[#B87A70]/30 bg-white p-8 text-center dark:bg-[var(--aftloz-surface)]">
         <p className="font-display text-lg font-bold text-zinc-900 dark:text-white">
           Could not load @{username}
         </p>

@@ -218,7 +218,7 @@ export function AudioPlayerProvider({children}: {children: ReactNode}) {
           // Ignore
         }
         mediaRegistryRef.current.set(trackId, element);
-      } else {
+      } else if (!element && mediaRegistryRef.current.has(trackId)) {
         mediaRegistryRef.current.delete(trackId);
       }
     },

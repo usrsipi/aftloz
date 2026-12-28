@@ -270,9 +270,9 @@ export function ModerationModal({
         </div>
 
         {timeoutInfo.timedOut ? (
-          <div className="mt-4 rounded-xl border border-amber-500/45 bg-amber-500/12 p-3.5">
+          <div className="mt-4 rounded-xl border border-[#C9B086]/45 bg-[#C9B086]/12 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
                 <VolumeX className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   Muted until {new Date(timeoutInfo.until!).toLocaleString()}
@@ -282,7 +282,7 @@ export function ModerationModal({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleClearScope('timeout')}
-                className="flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                className="flex min-h-[32px] items-center gap-1 rounded-lg bg-[#8BA695] px-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 <span>Clear Timeout</span>
@@ -297,9 +297,9 @@ export function ModerationModal({
         ) : null}
 
         {suspension.suspended ? (
-          <div className="mt-3 rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 p-3.5">
+          <div className="mt-3 rounded-xl border border-[#B87A70]/45 bg-[#B87A70]/10 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF4D5A]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#B87A70]">
                 <Clock className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   Temp Banned until {new Date(suspension.until!).toLocaleString()}
@@ -309,7 +309,7 @@ export function ModerationModal({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleClearScope('ban')}
-                className="flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                className="flex min-h-[32px] items-center gap-1 rounded-lg bg-[#8BA695] px-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 <span>Unban</span>
@@ -333,8 +333,8 @@ export function ModerationModal({
                 className={`min-h-[38px] rounded-lg px-2 text-xs font-bold transition-all ${
                   mode === m
                     ? m === 'timeout'
-                      ? 'bg-amber-500 text-[#090a0f]'
-                      : 'bg-[#FF4D5A] text-white'
+                      ? 'bg-[#C9B086] text-[#090a0f]'
+                      : 'bg-[#B87A70] text-white'
                     : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
@@ -443,15 +443,15 @@ export function ModerationModal({
               type="button"
               disabled={busy}
               onClick={() => setConfirmDelete(true)}
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#FF4D5A]/45 bg-[#FF4D5A]/10 px-4 text-xs font-bold text-[#FF4D5A] hover:bg-[#FF4D5A]/20 disabled:opacity-50"
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#B87A70]/45 bg-[#B87A70]/10 px-4 text-xs font-bold text-[#B87A70] hover:bg-[#B87A70]/20 disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
               <span>Delete Account</span>
             </button>
           ) : (
-            <div className="space-y-2.5 rounded-xl border border-[#FF4D5A]/50 bg-[#FF4D5A]/10 p-3.5">
-              <div className="flex items-start gap-2 text-xs text-rose-700 dark:text-rose-200">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF4D5A]" />
+            <div className="space-y-2.5 rounded-xl border border-[#B87A70]/50 bg-[#B87A70]/10 p-3.5">
+              <div className="flex items-start gap-2 text-xs text-[#8C5249] dark:text-[#D19E95]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B87A70]" />
                 <span>
                   This removes @{target.username ?? 'member'} and all of their posts,
                   comments, and trades.
@@ -460,7 +460,7 @@ export function ModerationModal({
               <div>
                 <label
                   htmlFor="mod-delete-comment"
-                  className="block text-[11px] font-bold text-rose-800 dark:text-rose-200"
+                  className="block text-[11px] font-bold text-[#8C5249] dark:text-[#D19E95]"
                 >
                   Deletion Reason / Audit Comment{' '}
                   <span className="font-normal opacity-75">(optional)</span>
@@ -472,7 +472,7 @@ export function ModerationModal({
                   value={deleteComment}
                   onChange={(e) => setDeleteComment(e.target.value)}
                   placeholder="Why is this account being removed?"
-                  className="mt-1 w-full rounded-xl border border-[#FF4D5A]/35 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#FF4D5A] focus:outline-none dark:bg-[#090a0f] dark:text-zinc-100"
+                  className="mt-1 w-full rounded-xl border border-[#B87A70]/35 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#B87A70] focus:outline-none dark:bg-[#090a0f] dark:text-zinc-100"
                 />
               </div>
               <div className="flex gap-2">
@@ -488,7 +488,7 @@ export function ModerationModal({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleDeleteUser()}
-                  className="min-h-[38px] flex-1 rounded-xl bg-[#FF4D5A] px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  className="min-h-[38px] flex-1 rounded-xl bg-[#B87A70] px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {busy ? 'Deleting...' : 'Confirm Delete'}
                 </button>

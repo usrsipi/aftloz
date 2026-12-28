@@ -91,7 +91,7 @@ export function SuggestGenreModal({
       <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-zinc-200 bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB800]/15 text-[#FFB800]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9B086]/15 text-[#C9B086]">
               <Tag className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -143,7 +143,7 @@ export function SuggestGenreModal({
               onClick={() => setSelected('__other__')}
               className={`col-span-2 min-h-[42px] rounded-xl border px-3 text-xs font-bold transition-colors ${
                 isCustom
-                  ? 'border-[#FFB800] bg-[#FFB800]/15 text-amber-800 dark:text-[#FFB800]'
+                  ? 'border-[#C9B086] bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]'
                   : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-300'
               }`}
             >
@@ -173,7 +173,7 @@ export function SuggestGenreModal({
           ) : null}
 
           {errorMsg ? (
-            <p className="rounded-xl border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200">
+            <p className="rounded-xl border border-[#B87A70]/55 bg-[#B87A70]/15 px-3.5 py-2.5 text-xs font-semibold text-[#8C5249] dark:text-[#D19E95]">
               {errorMsg}
             </p>
           ) : null}
@@ -190,7 +190,7 @@ export function SuggestGenreModal({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#FFB800] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#C9B086] px-5 text-xs font-extrabold text-[#05080d] hover:brightness-110 disabled:opacity-50"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <span>{submitting ? 'Sending...' : 'Send Suggestion'}</span>

@@ -533,7 +533,7 @@ export function VerifyVaultPlayer({
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-[#FF4D5A]/30 bg-[#FF4D5A]/10 px-3 py-2.5 text-xs text-rose-500">
+      <div className="flex items-center gap-2 rounded-xl border border-[#B87A70]/30 bg-[#B87A70]/10 px-3 py-2.5 text-xs text-[#B87A70]">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Partner full track source unavailable.</span>
       </div>
@@ -561,16 +561,16 @@ export function VerifyVaultPlayer({
           aria-hidden="true"
           className={`pointer-events-none absolute inset-y-0 z-10 transition-colors ${
             isCurrent
-              ? 'border-x-2 border-amber-400 bg-amber-400/22'
-              : 'border-x border-dashed border-amber-400/55 bg-amber-400/10'
+              ? 'border-x-2 border-[#DFCFAF] bg-[#DFCFAF]/22'
+              : 'border-x border-dashed border-[#DFCFAF]/55 bg-[#DFCFAF]/10'
           }`}
           style={{left: `${left}%`, width: `${width}%`}}
         >
           <span
             className={`absolute left-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded px-1 font-mono text-[9px] font-extrabold shadow ${
               isCurrent
-                ? 'bg-amber-400 text-[#05080d]'
-                : 'bg-zinc-900/85 text-amber-300'
+                ? 'bg-[#DFCFAF] text-[#05080d]'
+                : 'bg-zinc-900/85 text-[#DFCFAF]'
             }`}
           >
             {idx + 1}
@@ -583,10 +583,10 @@ export function VerifyVaultPlayer({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="select-none rounded-xl border border-amber-500/35 bg-zinc-50 p-3 dark:bg-[#0B0A0E]"
+      className="select-none rounded-xl border border-[#C9B086]/35 bg-zinc-50 p-3 dark:bg-[#0B0A0E]"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600 dark:text-amber-300">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#7A613E] dark:text-[#DFCFAF]">
           <ShieldCheck className="h-3.5 w-3.5" />
           <span>
             {spotsLocked
@@ -595,7 +595,7 @@ export function VerifyVaultPlayer({
           </span>
         </span>
         <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300">
-          <Lock className="h-2.5 w-2.5 text-amber-400" />
+          <Lock className="h-2.5 w-2.5 text-[#DFCFAF]" />
           <span>{duration > 0 ? `${formatAudioTime(duration)} full` : 'Reading length...'}</span>
         </span>
       </div>
@@ -657,7 +657,7 @@ export function VerifyVaultPlayer({
               </button>
             ) : (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/55 px-4 text-center">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-amber-400/50 bg-amber-400/15 text-amber-300">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#DFCFAF]/50 bg-[#DFCFAF]/15 text-[#DFCFAF]">
                   <Lock className="h-4 w-4" />
                 </span>
                 <p className="text-xs font-extrabold text-white">
@@ -861,8 +861,8 @@ export function VerifyVaultPlayer({
 
       {/* Phase A Picker Action Bar OR Phase B Active 5s Slice Scrubber */}
       {!spotsLocked ? (
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/8 px-3 py-2">
-          <span className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C9B086]/35 bg-[#C9B086]/8 px-3 py-2">
+          <span className="text-[11px] font-bold text-[#7A613E] dark:text-[#DFCFAF]">
             {pickedSpots.length < 3
               ? duration > 0
                 ? `Tap ${3 - pickedSpots.length} more spot${3 - pickedSpots.length === 1 ? '' : 's'} along the full track`
@@ -965,7 +965,7 @@ export function VerifyVaultPlayer({
               className={`flex flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                 selected && win
                   ? 'aftloz-accent-soft border-[var(--aftloz-accent-border)] shadow-sm'
-                  : 'border-zinc-200/80 bg-white text-zinc-600 hover:border-amber-500/40 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white'
+                  : 'border-zinc-200/80 bg-white text-zinc-600 hover:border-[#C9B086]/40 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-zinc-300 dark:hover:text-white'
               }`}
             >
               <span className="text-[11px] font-extrabold">Spot {idx + 1}</span>
@@ -989,7 +989,7 @@ export function VerifyVaultPlayer({
           <button
             type="button"
             onClick={handleResetSpots}
-            className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-amber-600 hover:underline dark:text-amber-300"
+            className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-[#7A613E] hover:underline dark:text-[#DFCFAF]"
           >
             <RotateCcw className="h-2.5 w-2.5" />
             <span>Reset Spots</span>
@@ -1000,7 +1000,7 @@ export function VerifyVaultPlayer({
       </div>
 
       {errorMsg ? (
-        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#FF4D5A]">
+        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#B87A70]">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{errorMsg}</span>
         </p>

@@ -20,6 +20,7 @@ interface VideoSnippetPlayerProps {
   initialDurationSeconds?: number | null;
   title: string;
   authorName?: string;
+  compactStage?: boolean;
 }
 
 export function VideoSnippetPlayer({
@@ -28,6 +29,7 @@ export function VideoSnippetPlayer({
   initialDurationSeconds = null,
   title,
   authorName = 'AFTLOZ Artist',
+  compactStage = false,
 }: VideoSnippetPlayerProps) {
   const {
     activeTrackId,
@@ -216,7 +218,7 @@ export function VideoSnippetPlayer({
 
   if (!safeUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-600 dark:text-rose-300">
+      <div className="flex h-full items-center justify-center gap-2 rounded-xl border border-[#B87A70]/30 bg-[#B87A70]/10 px-3 py-2.5 text-xs text-[#D19E95]">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>Video source unavailable.</span>
       </div>
@@ -225,13 +227,21 @@ export function VideoSnippetPlayer({
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border transition-colors duration-150 ${
+      className={`flex flex-col overflow-hidden rounded-xl border transition-colors duration-150 ${
+        compactStage ? 'h-full' : ''
+      } ${
         isPlaying
-          ? 'border-[var(--aftloz-accent-border)] bg-black'
-          : 'border-zinc-200/75 bg-black dark:border-white/[0.06]'
+          ? 'border-[var(--aftloz-accent-border)] bg-[#09090A]'
+          : 'border-zinc-200/75 bg-[#09090A] dark:border-white/[0.06]'
       }`}
     >
-      <div className="relative flex min-h-[180px] max-h-[260px] w-full items-center justify-center overflow-hidden bg-black sm:max-h-[320px]">
+      <div
+        className={`relative flex w-full items-center justify-center overflow-hidden bg-[#09090A] ${
+          compactStage
+            ? 'min-h-0 flex-1'
+            : 'min-h-[180px] max-h-[260px] sm:max-h-[320px]'
+        }`}
+      >
         {!hasInteracted && posterUrl && !posterFailed ? (
           <img
             src={posterUrl}
@@ -239,7 +249,11 @@ export function VideoSnippetPlayer({
             loading="lazy"
             onClick={handleTogglePlay}
             onError={() => setPosterFailed(true)}
-            className="max-h-[260px] w-full cursor-pointer bg-black object-contain sm:max-h-[320px]"
+            className={`w-full cursor-pointer bg-[#09090A] ${
+              compactStage
+                ? 'h-full object-cover'
+                : 'max-h-[260px] object-contain sm:max-h-[320px]'
+            }`}
           />
         ) : null}
 
@@ -283,7 +297,11 @@ export function VideoSnippetPlayer({
             notifyPaused(trackId);
             setVideoError('Could not play this video demo.');
           }}
-          className={`max-h-[260px] w-full cursor-pointer bg-black object-contain sm:max-h-[320px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none ${
+          className={`w-full cursor-pointer bg-[#09090A] [&:fullscreen]:h-full [&:fullscreen]:max-h-none ${
+            compactStage
+              ? 'h-full object-contain'
+              : 'max-h-[260px] object-contain sm:max-h-[320px]'
+          } ${
             !hasInteracted && posterUrl && !posterFailed ? 'hidden' : 'block'
           }`}
         />
@@ -293,21 +311,31 @@ export function VideoSnippetPlayer({
             type="button"
             onClick={handleTogglePlay}
             aria-label={`Play ${title}`}
-            className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/35"
+            className="group absolute inset-0 flex items-center justify-center bg-black/25 transition-colors hover:bg-black/40"
           >
-            <span className="aftloz-accent-bg flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105 active:scale-95">
-              <Play className="ml-0.5 h-5 w-5 fill-current" />
+            <span
+              className={`flex items-center justify-center rounded-full bg-black/70 text-[#F4F2EE] ring-1 ring-white/25 backdrop-blur-sm transition-all group-hover:scale-110 group-hover:bg-[var(--aftloz-accent)] group-hover:text-[var(--aftloz-accent-contrast)] group-hover:ring-transparent active:scale-95 ${
+                compactStage ? 'h-10 w-10' : 'h-12 w-12'
+              }`}
+            >
+              <Play className={`ml-0.5 fill-current ${compactStage ? 'h-4 w-4' : 'h-5 w-5'}`} />
             </span>
           </button>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] bg-[var(--aftloz-bg)] px-3 py-2 text-zinc-200">
+      <div
+        className={`flex shrink-0 items-center border-t border-white/[0.06] bg-[#0B0B0D] text-zinc-200 ${
+          compactStage ? 'h-7 gap-1.5 px-2' : 'flex-wrap gap-2 px-3 py-2'
+        }`}
+      >
         <button
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
-          className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg text-zinc-200 transition-colors hover:bg-white/[0.06] hover:text-[var(--aftloz-accent)]"
+          className={`flex shrink-0 items-center justify-center rounded-md text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-[var(--aftloz-accent)] ${
+            compactStage ? 'h-5 w-5' : 'min-h-[38px] min-w-[38px]'
+          }`}
         >
           {isPlaying ? (
             <Pause className="h-4 w-4 fill-current" />
@@ -354,7 +382,7 @@ export function VideoSnippetPlayer({
             className="flex h-7 w-7 items-center justify-center text-zinc-300 hover:text-white"
           >
             {isMuted || volume === 0 ? (
-              <VolumeX className="h-3.5 w-3.5 text-rose-500" />
+              <VolumeX className="h-3.5 w-3.5 text-[#B87A70]" />
             ) : (
               <Volume2 className="aftloz-accent-text h-3.5 w-3.5" />
             )}
@@ -378,14 +406,16 @@ export function VideoSnippetPlayer({
           type="button"
           onClick={handleFullscreen}
           aria-label="Fullscreen video"
-          className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+          className={`flex shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 ${
+            compactStage ? 'h-5 w-5' : 'min-h-[38px] min-w-[38px]'
+          }`}
         >
-          <Maximize2 className="h-4 w-4" />
+          <Maximize2 className={compactStage ? 'h-3 w-3' : 'h-4 w-4'} />
         </button>
       </div>
 
       {videoError ? (
-        <p className="flex items-center gap-1.5 bg-rose-500/15 px-3 py-2 text-xs text-rose-400">
+        <p className="flex items-center gap-1.5 bg-[#B87A70]/15 px-3 py-1.5 text-[11px] text-[#D19E95]">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{videoError}</span>
         </p>

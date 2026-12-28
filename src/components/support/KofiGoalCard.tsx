@@ -45,7 +45,7 @@ export function KofiGoalCard({
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
-              <Heart className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              <Heart className="h-3.5 w-3.5 text-[#C9B086]" aria-hidden="true" />
               <span>{goal.label}</span>
             </span>
             <span className="font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
@@ -57,7 +57,7 @@ export function KofiGoalCard({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-white/[0.08]">
             <div
-              className="h-full rounded-full bg-amber-500 transition-[width] duration-300"
+              className="h-full rounded-full bg-[#C9B086] transition-[width] duration-300"
               style={{width: `${goalReached ? 100 : Math.max(pct, goal.current > 0 ? 4 : 0)}%`}}
             />
           </div>
@@ -82,19 +82,19 @@ export function KofiGoalCard({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Heart className="h-4 w-4 text-amber-500" aria-hidden="true" />
+          <Heart className="h-4 w-4 text-[#C9B086]" aria-hidden="true" />
           <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
             Community Goal · {goal.label}
           </p>
         </div>
-        <span className="font-mono text-xs font-bold tabular-nums text-amber-600 dark:text-amber-400">
+        <span className="font-mono text-xs font-bold tabular-nums text-[#7A613E] dark:text-[#DFCFAF]">
           {pct}%
         </span>
       </div>
 
       <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-200/90 dark:bg-white/[0.08]">
         <div
-          className="h-full rounded-full bg-amber-500 transition-[width] duration-300"
+          className="h-full rounded-full bg-[#C9B086] transition-[width] duration-300"
           style={{width: `${goalReached ? 100 : Math.max(pct, goal.current > 0 ? 4 : 0)}%`}}
         />
       </div>
@@ -107,7 +107,7 @@ export function KofiGoalCard({
           href={goal.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-semibold text-amber-600 transition-colors hover:underline dark:text-amber-400"
+          className="inline-flex items-center gap-1 font-semibold text-[#7A613E] transition-colors hover:underline dark:text-[#DFCFAF]"
         >
           <span>ko-fi.com/aftloz</span>
           <ExternalLink className="h-3 w-3" aria-hidden="true" />

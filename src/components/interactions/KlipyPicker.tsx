@@ -408,8 +408,8 @@ export function KlipyPicker({
               </div>
             ) : errorMsg ? (
               <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <AlertCircle className="h-5 w-5 text-amber-500 dark:text-amber-300" aria-hidden="true" />
-                <p className="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                <AlertCircle className="h-5 w-5 text-[#C9B086] dark:text-[#DFCFAF]" aria-hidden="true" />
+                <p className="mt-2 text-xs font-semibold text-[#7A613E] dark:text-[#DFCFAF]">
                   {errorMsg}
                 </p>
                 <button

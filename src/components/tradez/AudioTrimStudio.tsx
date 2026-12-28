@@ -544,9 +544,9 @@ export function AudioTrimStudio({
           </p>
         </div>
       ) : decodeError ? (
-        <div className="space-y-3 rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-rose-800 dark:text-rose-200">
+        <div className="space-y-3 rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 p-4 text-[#8C5249] dark:text-[#D19E95]">
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B87A70]" />
             <p className="text-xs font-medium leading-relaxed">{decodeError}</p>
           </div>
           <button
@@ -806,7 +806,7 @@ export function AudioTrimStudio({
               >
                 {isPreviewPlaying ? (
                   <>
-                    <Square className="h-3.5 w-3.5 fill-current text-rose-500" />
+                    <Square className="h-3.5 w-3.5 fill-current text-[#B87A70]" />
                     <span>Stop Preview</span>
                   </>
                 ) : (
@@ -823,7 +823,7 @@ export function AudioTrimStudio({
           </div>
 
           {encodeError ? (
-            <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200">
+            <p className="rounded-xl border border-[#B87A70]/35 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]">
               {encodeError}
             </p>
           ) : null}

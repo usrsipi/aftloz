@@ -483,12 +483,12 @@ function DirectMessagesInner({
             username={partner.username}
             avatarUrl={partner.avatar_url}
             size="sm"
-            className={isVip ? 'border-[#FFB800]' : ''}
+            className={isVip ? 'border-[#C9B086]' : ''}
           />
           {isOnline ? (
             <span
               aria-label="Online"
-              className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-400 dark:border-[#11141c]"
+              className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#A9C2B2] dark:border-[#11141c]"
             />
           ) : null}
         </div>
@@ -497,7 +497,7 @@ function DirectMessagesInner({
             <span className="flex min-w-0 items-center gap-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
               <span className="truncate">@{partner.username ?? 'member'}</span>
               {isVip ? (
-                <Crown className="h-3 w-3 shrink-0 text-[#FFB800]" />
+                <Crown className="h-3 w-3 shrink-0 text-[#C9B086]" />
               ) : null}
             </span>
             {thread.lastMessage ? (
@@ -629,10 +629,10 @@ function DirectMessagesInner({
                     username={activePartner.username}
                     avatarUrl={activePartner.avatar_url}
                     size="sm"
-                    className={activePartner.is_owner ? 'border-[#FFB800]' : ''}
+                    className={activePartner.is_owner ? 'border-[#C9B086]' : ''}
                   />
                   {activePartnerOnline ? (
-                    <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-400 dark:border-[#11141c]" />
+                    <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-[#A9C2B2] dark:border-[#11141c]" />
                   ) : null}
                 </div>
                 <div className="min-w-0">
@@ -649,7 +649,7 @@ function DirectMessagesInner({
                       @{activePartner.username ?? 'member'}
                     </span>
                     {activePartner.is_owner ? (
-                      <Crown className="h-3.5 w-3.5 shrink-0 text-[#FFB800]" />
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-[#C9B086]" />
                     ) : null}
                   </button>
                   <p className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
@@ -665,8 +665,8 @@ function DirectMessagesInner({
                 title="Delete Conversation"
                 className={`aftloz-touch inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
                   confirmDeleteThread
-                    ? 'border-[#FF4D5A] bg-[#FF4D5A]/15 text-[#FF4D5A]'
-                    : 'border-zinc-200 text-zinc-500 hover:border-[#FF4D5A]/45 hover:bg-[#FF4D5A]/10 hover:text-[#FF4D5A] dark:border-zinc-800 dark:text-zinc-400'
+                    ? 'border-[#B87A70] bg-[#B87A70]/15 text-[#B87A70]'
+                    : 'border-zinc-200 text-zinc-500 hover:border-[#B87A70]/45 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-zinc-800 dark:text-zinc-400'
                 }`}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -678,9 +678,9 @@ function DirectMessagesInner({
               <div
                 role="alertdialog"
                 aria-label="Confirm delete conversation"
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FF4D5A]/35 bg-[#FF4D5A]/10 px-4 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B87A70]/35 bg-[#B87A70]/10 px-4 py-2.5"
               >
-                <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                <p className="text-xs font-bold text-rose-900 dark:text-[#D19E95]">
                   Delete conversation with @{activePartner.username ?? 'member'} for you?
                 </p>
                 <div className="flex items-center gap-2">
@@ -696,7 +696,7 @@ function DirectMessagesInner({
                     type="button"
                     disabled={deletingThread}
                     onClick={() => void handleDeleteConversation()}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#FF4D5A] px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#B87A70] px-3 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                   >
                     {deletingThread ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -791,7 +791,7 @@ function DirectMessagesInner({
                             onClick={() => void handleUnsendMessage(msg.id)}
                             aria-label="Unsend message"
                             title="Unsend message"
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 opacity-75 transition-opacity hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 opacity-75 transition-opacity hover:bg-[#B87A70]/15 hover:text-[#B87A70] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

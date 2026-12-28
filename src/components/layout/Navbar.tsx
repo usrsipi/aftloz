@@ -168,7 +168,7 @@ export function Navbar({
             rel="noopener noreferrer"
             aria-label="Join AFTLOZ Discord"
             title="Join AFTLOZ Discord"
-            className="hidden min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/70 text-[#5865F2] transition-colors hover:border-[#5865F2]/50 hover:bg-[#5865F2]/10 sm:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-[#8E9BFF] dark:hover:border-[#5865F2]/50 dark:hover:bg-[#5865F2]/15"
+            className="hidden min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/70 text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 sm:flex dark:border-white/[0.06] dark:bg-[var(--aftloz-surface)] dark:text-zinc-400 dark:hover:border-white/[0.14] dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
           >
             <DiscordLogoIcon className="h-4 w-4" />
           </a>
@@ -292,7 +292,7 @@ export function Navbar({
                   {tab.id === 'trades' && ongoingDisputesCount > 0 ? (
                     <span
                       aria-label="Ongoing dispute"
-                      className="absolute -right-2 -top-1 flex h-2.5 w-2.5 rounded-full bg-[#FF4D5A] ring-2 ring-white dark:ring-[var(--aftloz-rail)]"
+                      className="absolute -right-2 -top-1 flex h-2.5 w-2.5 rounded-full bg-[#B87A70] ring-2 ring-white dark:ring-[var(--aftloz-rail)]"
                     />
                   ) : null}
                 </span>

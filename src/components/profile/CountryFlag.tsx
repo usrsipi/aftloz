@@ -157,7 +157,7 @@ export function CountryFlagPicker({
             onClick={() => handleSelect(null)}
             aria-label="Clear country flag"
             title="Remove country flag"
-            className="flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-400 transition-colors hover:border-rose-500/40 hover:text-rose-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:hover:border-rose-500/40 dark:hover:text-rose-400"
+            className="flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-400 transition-colors hover:border-[#B87A70]/40 hover:text-[#B87A70] dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:hover:border-[#B87A70]/40 dark:hover:text-[#D19E95]"
           >
             <X className="h-4 w-4" />
           </button>

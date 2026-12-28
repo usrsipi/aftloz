@@ -353,7 +353,7 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
                     title={defaultVolume === 0 ? 'Unmute (M)' : 'Mute (M)'}
                     className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
                       defaultVolume === 0
-                        ? 'border-rose-500/40 bg-rose-500/10 text-rose-500'
+                        ? 'border-[#B87A70]/40 bg-[#B87A70]/10 text-[#B87A70]'
                         : 'border-zinc-200/80 text-zinc-400 group-hover/mini-vol:border-[var(--aftloz-accent-border)] group-hover/mini-vol:text-[var(--aftloz-accent)] dark:border-white/[0.08]'
                     }`}
                   >

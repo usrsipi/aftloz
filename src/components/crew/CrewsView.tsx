@@ -494,10 +494,10 @@ export function CrewsView({
             onClick={onOpenOwnerHub}
             className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-3.5 text-xs font-semibold text-zinc-800 transition-colors hover:border-zinc-300 dark:border-white/[0.09] dark:bg-[#111114] dark:text-zinc-200 dark:hover:border-white/[0.16]"
           >
-            <Crown className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+            <Crown className="h-3.5 w-3.5 text-[#C9B086]" aria-hidden="true" />
             <span>Manage Requests</span>
             {pendingCount > 0 ? (
-              <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-600 dark:text-amber-300">
+              <span className="rounded-md bg-[#C9B086]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#7A613E] dark:text-[#DFCFAF]">
                 {pendingCount}
               </span>
             ) : null}
@@ -553,11 +553,11 @@ export function CrewsView({
           {subTab === 'request' ? (
             <SlidingTabPill
               layoutId="crews-subtab"
-              className="rounded-xl bg-white shadow-sm dark:border dark:border-amber-500/45 dark:bg-[var(--aftloz-bg)]"
+              className="rounded-xl bg-white shadow-sm dark:border dark:border-[#C9B086]/45 dark:bg-[var(--aftloz-bg)]"
             />
           ) : null}
           <span className="relative z-10 flex items-center gap-2">
-            <ShieldPlus className="h-4 w-4 shrink-0 text-[#FFB800]" aria-hidden="true" />
+            <ShieldPlus className="h-4 w-4 shrink-0 text-[#C9B086]" aria-hidden="true" />
             <span>Request a Crew</span>
           </span>
         </button>
@@ -567,8 +567,8 @@ export function CrewsView({
       {subTab === 'roster' ? (
         <div className="space-y-4">
           {myPendingRequests.length > 0 ? (
-            <div className="rounded-2xl border border-[#FFB800]/45 bg-[#FFB800]/10 p-4">
-              <p className="text-xs font-bold text-amber-800 dark:text-[#FFB800]">
+            <div className="rounded-2xl border border-[#C9B086]/45 bg-[#C9B086]/10 p-4">
+              <p className="text-xs font-bold text-[#7A613E] dark:text-[#C9B086]">
                 Pending Review: &quot;{myPendingRequests[0].crew_name}&quot;
                 {myPendingRequests[0].crew_location?.trim()
                   ? ` (${myPendingRequests[0].crew_location.trim()})`
@@ -631,7 +631,7 @@ export function CrewsView({
               ))}
             </div>
           ) : loadError ? (
-            <div className="aftloz-card rounded-2xl border border-[#FF4D5A]/40 p-6 text-center">
+            <div className="aftloz-card rounded-2xl border border-[#B87A70]/40 p-6 text-center">
               <p className="text-sm font-bold text-zinc-900 dark:text-white">
                 Could not load crews
               </p>
@@ -694,7 +694,7 @@ export function CrewsView({
                             className="h-10 w-10 shrink-0 rounded-lg border border-zinc-200 object-cover dark:border-white/[0.1]"
                           />
                         ) : (
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#FFB800]/40 bg-[#FFB800]/10 text-[#FFB800]">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#C9B086]/40 bg-[#C9B086]/10 text-[#C9B086]">
                             <ShieldCheck className="h-5 w-5" />
                           </div>
                         )}
@@ -722,8 +722,8 @@ export function CrewsView({
 
                       <div className="flex shrink-0 items-center gap-2">
                         {crewPoints > 0 ? (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-amber-700 dark:text-amber-300">
-                            <Trophy className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#C9B086]/40 bg-[#C9B086]/12 px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums text-[#7A613E] dark:text-[#DFCFAF]">
+                            <Trophy className="h-3 w-3 text-[#DFCFAF]" aria-hidden="true" />
                             {crewPoints}
                           </span>
                         ) : null}
@@ -740,7 +740,7 @@ export function CrewsView({
                           onClick={() => void handleToggleMembership(crew)}
                           className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                             isJoined
-                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
+                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
                               : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
                           }`}
                         >
@@ -812,7 +812,7 @@ export function CrewsView({
                               {formatCrewTypeLabel(crew.crew_type)}
                             </span>
                             {isJoined ? (
-                              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#7A613E] dark:text-[#DFCFAF]">
                                 Your Crew
                               </span>
                             ) : null}
@@ -879,7 +879,7 @@ export function CrewsView({
                                         ) : null}
                                       </div>
                                       {member.is_owner ? (
-                                        <Crown className="h-3 w-3 shrink-0 text-amber-500" aria-label="Owner" />
+                                        <Crown className="h-3 w-3 shrink-0 text-[#C9B086]" aria-label="Owner" />
                                       ) : null}
                                     </button>
                                   </li>
@@ -895,7 +895,7 @@ export function CrewsView({
                       <div className="flex flex-wrap items-center gap-2">
                         {crewPoints > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300">
-                            <Trophy className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                            <Trophy className="h-3 w-3 text-[#C9B086]" aria-hidden="true" />
                             <span>{crewPoints} pts</span>
                           </span>
                         ) : null}
@@ -926,7 +926,7 @@ export function CrewsView({
                           onClick={() => void handleToggleMembership(crew)}
                           className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                             isJoined
-                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
+                              ? 'border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-zinc-200'
                               : 'border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-[#09090B] dark:hover:bg-white'
                           }`}
                         >
@@ -948,7 +948,7 @@ export function CrewsView({
                               type="button"
                               disabled={deletingThis}
                               onClick={() => void handleDirectDeleteCrew(crew)}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#8C5249] px-2.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
                             >
                               {deletingThis ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -979,7 +979,7 @@ export function CrewsView({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteCrewId(crew.id)}
-                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-semibold text-zinc-500 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400"
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-semibold text-zinc-500 transition-colors hover:border-[#B87A70]/40 hover:bg-[#B87A70]/10 hover:text-[#B87A70] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-400"
                             >
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
                               <span>Delete</span>
@@ -1170,7 +1170,7 @@ export function CrewsView({
                   <button
                     type="button"
                     onClick={clearLogo}
-                    className="text-[11px] font-semibold text-rose-500 hover:underline"
+                    className="text-[11px] font-semibold text-[#B87A70] hover:underline"
                   >
                     Remove
                   </button>
@@ -1233,7 +1233,7 @@ export function CrewsView({
             {formError ? (
               <p
                 role="alert"
-                className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-200"
+                className="rounded-xl border border-[#B87A70]/45 bg-[#B87A70]/10 px-3.5 py-2.5 text-xs font-medium text-[#8C5249] dark:text-[#D19E95]"
               >
                 {formError}
               </p>

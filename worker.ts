@@ -19,7 +19,7 @@ const CSP_POLICY = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com https://cdn.discordapp.com https://res.cloudinary.com https://*.klipy.com https://static.klipy.com https://media.klipy.com https://i.ytimg.com https://i.scdn.co",
   "media-src 'self' blob: https://res.cloudinary.com https://*.klipy.com",
-  "connect-src 'self' https://jmupkpczcistaravnwag.supabase.co wss://jmupkpczcistaravnwag.supabase.co https://api.cloudinary.com https://res.cloudinary.com https://api.klipy.com https://static.klipy.com https://media.klipy.com https://api.web3forms.com https://fonts.googleapis.com https://fonts.gstatic.com",
+  "connect-src 'self' https://jmupkpczcistaravnwag.supabase.co wss://jmupkpczcistaravnwag.supabase.co https://api.cloudinary.com https://res.cloudinary.com https://api.klipy.com https://static.klipy.com https://media.klipy.com https://www.youtube.com https://open.spotify.com https://www.tiktok.com https://api.web3forms.com https://fonts.googleapis.com https://fonts.gstatic.com",
   "frame-src 'self' https://*.klipy.com https://www.youtube-nocookie.com https://www.youtube.com https://open.spotify.com https://www.tiktok.com about:",
 ].join('; ');
 

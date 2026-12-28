@@ -248,7 +248,7 @@ export function CrewEditRequestModal({
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              What needs editing? <span className="text-[#FF4D5A]">*</span>
+              What needs editing? <span className="text-[#B87A70]">*</span>
             </span>
             <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {EDIT_FIELD_OPTIONS.map((opt) => {
@@ -275,7 +275,7 @@ export function CrewEditRequestModal({
           {editField === 'crew_logo' ? (
             <div>
               <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                New Crew Logo <span className="text-[#FF4D5A]">*</span>
+                New Crew Logo <span className="text-[#B87A70]">*</span>
               </span>
               <input
                 ref={logoInputRef}
@@ -329,7 +329,7 @@ export function CrewEditRequestModal({
           ) : editField === 'crew_type' ? (
             <div>
               <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                New Crew Type <span className="text-[#FF4D5A]">*</span>
+                New Crew Type <span className="text-[#B87A70]">*</span>
               </span>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {CREW_TYPE_OPTIONS.map((opt) => {
@@ -359,7 +359,7 @@ export function CrewEditRequestModal({
                 className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
               >
                 {editField === 'other' ? 'Proposed Change' : 'New Value'}{' '}
-                <span className="text-[#FF4D5A]">*</span>
+                <span className="text-[#B87A70]">*</span>
               </label>
               {editField === 'description' || editField === 'other' ? (
                 <textarea
@@ -400,7 +400,7 @@ export function CrewEditRequestModal({
               htmlFor="crew-edit-reason-note"
               className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
             >
-              Why does this need editing? <span className="text-[#FF4D5A]">*</span>
+              Why does this need editing? <span className="text-[#B87A70]">*</span>
             </label>
             <textarea
               id="crew-edit-reason-note"
@@ -421,7 +421,7 @@ export function CrewEditRequestModal({
           {formError ? (
             <p
               role="alert"
-              className="rounded-xl border border-[#FF4D5A]/55 bg-[#FF4D5A]/15 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-200"
+              className="rounded-xl border border-[#B87A70]/55 bg-[#B87A70]/15 px-3.5 py-2.5 text-xs font-semibold text-[#8C5249] dark:text-[#D19E95]"
             >
               {formError}
             </p>

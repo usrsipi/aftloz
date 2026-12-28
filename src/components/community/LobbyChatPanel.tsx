@@ -204,7 +204,7 @@ export function LobbyChatPanel({
                   type="button"
                   disabled={resetting}
                   onClick={() => void handleResetLobby()}
-                  className="inline-flex min-h-[26px] items-center gap-1 rounded-md bg-rose-600 px-2 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-md bg-[#8C5249] px-2 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {resetting ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                   <span>Clear</span>
@@ -287,8 +287,8 @@ export function LobbyChatPanel({
                       {getDisplayName(msg.profile, 'Member')}
                     </button>
                     {msg.profile?.is_owner ? (
-                      <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-0.5 rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">
-                        <Crown className="h-2.5 w-2.5 text-amber-300" aria-hidden="true" />
+                      <span className="aftloz-owner-badge-rainbow inline-flex items-center gap-0.5 rounded border px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#DFCFAF]">
+                        <Crown className="h-2.5 w-2.5 text-[#DFCFAF]" aria-hidden="true" />
                         <span>Owner</span>
                       </span>
                     ) : null}
@@ -313,7 +313,7 @@ export function LobbyChatPanel({
                     type="button"
                     onClick={() => void handleDelete(msg.id)}
                     aria-label="Delete message"
-                    className="opacity-0 transition-opacity group-hover:opacity-100 text-zinc-400 hover:text-[#FF4D5A]"
+                    className="opacity-0 transition-opacity group-hover:opacity-100 text-zinc-400 hover:text-[#B87A70]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

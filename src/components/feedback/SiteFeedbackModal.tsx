@@ -229,7 +229,7 @@ export function SiteFeedbackModal({
                 >
                   {copiedEmail ? (
                     <>
-                      <Check className="h-3 w-3 text-emerald-500" />
+                      <Check className="h-3 w-3 text-[#8BA695]" />
                       <span>Copied</span>
                     </>
                   ) : (
@@ -262,7 +262,7 @@ export function SiteFeedbackModal({
               >
                 {copiedBody ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <Check className="h-3.5 w-3.5 text-[#8BA695]" />
                     <span>Message Copied</span>
                   </>
                 ) : (
@@ -410,7 +410,7 @@ export function SiteFeedbackModal({
               disabled={submitting}
               className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-all hover:brightness-105 disabled:opacity-50 ${
                 category === 'bug'
-                  ? 'bg-rose-600 text-white'
+                  ? 'bg-[#8C5249] text-white'
                   : 'aftloz-accent-bg'
               }`}
             >

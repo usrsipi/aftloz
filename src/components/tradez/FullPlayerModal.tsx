@@ -225,15 +225,15 @@ export function FullPlayerModal({
 
   const mediaBrandIcon =
     track.media_type === 'youtube' ? (
-      <span title="YouTube" className="inline-flex shrink-0 items-center text-[#FF0000]">
+      <span title="YouTube" className="inline-flex shrink-0 items-center text-[#C2847C]">
         <YouTubeBrandIcon className="h-4 w-4" />
       </span>
     ) : track.media_type === 'spotify' ? (
-      <span title="Spotify" className="inline-flex shrink-0 items-center text-[#1DB954]">
+      <span title="Spotify" className="inline-flex shrink-0 items-center text-[#739F82]">
         <SpotifyBrandIcon className="h-4 w-4" />
       </span>
     ) : track.media_type === 'tiktok' ? (
-      <span title="TikTok" className="inline-flex shrink-0 items-center text-zinc-900 dark:text-white">
+      <span title="TikTok" className="inline-flex shrink-0 items-center text-zinc-900 dark:text-zinc-200">
         <TikTokLogoIcon className="h-3.5 w-3.5" />
       </span>
     ) : null;
@@ -325,7 +325,7 @@ export function FullPlayerModal({
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/80 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.07] dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
                   >
                     {s.kind === 'yt' ? (
-                      <YouTubeBrandIcon className="h-3.5 w-3.5 text-[#FF0000]" />
+                      <YouTubeBrandIcon className="h-3.5 w-3.5 text-[#C2847C]" />
                     ) : s.kind === 'tt' ? (
                       <TikTokLogoIcon className="h-3 w-3" />
                     ) : s.kind === 'ig' ? (
@@ -395,6 +395,7 @@ export function FullPlayerModal({
                 url={track.audio_url}
                 title={track.title}
                 coverUrl={safeCoverUrl}
+                countPlayOnMount
               />
             ) : track.media_type === 'video' ? (
               <VideoSnippetPlayer
@@ -560,7 +561,7 @@ export function FullPlayerModal({
                         type="button"
                         disabled={deleting}
                         onClick={handleConfirmDelete}
-                        className="min-h-[34px] rounded-lg bg-rose-600 px-3 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                        className="min-h-[34px] rounded-lg bg-[#9E5F55] px-3 text-xs font-bold text-[#F7F5F2] hover:brightness-110 disabled:opacity-50"
                       >
                         {deleting ? 'Deleting...' : 'Confirm Delete'}
                       </button>
@@ -577,7 +578,7 @@ export function FullPlayerModal({
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(true)}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-500/25 px-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#B87A70]/30 px-2.5 text-xs font-semibold text-[#B87A70] hover:bg-[#B87A70]/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{isOwner && !isOwnPost ? 'Owner Delete' : 'Delete'}</span>

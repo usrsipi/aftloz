@@ -115,7 +115,7 @@ export function CommentItem({
               onClick={(e) => handleOpenAuthor(e.currentTarget)}
               className={`inline-flex items-center gap-1 font-semibold hover:underline ${
                 isVipFounder
-                  ? 'text-amber-600 dark:text-amber-300'
+                  ? 'text-[#7A613E] dark:text-[#DFCFAF]'
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
@@ -129,7 +129,7 @@ export function CommentItem({
               ) : null}
               {isVipFounder ? (
                 <Crown
-                  className="h-3 w-3 text-amber-400"
+                  className="h-3 w-3 text-[#DFCFAF]"
                   aria-label="Owner"
                 />
               ) : null}
@@ -138,7 +138,7 @@ export function CommentItem({
             <span
               className={`font-semibold ${
                 isVipFounder
-                  ? 'text-amber-600 dark:text-amber-300'
+                  ? 'text-[#7A613E] dark:text-[#DFCFAF]'
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
@@ -151,7 +151,7 @@ export function CommentItem({
           <CrewInlineBadge crew={comment.profile?.crew} />
 
           {isVipFounder ? (
-            <span className="aftloz-owner-badge-rainbow inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-amber-700 dark:text-amber-300">
+            <span className="aftloz-owner-badge-rainbow inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tracking-tight text-[#7A613E] dark:text-[#DFCFAF]">
               Owner
             </span>
           ) : null}
@@ -211,7 +211,7 @@ export function CommentItem({
                 aria-label={likeCount > 0 ? `Like comment (${likeCount})` : 'Like comment'}
                 className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 ${
                   likedByMe
-                    ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    ? 'border-[#8BA695]/45 bg-[#8BA695]/12 text-[#5F7C6A] dark:text-[#A9C2B2]'
                     : 'border-transparent text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
                 }`}
               >
@@ -232,7 +232,7 @@ export function CommentItem({
           type="button"
           onClick={() => void onDelete(comment.id)}
           aria-label="Delete comment"
-          className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-[#FF4D5A]/15 hover:text-[#FF4D5A]"
+          className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-[#B87A70]/15 hover:text-[#B87A70]"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>

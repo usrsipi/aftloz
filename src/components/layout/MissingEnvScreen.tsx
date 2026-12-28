@@ -17,14 +17,14 @@ export function MissingEnvScreen() {
           aria-label={isDarkSurface ? 'Switch to light mode' : 'Switch to dark mode'}
           className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#11141c] dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
-          {isDarkSurface ? <Sun className="h-4 w-4 text-[#FFB800]" /> : <Moon className="h-4 w-4 text-zinc-600 dark:text-zinc-300" />}
+          {isDarkSurface ? <Sun className="h-4 w-4 text-[#C9B086]" /> : <Moon className="h-4 w-4 text-zinc-600 dark:text-zinc-300" />}
         </button>
       </header>
 
       <main className="mx-auto flex max-w-2xl flex-col px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8 dark:border-[#1f2432] dark:bg-[#11141c]">
           <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFB800]/15 text-amber-600 dark:text-[#FFB800]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#C9B086]/15 text-[#7A613E] dark:text-[#C9B086]">
               <AlertTriangle className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1">
@@ -39,7 +39,7 @@ export function MissingEnvScreen() {
                 {missingSupabaseVars.map((envName) => (
                   <li key={envName} className="flex items-center justify-between gap-2">
                     <span>{envName}</span>
-                    <span className="text-[#FF4D5A]">Missing</span>
+                    <span className="text-[#B87A70]">Missing</span>
                   </li>
                 ))}
               </ul>
