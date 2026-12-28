@@ -492,6 +492,7 @@ export function TrackCard({
               trackId={track.id}
               url={track.audio_url}
               title={track.title}
+              coverUrl={safeCoverUrl}
               compact
             />
           ) : track.media_type === 'audio' ? (
@@ -787,7 +788,8 @@ export function TrackCard({
 
         {/* Cover Artwork + Title & Notes */}
         <div className="mt-3.5 flex items-start gap-3.5">
-          {safeCoverUrl || track.cover_theme ? (
+          {(safeCoverUrl || track.cover_theme) &&
+          !(viewMode === 'grid' && isEmbedMediaType(track.media_type)) ? (
             <div
               className={`flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-colors ${
                 isPlayingHere
@@ -850,6 +852,8 @@ export function TrackCard({
               trackId={track.id}
               url={track.audio_url}
               title={track.title}
+              coverUrl={safeCoverUrl}
+              gridFacade={viewMode === 'grid' && !isSpotifyShare}
             />
           ) : track.media_type === 'video' ? (
             <VideoSnippetPlayer

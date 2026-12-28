@@ -513,6 +513,7 @@ export interface TradeRoomRecord {
   counter_dispute_reason?: string | null;
   counter_disputed_at?: string | null;
   is_free_offer?: boolean;
+  is_free_gift?: boolean;
   deleted_by_owner?: boolean;
   deleted_by_requester?: boolean;
   completed_at: string | null;

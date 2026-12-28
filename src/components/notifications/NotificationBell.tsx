@@ -33,6 +33,7 @@ import {
   groupNotifications,
   isOwnerNotification,
   isOwnerRequestNotification,
+  isSidebarTradeNotification,
 } from '../../services/notificationService';
 import type {
   AuthProviderType,
@@ -46,7 +47,6 @@ export type NotificationFilterTab =
   | 'all'
   | 'reactions'
   | 'comments'
-  | 'trades'
   | 'crews'
   | 'friends';
 
@@ -54,7 +54,6 @@ const FILTER_TABS: ReadonlyArray<{id: NotificationFilterTab; label: string}> = [
   {id: 'all', label: 'All'},
   {id: 'reactions', label: 'Reactions'},
   {id: 'comments', label: 'Comments'},
-  {id: 'trades', label: 'Trades'},
   {id: 'crews', label: 'Crew & Genres'},
   {id: 'friends', label: 'Friends'},
 ];
@@ -86,17 +85,6 @@ function matchesFilterTab(
   if (tab === 'reactions') return n.type === 'reaction';
   if (tab === 'comments') {
     return n.type === 'comment' || n.type === 'reply' || n.type === 'comment_like';
-  }
-  if (tab === 'trades') {
-    return (
-      n.type === 'trade_offer' ||
-      n.type === 'trade_accepted' ||
-      n.type === 'trade_declined' ||
-      n.type === 'trade_duel_started' ||
-      n.type === 'trade_duel_offer' ||
-      n.type === 'trade_duel_completed' ||
-      n.type === 'trade_fake_report'
-    );
   }
   if (tab === 'crews') {
     return (
@@ -640,7 +628,10 @@ export function NotificationBell({
   }, [open]);
 
   const userNotifications = useMemo(
-    () => notifications.filter((n) => !isOwnerRequestNotification(n)),
+    () =>
+      notifications.filter(
+        (n) => !isOwnerRequestNotification(n) && !isSidebarTradeNotification(n),
+      ),
     [notifications],
   );
 
@@ -659,14 +650,12 @@ export function NotificationBell({
       all: unreadCount,
       reactions: 0,
       comments: 0,
-      trades: 0,
       crews: 0,
       friends: 0,
     };
     for (const tab of [
       'reactions',
       'comments',
-      'trades',
       'crews',
       'friends',
     ] as const) {

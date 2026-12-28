@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aftloz-shell-v1';
+const CACHE_NAME = 'aftloz-shell-v2';
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const APP_SHELL_ASSETS = [
   '/apple-touch-icon.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
 ];
 
 self.addEventListener('install', (event) => {

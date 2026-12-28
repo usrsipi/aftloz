@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type TouchEvent as ReactTouchEvent,
 } from 'react';
 import {useTheme} from '../../context/ThemeContext';
 import {
@@ -76,7 +77,15 @@ export function AudioTrimStudio({
   const [startSec, setStartSec] = useState(0);
   const [clipLengthSec, setClipLengthSec] = useState(MAX_TRIM_SECONDS);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const [zoomLevel, setZoomLevel] = useState<1 | 2 | 4 | 8>(1);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const zoomLevelRef = useRef(1);
+  zoomLevelRef.current = zoomLevel;
+  const pinchStateRef = useRef<{
+    initialDistance: number;
+    initialZoom: number;
+    focalRatio: number;
+  } | null>(null);
+  const activeTouchCountRef = useRef(0);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [playheadSec, setPlayheadSec] = useState<number | null>(null);
   const [encoding, setEncoding] = useState(false);
@@ -165,6 +174,98 @@ export function AudioTrimStudio({
     },
     [durationInt, maxClip, minClip],
   );
+
+  // Smooth anchored zoom helper (1x to 8x) keeping focalRatio visually stable
+  const applyZoomAnchored = useCallback((nextZoomRaw: number, focalRatio = 0.5, clientOffsetX?: number) => {
+    const nextZoom = Math.max(1, Math.min(8, Math.round(nextZoomRaw * 100) / 100));
+    setZoomLevel(nextZoom);
+    window.requestAnimationFrame(() => {
+      const scroller = scrollContainerRef.current;
+      if (!scroller) return;
+      const anchorOffset =
+        typeof clientOffsetX === 'number' ? clientOffsetX : scroller.clientWidth / 2;
+      scroller.scrollLeft = Math.max(
+        0,
+        scroller.scrollWidth * focalRatio - anchorOffset,
+      );
+    });
+  }, []);
+
+  // Gentle low-sensitivity Ctrl+wheel / Cmd+wheel zoom anchored at cursor
+  useEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller || !decoded) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const rect = scroller.getBoundingClientRect();
+        const offsetX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        const focalRatio =
+          scroller.scrollWidth > 0
+            ? (scroller.scrollLeft + offsetX) / scroller.scrollWidth
+            : 0.5;
+        // Low-sensitivity exponential zoom so trackpads & mice feel silky and controlled
+        const factor = Math.exp(-e.deltaY * 0.0022);
+        applyZoomAnchored(zoomLevelRef.current * factor, focalRatio, offsetX);
+      }
+    };
+    scroller.addEventListener('wheel', handleWheel, {passive: false});
+    return () => scroller.removeEventListener('wheel', handleWheel);
+  }, [decoded, applyZoomAnchored]);
+
+  // Two-finger touch pinch-to-zoom anchored at midpoint
+  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    activeTouchCountRef.current = e.touches.length;
+    if (e.touches.length === 2) {
+      const scroller = scrollContainerRef.current;
+      if (!scroller) return;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      if (dist < 10) return;
+      const rect = scroller.getBoundingClientRect();
+      const midX = (t0.clientX + t1.clientX) / 2 - rect.left;
+      const focalRatio =
+        scroller.scrollWidth > 0
+          ? (scroller.scrollLeft + midX) / scroller.scrollWidth
+          : 0.5;
+      pinchStateRef.current = {
+        initialDistance: dist,
+        initialZoom: zoomLevelRef.current,
+        focalRatio,
+      };
+      // Cancel any accidental single-finger scrub while pinching
+      dragStateRef.current.target = null;
+    }
+  };
+
+  const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    activeTouchCountRef.current = e.touches.length;
+    if (e.touches.length === 2 && pinchStateRef.current) {
+      e.preventDefault();
+      const scroller = scrollContainerRef.current;
+      if (!scroller) return;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      if (dist < 10) return;
+      const rect = scroller.getBoundingClientRect();
+      const midX = (t0.clientX + t1.clientX) / 2 - rect.left;
+      const scale = dist / pinchStateRef.current.initialDistance;
+      applyZoomAnchored(
+        pinchStateRef.current.initialZoom * scale,
+        pinchStateRef.current.focalRatio,
+        midX,
+      );
+    }
+  };
+
+  const handleTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
+    activeTouchCountRef.current = e.touches.length;
+    if (e.touches.length < 2) {
+      pinchStateRef.current = null;
+    }
+  };
 
   const startPreviewAt = useCallback(
     async (fromSec: number, stopAtSec?: number) => {
@@ -267,6 +368,13 @@ export function AudioTrimStudio({
     target: Exclude<DragTarget, null>,
     e: ReactPointerEvent<HTMLElement>,
   ) => {
+    // Let two-finger pinch gestures and horizontal pan work naturally on touch
+    if (e.pointerType === 'touch' && activeTouchCountRef.current >= 2) {
+      return;
+    }
+    if (target === 'scrub' && e.pointerType === 'touch' && zoomLevelRef.current > 1.05) {
+      return;
+    }
     e.stopPropagation();
     e.preventDefault();
     if (target !== 'scrub') {
@@ -451,48 +559,39 @@ export function AudioTrimStudio({
         </div>
       ) : decoded ? (
         <>
-          {/* High-contrast Waveform Trimmer with Zoom & Scroll */}
+          {/* High-contrast Waveform Trimmer with Pinch-to-Zoom, Ctrl+Wheel & Smooth Scroll */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                {zoomLevel > 1 ? 'Scroll horizontally to pan waveform' : 'Drag handles or click to preview'}
+                {zoomLevel > 1.05
+                  ? 'Swipe or scroll to pan · pinch or Ctrl+scroll to zoom'
+                  : 'Pinch / Ctrl+scroll to zoom · drag handles to trim'}
               </span>
               <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-200/80 bg-zinc-50 p-0.5 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)]">
                 <button
                   type="button"
-                  disabled={zoomLevel === 1}
+                  disabled={zoomLevel <= 1.01}
                   onClick={() => {
-                    const levels: Array<1 | 2 | 4 | 8> = [1, 2, 4, 8];
-                    const idx = levels.indexOf(zoomLevel);
-                    if (idx > 0) setZoomLevel(levels[idx - 1]);
+                    const centerRatio =
+                      durationInt > 0 ? (safeStartSec + safeEndSec) / 2 / durationInt : 0.5;
+                    const next = Math.max(1, zoomLevel / 1.5);
+                    applyZoomAnchored(next <= 1.05 ? 1 : next, centerRatio);
                   }}
                   aria-label="Zoom out waveform"
                   className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-200/70 disabled:opacity-35 dark:text-zinc-300 dark:hover:bg-white/[0.08]"
                 >
                   <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <span className="min-w-[2.25rem] text-center font-mono text-[10px] font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
-                  {zoomLevel}x
+                <span className="min-w-[2.5rem] text-center font-mono text-[10px] font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+                  {Number.isInteger(zoomLevel) ? `${zoomLevel}x` : `${zoomLevel.toFixed(1)}x`}
                 </span>
                 <button
                   type="button"
-                  disabled={zoomLevel === 8}
+                  disabled={zoomLevel >= 7.99}
                   onClick={() => {
-                    const levels: Array<1 | 2 | 4 | 8> = [1, 2, 4, 8];
-                    const idx = levels.indexOf(zoomLevel);
-                    if (idx < levels.length - 1) {
-                      const nextZoom = levels[idx + 1];
-                      setZoomLevel(nextZoom);
-                      window.requestAnimationFrame(() => {
-                        const scroller = scrollContainerRef.current;
-                        if (!scroller || durationInt <= 0) return;
-                        const centerRatio = (safeStartSec + safeEndSec) / 2 / durationInt;
-                        scroller.scrollLeft = Math.max(
-                          0,
-                          scroller.scrollWidth * centerRatio - scroller.clientWidth / 2,
-                        );
-                      });
-                    }
+                    const centerRatio =
+                      durationInt > 0 ? (safeStartSec + safeEndSec) / 2 / durationInt : 0.5;
+                    applyZoomAnchored(Math.min(8, zoomLevel * 1.5), centerRatio);
                   }}
                   aria-label="Zoom in waveform"
                   className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-200/70 disabled:opacity-35 dark:text-zinc-300 dark:hover:bg-white/[0.08]"
@@ -504,7 +603,11 @@ export function AudioTrimStudio({
 
             <div
               ref={scrollContainerRef}
-              className="w-full overflow-x-auto rounded-xl border border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[#09090B]"
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              onTouchCancel={handleTouchEnd}
+              className="w-full overflow-x-auto overscroll-x-contain scroll-smooth rounded-xl border border-zinc-200/80 bg-zinc-50 dark:border-white/[0.07] dark:bg-[#09090B]"
             >
               <div
                 ref={trackRef}
@@ -513,7 +616,9 @@ export function AudioTrimStudio({
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
                 style={{width: `${zoomLevel * 100}%`}}
-                className="relative flex h-28 min-w-full cursor-pointer touch-none select-none items-center overflow-hidden px-1.5"
+                className={`relative flex h-28 min-w-full cursor-pointer select-none items-center overflow-hidden px-1.5 ${
+                  zoomLevel > 1.05 ? 'touch-pan-x' : 'touch-pinch-zoom'
+                }`}
               >
                 {/* Crisp high-contrast vertical waveform bars */}
                 <div className="pointer-events-none flex h-full w-full items-center gap-[1.5px]">

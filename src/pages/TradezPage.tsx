@@ -60,6 +60,7 @@ import {buildMemberKey, memberService} from '../services/memberService';
 import {
   countUnreadGroupedNotifications,
   isOwnerRequestNotification,
+  isSidebarTradeNotification,
   notificationService,
 } from '../services/notificationService';
 import {tradeService} from '../services/tradeService';
@@ -262,6 +263,9 @@ export function TradezPage({
   const [tradeTargetTrack, setTradeTargetTrack] = useState<TrackWithDetails | null>(
     null,
   );
+  const [tradeTargetProfile, setTradeTargetProfile] = useState<ProfileSummary | null>(
+    null,
+  );
   const [moderationTarget, setModerationTarget] = useState<
     Profile | MemberProfile | (ProfileSummary & Partial<MemberProfile>) | null
   >(null);
@@ -277,6 +281,7 @@ export function TradezPage({
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [rightRailTab, setRightRailTab] = useState<'members' | 'chat'>('members');
   const [inActiveTradeRoom, setInActiveTradeRoom] = useState(false);
 
   const savedDesktopSidebarRef = useRef<boolean | null>(null);
@@ -351,7 +356,10 @@ export function TradezPage({
   );
 
   const userNotifications = useMemo(
-    () => notifications.filter((n) => !isOwnerRequestNotification(n)),
+    () =>
+      notifications.filter(
+        (n) => !isOwnerRequestNotification(n) && !isSidebarTradeNotification(n),
+      ),
     [notifications],
   );
 
@@ -1855,6 +1863,7 @@ export function TradezPage({
           t.media_type !== 'spotify',
       );
       if (loadedCandidate) {
+        setTradeTargetProfile(null);
         setTradeTargetTrack(loadedCandidate);
         return;
       }
@@ -1863,19 +1872,17 @@ export function TradezPage({
         .then((userTracks) => {
           const candidate = userTracks.find((t) => t.media_type !== 'spotify');
           if (candidate) {
+            setTradeTargetProfile(null);
             setTradeTargetTrack(candidate);
           } else {
-            showError(
-              'No demos posted yet',
-              'Send a message to ask them to drop a demo or post a Want List bounty first.',
-            );
+            // Allow requesting a trade with ANY user even before they post a demo
+            setTradeTargetTrack(null);
+            setTradeTargetProfile({...target, provider: targetProvider});
           }
         })
         .catch(() => {
-          showError(
-            'Could not start trade',
-            'Open their profile and select a demo to trade.',
-          );
+          setTradeTargetTrack(null);
+          setTradeTargetProfile({...target, provider: targetProvider});
         });
     },
     [user, activeProvider, timeoutInfo.timedOut, openSignInModal, showError],
@@ -2202,6 +2209,7 @@ export function TradezPage({
                   loadingTracks={loadingFeed}
                   loadingMembers={loadingMembers}
                   isTimedOut={timeoutInfo.timedOut}
+                  hideLobbyCard={membersOpen && rightRailTab === 'chat'}
                   onNavigate={onNavigate}
                   onOpenSignIn={openSignInModal}
                   onJumpToTrack={(id) => jumpToTrack(id)}
@@ -2848,6 +2856,7 @@ export function TradezPage({
             isTimedOut={timeoutInfo.timedOut}
             onOpenSignIn={openSignInModal}
             onNavigateToProfile={navigateToProfile}
+            onTabChange={setRightRailTab}
           />
         </div>
       </div>
@@ -2968,15 +2977,19 @@ export function TradezPage({
           </Suspense>
         ) : null}
 
-        {user && activeProvider && tradeTargetTrack ? (
+        {user && activeProvider && (tradeTargetTrack || tradeTargetProfile) ? (
           <Suspense fallback={null}>
             <TradeOfferModal
-              isOpen={Boolean(tradeTargetTrack)}
+              isOpen={Boolean(tradeTargetTrack || tradeTargetProfile)}
               targetTrack={tradeTargetTrack}
+              targetProfile={tradeTargetProfile}
               userId={user.id}
               provider={activeProvider}
               isOwnerActor={profile?.is_owner === true}
-              onClose={() => setTradeTargetTrack(null)}
+              onClose={() => {
+                setTradeTargetTrack(null);
+                setTradeTargetProfile(null);
+              }}
               onTradeSent={() => {
                 void refreshIncomingTrades();
               }}

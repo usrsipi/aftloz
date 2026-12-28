@@ -71,6 +71,21 @@ export function isOwnerRequestNotification(n: NotificationRecord): boolean {
   return false;
 }
 
+/**
+ * Trade alerts live in the left sidebar Trades tab badge instead of duplicating
+ * into the top-right Notification Bell.
+ */
+export function isSidebarTradeNotification(n: NotificationRecord): boolean {
+  return (
+    n.type === 'trade_offer' ||
+    n.type === 'trade_accepted' ||
+    n.type === 'trade_declined' ||
+    n.type === 'trade_duel_started' ||
+    n.type === 'trade_duel_offer' ||
+    n.type === 'trade_duel_completed'
+  );
+}
+
 export const notificationService = {
   async createNotification(params: {
     recipientId: string;

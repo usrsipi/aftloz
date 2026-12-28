@@ -24,6 +24,7 @@ interface MemberListSidebarProps {
   isTimedOut?: boolean;
   onOpenSignIn: (reason?: string) => void;
   onNavigateToProfile: (username: string) => void;
+  onTabChange?: (tab: 'members' | 'chat') => void;
 }
 
 export function MemberListSidebar({
@@ -39,9 +40,14 @@ export function MemberListSidebar({
   isTimedOut = false,
   onOpenSignIn,
   onNavigateToProfile,
+  onTabChange,
 }: MemberListSidebarProps) {
   const popover = useProfilePopover();
   const [rightTab, setRightTab] = useState<'members' | 'chat'>('members');
+
+  useEffect(() => {
+    onTabChange?.(rightTab);
+  }, [rightTab, onTabChange]);
 
   const {onlineMembers, offlineMembers} = useMemo(() => {
     const online: MemberProfile[] = [];

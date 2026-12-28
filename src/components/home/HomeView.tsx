@@ -46,6 +46,7 @@ interface HomeViewProps {
   loadingTracks?: boolean;
   loadingMembers?: boolean;
   isTimedOut?: boolean;
+  hideLobbyCard?: boolean;
   onNavigate: (route: AppRoute) => void;
   onOpenSignIn: (reason?: string) => void;
   onJumpToTrack: (trackId: string) => void;
@@ -253,6 +254,7 @@ export function HomeView({
   loadingTracks = false,
   loadingMembers = false,
   isTimedOut = false,
+  hideLobbyCard = false,
   onNavigate,
   onOpenSignIn,
   onJumpToTrack,
@@ -390,8 +392,14 @@ export function HomeView({
       <div className="grid items-stretch gap-5 lg:grid-cols-12">
         {visibleWidgetsCount > 0 ? (
           <div
-            className={`grid gap-5 lg:col-span-7 ${
-              visibleWidgetsCount === 1 ? 'grid-cols-1' : 'sm:grid-cols-2'
+            className={`grid gap-5 ${
+              hideLobbyCard ? 'lg:col-span-12' : 'lg:col-span-7'
+            } ${
+              visibleWidgetsCount === 1
+                ? 'grid-cols-1'
+                : hideLobbyCard
+                  ? 'sm:grid-cols-2 lg:grid-cols-3'
+                  : 'sm:grid-cols-2'
             }`}
           >
             {showRecentVideos ? (
@@ -631,19 +639,21 @@ export function HomeView({
           </div>
         ) : null}
 
-        {/* Lobby Chat */}
-        <div className={visibleWidgetsCount > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}>
-          <LobbyChatPanel
-            isSignedIn={isSignedIn}
-            userId={userId}
-            provider={provider}
-            profile={profile}
-            isTimedOut={isTimedOut}
-            variant="card"
-            onOpenSignIn={onOpenSignIn}
-            onNavigateToProfile={onNavigateToProfile}
-          />
-        </div>
+        {/* Lobby Chat (suppressed when already open in the right rail) */}
+        {!hideLobbyCard ? (
+          <div className={visibleWidgetsCount > 0 ? 'lg:col-span-5' : 'lg:col-span-12'}>
+            <LobbyChatPanel
+              isSignedIn={isSignedIn}
+              userId={userId}
+              provider={provider}
+              profile={profile}
+              isTimedOut={isTimedOut}
+              variant="card"
+              onOpenSignIn={onOpenSignIn}
+              onNavigateToProfile={onNavigateToProfile}
+            />
+          </div>
+        ) : null}
       </div>
     </section>
   );

@@ -833,6 +833,21 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  IF NEW.status = 'active' OR NEW.status = 'completed' THEN
+    -- Free gift / free offer bypass: Owner can unlock their full track anytime with zero accepted offer required
+    IF (COALESCE(NEW.is_free_gift, false) = true OR COALESCE(NEW.is_free_offer, false) = true)
+       AND COALESCE(btrim(NEW.owner_full_track_url), '') <> '' THEN
+      NEW.owner_lock_in := true;
+      NEW.requester_lock_in := true;
+      NEW.owner_verify_confirm := true;
+      NEW.requester_verify_confirm := true;
+      NEW.stage := 'revealed';
+      NEW.status := 'completed';
+      NEW.completed_at := COALESCE(NEW.completed_at, now());
+      RETURN NEW;
+    END IF;
+  END IF;
+
   IF NEW.status = 'active' THEN
     IF NEW.stage = 'sampling'
        AND NEW.accepted_offer_id IS NOT NULL

@@ -24,6 +24,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {AnimatePresence, motion} from 'motion/react';
 import {
   useCallback,
   useEffect,
@@ -136,6 +137,9 @@ export function TradeDuelArena({
 
   const [room, setRoom] = useState<TradeRoomWithDetails>(initialRoom);
   const [partnerInRoom, setPartnerInRoom] = useState(false);
+  const [ownerInRoom, setOwnerInRoom] = useState(false);
+  const [requesterInRoom, setRequesterInRoom] = useState(false);
+  const [stageTransitionLabel, setStageTransitionLabel] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'stage' | 'chat'>('stage');
   const [seenMessageCount, setSeenMessageCount] = useState(
     initialRoom.messages.length,
@@ -343,16 +347,32 @@ export function TradeDuelArena({
           string,
           Array<{userId?: string; provider?: string}>
         >;
+        const entries = Object.values(state).flat();
+        const ownerKey = `${room.owner_id}:${room.owner_provider}`;
+        const requesterKey = `${room.requester_id}:${room.requester_provider}`;
+        const ownerHere = Boolean(
+          state[ownerKey]?.length ||
+            entries.some(
+              (e) => e.userId === room.owner_id && e.provider === room.owner_provider,
+            ),
+        );
+        const requesterHere = Boolean(
+          state[requesterKey]?.length ||
+            entries.some(
+              (e) =>
+                e.userId === room.requester_id && e.provider === room.requester_provider,
+            ),
+        );
         const targetKey = `${partnerId}:${partnerProvider}`;
         const found = Boolean(
           state[targetKey]?.length ||
-            Object.values(state)
-              .flat()
-              .some(
-                (entry) =>
-                  entry.userId === partnerId && entry.provider === partnerProvider,
-              ),
+            entries.some(
+              (entry) =>
+                entry.userId === partnerId && entry.provider === partnerProvider,
+            ),
         );
+        setOwnerInRoom(ownerHere);
+        setRequesterInRoom(requesterHere);
         setPartnerInRoom(found);
       };
 
@@ -368,6 +388,8 @@ export function TradeDuelArena({
 
       return () => {
         setPartnerInRoom(false);
+        setOwnerInRoom(false);
+        setRequesterInRoom(false);
         try {
           void supabase.removeChannel(presenceChannel);
         } catch {
@@ -386,17 +408,32 @@ export function TradeDuelArena({
   const isVault = stage === 'vault';
   const isSampling = stage === 'sampling';
 
-  // Trigger celebration sound & pop ONLY when transitioning live into 'revealed' inside mounted room
+  // Playful brief transition card + celebration sound when advancing between steps
   useEffect(() => {
-    if (prevStageRef.current !== 'revealed' && stage === 'revealed') {
-      setJustUnlocked(true);
-      if (!notifiedCompletedRef.current) {
-        notifiedCompletedRef.current = true;
-        playRewardSound('trade');
-        onTradeCompleted?.();
+    const prev = prevStageRef.current;
+    if (prev !== stage && stage !== 'cancelled') {
+      const labelMap: Record<TradeRoomStage, string> = {
+        sampling: 'Opening Sample Room…',
+        vault: 'Opening Full-Track Vault…',
+        verify: 'Preparing 5s Verification Slices…',
+        revealed: 'Unlocking Full Tracks…',
+        cancelled: 'Closing room…',
+      };
+      setStageTransitionLabel(labelMap[stage]);
+      const timer = window.setTimeout(() => setStageTransitionLabel(null), 520);
+      if (prev !== 'revealed' && stage === 'revealed') {
+        setJustUnlocked(true);
+        if (!notifiedCompletedRef.current) {
+          notifiedCompletedRef.current = true;
+          playRewardSound('trade');
+          onTradeCompleted?.();
+        }
       }
+      prevStageRef.current = stage;
+      return () => window.clearTimeout(timer);
     }
     prevStageRef.current = stage;
+    return undefined;
   }, [stage, onTradeCompleted]);
 
   const isRequester = Boolean(
@@ -551,7 +588,21 @@ export function TradeDuelArena({
     room.requester_full_media_type === 'video'
       ? 'video'
       : acceptedOffer?.media_type ?? 'audio';
-  const isFreeOfferRoom = Boolean(room.is_free_offer) || (isRevealed && !requesterFullUrl && Boolean(ownerFullUrl));
+  const isFreeOfferRoom =
+    Boolean(room.is_free_gift || room.is_free_offer) ||
+    (isRevealed && !requesterFullUrl && Boolean(ownerFullUrl));
+  const resolvedOwnerFullDuration =
+    room.owner_vault_duration_seconds ??
+    room.owner_sample_duration_seconds ??
+    room.targetTrack?.duration_seconds ??
+    null;
+  const resolvedRequesterFullDuration =
+    room.requester_vault_duration_seconds ??
+    room.requester_sample_duration_seconds ??
+    acceptedOffer?.duration_seconds ??
+    null;
+  const ownerPresenceLive = ownerInRoom || isPostOwner;
+  const requesterPresenceLive = requesterInRoom || isRequester;
 
   const handleShareTrade = async () => {
     const shareUrl = `${window.location.origin}/?trade=${room.id}`;
@@ -1222,37 +1273,28 @@ export function TradeDuelArena({
       aria-label="Live Trade Room"
       className="flex flex-col gap-3 lg:h-[calc(100dvh-6rem)] lg:overflow-hidden"
     >
-      {/* Compact Top Trade Header + 4-Step Horizontal Progress Indicator */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-2.5 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]">
+      {/* Flattened Calm Studio Header + Animated 4-Step Progress Stepper */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 pb-3 dark:border-white/[0.07]">
         <div className="flex min-w-0 items-center gap-2.5">
-          <button
+          <motion.button
             type="button"
+            whileTap={{scale: 0.95}}
             onClick={onBack}
-            className="flex min-h-[34px] items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+            className="flex min-h-[34px] items-center gap-1.5 rounded-xl bg-zinc-100 px-3 text-xs font-bold text-zinc-700 transition-colors hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.09]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back</span>
-          </button>
-
-          <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border"
-            style={{
-              borderColor: `${activeThemeMeta.accentHex}55`,
-              backgroundColor: `${activeThemeMeta.accentHex}18`,
-              color: activeThemeMeta.accentHex,
-            }}
-          >
-            <ArrowLeftRight className="h-4 w-4" />
-          </div>
+          </motion.button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 dark:text-white">
-                {getDisplayName(room.requesterProfile)} ↔{' '}
-                {getDisplayName(room.ownerProfile)}
+            <div className="flex items-center gap-2">
+              <h2 className="truncate font-display text-sm font-extrabold tracking-tight text-zinc-900 sm:text-base dark:text-white">
+                {getDisplayName(room.ownerProfile)}{' '}
+                <span className="font-normal text-zinc-400">↔</span>{' '}
+                {getDisplayName(room.requesterProfile)}
               </h2>
               {!isParticipant ? (
-                <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-zinc-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
                   <Eye className="h-2.5 w-2.5" />
                   <span>View</span>
                 </span>
@@ -1261,108 +1303,165 @@ export function TradeDuelArena({
           </div>
         </div>
 
-        {/* 4-Step Horizontal Progress Stepper */}
+        {/* Crisp 4-Step Progress Stepper */}
         <ol
           aria-label="Trade progress"
-          className="flex items-center gap-1 sm:gap-1.5"
+          className="flex items-center gap-1 rounded-xl bg-zinc-100/80 p-1 sm:gap-1.5 dark:bg-white/[0.03]"
         >
           {[
             {
               num: '1',
-              label: 'Sample Offer',
+              label: 'Sample',
               active: isSampling,
               done: isVault || isVerify || isRevealed,
             },
             {
               num: '2',
-              label: 'Full-Track Vault',
+              label: 'Vault',
               active: isVault,
               done: isVerify || isRevealed,
             },
             {
               num: '3',
-              label: 'Verify Vault',
+              label: 'Verify',
               active: isVerify,
               done: isRevealed,
             },
             {
               num: '4',
               label: 'Unlocked',
-              active: false,
+              active: isRevealed,
               done: isRevealed,
             },
-          ].map((step, idx) => (
-            <li key={step.num} className="flex items-center gap-1 sm:gap-1.5">
-              {idx > 0 ? (
-                <span
-                  aria-hidden="true"
-                  className={`h-px w-2.5 sm:w-4 ${
-                    step.done || step.active
-                      ? 'bg-emerald-500/60'
-                      : 'bg-zinc-200 dark:bg-white/[0.08]'
-                  }`}
-                />
-              ) : null}
+          ].map((step) => (
+            <li key={step.num} className="relative">
               <div
-                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
-                  step.done
-                    ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  step.done && !step.active
+                    ? 'text-emerald-600 dark:text-emerald-300'
                     : step.active
-                      ? 'aftloz-accent-soft border'
-                      : 'text-zinc-400 dark:text-[#a1a1aa]'
+                      ? 'text-zinc-900 dark:text-white'
+                      : 'text-zinc-400 dark:text-zinc-500'
                 }`}
               >
+                {step.active ? (
+                  <motion.span
+                    layoutId={`trade-step-pill-${room.id}`}
+                    transition={{type: 'spring', stiffness: 420, damping: 32}}
+                    className={`pointer-events-none absolute inset-0 rounded-lg border ${
+                      isRevealed
+                        ? 'border-emerald-500/40 bg-emerald-500/15'
+                        : 'border-white/[0.1] bg-white shadow-sm dark:bg-[#18181D]'
+                    }`}
+                  />
+                ) : null}
                 <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-extrabold ${
+                  className={`relative z-10 flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-extrabold ${
                     step.done
                       ? 'bg-emerald-500 text-white'
                       : step.active
                         ? 'aftloz-accent-bg'
-                        : 'bg-zinc-200 text-zinc-500 dark:bg-white/[0.08] dark:text-zinc-400'
+                        : 'bg-zinc-200/90 text-zinc-500 dark:bg-white/[0.08] dark:text-zinc-400'
                   }`}
                 >
                   {step.done ? <Check className="h-2.5 w-2.5" /> : step.num}
                 </span>
-                <span className="hidden xl:inline">{step.label}</span>
+                <span className="relative z-10 hidden sm:inline">{step.label}</span>
               </div>
             </li>
           ))}
         </ol>
 
-        <div className="flex items-center gap-2">
-          {isParticipant && !isCancelled && !isRevealed ? (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                partnerInRoom
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
-                  : 'border-zinc-200/80 bg-zinc-50 text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-400'
-              }`}
-            >
+        <motion.button
+          type="button"
+          whileTap={{scale: 0.95}}
+          onClick={() => void handleShareTrade()}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-zinc-100 px-3 text-[11px] font-bold text-zinc-700 transition-colors hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.09]"
+        >
+          {copiedTradeLink ? (
+            <Check className="h-3.5 w-3.5 text-emerald-500" />
+          ) : (
+            <Share2 className="h-3.5 w-3.5" />
+          )}
+          <span className="hidden sm:inline">
+            {copiedTradeLink ? 'Copied' : 'Share'}
+          </span>
+        </motion.button>
+      </div>
+
+      {/* Prominent Members-Sidebar-Style Live Presence Bar for BOTH Participants */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-1">
+        {[
+          {
+            label: 'Owner',
+            profile: room.ownerProfile,
+            online: ownerPresenceLive,
+            isYou: isPostOwner,
+          },
+          {
+            label: 'Partner',
+            profile: room.requesterProfile,
+            online: requesterPresenceLive,
+            isYou: isRequester,
+          },
+        ].map((member) => (
+          <button
+            key={member.label}
+            type="button"
+            onClick={() =>
+              member.profile?.username && onNavigateToProfile(member.profile.username)
+            }
+            className="group flex min-w-0 items-center gap-2.5 text-left"
+          >
+            <div className="relative shrink-0">
+              <UserAvatar
+                username={member.profile?.username}
+                avatarUrl={member.profile?.avatar_url}
+                isOwner={member.profile?.is_owner === true}
+                size="sm"
+              />
               <span
                 aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  partnerInRoom ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+                className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-[#09090B] ${
+                  member.online ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
                 }`}
               />
-              <span>{partnerInRoom ? 'In room now' : 'Away'}</span>
-            </span>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => void handleShareTrade()}
-            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50 px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
-          >
-            {copiedTradeLink ? (
-              <Check className="h-3 w-3 text-emerald-500" />
-            ) : (
-              <Share2 className="h-3 w-3" />
-            )}
-            <span className="hidden sm:inline">
-              {copiedTradeLink ? 'Copied' : 'Share'}
-            </span>
+            </div>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-xs font-bold text-zinc-900 group-hover:underline dark:text-white">
+                {getDisplayName(member.profile)}
+                {member.isYou ? (
+                  <span className="ml-1 font-normal text-zinc-400">(you)</span>
+                ) : null}
+              </p>
+              <p
+                className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                  member.online
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-zinc-500 dark:text-zinc-500'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    member.online
+                      ? 'animate-pulse bg-emerald-500'
+                      : 'bg-zinc-400 dark:bg-zinc-600'
+                  }`}
+                />
+                <span>{member.online ? 'In room' : 'Away'}</span>
+                <span className="font-normal text-zinc-400 dark:text-zinc-600">
+                  · {member.label}
+                </span>
+              </p>
+            </div>
           </button>
-        </div>
+        ))}
+        {!partnerInRoom && isParticipant && !isCancelled && !isRevealed ? (
+          <span className="ml-auto hidden text-[11px] text-zinc-400 md:inline">
+            Partner gets notified when you update the room
+          </span>
+        ) : null}
       </div>
 
       {/* Mobile Instant Toggle: Trade Room vs Chat */}
@@ -1411,6 +1510,41 @@ export function TradeDuelArena({
           }`}
         >
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
+            <AnimatePresence mode="wait">
+              {stageTransitionLabel ? (
+                <motion.div
+                  key="stage-loading"
+                  initial={{opacity: 0, scale: 0.98}}
+                  animate={{opacity: 1, scale: 1}}
+                  exit={{opacity: 0, scale: 0.98}}
+                  transition={{duration: 0.18}}
+                  className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-2xl border border-zinc-200/80 bg-white/80 p-8 text-center dark:border-white/[0.07] dark:bg-[var(--aftloz-surface)]"
+                >
+                  <Loader2
+                    className="h-6 w-6 animate-spin"
+                    style={{color: activeThemeMeta.accentHex}}
+                  />
+                  <p className="font-display text-sm font-bold text-zinc-900 dark:text-white">
+                    {stageTransitionLabel}
+                  </p>
+                  <div className="h-1 w-32 overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.08]">
+                    <motion.div
+                      initial={{x: '-100%'}}
+                      animate={{x: '100%'}}
+                      transition={{duration: 0.55, ease: 'easeInOut'}}
+                      className="aftloz-accent-bg h-full w-full"
+                    />
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key={stage}
+                  initial={{opacity: 0, y: 10}}
+                  animate={{opacity: 1, y: 0}}
+                  exit={{opacity: 0, y: -6}}
+                  transition={{duration: 0.22, ease: [0.22, 1, 0.36, 1]}}
+                  className="space-y-3"
+                >
             {isCancelled ? (
               <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-center">
                 <p className="font-display text-sm font-extrabold text-red-400">
@@ -1487,14 +1621,14 @@ export function TradeDuelArena({
                           <VideoSnippetPlayer
                             trackId={`reveal-owner-${room.id}`}
                             videoUrl={ownerFullUrl}
-                            initialDurationSeconds={null}
+                            initialDurationSeconds={resolvedOwnerFullDuration}
                             title={ownerFullTitle}
                           />
                         ) : (
                           <WaveformPlayer
                             trackId={`reveal-owner-${room.id}`}
                             audioUrl={ownerFullUrl}
-                            initialDurationSeconds={null}
+                            initialDurationSeconds={resolvedOwnerFullDuration}
                             trackTitle={ownerFullTitle}
                           />
                         )
@@ -1563,14 +1697,14 @@ export function TradeDuelArena({
                           <VideoSnippetPlayer
                             trackId={`reveal-req-${room.id}`}
                             videoUrl={requesterFullUrl}
-                            initialDurationSeconds={null}
+                            initialDurationSeconds={resolvedRequesterFullDuration}
                             title={requesterFullTitle}
                           />
                         ) : (
                           <WaveformPlayer
                             trackId={`reveal-req-${room.id}`}
                             audioUrl={requesterFullUrl}
-                            initialDurationSeconds={null}
+                            initialDurationSeconds={resolvedRequesterFullDuration}
                             trackTitle={requesterFullTitle}
                           />
                         )
@@ -2110,12 +2244,20 @@ export function TradeDuelArena({
                     }
                     className="mt-2.5 flex items-center gap-2 text-left hover:opacity-85"
                   >
-                    <UserAvatar
-                      username={room.ownerProfile?.username}
-                      avatarUrl={room.ownerProfile?.avatar_url}
-                      isOwner={room.ownerProfile?.is_owner === true}
-                      size="sm"
-                    />
+                    <div className="relative shrink-0">
+                      <UserAvatar
+                        username={room.ownerProfile?.username}
+                        avatarUrl={room.ownerProfile?.avatar_url}
+                        isOwner={room.ownerProfile?.is_owner === true}
+                        size="sm"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[var(--aftloz-surface)] ${
+                          ownerPresenceLive ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+                        }`}
+                      />
+                    </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-extrabold text-zinc-900 dark:text-white">
@@ -2123,6 +2265,15 @@ export function TradeDuelArena({
                         </span>
                         <ProviderBadge provider={room.ownerProfile?.provider} compact />
                       </div>
+                      <p
+                        className={`text-[10px] font-semibold ${
+                          ownerPresenceLive
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-zinc-400 dark:text-zinc-500'
+                        }`}
+                      >
+                        {ownerPresenceLive ? 'In room' : 'Away'}
+                      </p>
                     </div>
                   </button>
 
@@ -2164,14 +2315,22 @@ export function TradeDuelArena({
                           <VideoSnippetPlayer
                             trackId={room.targetTrack?.id ?? `bounty-${room.id}`}
                             videoUrl={targetPreviewUrl}
-                            initialDurationSeconds={null}
+                            initialDurationSeconds={
+                              room.owner_sample_duration_seconds ??
+                              room.targetTrack?.duration_seconds ??
+                              null
+                            }
                             title={targetDisplayTitle}
                           />
                         ) : (
                           <WaveformPlayer
                             trackId={room.targetTrack?.id ?? `bounty-${room.id}`}
                             audioUrl={targetPreviewUrl}
-                            initialDurationSeconds={null}
+                            initialDurationSeconds={
+                              room.owner_sample_duration_seconds ??
+                              room.targetTrack?.duration_seconds ??
+                              null
+                            }
                             trackTitle={targetDisplayTitle}
                           />
                         )}
@@ -2238,12 +2397,22 @@ export function TradeDuelArena({
                     }
                     className="mt-2.5 flex items-center gap-2 text-left hover:opacity-85"
                   >
-                    <UserAvatar
-                      username={room.requesterProfile?.username}
-                      avatarUrl={room.requesterProfile?.avatar_url}
-                      isOwner={room.requesterProfile?.is_owner === true}
-                      size="sm"
-                    />
+                    <div className="relative shrink-0">
+                      <UserAvatar
+                        username={room.requesterProfile?.username}
+                        avatarUrl={room.requesterProfile?.avatar_url}
+                        isOwner={room.requesterProfile?.is_owner === true}
+                        size="sm"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-[var(--aftloz-surface)] ${
+                          requesterPresenceLive
+                            ? 'bg-emerald-500'
+                            : 'bg-zinc-400 dark:bg-zinc-600'
+                        }`}
+                      />
+                    </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-extrabold text-zinc-900 dark:text-white">
@@ -2254,6 +2423,15 @@ export function TradeDuelArena({
                           compact
                         />
                       </div>
+                      <p
+                        className={`text-[10px] font-semibold ${
+                          requesterPresenceLive
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-zinc-400 dark:text-zinc-500'
+                        }`}
+                      >
+                        {requesterPresenceLive ? 'In room' : 'Away'}
+                      </p>
                     </div>
                   </button>
 
@@ -2316,14 +2494,14 @@ export function TradeDuelArena({
                                 <VideoSnippetPlayer
                                   trackId={offer.id}
                                   videoUrl={offer.media_url}
-                                  initialDurationSeconds={null}
+                                  initialDurationSeconds={offer.duration_seconds ?? null}
                                   title={offer.title}
                                 />
                               ) : (
                                 <WaveformPlayer
                                   trackId={offer.id}
                                   audioUrl={offer.media_url}
-                                  initialDurationSeconds={null}
+                                  initialDurationSeconds={offer.duration_seconds ?? null}
                                   trackTitle={offer.title}
                                 />
                               )}
@@ -2587,6 +2765,9 @@ export function TradeDuelArena({
               </div>
               </div>
             ) : null}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
           </div>
 

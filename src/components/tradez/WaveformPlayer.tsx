@@ -22,6 +22,44 @@ import {
 } from '../../lib/waveformPeaks';
 import {EqualizerBars} from '../layout/MotionPrimitives';
 
+// Lightweight global queue so legacy tracks without DB waveform_peaks decode real
+// peaks once when scrolled into view, cached in localStorage without starving scroll/CPU.
+const MAX_CONCURRENT_DECODES = 2;
+let activeDecodeCount = 0;
+const pendingDecodeQueue: Array<() => void> = [];
+const inFlightUrlDecodes = new Map<string, Promise<number[] | null>>();
+
+function enqueuePeakDecode(url: string): Promise<number[] | null> {
+  const existing = inFlightUrlDecodes.get(url);
+  if (existing) return existing;
+
+  const promise = new Promise<number[] | null>((resolve) => {
+    const start = () => {
+      activeDecodeCount += 1;
+      void extractWaveformPeaksFromUrl(url)
+        .catch(() => null)
+        .then((peaks) => {
+          resolve(peaks);
+        })
+        .finally(() => {
+          activeDecodeCount = Math.max(0, activeDecodeCount - 1);
+          inFlightUrlDecodes.delete(url);
+          const next = pendingDecodeQueue.shift();
+          if (next) next();
+        });
+    };
+
+    if (activeDecodeCount < MAX_CONCURRENT_DECODES) {
+      start();
+    } else {
+      pendingDecodeQueue.push(start);
+    }
+  });
+
+  inFlightUrlDecodes.set(url, promise);
+  return promise;
+}
+
 interface WaveformPlayerProps {
   trackId: string;
   audioUrl: string;
@@ -60,6 +98,7 @@ export function WaveformPlayer({
 
   const isCompact = variant === 'compact';
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const progressLayerRef = useRef<HTMLDivElement | null>(null);
   const playheadRef = useRef<HTMLSpanElement | null>(null);
   const clockRef = useRef<HTMLSpanElement | null>(null);
@@ -132,13 +171,13 @@ export function WaveformPlayer({
   const effectiveDurationRef = useRef(effectiveDuration);
   effectiveDurationRef.current = effectiveDuration;
 
-  // Lazily decode real peaks ONLY when a legacy track without stored peaks is actually played
+  // Decode real peaks once via throttled queue (DB peaks -> localStorage -> real decode)
   const triggerLazyDecodeIfNeeded = () => {
     if (dbPeaks || cachedOrDecodedPeaks || lazyDecodeAttemptedRef.current || !safeUrl) {
       return;
     }
     lazyDecodeAttemptedRef.current = true;
-    void extractWaveformPeaksFromUrl(safeUrl).then((extracted) => {
+    void enqueuePeakDecode(safeUrl).then((extracted) => {
       if (!extracted) return;
       setCachedWaveformPeaks(trackId, extracted);
       setCachedOrDecodedPeaks(extracted);
@@ -151,6 +190,51 @@ export function WaveformPlayer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
+
+  // Proactively decode legacy tracks once scrolled near the viewport
+  useEffect(() => {
+    if (dbPeaks || cachedOrDecodedPeaks || !safeUrl || lazyDecodeAttemptedRef.current) {
+      return;
+    }
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      triggerLazyDecodeIfNeeded();
+      return;
+    }
+
+    let idleHandle: number | null = null;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          obs.disconnect();
+          const run = () => triggerLazyDecodeIfNeeded();
+          if (typeof win.requestIdleCallback === 'function') {
+            idleHandle = win.requestIdleCallback(run, {timeout: 1200});
+          } else {
+            idleHandle = win.setTimeout(run, 150);
+          }
+        }
+      },
+      {rootMargin: '200px 0px'},
+    );
+    obs.observe(el);
+
+    return () => {
+      obs.disconnect();
+      if (idleHandle !== null) {
+        if (typeof win.cancelIdleCallback === 'function') {
+          win.cancelIdleCallback(idleHandle);
+        } else {
+          win.clearTimeout(idleHandle);
+        }
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackId, safeUrl, dbPeaks, cachedOrDecodedPeaks]);
 
   // Direct DOM paint — zero React setState per animation frame
   const paintProgressAtTime = (targetTime: number) => {
@@ -352,7 +436,10 @@ export function WaveformPlayer({
 
   if (isCompact) {
     return (
-      <div className="flex items-center gap-2.5 py-1 transition-colors duration-150">
+      <div
+        ref={rootRef}
+        className="flex items-center gap-2.5 py-1 transition-colors duration-150"
+      >
         <motion.button
           type="button"
           whileTap={{scale: 0.92}}
@@ -393,7 +480,7 @@ export function WaveformPlayer({
   }
 
   return (
-    <div className="py-1.5">
+    <div ref={rootRef} className="py-1.5">
       <div className="flex items-center gap-3">
         <motion.button
           type="button"

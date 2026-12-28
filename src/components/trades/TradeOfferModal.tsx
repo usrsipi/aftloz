@@ -35,6 +35,7 @@ import type {
   AuthProviderType,
   CloudinaryUploadResult,
   MediaType,
+  ProfileSummary,
   TrackWithDetails,
 } from '../../types/database';
 import {AudioTrimStudio} from '../tradez/AudioTrimStudio';
@@ -43,6 +44,7 @@ import {VideoTrimStudio} from '../tradez/VideoTrimStudio';
 interface TradeOfferModalProps {
   isOpen: boolean;
   targetTrack: TrackWithDetails | null;
+  targetProfile?: ProfileSummary | null;
   targetBountyId?: string | null;
   userId: string | null;
   provider: AuthProviderType | null;
@@ -70,6 +72,7 @@ function detectMediaType(file: File): MediaType | null {
 export function TradeOfferModal({
   isOpen,
   targetTrack,
+  targetProfile = null,
   targetBountyId = null,
   userId,
   provider,
@@ -157,7 +160,19 @@ export function TradeOfferModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, submitting, onClose]);
 
-  if (!isOpen || !targetTrack || !userId || !provider) return null;
+  const resolvedRecipientProfile = targetTrack?.profile ?? targetProfile ?? null;
+  const resolvedRecipientId = targetTrack?.user_id ?? targetProfile?.id ?? null;
+  const resolvedRecipientProvider = (targetTrack?.provider ??
+    targetTrack?.profile?.provider ??
+    targetProfile?.provider ??
+    'google') as AuthProviderType;
+  const resolvedTargetLabel =
+    targetTrack?.title ||
+    (resolvedRecipientProfile
+      ? `Direct trade with ${getDisplayName(resolvedRecipientProfile)}`
+      : 'Direct Trade');
+
+  if (!isOpen || !resolvedRecipientId || !userId || !provider) return null;
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -229,9 +244,7 @@ export function TradeOfferModal({
       return;
     }
 
-    const recipientProvider = (targetTrack.provider ??
-      targetTrack.profile?.provider ??
-      'google') as AuthProviderType;
+    const recipientProvider = resolvedRecipientProvider;
 
     let offeredTrackId: string | null = null;
     let offeredAudioUrl: string | null = null;
@@ -307,19 +320,21 @@ export function TradeOfferModal({
         }
       }
 
-      const resolvedTargetTrackId = targetBountyId
-        ? targetTrack.id || null
-        : targetTrack.id;
+      const resolvedTargetTrackId = targetTrack
+        ? targetBountyId
+          ? targetTrack.id || null
+          : targetTrack.id
+        : null;
 
       await tradeService.createTradeOffer({
         senderId: userId,
         senderProvider: provider,
-        recipientId: targetTrack.user_id,
+        recipientId: resolvedRecipientId,
         recipientProvider,
         targetTrackId: resolvedTargetTrackId,
         targetBountyId: targetBountyId ?? null,
-        targetTrackTitle: targetTrack.title,
-        targetMediaType: targetTrack.media_type,
+        targetTrackTitle: resolvedTargetLabel,
+        targetMediaType: targetTrack?.media_type ?? 'audio',
         offeredTrackId,
         offeredAudioUrl,
         offeredDurationSeconds,
@@ -330,7 +345,7 @@ export function TradeOfferModal({
 
       showSuccess(
         'Trade request sent',
-        `Waiting for ${getDisplayName(targetTrack.profile)} to accept.`,
+        `Waiting for ${getDisplayName(resolvedRecipientProfile)} to accept.`,
       );
       onTradeSent?.();
       onClose();
@@ -373,7 +388,7 @@ export function TradeOfferModal({
                 Send Trade Request
               </h2>
               <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                {targetTrack.title} · {getDisplayName(targetTrack.profile)}
+                {resolvedTargetLabel} · {getDisplayName(resolvedRecipientProfile)}
               </p>
             </div>
           </div>

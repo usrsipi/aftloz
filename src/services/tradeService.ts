@@ -691,11 +691,7 @@ export const tradeService = {
       params.senderId === params.recipientId &&
       params.senderProvider === params.recipientProvider
     ) {
-      throw new Error('You cannot send a trade request to your own demo.');
-    }
-
-    if (!params.targetTrackId && !params.targetBountyId) {
-      throw new Error('Missing target demo or Want List item for this trade.');
+      throw new Error('You cannot send a trade request to yourself.');
     }
 
     const hasMediaUrl = Boolean(params.offeredAudioUrl && isSafeHttpUrl(params.offeredAudioUrl));
@@ -706,7 +702,11 @@ export const tradeService = {
 
     const finalOfferedTitle =
       validated.offeredTitle ||
-      (hasMediaUrl ? 'Demo Offer' : `Trade for ${params.targetTrackTitle}`.slice(0, 120));
+      (hasMediaUrl
+        ? 'Demo Offer'
+        : params.targetTrackTitle
+          ? `Trade for ${params.targetTrackTitle}`.slice(0, 120)
+          : 'Direct Trade Request');
 
     const supabase = getSupabaseClient();
     const insertPayload: Record<string, unknown> = {
@@ -1801,23 +1801,50 @@ export const tradeService = {
 
     let {data, error} = await supabase
       .from('trade_rooms')
-      .update({...basePatch, is_free_offer: true})
+      .update({...basePatch, is_free_gift: true, is_free_offer: true})
       .eq('id', params.room.id)
       .select()
       .single();
 
     if (error && isMissingColumnError(error)) {
-      const retry = await supabase
+      const retryGiftOnly = await supabase
+        .from('trade_rooms')
+        .update({...basePatch, is_free_gift: true})
+        .eq('id', params.room.id)
+        .select()
+        .single();
+      data = retryGiftOnly.data;
+      error = retryGiftOnly.error;
+    }
+
+    if (error && isMissingColumnError(error)) {
+      const retryOfferOnly = await supabase
+        .from('trade_rooms')
+        .update({...basePatch, is_free_offer: true})
+        .eq('id', params.room.id)
+        .select()
+        .single();
+      data = retryOfferOnly.data;
+      error = retryOfferOnly.error;
+    }
+
+    if (error && isMissingColumnError(error)) {
+      const retryBase = await supabase
         .from('trade_rooms')
         .update(basePatch)
         .eq('id', params.room.id)
         .select()
         .single();
-      data = retry.data;
-      error = retry.error;
+      data = retryBase.data;
+      error = retryBase.error;
     }
 
     if (error) {
+      if (/accepted.*offer|offered demo must be accepted/i.test(error.message ?? '')) {
+        throw new Error(
+          'Your Supabase trade_rooms trigger still requires an accepted offer. Run the latest SQL migration from the assistant reply in Supabase SQL Editor.',
+        );
+      }
       throw new Error(error.message || 'Could not unlock free track.');
     }
 
