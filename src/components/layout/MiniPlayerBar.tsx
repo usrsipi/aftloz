@@ -53,7 +53,6 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
   const {showSuccess, showError} = useToast();
   const scrubbingRef = useRef(false);
   const fillRef = useRef<HTMLDivElement | null>(null);
-  const thumbRef = useRef<HTMLSpanElement | null>(null);
   const clockRef = useRef<HTMLSpanElement | null>(null);
   const lastNonZeroVolumeRef = useRef(defaultVolume > 0 ? defaultVolume : 0.75);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -138,9 +137,6 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
         if (fillRef.current) {
           fillRef.current.style.width = `${livePct}%`;
         }
-        if (thumbRef.current) {
-          thumbRef.current.style.left = `${livePct}%`;
-        }
         if (clockRef.current) {
           clockRef.current.textContent = formatClock(live);
         }
@@ -158,7 +154,6 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const target = ratio * maxDuration;
     if (fillRef.current) fillRef.current.style.width = `${ratio * 100}%`;
-    if (thumbRef.current) thumbRef.current.style.left = `${ratio * 100}%`;
     if (clockRef.current) clockRef.current.textContent = formatClock(target);
     seekTo(target);
   };
@@ -219,25 +214,24 @@ export function MiniPlayerBar({onJumpToTrack}: {onJumpToTrack?: (trackId: string
               }}
               className="group/scrub relative mb-2 flex h-4 w-full cursor-pointer touch-none select-none items-center"
             >
-              <div className="relative h-1 w-full overflow-hidden rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-1.5 dark:bg-white/[0.1]">
+              <div className="relative h-1 w-full rounded-full bg-zinc-200/90 transition-[height] duration-150 group-hover/scrub:h-1.5 dark:bg-white/[0.1]">
                 <div
                   ref={fillRef}
-                  className="h-full rounded-full"
+                  className="relative h-full rounded-full"
                   style={{
                     width: `${pct}%`,
                     backgroundColor: 'var(--aftloz-accent)',
                   }}
-                />
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0 top-1/2 h-2.5 w-2.5 translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#09090B]"
+                    style={{
+                      backgroundColor: 'var(--aftloz-accent)',
+                    }}
+                  />
+                </div>
               </div>
-              <span
-                ref={thumbRef}
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full border-2 border-white shadow-sm transition-transform duration-150 group-hover/scrub:scale-100 dark:border-[#09090B]"
-                style={{
-                  left: `${pct}%`,
-                  backgroundColor: 'var(--aftloz-accent)',
-                }}
-              />
             </div>
 
             <div className="flex items-center justify-between gap-3">

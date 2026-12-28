@@ -42,6 +42,7 @@ export interface Profile {
   is_vip?: boolean;
   og_number?: number | null;
   og_site_shared_at?: string | null;
+  og_shared_site?: boolean | null;
   successful_trades_count?: number;
   crew_id?: string | null;
   crew?: CrewSummary | null;

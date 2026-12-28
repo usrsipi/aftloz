@@ -627,7 +627,11 @@ export function DropMediaModal({
           durationSeconds: null,
           fileSizeBytes: 0,
           mediaType: parsedEmbed.provider,
-          coverUrl: coverUrl ?? embedCheck.thumbnailUrl ?? parsedEmbed.thumbnailUrl,
+          coverUrl:
+            coverUrl ??
+            embedCheck.thumbnailUrl ??
+            resolvedEmbedThumb ??
+            parsedEmbed.thumbnailUrl,
           coverTheme,
         });
 

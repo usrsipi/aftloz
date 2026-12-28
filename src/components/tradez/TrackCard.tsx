@@ -24,6 +24,7 @@ import {useToast} from '../../context/ToastContext';
 import {optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {getCoverThemeOption} from '../../lib/coverThemes';
 import {isEmbedMediaType} from '../../lib/embedMedia';
+import {getSupabaseClient} from '../../lib/supabase';
 import {cleanDisplayTitle, formatAudioTime, formatRelativeTime} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {calculateMemberPoints, getRankInfo} from '../../lib/ranks';
@@ -51,6 +52,8 @@ import {CountryFlag} from '../profile/CountryFlag';
 import {EmbedPlayerCard} from './EmbedPlayerCard';
 import {VideoSnippetPlayer} from './VideoSnippetPlayer';
 import {WaveformPlayer} from './WaveformPlayer';
+
+const persistedCoverIds = new Set<string>();
 
 interface TrackCardProps {
   track: TrackWithDetails;
@@ -863,6 +866,22 @@ export function TrackCard({
               gridFacade
               onActivateFacade={
                 onOpenFullPlayer ? () => onOpenFullPlayer(track) : undefined
+              }
+              onCoverResolved={
+                canManagePost && !safeCoverUrl
+                  ? (thumbUrl) => {
+                      if (persistedCoverIds.has(track.id)) return;
+                      persistedCoverIds.add(track.id);
+                      try {
+                        void getSupabaseClient()
+                          .from('tracks')
+                          .update({cover_url: thumbUrl})
+                          .eq('id', track.id);
+                      } catch {
+                        // Non-critical thumbnail backfill
+                      }
+                    }
+                  : undefined
               }
             />
           ) : track.media_type === 'video' ? (

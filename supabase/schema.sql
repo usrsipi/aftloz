@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   roblox_url text,
   auth_provider text,
   provider_user_id text,
+  og_site_shared_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id, provider)
 );
@@ -269,6 +270,36 @@ CREATE INDEX IF NOT EXISTS idx_notifications_recipient
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_unread_dedup
   ON public.notifications (recipient_id, recipient_provider, dedup_key)
   WHERE is_read = false AND dedup_key IS NOT NULL;
+
+-- Silently skip duplicate unread dedup_key inserts so PostgREST never returns HTTP 409 Conflict
+CREATE OR REPLACE FUNCTION public.skip_duplicate_unread_notification()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.is_read = false AND NEW.dedup_key IS NOT NULL THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public.notifications n
+      WHERE n.recipient_id = NEW.recipient_id
+        AND n.recipient_provider = NEW.recipient_provider
+        AND n.dedup_key = NEW.dedup_key
+        AND n.is_read = false
+    ) THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_skip_duplicate_unread_notification ON public.notifications;
+CREATE TRIGGER trg_skip_duplicate_unread_notification
+  BEFORE INSERT ON public.notifications
+  FOR EACH ROW
+  EXECUTE FUNCTION public.skip_duplicate_unread_notification();
 
 CREATE TABLE IF NOT EXISTS public.trade_bounties (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2156,6 +2187,9 @@ END $$;
 
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS country_code text;
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS og_site_shared_at timestamptz;
 
 ALTER TABLE public.tracks
   ADD COLUMN IF NOT EXISTS plays_count bigint NOT NULL DEFAULT 0;

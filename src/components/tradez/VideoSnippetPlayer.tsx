@@ -6,7 +6,15 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {useAudioPlayer, type ActiveTrackMeta} from '../../context/AudioPlayerContext';
 import {useTheme} from '../../context/ThemeContext';
 import {buildVideoPosterUrl} from '../../lib/cloudinaryUrl';
@@ -43,6 +51,7 @@ export function VideoSnippetPlayer({
   const {activeThemeMeta} = useTheme();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const scrubbingRef = useRef(false);
   const clockRef = useRef<HTMLSpanElement | null>(null);
 
   const [hasInteracted, setHasInteracted] = useState(false);
@@ -113,7 +122,7 @@ export function VideoSnippetPlayer({
 
     const tick = () => {
       const el = videoRef.current;
-      if (el) {
+      if (el && !scrubbingRef.current) {
         const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
         const pct = dur > 0 ? Math.min(100, Math.max(0, (el.currentTime / dur) * 100)) : 0;
         if (progressFillRef.current) {
@@ -196,17 +205,43 @@ export function VideoSnippetPlayer({
     }
   };
 
-  const handleSeek = (e: ChangeEvent<HTMLInputElement>) => {
+  const seekToSeconds = (rawTarget: number) => {
     const el = videoRef.current;
-    const rawTarget = Number(e.target.value);
     if (!el || !Number.isFinite(rawTarget)) return;
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : duration;
+    const clamped = dur > 0 ? Math.min(dur, Math.max(0, rawTarget)) : Math.max(0, rawTarget);
+    const pct = dur > 0 ? Math.min(100, Math.max(0, (clamped / dur) * 100)) : 0;
+    if (progressFillRef.current) {
+      progressFillRef.current.style.width = `${pct}%`;
+    }
+    if (clockRef.current) {
+      clockRef.current.textContent = `${formatAudioTime(clamped)} / ${formatAudioTime(dur)}`;
+    }
     if (el.getAttribute('src') !== safeUrl && safeUrl) {
       setHasInteracted(true);
       el.src = safeUrl;
       el.load();
     }
-    el.currentTime = rawTarget;
-    setCurrentTime(rawTarget);
+    el.currentTime = clamped;
+    setCurrentTime(clamped);
+  };
+
+  const scrubFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || effectiveDuration <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    seekToSeconds(ratio * effectiveDuration);
+  };
+
+  const handleScrubKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (effectiveDuration <= 0) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' ? 2 : -2;
+      const el = videoRef.current;
+      const base = el ? el.currentTime : currentTime;
+      seekToSeconds(base + delta);
+    }
   };
 
   const effectiveDuration = duration;
@@ -345,25 +380,57 @@ export function VideoSnippetPlayer({
         </button>
 
         <div className="min-w-[100px] flex-1">
-          <div className="relative flex h-6 items-center">
-            <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+          <div
+            role="slider"
+            tabIndex={effectiveDuration > 0 ? 0 : -1}
+            aria-label={`Seek ${title}`}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(effectiveDuration)}
+            aria-valuenow={Math.round(currentTime)}
+            aria-disabled={effectiveDuration <= 0}
+            onKeyDown={handleScrubKeyDown}
+            onPointerDown={(e) => {
+              if (effectiveDuration <= 0) return;
+              scrubbingRef.current = true;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
+              scrubFromPointer(e);
+            }}
+            onPointerMove={(e) => {
+              if (!scrubbingRef.current) return;
+              scrubFromPointer(e);
+            }}
+            onPointerUp={(e) => {
+              scrubbingRef.current = false;
+              try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
+            }}
+            onPointerCancel={() => {
+              scrubbingRef.current = false;
+            }}
+            className={`group/vscrub relative flex h-6 w-full touch-none select-none items-center ${
+              effectiveDuration > 0 ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
+            }`}
+          >
+            <div className="relative h-1.5 w-full rounded-full bg-zinc-800">
               <div
                 ref={progressFillRef}
-                className="aftloz-accent-bg h-full"
+                className="aftloz-accent-bg relative h-full rounded-full"
                 style={{width: `${progressPercent}%`}}
-              />
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-1/2 h-2.5 w-2.5 translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B0B0D] shadow-sm transition-transform duration-150 group-hover/vscrub:scale-110"
+                  style={{backgroundColor: activeThemeMeta.accentHex}}
+                />
+              </div>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={effectiveDuration > 0 ? effectiveDuration : 100}
-              step={0.1}
-              value={effectiveDuration > 0 ? currentTime : 0}
-              disabled={effectiveDuration <= 0}
-              onChange={handleSeek}
-              aria-label={`Seek ${title}`}
-              className="aftloz-scrub relative z-10 h-6 w-full disabled:cursor-not-allowed disabled:opacity-50"
-            />
           </div>
         </div>
 

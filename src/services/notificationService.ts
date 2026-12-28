@@ -35,6 +35,18 @@ function profileKey(id: string, provider: string): string {
   return `${id}:${provider}`;
 }
 
+const dispatchedUnreadDedupKeys = new Set<string>();
+const inFlightDedupKeys = new Set<string>();
+let notificationsDedupColAvailable = true;
+
+function buildDedupCacheKey(
+  recipientId: string,
+  recipientProvider: string,
+  dedupKey: string,
+): string {
+  return `${recipientId}:${recipientProvider}:${dedupKey}`;
+}
+
 interface RawNotificationRow {
   id: string;
   recipient_id: string;
@@ -112,8 +124,41 @@ export const notificationService = {
       return;
     }
 
+    const dedupCacheKey = params.dedupKey
+      ? buildDedupCacheKey(params.recipientId, params.recipientProvider, params.dedupKey)
+      : null;
+
+    if (dedupCacheKey && (dispatchedUnreadDedupKeys.has(dedupCacheKey) || inFlightDedupKeys.has(dedupCacheKey))) {
+      return;
+    }
+
+    if (dedupCacheKey) {
+      inFlightDedupKeys.add(dedupCacheKey);
+    }
+
     try {
       const supabase = getSupabaseClient();
+
+      // When the caller can read the recipient's notifications (same user or owner),
+      // pre-check unread dedup_key so PostgREST never logs an HTTP 409 Conflict.
+      if (params.dedupKey && notificationsDedupColAvailable && params.recipientId === params.actorId) {
+        const existingCheck = await supabase
+          .from('notifications')
+          .select('id')
+          .eq('recipient_id', params.recipientId)
+          .eq('recipient_provider', params.recipientProvider)
+          .eq('dedup_key', params.dedupKey)
+          .eq('is_read', false)
+          .limit(1);
+
+        if (existingCheck.error && isMissingColumnError(existingCheck.error)) {
+          notificationsDedupColAvailable = false;
+        } else if (!existingCheck.error && existingCheck.data && existingCheck.data.length > 0) {
+          if (dedupCacheKey) dispatchedUnreadDedupKeys.add(dedupCacheKey);
+          return;
+        }
+      }
+
       const baseRow = {
         recipient_id: params.recipientId,
         recipient_provider: params.recipientProvider,
@@ -131,19 +176,26 @@ export const notificationService = {
         ...baseRow,
         is_owner_actor: Boolean(params.isOwnerActor),
       };
-      if (params.dedupKey) {
+      if (params.dedupKey && notificationsDedupColAvailable) {
         withOptionalCols.dedup_key = params.dedupKey;
       }
 
       let {error} = await supabase.from('notifications').insert(withOptionalCols);
 
       if (error && isMissingColumnError(error)) {
+        if ((error.message ?? '').includes('dedup_key')) {
+          notificationsDedupColAvailable = false;
+        }
         const retry = await supabase.from('notifications').insert(baseRow);
         error = retry.error;
       }
 
-      // Unique unread dedup_key violation (23505) is intentional deduplication
-      if (error && error.code !== '23505' && !isMissingTableError(error)) {
+      if (!error) {
+        if (dedupCacheKey) dispatchedUnreadDedupKeys.add(dedupCacheKey);
+      } else if (error.code === '23505') {
+        // Unique unread dedup_key violation (23505) is intentional deduplication — cache it so we never retry
+        if (dedupCacheKey) dispatchedUnreadDedupKeys.add(dedupCacheKey);
+      } else if (!isMissingTableError(error)) {
         apiLogger.warn('Notifications', 'Could not insert notification', {
           message: error.message,
         });
@@ -152,6 +204,10 @@ export const notificationService = {
       apiLogger.warn('Notifications', 'Notification dispatch skipped', {
         reason: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      if (dedupCacheKey) {
+        inFlightDedupKeys.delete(dedupCacheKey);
+      }
     }
   },
 

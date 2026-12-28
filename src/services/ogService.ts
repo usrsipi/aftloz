@@ -9,6 +9,32 @@ export const AFTLOZ_SHARE_URL = 'https://aftloz.usrsipi.workers.dev';
 
 const LOCAL_SHARE_KEY_PREFIX = 'aftloz_og_site_shared_v1';
 
+type OgShareColumnMode = 'og_site_shared_at' | 'og_shared_site' | 'none';
+let ogShareColumnMode: OgShareColumnMode = 'og_site_shared_at';
+let markOgShareRpcAvailable = true;
+
+function isMissingColumnErr(err: {code?: string; message?: string} | null, colName: string): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    msg.includes(colName.toLowerCase()) ||
+    msg.includes('does not exist')
+  );
+}
+
+function isMissingRpcErr(err: {code?: string; message?: string} | null): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? '').toLowerCase();
+  return (
+    err.code === 'PGRST202' ||
+    err.code === '42883' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
 export interface OgSpotsStatus {
   totalCap: number;
   claimedCount: number;
@@ -143,11 +169,11 @@ export const ogService = {
     provider: AuthProviderType,
     profile?: Pick<
       Profile,
-      'og_number' | 'og_site_shared_at' | 'successful_trades_count' | 'streak_days'
+      'og_number' | 'og_site_shared_at' | 'og_shared_site' | 'successful_trades_count' | 'streak_days'
     > | null,
   ): Promise<OgUserProgress> {
     const localShared = getLocalShareFlag(userId, provider);
-    const profileShared = Boolean(profile?.og_site_shared_at);
+    const profileShared = Boolean(profile?.og_site_shared_at || profile?.og_shared_site);
     const client = supabase;
 
     if (!client) {
@@ -171,18 +197,70 @@ export const ogService = {
       };
     }
 
+    type FreshOgProfile = {
+      successful_trades_count?: number | null;
+      streak_days?: number | null;
+      og_number?: number | null;
+      og_site_shared_at?: string | null;
+      og_shared_site?: boolean | null;
+    };
+
+    const loadProfileRow = async (): Promise<FreshOgProfile | null> => {
+      const baseCols = 'successful_trades_count, streak_days, og_number';
+
+      if (ogShareColumnMode === 'og_site_shared_at') {
+        const res = await client
+          .from('profiles')
+          .select(`${baseCols}, og_site_shared_at`)
+          .eq('id', userId)
+          .eq('provider', provider)
+          .maybeSingle();
+        if (!res.error) {
+          return (res.data ?? null) as FreshOgProfile | null;
+        }
+        if (isMissingColumnErr(res.error, 'og_site_shared_at')) {
+          ogShareColumnMode = 'og_shared_site';
+        } else {
+          return null;
+        }
+      }
+
+      if (ogShareColumnMode === 'og_shared_site') {
+        const res = await client
+          .from('profiles')
+          .select(`${baseCols}, og_shared_site`)
+          .eq('id', userId)
+          .eq('provider', provider)
+          .maybeSingle();
+        if (!res.error) {
+          return (res.data ?? null) as FreshOgProfile | null;
+        }
+        if (isMissingColumnErr(res.error, 'og_shared_site')) {
+          ogShareColumnMode = 'none';
+        } else {
+          return null;
+        }
+      }
+
+      const fallbackRes = await client
+        .from('profiles')
+        .select(baseCols)
+        .eq('id', userId)
+        .eq('provider', provider)
+        .maybeSingle();
+      if (!fallbackRes.error) {
+        return (fallbackRes.data ?? null) as FreshOgProfile | null;
+      }
+      return null;
+    };
+
     const [tracksRes, profileRes, completedTradesRes] = await Promise.allSettled([
       client
         .from('tracks')
         .select('id', {count: 'exact', head: true})
         .eq('user_id', userId)
         .eq('provider', provider),
-      client
-        .from('profiles')
-        .select('successful_trades_count, streak_days, og_number, og_site_shared_at')
-        .eq('id', userId)
-        .eq('provider', provider)
-        .maybeSingle(),
+      loadProfileRow(),
       client
         .from('trade_rooms')
         .select('id', {count: 'exact', head: true})
@@ -195,31 +273,8 @@ export const ogService = {
         ? tracksRes.value.count
         : 0;
 
-    type FreshOgProfile = {
-      successful_trades_count?: number | null;
-      streak_days?: number | null;
-      og_number?: number | null;
-      og_site_shared_at?: string | null;
-    };
-
-    let freshProfile: FreshOgProfile | null = null;
-
-    if (profileRes.status === 'fulfilled' && !profileRes.value.error) {
-      freshProfile = (profileRes.value.data ?? null) as FreshOgProfile | null;
-    } else if (profileRes.status === 'fulfilled' && profileRes.value.error) {
-      // Retry without og_site_shared_at in case column hasn't been added yet
-      const fallbackRes = await client
-        .from('profiles')
-        .select('successful_trades_count, streak_days, og_number')
-        .eq('id', userId)
-        .eq('provider', provider)
-        .maybeSingle();
-      if (!fallbackRes.error) {
-        freshProfile = (fallbackRes.data ?? null) as FreshOgProfile | null;
-      }
-    }
-
-    const fp = freshProfile as FreshOgProfile | null;
+    const fp: FreshOgProfile | null =
+      profileRes.status === 'fulfilled' ? profileRes.value : null;
     const completedRoomsCount =
       completedTradesRes.status === 'fulfilled' &&
       !completedTradesRes.value.error &&
@@ -239,7 +294,10 @@ export const ogService = {
     const rawOg = fp?.og_number ?? profile?.og_number ?? null;
     const ogNumber = typeof rawOg === 'number' && rawOg > 0 ? rawOg : null;
     const hasSharedSite =
-      Boolean(fp?.og_site_shared_at) || profileShared || localShared;
+      Boolean(fp?.og_site_shared_at) ||
+      Boolean(fp?.og_shared_site) ||
+      profileShared ||
+      localShared;
 
     const hasDemo = demosCount >= OG_REQUIRED_DEMOS;
     const hasTradeOrStreak =
@@ -268,21 +326,51 @@ export const ogService = {
       return {ok: true, persisted: false};
     }
 
-    try {
-      const {error} = await client.rpc('mark_og_site_shared', {
-        p_provider: provider,
-      });
-      if (error) {
-        return {ok: true, persisted: false, message: error.message};
+    if (markOgShareRpcAvailable) {
+      try {
+        const {error} = await client.rpc('mark_og_site_shared', {
+          p_provider: provider,
+        });
+        if (!error) {
+          return {ok: true, persisted: true};
+        }
+        if (isMissingRpcErr(error)) {
+          markOgShareRpcAvailable = false;
+        }
+      } catch {
+        markOgShareRpcAvailable = false;
       }
-      return {ok: true, persisted: true};
-    } catch (err) {
-      return {
-        ok: true,
-        persisted: false,
-        message: err instanceof Error ? err.message : undefined,
-      };
     }
+
+    // Fallback: write directly to whichever OG share column exists on profiles
+    try {
+      if (ogShareColumnMode === 'og_site_shared_at') {
+        const {error} = await client
+          .from('profiles')
+          .update({og_site_shared_at: new Date().toISOString()})
+          .eq('id', userId)
+          .eq('provider', provider);
+        if (!error) return {ok: true, persisted: true};
+        if (isMissingColumnErr(error, 'og_site_shared_at')) {
+          ogShareColumnMode = 'og_shared_site';
+        }
+      }
+      if (ogShareColumnMode === 'og_shared_site') {
+        const {error} = await client
+          .from('profiles')
+          .update({og_shared_site: true})
+          .eq('id', userId)
+          .eq('provider', provider);
+        if (!error) return {ok: true, persisted: true};
+        if (isMissingColumnErr(error, 'og_shared_site')) {
+          ogShareColumnMode = 'none';
+        }
+      }
+    } catch {
+      // Handled by localStorage flag above
+    }
+
+    return {ok: true, persisted: false};
   },
 
   async claimOgBadge(provider: AuthProviderType): Promise<OgClaimResult> {

@@ -385,7 +385,7 @@ export function DiscordSidebar({
                   animate={{opacity: 1, y: 0, scale: 1}}
                   exit={{opacity: 0, y: 4, scale: 0.97}}
                   transition={{duration: 0.14}}
-                  className="absolute bottom-full left-0 z-50 mb-1.5 w-full min-w-[196px] overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-xl dark:border-white/[0.1] dark:bg-[#171B24]"
+                  className="pointer-events-auto absolute bottom-full left-0 z-[80] mb-1.5 w-full min-w-[196px] overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.12] dark:bg-[#14171F]"
                 >
                   {renderHelpMenuContent()}
                 </motion.div>
@@ -438,7 +438,7 @@ export function DiscordSidebar({
     <>
       <aside
         aria-label="AFTLOZ navigation"
-        className={`hidden shrink-0 flex-col overflow-visible border-r border-zinc-200/70 bg-zinc-50/95 transition-[width] duration-200 ease-out md:sticky md:top-14 md:flex md:h-[calc(100dvh-3.5rem)] dark:border-white/[0.07] dark:bg-[var(--aftloz-rail)] ${
+        className={`relative z-40 hidden shrink-0 flex-col overflow-visible border-r border-zinc-200/70 bg-zinc-50/95 transition-[width] duration-200 ease-out md:sticky md:top-14 md:flex md:h-[calc(100dvh-3.5rem)] dark:border-white/[0.07] dark:bg-[var(--aftloz-rail)] ${
           desktopPanelOpen ? 'w-[220px]' : 'w-[68px]'
         }`}
       >
@@ -519,7 +519,7 @@ export function DiscordSidebar({
                       animate={{opacity: 1, x: 0, scale: 1}}
                       exit={{opacity: 0, x: -4, scale: 0.97}}
                       transition={{duration: 0.14}}
-                      className="absolute bottom-0 left-full z-50 ml-2 w-52 overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-xl dark:border-white/[0.1] dark:bg-[#171B24]"
+                      className="pointer-events-auto absolute bottom-0 left-full z-[80] ml-1.5 w-52 overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-2xl dark:border-white/[0.12] dark:bg-[#14171F]"
                     >
                       {renderHelpMenuContent()}
                     </motion.div>

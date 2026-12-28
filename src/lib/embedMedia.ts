@@ -272,70 +272,131 @@ export interface OEmbedValidationResult {
   reason?: string;
 }
 
+let oembedProxyUnavailable = false;
+const oembedResultCache = new Map<string, OEmbedValidationResult>();
+const oembedFailedUrls = new Set<string>();
+const oembedInFlight = new Map<string, Promise<OEmbedValidationResult>>();
+
+function getDirectOEmbedEndpoint(parsed: ParsedEmbedMedia): string {
+  const safeTarget = parsed.canonicalUrl;
+  if (parsed.provider === 'youtube') {
+    return `https://www.youtube.com/oembed?url=${encodeURIComponent(safeTarget)}&format=json`;
+  }
+  if (parsed.provider === 'spotify') {
+    return `https://open.spotify.com/oembed?url=${encodeURIComponent(safeTarget)}`;
+  }
+  if (parsed.provider === 'tiktok') {
+    return `https://www.tiktok.com/oembed?url=${encodeURIComponent(safeTarget)}`;
+  }
+  return '';
+}
+
 /**
- * Verify via our server-side /api/oembed proxy (with graceful direct fallback when offline/dev)
- * that a YouTube, Spotify, or TikTok link is public and playable (not private, deleted, or invalid).
+ * Verify via our server-side /api/oembed proxy (with automatic direct browser oEmbed
+ * fallback when /api/oembed is unavailable/404, plus session caching so failed lookups
+ * never spam repeated 404 requests).
  */
 export async function validateEmbedViaOEmbed(
   parsed: ParsedEmbedMedia,
 ): Promise<OEmbedValidationResult> {
   const safeTarget = parsed.canonicalUrl;
 
-  try {
-    const proxyRes = await fetch(
-      `/api/oembed?url=${encodeURIComponent(safeTarget)}`,
-      {method: 'GET', headers: {Accept: 'application/json'}},
-    );
-    if (proxyRes.ok) {
-      const data = (await proxyRes.json()) as OEmbedValidationResult;
-      if (typeof data.valid === 'boolean') return data;
-    } else if (proxyRes.status === 404 || proxyRes.status === 422) {
-      const data = (await proxyRes.json().catch(() => null)) as {reason?: string} | null;
-      return {
-        valid: false,
-        reason:
-          data?.reason ??
-          'This link appears to be private, deleted, or unavailable to embed.',
-      };
-    }
-  } catch {
-    // Proxy unavailable in local preview; try public CORS-friendly oEmbed endpoints below
+  const cached = oembedResultCache.get(safeTarget);
+  if (cached) return cached;
+
+  if (oembedFailedUrls.has(safeTarget)) {
+    return {valid: true, thumbnailUrl: parsed.thumbnailUrl};
   }
 
-  try {
-    let directEndpoint = '';
-    if (parsed.provider === 'youtube') {
-      directEndpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(safeTarget)}&format=json`;
-    } else if (parsed.provider === 'spotify') {
-      directEndpoint = `https://open.spotify.com/oembed?url=${encodeURIComponent(safeTarget)}`;
-    } else if (parsed.provider === 'tiktok') {
-      directEndpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(safeTarget)}`;
-    }
-    if (directEndpoint) {
-      const res = await fetch(directEndpoint, {method: 'GET'});
-      if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
-        return {
-          valid: false,
-          reason: 'This link appears to be private, deleted, or restricted from embedding.',
-        };
-      }
-      if (res.ok) {
-        const json = (await res.json()) as {
-          title?: string;
-          author_name?: string;
-          thumbnail_url?: string;
-        };
-        return {
-          valid: true,
-          title: json.title,
-          authorName: json.author_name,
-          thumbnailUrl: json.thumbnail_url ?? parsed.thumbnailUrl,
-        };
-      }
-    }
-  } catch {
-    // CORS blocked in browser without proxy — fall through to allowing valid-format HTTPS link
-  }
+  const existingFlight = oembedInFlight.get(safeTarget);
+  if (existingFlight) return existingFlight;
 
-  return {valid: true};
+  const task = (async (): Promise<OEmbedValidationResult> => {
+    // 1. Try server-side proxy only if we haven't already detected it's unavailable (e.g., AI Studio preview)
+    if (!oembedProxyUnavailable) {
+      try {
+        const proxyRes = await fetch(
+          `/api/oembed?url=${encodeURIComponent(safeTarget)}`,
+          {method: 'GET', headers: {Accept: 'application/json'}},
+        );
+        const contentType = proxyRes.headers.get('content-type') ?? '';
+        const isJson = contentType.toLowerCase().includes('application/json');
+
+        if (proxyRes.ok && isJson) {
+          const data = (await proxyRes.json()) as OEmbedValidationResult;
+          if (typeof data.valid === 'boolean') {
+            if (data.valid) {
+              oembedResultCache.set(safeTarget, data);
+            } else {
+              oembedResultCache.set(safeTarget, data);
+            }
+            return data;
+          }
+        } else if ((proxyRes.status === 404 || proxyRes.status === 422) && isJson) {
+          const data = (await proxyRes.json().catch(() => null)) as {
+            valid?: boolean;
+            reason?: string;
+          } | null;
+          if (data && (data.valid === false || typeof data.reason === 'string')) {
+            const invalidRes: OEmbedValidationResult = {
+              valid: false,
+              reason:
+                data.reason ??
+                'This link appears to be private, deleted, or unavailable to embed.',
+            };
+            oembedResultCache.set(safeTarget, invalidRes);
+            return invalidRes;
+          }
+          // Non-oEmbed JSON 404 -> proxy endpoint unavailable
+          oembedProxyUnavailable = true;
+        } else {
+          // HTML/text 404 or 405/5xx -> proxy route not mounted in this environment; skip it for this session
+          oembedProxyUnavailable = true;
+        }
+      } catch {
+        oembedProxyUnavailable = true;
+      }
+    }
+
+    // 2. Fall back directly to official browser oEmbed endpoints (TikTok, Spotify, YouTube)
+    try {
+      const directEndpoint = getDirectOEmbedEndpoint(parsed);
+      if (directEndpoint) {
+        const res = await fetch(directEndpoint, {method: 'GET'});
+        if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+          oembedFailedUrls.add(safeTarget);
+          return {
+            valid: false,
+            reason: 'This link appears to be private, deleted, or restricted from embedding.',
+          };
+        }
+        if (res.ok) {
+          const json = (await res.json()) as {
+            title?: string;
+            author_name?: string;
+            thumbnail_url?: string;
+          };
+          const okRes: OEmbedValidationResult = {
+            valid: true,
+            title: json.title,
+            authorName: json.author_name,
+            thumbnailUrl: json.thumbnail_url ?? parsed.thumbnailUrl,
+          };
+          oembedResultCache.set(safeTarget, okRes);
+          return okRes;
+        }
+        oembedFailedUrls.add(safeTarget);
+      }
+    } catch {
+      // CORS or network error — cache failure for this session so we don't spam retries
+      oembedFailedUrls.add(safeTarget);
+    }
+
+    return {valid: true, thumbnailUrl: parsed.thumbnailUrl};
+  })().finally(() => {
+    oembedInFlight.delete(safeTarget);
+  });
+
+  oembedInFlight.set(safeTarget, task);
+  return task;
 }

@@ -16,6 +16,8 @@ interface EmbedPlayerCardProps {
   countPlayOnMount?: boolean;
   /** Called when a grid facade is tapped so parent can open FullPlayerModal cleanly if desired. */
   onActivateFacade?: () => void;
+  /** Optional callback invoked when oEmbed resolves a real thumbnail missing from tracks.cover_url. */
+  onCoverResolved?: (thumbnailUrl: string) => void;
 }
 
 const THUMB_CACHE_KEY = 'aftloz_embed_thumbs_v1';
@@ -72,8 +74,13 @@ export function EmbedPlayerCard({
   gridFacade = false,
   countPlayOnMount = false,
   onActivateFacade,
+  onCoverResolved,
 }: EmbedPlayerCardProps) {
   const parsed = useMemo(() => parseExternalEmbedUrl(url), [url]);
+  const onCoverResolvedRef = useRef(onCoverResolved);
+  useEffect(() => {
+    onCoverResolvedRef.current = onCoverResolved;
+  }, [onCoverResolved]);
   const [facadeActivated, setFacadeActivated] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [resolvedThumb, setResolvedThumb] = useState<string | null>(() => {
@@ -102,6 +109,7 @@ export function EmbedPlayerCard({
     const cached = readCachedThumb(parsed.canonicalUrl);
     if (cached) {
       setResolvedThumb(cached);
+      onCoverResolvedRef.current?.(cached);
       return;
     }
 
@@ -111,6 +119,7 @@ export function EmbedPlayerCard({
       if (res.thumbnailUrl && isSafeHttpUrl(res.thumbnailUrl)) {
         writeCachedThumb(parsed.canonicalUrl, res.thumbnailUrl);
         setResolvedThumb(res.thumbnailUrl);
+        onCoverResolvedRef.current?.(res.thumbnailUrl);
       }
     });
     return () => {
