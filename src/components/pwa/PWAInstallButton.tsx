@@ -38,30 +38,42 @@ export function PWAInstallButton({variant = 'footer', className = ''}: PWAInstal
         >
           <div className="min-w-0">
             <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Install Aftloz App
+              Add Aftloz to Home Screen
             </p>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              {isInstalled
-                ? 'Installed on this device.'
-                : canInstall
-                  ? 'Add Aftloz to your home screen for instant launch and full-screen audio.'
-                  : 'Open in Chrome on Android or Safari on iPhone to install.'}
+              Create a 1-tap fullscreen web shortcut—no app store download needed.
             </p>
+            {!isInstalled && !hasNativePrompt ? (
+              <p className="mt-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                {isIOS
+                  ? 'Tap Share → Add to Home Screen.'
+                  : 'Open your browser menu and select Add to Home Screen.'}
+              </p>
+            ) : null}
           </div>
 
           {isInstalled ? (
             <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              Installed
+              Running from Home Screen
             </span>
-          ) : canInstall ? (
+          ) : hasNativePrompt ? (
             <button
               type="button"
               onClick={handleClick}
               className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-zinc-900 px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-zinc-950"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              {isIOS ? 'How to install' : 'Install'}
+              Add Shortcut
+            </button>
+          ) : isIOS ? (
+            <button
+              type="button"
+              onClick={handleClick}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:bg-white/[0.08]"
+            >
+              <Share className="h-3.5 w-3.5" aria-hidden="true" />
+              Show Steps
             </button>
           ) : null}
         </div>
@@ -78,7 +90,7 @@ export function PWAInstallButton({variant = 'footer', className = ''}: PWAInstal
         className={`flex min-h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-zinc-100 ${className}`}
       >
         <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate">Install App</span>
+        <span className="truncate">Add Shortcut</span>
       </button>
       {showIOSGuide ? <IOSInstallModal onClose={() => setShowIOSGuide(false)} /> : null}
     </>
@@ -91,7 +103,7 @@ function IOSInstallModal({onClose}: {onClose: () => void}) {
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Install Aftloz on iPhone or iPad"
+      aria-label="Add Aftloz to Home Screen on iPhone or iPad"
       onClick={onClose}
     >
       <div
@@ -105,7 +117,7 @@ function IOSInstallModal({onClose}: {onClose: () => void}) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close install instructions"
+            aria-label="Close shortcut instructions"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/[0.06]"
           >
             <X className="h-4 w-4" />
@@ -135,7 +147,7 @@ function IOSInstallModal({onClose}: {onClose: () => void}) {
             <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-bold text-zinc-900 dark:bg-white/[0.08] dark:text-zinc-100">
               3
             </span>
-            <span>Tap <strong>Add</strong> to launch Aftloz like a native app.</span>
+            <span>Tap <strong>Add</strong> to launch Aftloz fullscreen from your home screen.</span>
           </li>
         </ol>
       </div>

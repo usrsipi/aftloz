@@ -269,6 +269,29 @@ export default {
       });
     }
 
+    if (url.pathname === '/.well-known/assetlinks.json') {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const upstreamType = assetResponse.headers.get('Content-Type') ?? '';
+      if (!assetResponse.ok || upstreamType.includes('text/html')) {
+        return new Response('{"error":"assetlinks.json not found"}', {
+          status: 404,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', 'application/json; charset=utf-8');
+      headers.set('Cache-Control', 'public, max-age=3600');
+      applySecurityHeaders(headers, url.pathname, 'application/json');
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
     if (url.pathname === '/.well-known/ard.json') {
       const assetResponse = await env.ASSETS.fetch(request);
       const headers = new Headers(assetResponse.headers);

@@ -300,14 +300,14 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Install App (PWA) */}
+      {/* Home Screen Shortcut */}
       <section aria-labelledby="settings-install-heading" className="py-7">
         <div className="mb-3">
           <h2
             id="settings-install-heading"
             className="font-display text-base font-bold text-zinc-900 dark:text-white"
           >
-            App Install
+            Home Screen Shortcut
           </h2>
         </div>
         <PWAInstallButton variant="card" />

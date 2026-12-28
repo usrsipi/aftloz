@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aftloz.app",
+      "sha256_cert_fingerprints": [
+        "45:C1:4B:E2:07:02:86:62:0B:EF:E5:6C:F9:EA:7E:63:4F:9F:D9:17:CB:48:A2:1B:E0:DF:A5:B3:54:73:F2:F9"
+      ]
+    }
+  }
+]
