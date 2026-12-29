@@ -137,6 +137,14 @@ export function MemberListSidebar({
               {getDisplayName(m)}
             </span>
             <CountryFlag code={m.country_code} size="xs" />
+            {m.crew?.crew_tag ? (
+              <span
+                title={`Crew: ${m.crew.crew_name}`}
+                className="shrink-0 rounded border border-zinc-200/80 bg-zinc-100 px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider text-zinc-600 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-zinc-300"
+              >
+                [{m.crew.crew_tag}]
+              </span>
+            ) : null}
             {isVip ? (
               <Crown
                 className="h-3 w-3 shrink-0 text-[#F0BA4A]"

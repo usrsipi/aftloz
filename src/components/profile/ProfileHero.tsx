@@ -321,6 +321,14 @@ export function ProfileHero({
                 >
                   {getDisplayName(profile)}
                 </h1>
+                {profile.crew?.crew_tag ? (
+                  <span
+                    title={`Crew: ${profile.crew.crew_name}`}
+                    className="rounded-md border border-zinc-200/80 bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-zinc-200"
+                  >
+                    [{profile.crew.crew_tag}]
+                  </span>
+                ) : null}
                 <CountryFlag code={profile.country_code} size="md" />
                 <ProviderBadge provider={profile.provider ?? profile.auth_provider} />
                 <OgFoundingBadge ogNumber={profile.og_number} size="sm" />
@@ -354,7 +362,10 @@ export function ProfileHero({
               </div>
 
               {profile.crew ? (
-                <div className="mt-2.5 inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5 dark:border-white/[0.09] dark:bg-white/[0.04]">
+                <div
+                  title={`Crew: ${profile.crew.crew_name}`}
+                  className="mt-2.5 inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-2.5 py-1.5 dark:border-white/[0.09] dark:bg-white/[0.04]"
+                >
                   {profile.crew.logo_url && isSafeHttpUrl(profile.crew.logo_url) ? (
                     <img
                       src={profile.crew.logo_url}
@@ -370,6 +381,11 @@ export function ProfileHero({
                   <span className="text-xs font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                     {profile.crew.crew_name}
                   </span>
+                  {profile.crew.crew_tag ? (
+                    <span className="rounded border border-zinc-200/80 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] font-bold tracking-wider text-zinc-600 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-zinc-300">
+                      [{profile.crew.crew_tag}]
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
             </div>

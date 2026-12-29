@@ -20,6 +20,7 @@ import {useTheme} from '../../context/ThemeContext';
 import {buildVideoPosterUrl, optimizeAudioStreamUrl} from '../../lib/cloudinaryUrl';
 import {formatAudioTime} from '../../lib/formatters';
 import {isSafeHttpUrl} from '../../lib/validation';
+import {extractWaveformPeaksFromUrl} from '../../lib/waveformPeaks';
 import type {MediaType} from '../../types/database';
 
 type SpotIndex = 0 | 1 | 2;
@@ -39,8 +40,9 @@ interface VerifyVaultPlayerProps {
 }
 
 const SLICE_LENGTH_SECONDS = 5;
+const MAX_RESET_SPOTS = 3;
 const SPOT_INDICES: readonly SpotIndex[] = [0, 1, 2];
-const FALLBACK_BAR_HEIGHTS = Array.from({length: 44}, (_, idx) => {
+const FALLBACK_BAR_HEIGHTS = Array.from({length: 56}, (_, idx) => {
   const wave = Math.sin(idx * 0.72) * 0.35 + Math.cos(idx * 1.15) * 0.25 + 0.55;
   return Math.max(24, Math.min(96, Math.round(wave * 74)));
 });
@@ -92,27 +94,50 @@ export function VerifyVaultPlayer({
 
   const [pickedSpots, setPickedSpots] = useState<number[]>([]);
   const [spotsLocked, setSpotsLocked] = useState(false);
+  const [resetCount, setResetCount] = useState(0);
   const [activeSpotIdx, setActiveSpotIdx] = useState<SpotIndex>(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [waveformReady, setWaveformReady] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
+  const [decodedBars, setDecodedBars] = useState<number[] | null>(null);
   const [duration, setDuration] = useState<number>(
     initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
   );
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Reset picked spots & playback when track media changes
+  // Reset picked spots, fallback state & playback when track media changes
   useEffect(() => {
     setPickedSpots([]);
     setSpotsLocked(false);
+    setResetCount(0);
     setActiveSpotIdx(0);
     setIsPlaying(false);
+    setFallbackMode(false);
+    setWaveformReady(false);
+    setDecodedBars(null);
+    setErrorMsg(null);
     setCurrentTime(0);
     setDuration(
       initialDurationSeconds && initialDurationSeconds > 0 ? initialDurationSeconds : 0,
     );
   }, [safeUrl, initialDurationSeconds]);
+
+  // Extract real waveform peaks whenever fallback waveform mode activates
+  useEffect(() => {
+    if (mediaType !== 'audio' || !safeUrl || !fallbackMode || decodedBars) return;
+    let cancelled = false;
+    void extractWaveformPeaksFromUrl(safeUrl, 56)
+      .then((peaks) => {
+        if (!cancelled && peaks && peaks.length > 0) {
+          setDecodedBars(peaks);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mediaType, safeUrl, fallbackMode, decodedBars]);
 
   // Eager metadata duration probe for audio so timeline spots work immediately
   useEffect(() => {
@@ -477,8 +502,15 @@ export function VerifyVaultPlayer({
     seekToClamped(first.start, {start: first.start, end: first.end});
   };
 
+  const resetsRemaining = Math.max(0, MAX_RESET_SPOTS - resetCount);
+
   const handleResetSpots = () => {
+    if (resetsRemaining <= 0) {
+      setErrorMsg('Spot reset limit reached (max 3 resets per track).');
+      return;
+    }
     stopActiveMedia(false);
+    setResetCount((c) => Math.min(MAX_RESET_SPOTS, c + 1));
     setSpotsLocked(false);
     setPickedSpots([]);
     setActiveSpotIdx(0);
@@ -809,11 +841,11 @@ export function VerifyVaultPlayer({
                 className="relative flex h-12 cursor-pointer touch-none items-center gap-[2px] overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-100 px-2 dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)]"
               >
                 {renderSpotMarkersOverlay()}
-                {FALLBACK_BAR_HEIGHTS.map((heightPct, idx) => (
+                {(decodedBars ?? FALLBACK_BAR_HEIGHTS).map((heightPct, idx) => (
                   <span
                     key={idx}
-                    className="flex-1 rounded-full bg-zinc-400/70 dark:bg-zinc-600/80"
-                    style={{height: `${Math.max(14, Math.round(heightPct * 0.42))}px`}}
+                    className="flex-1 rounded-full bg-zinc-400/75 dark:bg-zinc-600/85"
+                    style={{height: `${Math.max(8, Math.round(heightPct * 0.38))}px`}}
                   />
                 ))}
               </div>
@@ -885,12 +917,21 @@ export function VerifyVaultPlayer({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              disabled={pickedSpots.length === 0}
+              disabled={pickedSpots.length === 0 || resetsRemaining <= 0}
               onClick={handleResetSpots}
-              className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
+              title={
+                resetsRemaining <= 0
+                  ? 'Maximum 3 spot resets reached'
+                  : `${resetsRemaining} reset${resetsRemaining === 1 ? '' : 's'} left`
+              }
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.1] dark:bg-[var(--aftloz-surface)] dark:text-zinc-200"
             >
               <RotateCcw className="h-3 w-3" />
-              <span>Reset Spots</span>
+              <span>
+                {resetsRemaining > 0
+                  ? `Reset (${resetsRemaining})`
+                  : 'Max Resets'}
+              </span>
             </button>
             <button
               type="button"
@@ -1001,11 +1042,16 @@ export function VerifyVaultPlayer({
         {spotsLocked ? (
           <button
             type="button"
+            disabled={resetsRemaining <= 0}
             onClick={handleResetSpots}
-            className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-[#7A613E] hover:underline dark:text-[#DFCFAF]"
+            className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-[#7A613E] hover:underline disabled:cursor-not-allowed disabled:opacity-45 dark:text-[#DFCFAF]"
           >
             <RotateCcw className="h-2.5 w-2.5" />
-            <span>Reset Spots</span>
+            <span>
+              {resetsRemaining > 0
+                ? `Reset Spots (${resetsRemaining}/3 left)`
+                : 'Reset limit reached (0/3)'}
+            </span>
           </button>
         ) : (
           <span>Full track locked · 5s spots only</span>

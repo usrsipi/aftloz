@@ -65,6 +65,9 @@ const ALLOWED_TRADE_ROOM_MEDIA_TYPES = new Set<TradeRoomMediaType>([
 ]);
 
 const HISTORY_DELETE_STORAGE_KEY = 'aftloz_deleted_trade_history_v1';
+let roomPresenceColumnsMissing = false;
+let roomNameColumnMissing = false;
+let disputeClearedColumnMissing = false;
 
 export function normalizeTradeMediaType(raw: string | null | undefined): TradeRoomMediaType | null {
   if (typeof raw !== 'string') return null;
@@ -694,6 +697,10 @@ export const tradeService = {
       throw new Error('You cannot send a trade request to yourself.');
     }
 
+    if (normalizeTradeMediaType(params.offeredMediaType) === 'spotify') {
+      throw new Error('Spotify links cannot be offered in trades. Pick Audio, Video, YouTube, or TikTok.');
+    }
+
     const hasMediaUrl = Boolean(params.offeredAudioUrl && isSafeHttpUrl(params.offeredAudioUrl));
     const validated = tradeOfferSchema.parse({
       offeredTitle: params.offeredTitle ?? '',
@@ -1032,13 +1039,16 @@ export const tradeService = {
     isOwnerActor?: boolean;
   }): Promise<TradeRoomOfferRecord> {
     if (!isSafeHttpUrl(params.mediaUrl)) {
-      throw new Error('Upload a valid audio or video demo first.');
+      throw new Error('Upload a valid audio, video, YouTube, or TikTok demo first.');
+    }
+    if (normalizeTradeMediaType(params.mediaType) === 'spotify') {
+      throw new Error('Spotify links cannot be used in trades.');
     }
 
     const validated = tradeRoomOfferSchema.parse({title: params.title});
     const supabase = getSupabaseClient();
 
-    const {data, error} = await supabase
+    let {data, error} = await supabase
       .from('trade_room_offers')
       .insert({
         room_id: params.roomId,
@@ -1054,6 +1064,31 @@ export const tradeService = {
       })
       .select()
       .single();
+
+    if (
+      error &&
+      (error.code === '23514' ||
+        (error.message ?? '').toLowerCase().includes('trade_room_offers_media_type_check'))
+    ) {
+      const retry = await supabase
+        .from('trade_room_offers')
+        .insert({
+          room_id: params.roomId,
+          sender_id: params.senderId,
+          sender_provider: params.senderProvider,
+          attempt_number: 1,
+          title: validated.title,
+          media_url: params.mediaUrl,
+          cloudinary_public_id: params.cloudinaryPublicId ?? null,
+          media_type: 'audio',
+          duration_seconds: params.durationSeconds ?? null,
+          status: 'pending',
+        })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message || 'Could not submit trade offer.');
@@ -1246,12 +1281,20 @@ export const tradeService = {
       params.room.offers.find((o) => o.status === 'accepted') ??
       null;
 
+    const isDirectTradeOwnerNoDemo =
+      isOwner &&
+      !params.room.target_track_id &&
+      !params.room.targetTrack &&
+      !params.room.target_bounty_id;
+
     const sampleDuration = isOwner
-      ? Number(
-          params.room.owner_sample_duration_seconds ??
-            params.room.targetTrack?.duration_seconds ??
-            0,
-        )
+      ? isDirectTradeOwnerNoDemo
+        ? 0
+        : Number(
+            params.room.owner_sample_duration_seconds ??
+              params.room.targetTrack?.duration_seconds ??
+              0,
+          )
       : Number(
           params.room.requester_sample_duration_seconds ??
             acceptedOffer?.duration_seconds ??
@@ -1641,6 +1684,28 @@ export const tradeService = {
       throw new Error(error.message || 'Could not resolve trade dispute.');
     }
 
+    if (params.action === 'clear_dispute') {
+      if (!disputeClearedColumnMissing) {
+        const {error: clearedErr} = await supabase
+          .from('trade_rooms')
+          .update({dispute_cleared_at: new Date().toISOString()})
+          .eq('id', params.room.id);
+        if (clearedErr && isMissingColumnError(clearedErr)) {
+          disputeClearedColumnMissing = true;
+        }
+      }
+      try {
+        await supabase.from('trade_room_messages').insert({
+          room_id: params.room.id,
+          sender_id: params.actorId,
+          sender_provider: params.actorProvider,
+          body: 'Reviewed by Aftloz Admin — Trade cleared & resumed.',
+        });
+      } catch {
+        // Non-fatal fallback notice
+      }
+    }
+
     const trackTitle =
       params.room.targetTrack?.title ??
       params.room.targetBounty?.offering_title ??
@@ -1652,7 +1717,7 @@ export const tradeService = {
         ? 'Owner flagged a scammer, cancelled the trade, and locked downloads.'
         : params.action === 'cancel_refund'
           ? 'Owner cancelled the disputed trade and locked downloads.'
-          : 'Owner cleared the dispute. Both participants can resume Verify Vault.';
+          : 'Reviewed by Aftloz Admin — Trade cleared & resumed.';
 
     const participants = [
       {id: params.room.owner_id, prov: params.room.owner_provider},
@@ -1678,6 +1743,60 @@ export const tradeService = {
     }
 
     return data as TradeRoomRecord;
+  },
+
+  async updateRoomName(params: {
+    roomId: string;
+    roomName: string;
+  }): Promise<string | null> {
+    const cleaned = params.roomName.trim().slice(0, 80);
+    if (roomNameColumnMissing) return cleaned || null;
+    const supabase = getSupabaseClient();
+    const {error} = await supabase
+      .from('trade_rooms')
+      .update({room_name: cleaned || null})
+      .eq('id', params.roomId);
+
+    if (error) {
+      if (isMissingColumnError(error)) {
+        roomNameColumnMissing = true;
+        return cleaned || null;
+      }
+      throw new Error(error.message || 'Could not rename trade room.');
+    }
+    return cleaned || null;
+  },
+
+  async touchRoomLastSeen(params: {
+    room: TradeRoomRecord;
+    userId: string;
+    provider: AuthProviderType;
+  }): Promise<void> {
+    if (roomPresenceColumnsMissing) return;
+    const isOwner =
+      params.room.owner_id === params.userId &&
+      params.room.owner_provider === params.provider;
+    const isRequester =
+      params.room.requester_id === params.userId &&
+      params.room.requester_provider === params.provider;
+    if (!isOwner && !isRequester) return;
+
+    const patch = isOwner
+      ? {owner_last_seen_at: new Date().toISOString()}
+      : {requester_last_seen_at: new Date().toISOString()};
+
+    try {
+      const supabase = getSupabaseClient();
+      const {error} = await supabase
+        .from('trade_rooms')
+        .update(patch)
+        .eq('id', params.room.id);
+      if (error && isMissingColumnError(error)) {
+        roomPresenceColumnsMissing = true;
+      }
+    } catch {
+      // Non-fatal presence heartbeat
+    }
   },
 
   async toggleRoomCancel(params: {
@@ -2298,6 +2417,31 @@ export const tradeService = {
             table: 'trade_room_messages',
             filter: `room_id=eq.${roomId}`,
           },
+          () => onEvent(),
+        )
+        .subscribe();
+
+      return () => {
+        try {
+          void supabase.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      return () => {};
+    }
+  },
+
+  subscribeToTradeDisputesRealtime(onEvent: () => void): () => void {
+    if (!canConnectRealtime()) return () => {};
+    try {
+      const supabase = getSupabaseClient();
+      const channel = supabase
+        .channel('owner-trade-disputes')
+        .on(
+          'postgres_changes',
+          {event: '*', schema: 'public', table: 'trade_rooms'},
           () => onEvent(),
         )
         .subscribe();

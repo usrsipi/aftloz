@@ -44,6 +44,8 @@ export function formatCrewEditFieldLabel(field: CrewEditField): string {
   switch (field) {
     case 'crew_name':
       return 'Crew Name';
+    case 'crew_tag':
+      return 'Crew Tag';
     case 'crew_logo':
       return 'Crew Logo';
     case 'crew_type':
@@ -60,6 +62,7 @@ export function formatCrewEditFieldLabel(field: CrewEditField): string {
 const APPROVED_CREWS_CACHE_TTL_MS = 30_000;
 let approvedCrewsCache: {map: Map<string, CrewSummary>; expiresAt: number} | null = null;
 let approvedCrewsInFlight: Promise<Map<string, CrewSummary>> | null = null;
+let crewTagColumnMissing = false;
 
 function invalidateApprovedCrewsCache(): void {
   approvedCrewsCache = null;
@@ -81,25 +84,49 @@ export const crewService = {
 
     approvedCrewsInFlight = (async () => {
       const supabase = getSupabaseClient();
-      const {data, error} = await supabase
+      const selectCols = crewTagColumnMissing
+        ? 'id, crew_name, logo_url, crew_type'
+        : 'id, crew_name, crew_tag, logo_url, crew_type';
+
+      const initialRes = await supabase
         .from('crew_requests')
-        .select('id, crew_name, logo_url, crew_type')
+        .select(selectCols)
         .eq('status', 'approved');
 
+      let rowsData: unknown[] | null = (initialRes.data as unknown[] | null) ?? null;
+      let queryError = initialRes.error;
+
+      if (
+        queryError &&
+        isMissingColumnError(queryError) &&
+        !crewTagColumnMissing &&
+        (queryError.message ?? '').includes('crew_tag')
+      ) {
+        crewTagColumnMissing = true;
+        const retry = await supabase
+          .from('crew_requests')
+          .select('id, crew_name, logo_url, crew_type')
+          .eq('status', 'approved');
+        rowsData = (retry.data as unknown[] | null) ?? null;
+        queryError = retry.error;
+      }
+
       const map = new Map<string, CrewSummary>();
-      if (error || !data) {
+      if (queryError || !rowsData) {
         return map;
       }
 
-      for (const row of data as Array<{
+      for (const row of rowsData as Array<{
         id: string;
         crew_name: string;
+        crew_tag?: string | null;
         logo_url?: string | null;
         crew_type?: CrewType;
       }>) {
         map.set(row.id, {
           id: row.id,
           crew_name: row.crew_name,
+          crew_tag: row.crew_tag ?? null,
           logo_url: row.logo_url ?? null,
           crew_type: row.crew_type ?? 'both',
         });
@@ -382,6 +409,7 @@ export const crewService = {
     userId: string;
     provider: AuthProviderType;
     crewName: string;
+    crewTag?: string | null;
     crewLocation?: string;
     crewType: CrewType;
     description: string;
@@ -390,6 +418,7 @@ export const crewService = {
   }): Promise<CrewRequestRecord> {
     const validated = crewRequestSchema.parse({
       crewName: params.crewName,
+      crewTag: params.crewTag ?? '',
       crewLocation: params.crewLocation ?? '',
       crewType: params.crewType,
       description: params.description,
@@ -411,14 +440,30 @@ export const crewService = {
       status: 'pending',
     };
 
+    const insertPayload: Record<string, unknown> = {
+      ...basePayload,
+      crew_type: validated.crewType,
+      ...(crewTagColumnMissing ? {} : {crew_tag: validated.crewTag}),
+    };
+
     let {data, error} = await supabase
       .from('crew_requests')
-      .insert({
-        ...basePayload,
-        crew_type: validated.crewType,
-      })
+      .insert(insertPayload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_tag')) {
+      crewTagColumnMissing = true;
+      const withoutTag = {...insertPayload};
+      delete withoutTag.crew_tag;
+      const retryTag = await supabase
+        .from('crew_requests')
+        .insert(withoutTag)
+        .select()
+        .single();
+      data = retryTag.data;
+      error = retryTag.error;
+    }
 
     if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_type')) {
       const retry = await supabase
@@ -530,6 +575,7 @@ export const crewService = {
   async updateCrewDirect(params: {
     crewId: string;
     crewName: string;
+    crewTag?: string | null;
     crewLocation?: string;
     crewType: CrewType;
     description: string;
@@ -538,6 +584,7 @@ export const crewService = {
   }): Promise<CrewRequestRecord> {
     const validated = crewRequestSchema.parse({
       crewName: params.crewName,
+      crewTag: params.crewTag ?? '',
       crewLocation: params.crewLocation ?? '',
       crewType: params.crewType,
       description: params.description,
@@ -549,6 +596,7 @@ export const crewService = {
       crew_location: validated.crewLocation,
       crew_type: validated.crewType,
       description: validated.description,
+      ...(crewTagColumnMissing ? {} : {crew_tag: validated.crewTag}),
     };
 
     if (params.logoUrl) {
@@ -556,12 +604,26 @@ export const crewService = {
       patch.logo_public_id = params.logoPublicId ?? null;
     }
 
-    const {data, error} = await supabase
+    let {data, error} = await supabase
       .from('crew_requests')
       .update(patch)
       .eq('id', params.crewId)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_tag')) {
+      crewTagColumnMissing = true;
+      const withoutTag = {...patch};
+      delete withoutTag.crew_tag;
+      const retry = await supabase
+        .from('crew_requests')
+        .update(withoutTag)
+        .eq('id', params.crewId)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message || 'Could not update crew details.');
@@ -580,6 +642,7 @@ export const crewService = {
     userId: string;
     provider: AuthProviderType;
     crewName: string;
+    crewTag?: string | null;
     crewLocation?: string;
     crewType: CrewType;
     description: string;
@@ -588,6 +651,7 @@ export const crewService = {
   }): Promise<CrewRequestRecord> {
     const validated = crewRequestSchema.parse({
       crewName: params.crewName,
+      crewTag: params.crewTag ?? '',
       crewLocation: params.crewLocation ?? '',
       crewType: params.crewType,
       description: params.description,
@@ -611,14 +675,30 @@ export const crewService = {
       reviewed_at: nowIso,
     };
 
+    const insertPayload: Record<string, unknown> = {
+      ...basePayload,
+      crew_type: validated.crewType,
+      ...(crewTagColumnMissing ? {} : {crew_tag: validated.crewTag}),
+    };
+
     let {data, error} = await supabase
       .from('crew_requests')
-      .insert({
-        ...basePayload,
-        crew_type: validated.crewType,
-      })
+      .insert(insertPayload)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_tag')) {
+      crewTagColumnMissing = true;
+      const withoutTag = {...insertPayload};
+      delete withoutTag.crew_tag;
+      const retryTag = await supabase
+        .from('crew_requests')
+        .insert(withoutTag)
+        .select()
+        .single();
+      data = retryTag.data;
+      error = retryTag.error;
+    }
 
     if (error && isMissingColumnError(error) && (error.message ?? '').includes('crew_type')) {
       const retry = await supabase
@@ -799,6 +879,15 @@ export const crewService = {
       const crewPatch: Record<string, unknown> = {};
       if (req.edit_field === 'crew_name' && req.proposed_value.trim().length >= 2) {
         crewPatch.crew_name = req.proposed_value.trim().slice(0, 80);
+      } else if (req.edit_field === 'crew_tag') {
+        const cleanTag = req.proposed_value
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, '')
+          .slice(0, 5);
+        if (!crewTagColumnMissing && cleanTag.length >= 2) {
+          crewPatch.crew_tag = cleanTag;
+        }
       } else if (req.edit_field === 'crew_location') {
         crewPatch.crew_location = req.proposed_value.trim().slice(0, 80);
       } else if (
@@ -821,7 +910,9 @@ export const crewService = {
           .update(crewPatch)
           .eq('id', req.crew_id);
 
-        if (crewUpdateErr) {
+        if (crewUpdateErr && isMissingColumnError(crewUpdateErr) && (crewUpdateErr.message ?? '').includes('crew_tag')) {
+          crewTagColumnMissing = true;
+        } else if (crewUpdateErr) {
           throw new Error(
             crewUpdateErr.message || 'Could not apply approved edit to crew.',
           );

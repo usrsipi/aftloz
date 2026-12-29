@@ -24,6 +24,7 @@ export const UNDETERMINED_GENRE = 'Undetermined' as const;
 export interface CrewSummary {
   id: string;
   crew_name: string;
+  crew_tag?: string | null;
   logo_url?: string | null;
   crew_type?: CrewType;
 }
@@ -316,6 +317,7 @@ export type CrewType = 'bass' | 'siren' | 'both';
 
 export type CrewEditField =
   | 'crew_name'
+  | 'crew_tag'
   | 'crew_logo'
   | 'crew_type'
   | 'crew_location'
@@ -372,6 +374,7 @@ export interface CrewRequestRecord {
   requester_id: string;
   requester_provider: AuthProviderType;
   crew_name: string;
+  crew_tag?: string | null;
   crew_location: string | null;
   crew_type?: CrewType;
   description: string;
@@ -530,6 +533,10 @@ export interface TradeRoomRecord {
   counter_disputed_by_provider?: AuthProviderType | null;
   counter_dispute_reason?: string | null;
   counter_disputed_at?: string | null;
+  dispute_cleared_at?: string | null;
+  room_name?: string | null;
+  owner_last_seen_at?: string | null;
+  requester_last_seen_at?: string | null;
   is_free_offer?: boolean;
   is_free_gift?: boolean;
   deleted_by_owner?: boolean;

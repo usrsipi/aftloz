@@ -1,7 +1,7 @@
 import {
   ArrowLeftRight,
   CheckCircle2,
-  FileAudio,
+  Disc3,
   FileVideo,
   Loader2,
   Scissors,
@@ -19,11 +19,14 @@ import {
   type FormEvent,
 } from 'react';
 import {useToast} from '../../context/ToastContext';
+import {buildVideoPosterUrl} from '../../lib/cloudinaryUrl';
+import {parseExternalEmbedUrl} from '../../lib/embedMedia';
 import {formatFileSize} from '../../lib/formatters';
 import {getDisplayName} from '../../lib/profileDisplay';
 import {
   AUDIO_EXTENSION_REGEX,
   buildAutoTitleFromFilename,
+  isSafeHttpUrl,
   MAX_SNIPPET_SECONDS,
   tradeOfferSchema,
   VIDEO_EXTENSION_REGEX,
@@ -38,6 +41,7 @@ import type {
   ProfileSummary,
   TrackWithDetails,
 } from '../../types/database';
+import {TikTokLogoIcon, YouTubeBrandIcon} from '../layout/ProviderBadge';
 import {AudioTrimStudio} from '../tradez/AudioTrimStudio';
 import {VideoTrimStudio} from '../tradez/VideoTrimStudio';
 
@@ -136,9 +140,10 @@ export function TradeOfferModal({
       .fetchUserTracks(userId, userId, provider, provider)
       .then((list) => {
         if (cancelled) return;
-        setMyDemos(list);
-        if (list.length > 0) {
-          setSelectedTrackId(list[0].id);
+        const tradeable = list.filter((t) => t.media_type !== 'spotify');
+        setMyDemos(tradeable);
+        if (tradeable.length > 0) {
+          setSelectedTrackId(tradeable[0].id);
         }
       })
       .catch(() => undefined)
@@ -519,46 +524,85 @@ export function TradeOfferModal({
                     </button>
                   </div>
                 ) : (
-                  <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                  <div className="grid max-h-60 grid-cols-2 gap-2.5 overflow-y-auto pr-1">
                     {myDemos.map((t) => {
                       const selected = selectedTrackId === t.id;
+                      const parsedEmbed = parseExternalEmbedUrl(t.audio_url);
+                      const thumbUrl =
+                        (t.cover_url && isSafeHttpUrl(t.cover_url) ? t.cover_url : null) ??
+                        (parsedEmbed?.thumbnailUrl && isSafeHttpUrl(parsedEmbed.thumbnailUrl)
+                          ? parsedEmbed.thumbnailUrl
+                          : null) ??
+                        (t.media_type === 'video' && isSafeHttpUrl(t.audio_url)
+                          ? buildVideoPosterUrl(t.audio_url)
+                          : null);
+                      const isTikTok =
+                        t.media_type === 'tiktok' || parsedEmbed?.provider === 'tiktok';
+                      const isYouTube =
+                        t.media_type === 'youtube' ||
+                        parsedEmbed?.provider === 'youtube';
+                      const typeLabel = isTikTok
+                        ? 'TikTok'
+                        : isYouTube
+                          ? 'YouTube'
+                          : t.media_type === 'video'
+                            ? 'Video'
+                            : 'Audio';
+
                       return (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => setSelectedTrackId(t.id)}
-                          className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                          className={`group flex flex-col overflow-hidden rounded-xl border text-left transition-all ${
                             selected
-                              ? 'aftloz-accent-soft'
-                              : 'border-zinc-200/80 bg-zinc-50 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:hover:border-white/[0.14]'
+                              ? 'aftloz-accent-soft border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/40'
+                              : 'border-zinc-200/80 bg-zinc-50 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:hover:border-white/[0.16]'
                           }`}
                         >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            {t.media_type === 'video' ? (
-                              <FileVideo
-                                className={`h-4 w-4 shrink-0 ${
-                                  selected ? 'aftloz-accent-text' : 'text-zinc-400'
-                                }`}
+                          <div className="relative aspect-[16/9] w-full overflow-hidden bg-zinc-900">
+                            {thumbUrl ? (
+                              <img
+                                src={thumbUrl}
+                                alt={t.title}
+                                loading="lazy"
+                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                               />
                             ) : (
-                              <FileAudio
-                                className={`h-4 w-4 shrink-0 ${
-                                  selected ? 'aftloz-accent-text' : 'text-zinc-400'
-                                }`}
-                              />
+                              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
+                                {isTikTok ? (
+                                  <TikTokLogoIcon className="h-6 w-6" />
+                                ) : isYouTube ? (
+                                  <YouTubeBrandIcon className="h-6 w-6 text-red-500" />
+                                ) : t.media_type === 'video' ? (
+                                  <FileVideo className="h-6 w-6 text-[#DFCFAF]" />
+                                ) : (
+                                  <Disc3 className="aftloz-accent-text h-6 w-6 opacity-85" />
+                                )}
+                              </div>
                             )}
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
-                                {t.title}
-                              </p>
-                              <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                                {t.media_type === 'video' ? 'Video' : 'Audio'} · {t.genre}
-                              </p>
-                            </div>
+                            <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                              {isTikTok ? (
+                                <TikTokLogoIcon className="h-2.5 w-2.5" />
+                              ) : isYouTube ? (
+                                <YouTubeBrandIcon className="h-2.5 w-2.5 text-red-400" />
+                              ) : null}
+                              <span>{typeLabel}</span>
+                            </span>
+                            {selected ? (
+                              <span className="aftloz-accent-bg absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full shadow">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              </span>
+                            ) : null}
                           </div>
-                          {selected ? (
-                            <CheckCircle2 className="aftloz-accent-text h-4 w-4 shrink-0" />
-                          ) : null}
+                          <div className="min-w-0 p-2">
+                            <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                              {t.title}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                              {t.genre}
+                            </p>
+                          </div>
                         </button>
                       );
                     })}

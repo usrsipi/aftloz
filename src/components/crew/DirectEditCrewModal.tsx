@@ -39,6 +39,7 @@ export function DirectEditCrewModal({
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [crewName, setCrewName] = useState(crew.crew_name);
+  const [crewTag, setCrewTag] = useState(crew.crew_tag ?? '');
   const [crewLocation, setCrewLocation] = useState(crew.crew_location ?? '');
   const [crewType, setCrewType] = useState<CrewType>(crew.crew_type ?? 'both');
   const [description, setDescription] = useState(crew.description ?? '');
@@ -50,6 +51,7 @@ export function DirectEditCrewModal({
 
   useEffect(() => {
     setCrewName(crew.crew_name);
+    setCrewTag(crew.crew_tag ?? '');
     setCrewLocation(crew.crew_location ?? '');
     setCrewType(crew.crew_type ?? 'both');
     setDescription(crew.description ?? '');
@@ -102,6 +104,7 @@ export function DirectEditCrewModal({
 
     const parsed = crewRequestSchema.safeParse({
       crewName,
+      crewTag,
       crewLocation,
       crewType,
       description,
@@ -135,6 +138,7 @@ export function DirectEditCrewModal({
       const updated = await crewService.updateCrewDirect({
         crewId: crew.id,
         crewName: parsed.data.crewName,
+        crewTag: parsed.data.crewTag,
         crewLocation: parsed.data.crewLocation,
         crewType: parsed.data.crewType,
         description: parsed.data.description,
@@ -168,7 +172,7 @@ export function DirectEditCrewModal({
       aria-modal="true"
       aria-labelledby="direct-edit-crew-title"
     >
-      <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#C9B086]/45 bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6 dark:bg-[var(--aftloz-surface)]">
+      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-[#C9B086]/45 bg-white p-4 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-5 dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9B086]/15 text-[#C9B086]">
@@ -191,15 +195,15 @@ export function DirectEditCrewModal({
             onClick={onClose}
             disabled={saving}
             aria-label="Close modal"
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
               <label
                 htmlFor="direct-crew-name"
                 className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
@@ -214,29 +218,50 @@ export function DirectEditCrewModal({
                 disabled={saving}
                 value={crewName}
                 onChange={(e) => setCrewName(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
               />
             </div>
 
             <div>
               <label
-                htmlFor="direct-crew-location"
+                htmlFor="direct-crew-tag"
                 className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
               >
-                Location{' '}
-                <span className="font-normal text-zinc-400">(Optional)</span>
+                Tag <span className="font-normal text-zinc-400">(2-5)</span>
               </label>
               <input
-                id="direct-crew-location"
+                id="direct-crew-tag"
                 type="text"
-                maxLength={80}
+                maxLength={5}
                 disabled={saving}
-                value={crewLocation}
-                onChange={(e) => setCrewLocation(e.target.value)}
-                placeholder="City or area"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+                value={crewTag}
+                onChange={(e) =>
+                  setCrewTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                }
+                placeholder="AFT"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-sm uppercase tracking-wider text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
               />
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="direct-crew-location"
+              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              Location{' '}
+              <span className="font-normal text-zinc-400">(Optional)</span>
+            </label>
+            <input
+              id="direct-crew-location"
+              type="text"
+              maxLength={80}
+              disabled={saving}
+              value={crewLocation}
+              onChange={(e) => setCrewLocation(e.target.value)}
+              placeholder="City or area"
+              className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100"
+            />
           </div>
 
           <div>

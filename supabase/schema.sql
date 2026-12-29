@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS public.crew_requests (
   requester_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   requester_provider text NOT NULL DEFAULT 'google' CHECK (requester_provider IN ('discord', 'google')),
   crew_name text NOT NULL,
+  crew_tag text,
   crew_location text DEFAULT '',
   crew_type text NOT NULL DEFAULT 'both' CHECK (crew_type IN ('bass', 'siren', 'both')),
   description text NOT NULL DEFAULT '',
@@ -396,6 +397,10 @@ CREATE TABLE IF NOT EXISTS public.trade_rooms (
   counter_disputed_by_provider text CHECK (counter_disputed_by_provider IS NULL OR counter_disputed_by_provider IN ('discord', 'google')),
   counter_dispute_reason text,
   counter_disputed_at timestamptz,
+  dispute_cleared_at timestamptz,
+  room_name text,
+  owner_last_seen_at timestamptz,
+  requester_last_seen_at timestamptz,
   completed_at timestamptz,
   expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -413,7 +418,7 @@ CREATE TABLE IF NOT EXISTS public.trade_room_offers (
   title text NOT NULL,
   media_url text NOT NULL,
   cloudinary_public_id text,
-  media_type text NOT NULL DEFAULT 'audio' CHECK (media_type IN ('audio', 'video')),
+  media_type text NOT NULL DEFAULT 'audio' CHECK (media_type IN ('audio', 'video', 'youtube', 'youtube_music', 'tiktok', 'link')),
   duration_seconds numeric(10, 2),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
   created_at timestamptz NOT NULL DEFAULT now()
@@ -1432,7 +1437,8 @@ BEGIN
         counter_dispute_reason = NULL,
         counter_disputed_at = NULL,
         owner_verify_confirm = false,
-        requester_verify_confirm = false
+        requester_verify_confirm = false,
+        dispute_cleared_at = now()
     WHERE id = p_room_id
     RETURNING * INTO v_room;
   END IF;
@@ -2193,6 +2199,29 @@ ALTER TABLE public.profiles
 
 ALTER TABLE public.tracks
   ADD COLUMN IF NOT EXISTS plays_count bigint NOT NULL DEFAULT 0;
+
+ALTER TABLE public.crew_requests
+  ADD COLUMN IF NOT EXISTS crew_tag text;
+
+ALTER TABLE public.trade_rooms
+  ADD COLUMN IF NOT EXISTS dispute_cleared_at timestamptz,
+  ADD COLUMN IF NOT EXISTS room_name text,
+  ADD COLUMN IF NOT EXISTS owner_last_seen_at timestamptz,
+  ADD COLUMN IF NOT EXISTS requester_last_seen_at timestamptz;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'trade_room_offers'
+  ) THEN
+    ALTER TABLE public.trade_room_offers
+      DROP CONSTRAINT IF EXISTS trade_room_offers_media_type_check;
+    ALTER TABLE public.trade_room_offers
+      ADD CONSTRAINT trade_room_offers_media_type_check
+      CHECK (media_type IN ('audio', 'video', 'youtube', 'youtube_music', 'tiktok', 'link'));
+  END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.increment_track_plays(p_track_id uuid)
 RETURNS bigint

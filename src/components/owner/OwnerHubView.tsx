@@ -163,7 +163,12 @@ export function OwnerHubView({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [flagRoomId, setFlagRoomId] = useState<string | null>(null);
   const [flagSide, setFlagSide] = useState<'owner' | 'requester'>('requester');
+  const [flagModMode, setFlagModMode] = useState<
+    'warning' | 'timeout' | 'temp_ban' | 'perm_ban'
+  >('temp_ban');
   const [flagPresetIdx, setFlagPresetIdx] = useState<number>(1);
+  const [flagCustomAmount, setFlagCustomAmount] = useState<string>('7');
+  const [flagCustomUnit, setFlagCustomUnit] = useState<ModerationDurationUnit>('days');
   const [flagReason, setFlagReason] = useState('Verify Vault scam / fake file upload');
   const [selectedCrewIds, setSelectedCrewIds] = useState<Set<string>>(() => new Set());
   const [deletingIds, setDeletingIds] = useState(false);
@@ -175,6 +180,7 @@ export function OwnerHubView({
 
   const [createCrewOpen, setCreateCrewOpen] = useState(false);
   const [directCrewName, setDirectCrewName] = useState('');
+  const [directCrewTag, setDirectCrewTag] = useState('');
   const [directCrewType, setDirectCrewType] = useState<CrewType>('both');
   const [directCrewLocation, setDirectCrewLocation] = useState('');
   const [directCrewDesc, setDirectCrewDesc] = useState('');
@@ -657,6 +663,7 @@ export function OwnerHubView({
 
     const parsed = crewRequestSchema.safeParse({
       crewName: directCrewName,
+      crewTag: directCrewTag,
       crewLocation: directCrewLocation,
       crewType: directCrewType,
       description: directCrewDesc,
@@ -686,6 +693,7 @@ export function OwnerHubView({
         userId,
         provider,
         crewName: parsed.data.crewName,
+        crewTag: parsed.data.crewTag,
         crewLocation: parsed.data.crewLocation,
         crewType: parsed.data.crewType,
         description: parsed.data.description,
@@ -711,6 +719,7 @@ export function OwnerHubView({
       ]);
 
       setDirectCrewName('');
+      setDirectCrewTag('');
       setDirectCrewLocation('');
       setDirectCrewType('both');
       setDirectCrewDesc('');
@@ -896,7 +905,12 @@ export function OwnerHubView({
     setDisputedRooms((curr) => curr.filter((r) => r.id !== room.id));
     try {
       if (action === 'flag_scammer' && targetUserId && targetProvider) {
-        const preset = BAN_PRESETS[flagPresetIdx] ?? BAN_PRESETS[1];
+        const parsedAmount = Number(flagCustomAmount);
+        const amount =
+          Number.isFinite(parsedAmount) && parsedAmount >= 1
+            ? Math.round(parsedAmount)
+            : (BAN_PRESETS[flagPresetIdx]?.amount ?? 7);
+        const unit = flagCustomUnit;
         await Promise.all([
           tradeService.ownerResolveTradeDispute({
             room,
@@ -907,13 +921,23 @@ export function OwnerHubView({
           authService.applyModerationAction({
             targetUserId,
             targetProvider,
-            mode: 'temp_ban',
-            amount: preset.amount,
-            unit: preset.unit,
+            mode: flagModMode,
+            amount,
+            unit,
             reason: flagReason,
+            actorId: userId,
+            actorProvider: provider,
           }),
         ]);
-        showSuccess('Scammer flagged, trade cancelled, and user banned');
+        const modeDoneLabel =
+          flagModMode === 'warning'
+            ? 'Official warning sent & disputed trade cancelled'
+            : flagModMode === 'timeout'
+              ? 'User muted & disputed trade cancelled'
+              : flagModMode === 'perm_ban'
+                ? 'User permanently banned & trade cancelled'
+                : 'Scammer flagged, trade cancelled, and user banned';
+        showSuccess(modeDoneLabel);
       } else {
         await tradeService.ownerResolveTradeDispute({
           room,
@@ -1310,7 +1334,7 @@ export function OwnerHubView({
 
             {createCrewOpen ? (
               <form onSubmit={handleCreateDirectCrew} className="mt-4 space-y-3 border-t border-zinc-200/80 pt-4 dark:border-white/[0.07]">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label
                       htmlFor="owner-direct-crew-name"
@@ -1327,6 +1351,26 @@ export function OwnerHubView({
                       onChange={(e) => setDirectCrewName(e.target.value)}
                       placeholder="e.g. Volcanic Bass Crew"
                       className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="owner-direct-crew-tag"
+                      className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+                    >
+                      Crew Tag (2-5 chars)
+                    </label>
+                    <input
+                      id="owner-direct-crew-tag"
+                      type="text"
+                      maxLength={5}
+                      value={directCrewTag}
+                      onChange={(e) =>
+                        setDirectCrewTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                      }
+                      placeholder="AFT"
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs uppercase tracking-wider text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-white"
                     />
                   </div>
 
@@ -2813,12 +2857,12 @@ export function OwnerHubView({
                         </div>
                       </div>
 
-                      {/* Scammer Ban Drawer (if toggled) */}
+                      {/* Scammer Moderation & Ban Drawer (if toggled) */}
                       {isFlagging ? (
-                        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 space-y-3">
+                        <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
                           <div className="flex items-center justify-between">
                             <span className="font-display text-xs font-extrabold text-red-600 dark:text-red-300">
-                              Flag &amp; Ban Scammer Participant
+                              Moderate Scammer Participant
                             </span>
                             <button
                               type="button"
@@ -2832,7 +2876,7 @@ export function OwnerHubView({
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                               <label className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
-                                Choose Scammer to Ban
+                                Reported Participant
                               </label>
                               <select
                                 value={flagSide}
@@ -2840,35 +2884,96 @@ export function OwnerHubView({
                                 className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
                               >
                                 <option value="owner">
-                                  {getDisplayName(room.ownerProfile)} (Owner)
+                                  {getDisplayName(room.ownerProfile)} (Room Owner)
                                 </option>
                                 <option value="requester">
-                                  {getDisplayName(room.requesterProfile)} (Partner)
+                                  {getDisplayName(room.requesterProfile)} (Trade Partner)
                                 </option>
                               </select>
                             </div>
 
                             <div>
                               <label className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
-                                Ban Duration
+                                Action Type
                               </label>
-                              <select
-                                value={flagPresetIdx}
-                                onChange={(e) => setFlagPresetIdx(Number(e.target.value))}
-                                className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
-                              >
-                                {BAN_PRESETS.map((p, idx) => (
-                                  <option key={p.label} value={idx}>
-                                    {p.label}
-                                  </option>
+                              <div className="mt-1 grid grid-cols-4 gap-1">
+                                {(
+                                  [
+                                    {id: 'warning', label: 'Warn'},
+                                    {id: 'timeout', label: 'Mute'},
+                                    {id: 'temp_ban', label: 'Temp'},
+                                    {id: 'perm_ban', label: 'Perm'},
+                                  ] as const
+                                ).map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setFlagModMode(opt.id)}
+                                    className={`min-h-[34px] rounded-lg border px-1.5 text-[11px] font-bold transition-colors ${
+                                      flagModMode === opt.id
+                                        ? 'border-red-500 bg-red-600 text-white'
+                                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-zinc-300'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
                                 ))}
-                              </select>
+                              </div>
                             </div>
                           </div>
 
+                          {flagModMode === 'timeout' || flagModMode === 'temp_ban' ? (
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {BAN_PRESETS.map((p, idx) => (
+                                  <button
+                                    key={p.label}
+                                    type="button"
+                                    onClick={() => {
+                                      setFlagPresetIdx(idx);
+                                      setFlagCustomAmount(String(p.amount));
+                                      setFlagCustomUnit(p.unit);
+                                    }}
+                                    className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                                      Number(flagCustomAmount) === p.amount &&
+                                      flagCustomUnit === p.unit
+                                        ? 'border-red-500/70 bg-red-500/20 text-red-700 dark:text-red-200'
+                                        : 'border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-zinc-300'
+                                    }`}
+                                  >
+                                    {p.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={999}
+                                  value={flagCustomAmount}
+                                  onChange={(e) => setFlagCustomAmount(e.target.value)}
+                                  className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
+                                />
+                                <select
+                                  value={flagCustomUnit}
+                                  onChange={(e) =>
+                                    setFlagCustomUnit(e.target.value as ModerationDurationUnit)
+                                  }
+                                  className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-[var(--aftloz-surface)] dark:text-white"
+                                >
+                                  <option value="minutes">Minutes</option>
+                                  <option value="hours">Hours</option>
+                                  <option value="days">Days</option>
+                                  <option value="months">Months</option>
+                                  <option value="years">Years</option>
+                                </select>
+                              </div>
+                            </div>
+                          ) : null}
+
                           <div>
                             <label className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
-                              Ban Reason / Violation Note
+                              Reason / Violation Note
                             </label>
                             <input
                               type="text"
@@ -2890,18 +2995,36 @@ export function OwnerHubView({
                               type="button"
                               disabled={busy}
                               onClick={() => {
-                                const targetProf = flagSide === 'owner' ? room.ownerProfile : room.requesterProfile;
+                                const targetProf =
+                                  flagSide === 'owner' ? room.ownerProfile : room.requesterProfile;
                                 if (!targetProf) return;
                                 if (targetProf.is_owner) {
-                                  showError('Cannot ban site owner profile.');
+                                  showError('Cannot moderate site owner profile.');
                                   return;
                                 }
-                                void handleResolveDispute(room, 'flag_scammer', targetProf.id, targetProf.provider as AuthProviderType);
+                                void handleResolveDispute(
+                                  room,
+                                  'flag_scammer',
+                                  targetProf.id,
+                                  targetProf.provider as AuthProviderType,
+                                );
                               }}
                               className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                             >
-                              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
-                              <span>Confirm Scammer Ban &amp; Cancel Trade</span>
+                              {busy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Ban className="h-3.5 w-3.5" />
+                              )}
+                              <span>
+                                {flagModMode === 'warning'
+                                  ? 'Send Warning & Cancel Trade'
+                                  : flagModMode === 'timeout'
+                                    ? 'Mute User & Cancel Trade'
+                                    : flagModMode === 'perm_ban'
+                                      ? 'Confirm Perm Ban & Cancel Trade'
+                                      : 'Confirm Scammer Ban & Cancel Trade'}
+                              </span>
                             </button>
                           </div>
                         </div>
@@ -2912,7 +3035,18 @@ export function OwnerHubView({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setFlagRoomId(room.id)}
+                          onClick={() => {
+                            const reporterId = room.disputed_by_id ?? room.verify_reported_by;
+                            const reportedSide: 'owner' | 'requester' =
+                              reporterId && reporterId === room.owner_id ? 'requester' : 'owner';
+                            setFlagSide(reportedSide);
+                            setFlagModMode('temp_ban');
+                            setFlagPresetIdx(1);
+                            setFlagCustomAmount('7');
+                            setFlagCustomUnit('days');
+                            setFlagReason('Verify Vault scam / fake file upload');
+                            setFlagRoomId(room.id);
+                          }}
                           className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-500/50 bg-red-500/10 px-3 text-xs font-bold text-red-600 hover:bg-red-500/20 dark:text-red-300 disabled:opacity-50"
                         >
                           <Ban className="h-3.5 w-3.5" />

@@ -29,6 +29,7 @@ interface CrewEditRequestModalProps {
 
 const EDIT_FIELD_OPTIONS: ReadonlyArray<{value: CrewEditField; label: string}> = [
   {value: 'crew_name', label: 'Crew Name'},
+  {value: 'crew_tag', label: 'Crew Tag'},
   {value: 'crew_logo', label: 'Crew Logo'},
   {value: 'crew_type', label: 'Crew Type'},
   {value: 'crew_location', label: 'Location'},
@@ -85,6 +86,8 @@ export function CrewEditRequestModal({
     setFormError(null);
     if (field === 'crew_name') {
       setProposedValue(crew.crew_name);
+    } else if (field === 'crew_tag') {
+      setProposedValue(crew.crew_tag ?? '');
     } else if (field === 'crew_location') {
       setProposedValue(crew.crew_location ?? '');
     } else if (field === 'description') {
@@ -211,7 +214,7 @@ export function CrewEditRequestModal({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl sm:p-6 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl sm:p-5 dark:border-[#1f2432] dark:bg-[var(--aftloz-surface)]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             {currentLogoSrc ? (
@@ -245,7 +248,7 @@ export function CrewEditRequestModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           <div>
             <span className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
               What needs editing? <span className="text-[#B87A70]">*</span>
@@ -381,15 +384,27 @@ export function CrewEditRequestModal({
                 <input
                   id="crew-edit-proposed-value"
                   type="text"
-                  maxLength={80}
+                  maxLength={editField === 'crew_tag' ? 5 : 80}
                   required
                   disabled={submitting}
                   value={proposedValue}
-                  onChange={(e) => setProposedValue(e.target.value)}
-                  placeholder={
-                    editField === 'crew_name' ? 'Updated crew name' : 'Updated location'
+                  onChange={(e) =>
+                    setProposedValue(
+                      editField === 'crew_tag'
+                        ? e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+                        : e.target.value,
+                    )
                   }
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
+                  placeholder={
+                    editField === 'crew_name'
+                      ? 'Updated crew name'
+                      : editField === 'crew_tag'
+                        ? '2-5 uppercase chars (e.g. AFT)'
+                        : 'Updated location'
+                  }
+                  className={`mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-zinc-800 dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa] ${
+                    editField === 'crew_tag' ? 'font-mono uppercase tracking-wider' : ''
+                  }`}
                 />
               )}
             </div>

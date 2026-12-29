@@ -597,6 +597,15 @@ export function TrackCard({
     );
   }
 
+  const platformCardClass =
+    track.media_type === 'youtube'
+      ? 'border-red-500/20 bg-red-500/[0.02] hover:border-red-500/35 dark:border-red-400/20 dark:bg-red-500/[0.025] dark:hover:border-red-400/35'
+      : track.media_type === 'spotify'
+        ? 'border-emerald-500/20 bg-emerald-500/[0.02] hover:border-emerald-500/35 dark:border-emerald-400/20 dark:bg-emerald-500/[0.025] dark:hover:border-emerald-400/35'
+        : track.media_type === 'tiktok'
+          ? 'border-[#25F4EE]/25 bg-gradient-to-br from-[#25F4EE]/[0.03] via-transparent to-[#FE2C55]/[0.03] shadow-[inset_0_0_0_1px_rgba(254,44,85,0.1)] hover:border-[#25F4EE]/40 dark:border-[#25F4EE]/22 dark:hover:border-[#25F4EE]/40'
+          : 'border-zinc-200/75 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.14]';
+
   return (
     <motion.article
       id={`track-${track.id}`}
@@ -611,7 +620,7 @@ export function TrackCard({
           ? 'border-[var(--aftloz-accent)] ring-1 ring-[var(--aftloz-accent)]/30'
           : isPlayingHere
             ? 'border-[var(--aftloz-accent-border)]'
-            : 'border-zinc-200/75 hover:border-zinc-300 dark:border-white/[0.06] dark:hover:border-white/[0.14]'
+            : platformCardClass
       }`}
     >
       <div className="min-w-0">
@@ -795,15 +804,26 @@ export function TrackCard({
 
         {/* Cover Artwork + Title & Notes (fixed compact height for uniform row alignment) */}
         <div className="mt-3 flex min-h-[44px] min-w-0 items-center gap-2.5">
-          {(safeCoverUrl || track.cover_theme) && !isEmbedMediaType(track.media_type) ? (
+          {safeCoverUrl || track.cover_theme || isEmbedMediaType(track.media_type) ? (
             <div
               className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-colors ${
                 isPlayingHere
                   ? 'border-[var(--aftloz-accent)]'
-                  : 'border-zinc-200/70 dark:border-white/[0.08]'
+                  : safeCoverUrl
+                    ? 'border-zinc-200/70 dark:border-white/[0.08]'
+                    : track.media_type === 'youtube'
+                      ? 'border-red-500/25 bg-red-500/12 text-[#E06C62]'
+                      : track.media_type === 'spotify'
+                        ? 'border-emerald-500/25 bg-emerald-500/12 text-[#64B883]'
+                        : track.media_type === 'tiktok'
+                          ? 'border-[#25F4EE]/30 bg-gradient-to-br from-[#25F4EE]/15 via-zinc-900 to-[#FE2C55]/15 text-white'
+                          : 'border-zinc-200/70 dark:border-white/[0.08]'
               }`}
               style={{
-                background: safeCoverUrl ? undefined : coverThemeMeta.gradient,
+                background:
+                  safeCoverUrl || isEmbedMediaType(track.media_type)
+                    ? undefined
+                    : coverThemeMeta.gradient,
               }}
             >
               {safeCoverUrl ? (
@@ -813,6 +833,12 @@ export function TrackCard({
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
+              ) : track.media_type === 'youtube' ? (
+                <YouTubeBrandIcon className="h-5 w-5" />
+              ) : track.media_type === 'spotify' ? (
+                <SpotifyBrandIcon className="h-5 w-5" />
+              ) : track.media_type === 'tiktok' ? (
+                <TikTokLogoIcon className="h-5 w-5" />
               ) : track.media_type === 'video' ? (
                 <Film className="h-4.5 w-4.5" style={{color: coverThemeMeta.accentText}} />
               ) : (

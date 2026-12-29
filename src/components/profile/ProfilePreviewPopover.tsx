@@ -385,9 +385,16 @@ export function ProfilePreviewPopover() {
                 />
               ) : null}
               {resolvedProfile.crew ? (
-                <span className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold text-[var(--aftloz-accent)]">
+                <span
+                  title={`Crew: ${resolvedProfile.crew.crew_name}`}
+                  className="aftloz-accent-soft inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold text-[var(--aftloz-accent)]"
+                >
                   <Users className="h-2.5 w-2.5" aria-hidden="true" />
-                  <span>{resolvedProfile.crew.crew_name}</span>
+                  {resolvedProfile.crew.crew_tag ? (
+                    <span className="font-mono tracking-wider">[{resolvedProfile.crew.crew_tag}]</span>
+                  ) : (
+                    <span>{resolvedProfile.crew.crew_name}</span>
+                  )}
                 </span>
               ) : null}
             </div>

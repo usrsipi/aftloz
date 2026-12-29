@@ -1,4 +1,4 @@
-import {AlertCircle, Pause, Play} from 'lucide-react';
+import {AlertCircle, Pause, Play, ZoomIn, ZoomOut} from 'lucide-react';
 import {motion} from 'motion/react';
 import {
   useEffect,
@@ -132,6 +132,11 @@ export function WaveformPlayer({
   }, [dbPeaks, cachedOrDecodedPeaks, trackId]);
 
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<1 | 2 | 3 | 4>(1);
+
+  useEffect(() => {
+    setZoom(1);
+  }, [trackId]);
 
   const effectiveDuration =
     isActive && globalDuration > 0
@@ -405,7 +410,8 @@ export function WaveformPlayer({
       onPointerCancel={() => {
         isScrubbingRef.current = false;
       }}
-      className={`group/wf relative w-full select-none ${
+      style={zoom > 1 ? {width: `${zoom * 100}%`, minWidth: '100%'} : undefined}
+      className={`group/wf relative select-none ${zoom === 1 ? 'w-full' : ''} ${
         isCompact ? 'h-7' : 'h-11'
       } ${effectiveDuration > 0 ? 'cursor-pointer touch-none' : 'cursor-default'}`}
     >
@@ -518,15 +524,40 @@ export function WaveformPlayer({
           )}
         </motion.button>
 
-        <div className="min-w-0 flex-1">{waveformNode}</div>
+        <div className="min-w-0 flex-1 overflow-x-auto pb-0.5">{waveformNode}</div>
 
-        <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+        <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
           {isPlaying ? <EqualizerBars playing className="shrink-0" /> : null}
           <span ref={clockRef} className="text-zinc-800 dark:text-zinc-200">
             {formatAudioTime(currentTime)}
           </span>
           <span>/</span>
           <span>{formatAudioTime(effectiveDuration)}</span>
+          <div className="ml-0.5 flex items-center rounded-lg border border-zinc-200/80 bg-zinc-50 p-0.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
+            <button
+              type="button"
+              disabled={zoom <= 1}
+              onClick={() => setZoom((z) => (Math.max(1, z - 1) as 1 | 2 | 3 | 4))}
+              title="Zoom out waveform"
+              aria-label="Zoom out waveform"
+              className="flex h-5 w-5 items-center justify-center rounded text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 disabled:opacity-35 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+            >
+              <ZoomOut className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <span className="px-1 text-[9.5px] font-bold text-zinc-600 dark:text-zinc-300">
+              {zoom}x
+            </span>
+            <button
+              type="button"
+              disabled={zoom >= 4}
+              onClick={() => setZoom((z) => (Math.min(4, z + 1) as 1 | 2 | 3 | 4))}
+              title="Zoom in waveform"
+              aria-label="Zoom in waveform"
+              className="flex h-5 w-5 items-center justify-center rounded text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 disabled:opacity-35 dark:text-zinc-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+            >
+              <ZoomIn className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 

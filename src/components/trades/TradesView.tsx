@@ -133,6 +133,10 @@ export function TradesView({
   const [confirmDeleteHistoryId, setConfirmDeleteHistoryId] = useState<string | null>(
     null,
   );
+  const [enterRoomPrompt, setEnterRoomPrompt] = useState<{
+    roomId: string;
+    partnerName: string;
+  } | null>(null);
 
   // Two-sided Want List form state
   const [showBountyForm, setShowBountyForm] = useState(false);
@@ -415,9 +419,12 @@ export function TradesView({
         ),
       );
       if (status === 'accepted' && result.roomId) {
-        showSuccess('Trade opened!', 'Entering the trade room now.');
-        await loadTrades(true);
-        await handleOpenRoomById(result.roomId);
+        showSuccess('Trade accepted!', 'Choose whether to enter the trading room now.');
+        void loadTrades(true);
+        setEnterRoomPrompt({
+          roomId: result.roomId,
+          partnerName: getDisplayName(offer.senderProfile),
+        });
       } else {
         showSuccess('Trade request declined');
       }
@@ -784,6 +791,18 @@ export function TradesView({
       room.targetBounty?.looking_for ??
       'Demo';
 
+    const customRoomName = room.room_name?.trim() || null;
+    const partnerLastSeenAt = isOtherTrade
+      ? null
+      : amRequester
+        ? room.owner_last_seen_at ?? null
+        : room.requester_last_seen_at ?? null;
+    const isPartnerOnline = Boolean(
+      partnerLastSeenAt &&
+        room.status === 'active' &&
+        Date.now() - new Date(partnerLastSeenAt).getTime() < 2 * 60 * 1000,
+    );
+
     return (
       <motion.article
         key={room.id}
@@ -805,10 +824,19 @@ export function TradesView({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate text-sm font-extrabold text-zinc-900 dark:text-white">
-                {isOtherTrade
-                  ? `${getDisplayName(room.requesterProfile)} ↔ ${getDisplayName(room.ownerProfile)}`
-                  : getDisplayName(partner)}
+                {customRoomName
+                  ? customRoomName
+                  : isOtherTrade
+                    ? `${getDisplayName(room.requesterProfile)} ↔ ${getDisplayName(room.ownerProfile)}`
+                    : getDisplayName(partner)}
               </span>
+              {customRoomName ? (
+                <span className="truncate text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                  ({isOtherTrade
+                    ? `${getDisplayName(room.requesterProfile)} ↔ ${getDisplayName(room.ownerProfile)}`
+                    : getDisplayName(partner)})
+                </span>
+              ) : null}
               <span
                 className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                   stage === 'revealed' || room.status === 'completed'
@@ -842,9 +870,22 @@ export function TradesView({
             <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-300">
               Demo: <span className="font-bold">{demoTitle}</span>
             </p>
-            <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-              Opened {formatRelativeTime(room.created_at)}
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-zinc-400">
+              <span>Opened {formatRelativeTime(room.created_at)}</span>
+              {room.status === 'active' && partnerLastSeenAt ? (
+                <span
+                  className={
+                    isPartnerOnline
+                      ? 'font-semibold text-[#5F7C6A] dark:text-[#A9C2B2]'
+                      : 'text-zinc-400'
+                  }
+                >
+                  {isPartnerOnline
+                    ? '● In room'
+                    : `Last in room ${formatRelativeTime(partnerLastSeenAt)}`}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -1651,7 +1692,7 @@ export function TradesView({
                         maxLength={160}
                         value={lookingFor}
                         onChange={(e) => setLookingFor(e.target.value)}
-                        placeholder="e.g. 2014 Deck snare or heavy 808 stem..."
+                        placeholder="Describe the sound, stem, or pack you need"
                         className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
                       />
 
@@ -1697,12 +1738,20 @@ export function TradesView({
                       </label>
                       <input
                         type="text"
+                        maxLength={100}
+                        value={offeringTitle}
+                        onChange={(e) => setOfferingTitle(e.target.value)}
+                        placeholder="Optional track or offer title"
+                        className="min-h-[38px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
+                      />
+                      <input
+                        type="text"
                         required
                         minLength={2}
                         maxLength={160}
                         value={offeringSummary}
                         onChange={(e) => setOfferingSummary(e.target.value)}
-                        placeholder="e.g. Custom siren pack or unreleased ID..."
+                        placeholder="Describe what you'll swap in return"
                         className="min-h-[40px] w-full rounded-xl border border-zinc-200/80 bg-white px-3 text-xs text-zinc-900 focus:border-[var(--aftloz-accent)] focus:outline-none dark:border-white/[0.08] dark:bg-[var(--aftloz-surface)] dark:text-white"
                       />
 
@@ -1840,6 +1889,65 @@ export function TradesView({
                   </div>
                 </form>
               )}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {enterRoomPrompt ? (
+          <motion.div
+            initial={{opacity: 0}}
+            animate={{opacity: 1}}
+            exit={{opacity: 0}}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="enter-trade-room-prompt-title"
+          >
+            <motion.div
+              initial={{opacity: 0, scale: 0.96, y: 8}}
+              animate={{opacity: 1, scale: 1, y: 0}}
+              exit={{opacity: 0, scale: 0.97, y: 6}}
+              className="aftloz-card w-full max-w-sm rounded-2xl border border-zinc-200/80 p-5 shadow-2xl dark:border-white/[0.1]"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="aftloz-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
+                  <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="enter-trade-room-prompt-title"
+                    className="font-display text-base font-extrabold text-zinc-900 dark:text-white"
+                  >
+                    Enter trading room now?
+                  </h2>
+                  <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    Trade opened with {enterRoomPrompt.partnerName}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEnterRoomPrompt(null)}
+                  className="min-h-[38px] rounded-xl border border-zinc-200/80 px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-100 dark:border-white/[0.08] dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+                >
+                  No, Stay Here
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const roomId = enterRoomPrompt.roomId;
+                    setEnterRoomPrompt(null);
+                    void handleOpenRoomById(roomId);
+                  }}
+                  className="aftloz-accent-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold hover:brightness-110"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Yes, Enter Room</span>
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         ) : null}

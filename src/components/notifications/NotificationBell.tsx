@@ -600,6 +600,9 @@ export function NotificationBell({
   const [acceptedNotifIds, setAcceptedNotifIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const [dismissedTradeNotifIds, setDismissedTradeNotifIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -1270,6 +1273,10 @@ export function NotificationBell({
                     n.type === 'comment' ||
                     n.type === 'reply');
                 const isTradePreview = isBellTradePreviewNotification(n);
+                const isTradeAcceptedAction =
+                  n.type === 'trade_accepted' &&
+                  Boolean(n.metadata?.tradeRoomId) &&
+                  !dismissedTradeNotifIds.has(n.id);
                 const isFriendReq =
                   n.type === 'friend_request' && Boolean(n.friendship_id);
                 const busy = busyId === n.id;
@@ -1375,6 +1382,33 @@ export function NotificationBell({
                       <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400 dark:text-[#a1a1aa]">
                         {formatRelativeTime(n.created_at)}
                       </p>
+
+                      {isTradeAcceptedAction ? (
+                        <div className="mt-2 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleItemClick(n);
+                            }}
+                            className="aftloz-accent-bg inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold hover:brightness-110"
+                          >
+                            <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                            <span>Enter Room</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDismissedTradeNotifIds((prev) => new Set(prev).add(n.id));
+                              if (!n.is_read) void onMarkRead(n.id);
+                            }}
+                            className="inline-flex min-h-[30px] items-center rounded-lg border border-zinc-200 px-2.5 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          >
+                            Later
+                          </button>
+                        </div>
+                      ) : null}
 
                       {isFriendReq ? (
                         <div className="mt-2 flex items-center gap-2">

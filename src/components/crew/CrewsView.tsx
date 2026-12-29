@@ -108,6 +108,7 @@ export function CrewsView({
 
   // Request form state (Image logo only, optional location)
   const [crewName, setCrewName] = useState('');
+  const [crewTag, setCrewTag] = useState('');
   const [crewLocation, setCrewLocation] = useState('');
   const [crewType, setCrewType] = useState<CrewType>('both');
   const [description, setDescription] = useState('');
@@ -257,6 +258,7 @@ export function CrewsView({
 
   const resetForm = () => {
     setCrewName('');
+    setCrewTag('');
     setCrewLocation('');
     setCrewType('both');
     setDescription('');
@@ -283,6 +285,7 @@ export function CrewsView({
 
     const parsed = crewRequestSchema.safeParse({
       crewName,
+      crewTag,
       crewLocation,
       crewType,
       description,
@@ -328,6 +331,7 @@ export function CrewsView({
         userId,
         provider,
         crewName: parsed.data.crewName,
+        crewTag: parsed.data.crewTag,
         crewLocation: parsed.data.crewLocation,
         crewType: parsed.data.crewType,
         description: parsed.data.description,
@@ -707,6 +711,11 @@ export function CrewsView({
                             <h2 className="truncate font-display text-sm font-extrabold text-zinc-900 dark:text-white">
                               {crew.crew_name}
                             </h2>
+                            {crew.crew_tag ? (
+                              <span className="rounded border border-zinc-200/80 bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-zinc-200">
+                                [{crew.crew_tag}]
+                              </span>
+                            ) : null}
                             <span
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getCrewTypeBadgeClass(
                                 crew.crew_type,
@@ -841,6 +850,11 @@ export function CrewsView({
                             <h2 className="truncate font-display text-lg font-bold tracking-tight text-zinc-900 dark:text-white">
                               {crew.crew_name}
                             </h2>
+                            {crew.crew_tag ? (
+                              <span className="rounded-md border border-zinc-200/80 bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-zinc-700 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-zinc-200">
+                                [{crew.crew_tag}]
+                              </span>
+                            ) : null}
                             <span
                               className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${getCrewTypeBadgeClass(
                                 crew.crew_type,
@@ -1114,7 +1128,7 @@ export function CrewsView({
               </p>
             </div>
 
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:grid-cols-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -1137,6 +1151,28 @@ export function CrewsView({
                   onChange={(e) => setCrewName(e.target.value)}
                   placeholder="Crew name"
                   className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="crew-tag-input"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  Crew Tag{' '}
+                  <span className="font-normal text-zinc-400">(Optional, 2-5)</span>
+                </label>
+                <input
+                  id="crew-tag-input"
+                  type="text"
+                  maxLength={5}
+                  disabled={submitting}
+                  value={crewTag}
+                  onChange={(e) =>
+                    setCrewTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                  }
+                  placeholder="AFT"
+                  className="mt-1.5 min-h-[42px] w-full rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 font-mono text-sm uppercase tracking-wider text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--aftloz-accent)] focus:outline-none disabled:opacity-60 dark:border-white/[0.08] dark:bg-[var(--aftloz-bg)] dark:text-zinc-100 dark:placeholder:text-[#a1a1aa]"
                 />
               </div>
 

@@ -726,9 +726,13 @@ export function TradezPage({
     const unsubCrews = crewService.subscribeToCrewRequests(() => {
       void refreshOwnerPendingCounts();
     });
+    const unsubDisputes = tradeService.subscribeToTradeDisputesRealtime(() => {
+      void refreshOwnerPendingCounts();
+    });
     return () => {
       unsubGenres();
       unsubCrews();
+      unsubDisputes();
     };
   }, [profile?.is_owner, refreshOwnerPendingCounts]);
 

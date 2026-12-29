@@ -462,12 +462,24 @@ export const dmMessageSchema = createBodyOrMediaSchema(
   'Message cannot exceed 1000 characters.',
 );
 
+export const crewTagSchema = z
+  .string()
+  .trim()
+  .transform((val) => val.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+  .refine(
+    (val) => val.length === 0 || (val.length >= 2 && val.length <= 5),
+    'Crew tag must be 2–5 letters or numbers.',
+  );
+
 export const crewRequestSchema = z.object({
   crewName: z
     .string()
     .trim()
     .min(2, 'Crew name must be at least 2 characters.')
     .max(80, 'Crew name cannot exceed 80 characters.'),
+  crewTag: crewTagSchema
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : '')),
   crewLocation: z
     .string()
     .trim()
@@ -486,6 +498,7 @@ export const crewRequestSchema = z.object({
 export const crewEditRequestSchema = z.object({
   editField: z.enum([
     'crew_name',
+    'crew_tag',
     'crew_logo',
     'crew_type',
     'crew_location',
@@ -546,9 +559,9 @@ export const siteRequestSchema = z.object({
 });
 
 export const moderationActionSchema = z.object({
-  mode: z.enum(['timeout', 'temp_ban']),
-  amount: z.coerce.number().int().min(1, 'Enter a positive duration.').max(9999),
-  unit: z.enum(['seconds', 'minutes', 'hours', 'days', 'months', 'years']),
+  mode: z.enum(['warning', 'timeout', 'temp_ban', 'perm_ban']),
+  amount: z.coerce.number().int().min(1, 'Enter a positive duration.').max(9999).default(1),
+  unit: z.enum(['seconds', 'minutes', 'hours', 'days', 'months', 'years']).default('days'),
   reason: z
     .string()
     .trim()

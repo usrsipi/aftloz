@@ -1194,17 +1194,40 @@ export const authService = {
   async applyModerationAction(params: {
     targetUserId: string;
     targetProvider: AuthProviderType;
-    mode: 'timeout' | 'temp_ban';
-    amount: number;
-    unit: ModerationDurationUnit;
+    mode: 'warning' | 'timeout' | 'temp_ban' | 'perm_ban';
+    amount?: number;
+    unit?: ModerationDurationUnit;
     reason?: string | null;
+    actorId?: string;
+    actorProvider?: AuthProviderType;
   }): Promise<void> {
     const validated = moderationActionSchema.parse({
       mode: params.mode,
-      amount: params.amount,
-      unit: params.unit,
+      amount: params.amount ?? 1,
+      unit: params.unit ?? 'days',
       reason: params.reason ?? '',
     });
+
+    if (validated.mode === 'warning') {
+      const warningText =
+        validated.reason ||
+        'Official Trade Moderation Warning from Aftloz Admin. Follow honest demo & vault rules to avoid bans.';
+      if (params.actorId && params.actorProvider) {
+        const {notificationService} = await import('./notificationService');
+        await notificationService.createNotification({
+          recipientId: params.targetUserId,
+          recipientProvider: params.targetProvider,
+          actorId: params.actorId,
+          actorProvider: params.actorProvider,
+          type: 'announcement',
+          isOwnerActor: true,
+          metadata: {
+            preview: `Official Admin Warning: ${warningText}`,
+          },
+        });
+      }
+      return;
+    }
 
     const unitSecondsMap: Record<ModerationDurationUnit, number> = {
       seconds: 1,
@@ -1215,10 +1238,13 @@ export const authService = {
       years: 31536000,
     };
 
-    const durationSeconds = Math.min(
-      315360000,
-      Math.max(10, Math.round(validated.amount * unitSecondsMap[validated.unit])),
-    );
+    const durationSeconds =
+      validated.mode === 'perm_ban'
+        ? 315360000
+        : Math.min(
+            315360000,
+            Math.max(10, Math.round(validated.amount * unitSecondsMap[validated.unit])),
+          );
 
     const supabase = getSupabaseClient();
     const {error: rpcErr} = await supabase.rpc('owner_moderate_user', {
@@ -1241,7 +1267,10 @@ export const authService = {
       throw new Error(rpcErr.message || 'Could not apply moderation action.');
     }
 
-    const untilIso = new Date(Date.now() + durationSeconds * 1000).toISOString();
+    const untilIso =
+      validated.mode === 'perm_ban'
+        ? new Date(Date.now() + 100 * 365 * 86400 * 1000).toISOString()
+        : new Date(Date.now() + durationSeconds * 1000).toISOString();
     const patch: Record<string, unknown> =
       validated.mode === 'timeout'
         ? {
@@ -1250,7 +1279,7 @@ export const authService = {
           }
         : {
             banned_until: untilIso,
-            is_banned_permanently: false,
+            is_banned_permanently: validated.mode === 'perm_ban',
             ban_reason: validated.reason,
           };
 
